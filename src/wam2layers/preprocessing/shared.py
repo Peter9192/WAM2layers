@@ -29,9 +29,7 @@ def get_input_dates(config: Config) -> xr.CFTimeIndex:
         end=config.preprocess_end_date,
         freq=config.input_frequency,
         calendar=config.calendar,
-    ).round(
-        "1min"
-    )  # round to whole minutes: avoids leap(micro)seconds
+    ).round("1min")  # round to whole minutes: avoids leap(micro)seconds
 
 
 def get_input_data(
