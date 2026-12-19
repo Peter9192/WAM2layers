@@ -25,7 +25,7 @@
 ## Status on 19 December 2026
 PR numbers up to 19 are in the fork; #535 and higher are upstream.
 
-**Next:** start "Physical tests". #21 (current versions) is open in the fork.
+**Next:** the rest of "Known bugs". Waiting for review in the fork: #22 (physical tests) and #23 (no wind).
 
 **Waiting upstream:** all bug fixes so far, each with its own test, at Peter's request (an exception to the limit of two):
 - #543: Python 3.14 and 3.15. Best merged first, followed by release v3.3.2: on these versions, pip now silently installs a beta from 2023.
@@ -35,9 +35,9 @@ PR numbers up to 19 are in the fork; #535 and higher are upstream.
 
 **To send upstream, in this order.** Each needs Peter's approval, with at most two waiting at a time:
 1. "Packaging", see below.
-2. Low-maintenance CI: branch `low-maintenance-ci`, plus commit `3187984` (CI on all PRs) and #21.
-3. Docs: #3, #4 and #5. They don't depend on anything.
-4. Tests: #14, #15, and what is left of #16 and #17. Their other parts are in #544, #545 and #546.
+2. Low-maintenance CI: branch `low-maintenance-ci`, plus commit `3187984` (CI on all PRs) and #21 (current versions).
+3. Docs: #3, #4 and #5. Wait until some of the bug fixes are merged. They don't depend on anything.
+4. Tests: #14, #15, and what is left of #16 and #17. Their other parts are in #544, #545 and #546. Then #22, which needs #542.
 5. Tooling, after low-maintenance CI: #8 (uv), #9 (link check), #6 (lint fixes), #12 (ruff), #13 (ruff's default rules). First ask the team about uv and ruff. Formatting changes stay out of upstream for now.
 
 The branches were not made in this order, so expect small conflicts, for example in `CHANGELOG.md`.
@@ -81,14 +81,13 @@ The branches were not made in this order, so expect small conflicts, for example
 - Moving regions, periodic boundaries and restart are tested by comparing two runs that should be equal.
 - These tests found three bugs, which are fixed: the figure left out the last period, the vertical flux was not periodic, and restart failed (#309).
 
-**Physical tests** (#357)
-I tried your idea of tracking forward and then backward, in a throwaway script:
-- **Round trip works, with a limit.** With constant wind and no rain or evaporation, a blob moves to the right place and returns exactly to its starting point with all its mass. It doesn't return to its starting shape: upwind smearing happens in both directions, leaving half the peak after 48 hours each way. So test centre and mass, not the field. This also covers the plain advection case.
-- **A stronger test for real data:** rain in B that came from A must be the same whether tracked forward from A or backward from B. On the Volta day the two agree within 0.5% for two choices of regions, measured after the vertical flux fix. This checks both directions against each other, including rain, evaporation and vertical exchange.
-- Add these two, each about 20 lines and without new helpers. Try the dateline and a resting atmosphere afterwards; skip solid-body rotation unless it turns out simple.
+**Physical tests** (#357): #22 in the fork
+- A round trip with constant wind, and a comparison of forward and backward tracking between two regions. They notice most deliberate errors in the model, and the regression tests notice the others.
+- Skipped: the dateline is covered by the test for periodic boundaries, and solid-body rotation adds little. An atmosphere at rest led to #23.
 
 **Known bugs**, one commit each
-- NaN fluxes at zero wind, cell area on non-square grids, `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code, such as `analysis/checks.py` (#384 is about this file, so ask first) and `check_advection.ipynb`, which imports a function that no longer exists.
+- NaN fluxes at zero wind: #23 in the fork. One calm grid cell made 90% of the output NaN.
+- Cell area on non-square grids, `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code, such as `analysis/checks.py` (#384 is about this file, so ask first) and `check_advection.ipynb`, which imports a function that no longer exists.
 - `mask_with_regionmask` selects regions by position, but regions outside the data are left out first. On a regional grid it can select the wrong region, or crash.
 - If the server returns an error, both download commands save the error page as if it were data.
 - A typo in an optional setting is ignored: with `tracking_domian`, you silently get the full domain.
