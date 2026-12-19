@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import numpy as np
-import pytest
 import xarray as xr
 import yaml
 
@@ -64,9 +63,6 @@ def test_periodic_boundary(tmp_path):
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
 
 
-@pytest.mark.xfail(
-    reason="Restart fails, see issue 309", raises=ValueError, strict=True
-)
 def test_restart(tmp_path):
     """Tracking in two parts should give the same result as tracking in one go.
 
