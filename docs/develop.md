@@ -255,20 +255,20 @@ We have automated most of this work, with three tools:
   and of the GitHub Actions that run our tests and publish our releases. If so, it
   opens a pull request to update them. The tests run on these pull requests like
   on any other, so you can see whether the update is safe to merge.
-- **A monthly test with the newest packages.** Because users do get the newest
-  versions, we want to know when these cause problems. Therefore, we have
-  configured a GitHub Actions workflow that runs our tests with the newest
-  versions on the first day of every month. If the tests fail, it automatically
-  opens an issue called "Tests fail with the newest dependencies".
+- **Monthly checks.** Because users do get the newest versions, we want to know when
+  these cause problems. Therefore, we have configured a GitHub Actions workflow that
+  runs our tests with the newest versions on the first day of every month. It also
+  checks whether the links in this documentation still work. If something is wrong, it
+  automatically opens an issue called "Monthly checks failed".
 
 This means that you don't need to keep an eye on anything. We aim to spend at most
 an hour per month on routine maintenance, and an afternoon every quarter. It is no
 disaster to skip a round.
 
 Once a month, have a look at the new issues and pull requests. If there is an issue
-about failing tests, follow the link to see what went wrong. Sometimes it is
-harmless, for example when the text in a figure has moved a little. That can wait.
-But if the model crashes or gives different results, our users are affected as
+about the monthly checks, follow the link to see what went wrong. Sometimes it is
+harmless, for example when the text in a figure has moved a little, or when a link is
+broken. That can wait. But if the model crashes or gives different results, our users are affected as
 well, so try to fix it soon.
 
 Once every quarter, take some more time to catch up:
@@ -277,9 +277,9 @@ Once every quarter, take some more time to catch up:
 - Fix the remaining problems with the newest packages. You can reproduce them on
   your own computer with `uv sync --upgrade --extra dev`, followed by `uv run pytest`
 - Check that the [monthly
-  test](https://github.com/WAM2layers/WAM2layers/actions/workflows/newest-dependencies.yaml)
-  is still active. GitHub switches it off when there has been no activity in the
-  repository for 60 days, but you can simply enable it again
+  checks](https://github.com/WAM2layers/WAM2layers/actions/workflows/monthly-checks.yaml)
+  are still active. GitHub switches them off when there has been no activity in the
+  repository for 60 days, but you can simply enable them again
 - If the changelog lists unreleased changes, consider [making a
   release](#making-a-release)
 
