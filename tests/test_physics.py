@@ -14,12 +14,15 @@ from wam2layers.utils.grid import get_grid_info
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
 
 
-@pytest.mark.parametrize("u, v", [(10, 0), (0, 10)], ids=["eastward", "northward"])
+@pytest.mark.parametrize(
+    "u, v", [(10, 0), (0, 10), (7, 7)], ids=["eastward", "northward", "diagonal"]
+)
 def test_round_trip(u, v):
     """Moisture moves with the wind, and returns when tracked back in time.
 
-    It does get smeared out on the way, so compare the total mass and the centre of
-    mass instead of the whole field.
+    It does get smeared out on the way, in both directions. In each timestep, the upwind
+    scheme moves a fraction of the moisture to the next grid cell, and the rest stays
+    behind. This is a random walk, so we know how fast the moisture should spread.
     """
     config = SimpleNamespace(timestep=1800, periodic_boundary=False, kvf=3)
     latitude = xr.DataArray(np.arange(30.0, -31, -1), dims="latitude")
@@ -45,25 +48,38 @@ def test_round_trip(u, v):
     output["s_track_upper_restart"] = blob.copy()
     output["s_track_lower_restart"] = blob.copy()
 
-    def mass_and_centre():
+    def statistics():
+        """Return the total mass, and its mean position and spread in degrees."""
         s_track = output.s_track_upper_restart + output.s_track_lower_restart
         mass = s_track * area[:, None]
-        total = mass.sum()
-        centre = (mass * longitude).sum() / total, (mass * latitude).sum() / total
-        return total, centre
+        weights = mass / mass.sum()
+        x = (weights * longitude).sum()
+        y = (weights * latitude).sum()
+        var_x = (weights * (longitude - x) ** 2).sum()
+        var_y = (weights * (latitude - y) ** 2).sum()
+        cov_xy = (weights * (longitude - x) * (latitude - y)).sum()
+        return mass.sum(), np.array([x, y]), np.array([var_x, var_y, cov_xy])
 
-    start_mass, start = mass_and_centre()
-    for _ in range(48):  # 24 hours
+    n_steps = 48  # 24 hours
+    mass_0, centre_0, spread_0 = statistics()
+    for _ in range(n_steps):
         forwardtrack.forwardtrack(F, S, S, 0, output, config)
-    halfway_mass, halfway = mass_and_centre()
-    for _ in range(48):
+    mass_1, centre_1, spread_1 = statistics()
+    for _ in range(n_steps):
         backtrack.backtrack(F, S, S, 0, output, config)
-    end_mass, end = mass_and_centre()
+    mass_2, centre_2, spread_2 = statistics()
 
-    degrees = 24 * 3600 / 111_000  # travelled in 24 hours with a wind of 1 m/s
-    np.testing.assert_allclose(halfway, (u * degrees, v * degrees), atol=0.05)
-    np.testing.assert_allclose(end, start, atol=0.05)
-    np.testing.assert_allclose([halfway_mass, end_mass], start_mass, rtol=1e-5)
+    np.testing.assert_allclose([mass_1, mass_2], mass_0, rtol=1e-5)
+
+    # Fraction that moves to the next cell; also the distance, as cells are 1 degree
+    cx, cy = np.array([u, v]) * config.timestep / dy
+    np.testing.assert_allclose(centre_1, [n_steps * cx, n_steps * cy], atol=0.05)
+    np.testing.assert_allclose(centre_2, centre_0, atol=0.05)
+
+    added_spread = n_steps * np.array([cx * (1 - cx), cy * (1 - cy), -cx * cy])
+    tolerance = 0.03 * added_spread.max()
+    np.testing.assert_allclose(spread_1 - spread_0, added_spread, atol=tolerance)
+    np.testing.assert_allclose(spread_2 - spread_1, added_spread, atol=tolerance)
 
 
 def track(run_experiment, output_folder, **options):
