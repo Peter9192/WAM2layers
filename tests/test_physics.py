@@ -14,23 +14,61 @@ from wam2layers.utils.grid import get_grid_info
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
 
 
+def expected_movement(wind, timestep, cell_size, n_steps):
+    """Return how far moisture should move and spread, according to theory.
+
+    In each timestep, the upwind scheme moves a fraction of the moisture to the next
+    grid cell, and the rest stays behind. For a single drop of water this is a random
+    walk: the fraction is the probability that it moves. See the page about numerical
+    diffusion in the documentation.
+
+    Returns:
+        displacement: average distance in x and y, in grid cells
+        covariance: matrix with the variance in x and y on the diagonal, and their
+            covariance next to it, in grid cells squared
+    """
+    px, py = np.array(wind) * timestep / cell_size  # probability to move in x and y
+    displacement = n_steps * np.array([px, py])
+    covariance = n_steps * np.array(
+        [[px * (1 - px), -px * py], [-px * py, py * (1 - py)]]
+    )
+    return displacement, covariance
+
+
+def measure_blob(output):
+    """Return the mass, the average position and the covariance of tracked moisture."""
+    area, _, _ = get_grid_info(output)
+    s_track = output.s_track_upper_restart + output.s_track_lower_restart
+    mass = (s_track * area[:, None]).values.flatten()
+    x, y = np.meshgrid(output.longitude, output.latitude)
+    coordinates = np.array([x.flatten(), y.flatten()])
+
+    position = np.average(coordinates, axis=1, weights=mass)
+    covariance = np.cov(coordinates, aweights=mass, ddof=0)
+    return mass.sum(), position, covariance
+
+
 @pytest.mark.parametrize(
-    "u, v", [(10, 0), (0, 10), (7, 7)], ids=["eastward", "northward", "diagonal"]
+    "wind", [(10, 0), (0, 10), (7, 7)], ids=["eastward", "northward", "diagonal"]
 )
-def test_round_trip(u, v):
+def test_round_trip(wind):
     """Moisture moves with the wind, and returns when tracked back in time.
 
-    It does get smeared out on the way, in both directions. In each timestep, the upwind
-    scheme moves a fraction of the moisture to the next grid cell, and the rest stays
-    behind. This is a random walk, so we know how fast the moisture should spread.
+    It gets smeared out on the way there, and again on the way back. This numerical
+    diffusion should be as large as we expect from theory.
     """
+    n_steps = 48  # 24 hours
     config = SimpleNamespace(timestep=1800, periodic_boundary=False, kvf=3)
+
+    # A grid with cells of 1 degree, so distances in degrees are also in grid cells
     latitude = xr.DataArray(np.arange(30.0, -31, -1), dims="latitude")
     longitude = xr.DataArray(np.arange(-30.0, 31), dims="longitude")
     grid = xr.Dataset(coords={"latitude": latitude, "longitude": longitude})
     uniform = xr.ones_like(latitude * longitude)
-    area, dy, dx = get_grid_info(grid)
+    _, dy, dx = get_grid_info(grid)
 
+    # The same wind everywhere, and no rain, evaporation or vertical exchange
+    u, v = wind
     S = grid.assign(s_upper=10 * uniform, s_lower=20 * uniform)
     F = grid.assign(
         fx_upper=S.s_upper * u * dy,
@@ -41,6 +79,8 @@ def test_round_trip(u, v):
         precip=0 * uniform,
         evap=0 * uniform,
     )
+
+    # Start with a round blob of tracked moisture in the middle of the grid
     blob = np.exp(-(latitude**2 + longitude**2) / 18)
     totals = ["p_track_upper", "p_track_lower", "e_track"]
     totals += ["tagged_evap", "tagged_precip", "losses", "gains"]
@@ -48,38 +88,31 @@ def test_round_trip(u, v):
     output["s_track_upper_restart"] = blob.copy()
     output["s_track_lower_restart"] = blob.copy()
 
-    def statistics():
-        """Return the total mass, and its mean position and spread in degrees."""
-        s_track = output.s_track_upper_restart + output.s_track_lower_restart
-        mass = s_track * area[:, None]
-        weights = mass / mass.sum()
-        x = (weights * longitude).sum()
-        y = (weights * latitude).sum()
-        var_x = (weights * (longitude - x) ** 2).sum()
-        var_y = (weights * (latitude - y) ** 2).sum()
-        cov_xy = (weights * (longitude - x) * (latitude - y)).sum()
-        return mass.sum(), np.array([x, y]), np.array([var_x, var_y, cov_xy])
+    start_mass, start_position, start_covariance = measure_blob(output)
+    # In theory, each way adds the same amount of spread to that of the blob itself
+    displacement, covariance_one_way = expected_movement(
+        wind, config.timestep, cell_size=dy, n_steps=n_steps
+    )
 
-    n_steps = 48  # 24 hours
-    mass_0, centre_0, spread_0 = statistics()
+    # Forward: the blob has moved with the wind, and is smeared out
     for _ in range(n_steps):
         forwardtrack.forwardtrack(F, S, S, 0, output, config)
-    mass_1, centre_1, spread_1 = statistics()
+    mass, position, covariance = measure_blob(output)
+    np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
+    np.testing.assert_allclose(position, start_position + displacement, atol=0.05)
+    np.testing.assert_allclose(
+        covariance, start_covariance + covariance_one_way, atol=0.15
+    )
+
+    # Backward: the blob is back where it started, but smeared out twice
     for _ in range(n_steps):
         backtrack.backtrack(F, S, S, 0, output, config)
-    mass_2, centre_2, spread_2 = statistics()
-
-    np.testing.assert_allclose([mass_1, mass_2], mass_0, rtol=1e-5)
-
-    # Fraction that moves to the next cell; also the distance, as cells are 1 degree
-    cx, cy = np.array([u, v]) * config.timestep / dy
-    np.testing.assert_allclose(centre_1, [n_steps * cx, n_steps * cy], atol=0.05)
-    np.testing.assert_allclose(centre_2, centre_0, atol=0.05)
-
-    added_spread = n_steps * np.array([cx * (1 - cx), cy * (1 - cy), -cx * cy])
-    tolerance = 0.03 * added_spread.max()
-    np.testing.assert_allclose(spread_1 - spread_0, added_spread, atol=tolerance)
-    np.testing.assert_allclose(spread_2 - spread_1, added_spread, atol=tolerance)
+    mass, position, covariance = measure_blob(output)
+    np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
+    np.testing.assert_allclose(position, start_position, atol=0.05)
+    np.testing.assert_allclose(
+        covariance, start_covariance + 2 * covariance_one_way, atol=0.15
+    )
 
 
 def track(run_experiment, output_folder, **options):
