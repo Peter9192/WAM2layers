@@ -121,13 +121,13 @@ def interpolate(x, xp, fp, axis, descending=False) -> np.ndarray:
     if descending:
         xp = np.flip(xp, axis=0)
         fp = np.flip(fp, axis=0)
-        assert (
-            np.diff(xp, axis=0).min() >= 0
-        ), "with descending=False, xp must be monotonically decreasing"
+        assert np.diff(xp, axis=0).min() >= 0, (
+            "with descending=False, xp must be monotonically decreasing"
+        )
     else:
-        assert (
-            np.diff(xp, axis=0).min() >= 0
-        ), "with descending=True, xp must be monotonically increasing"
+        assert np.diff(xp, axis=0).min() >= 0, (
+            "with descending=True, xp must be monotonically increasing"
+        )
 
     # Check for out of bounds values
     if np.any(x < xp[0, ...]):
