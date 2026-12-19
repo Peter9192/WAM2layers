@@ -92,6 +92,26 @@ git clone git@github.com:WAM2layers/WAM2layers.git
 You can install your local copy of the code by following the steps for the
 [source installation](./userguide/installation.md).
 
+If you want to work on the code, we recommend to use
+[uv](https://docs.astral.sh/uv/getting-started/installation/) instead of pip. With a
+single command, it creates a new environment in the folder `.venv`, and installs your
+local copy of the code with exactly the same packages that we use in our automatic
+tests:
+
+```
+uv sync --extra dev
+```
+
+Use `uv run` to run something in this environment, for example:
+
+```
+uv run pytest
+uv run wam2layers --help
+```
+
+Alternatively, activate the environment with `source .venv/bin/activate`. Then you can
+leave out `uv run`.
+
 ### Create a new branch
 
 It is good practice to create a new "branch" for each feature you are adding.
