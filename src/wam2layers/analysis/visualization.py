@@ -28,9 +28,7 @@ MISSING_CARTOPY_MSG = (
 
 def package_available(package_name: str) -> bool:
     """Return true if the specified package installed in the python kernel."""
-    if importlib.util.find_spec(package_name) is not None:
-        return True
-    return False
+    return importlib.util.find_spec(package_name) is not None
 
 
 def get_projection():
@@ -141,7 +139,7 @@ def _plot_output(config: Config, ax):
     else:
         output_files = [output_path(date, config) for date in dates[1:]]
 
-    if not all([Path(file).exists() for file in output_files]):
+    if not all(Path(file).exists() for file in output_files):
         raise FileNotFoundError(f"Could not find all files: {output_files}.")
     elif len(output_files) == 0:
         raise ValueError("Too few output files to visualize.")
