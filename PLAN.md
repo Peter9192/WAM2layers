@@ -17,10 +17,28 @@
 - **Simulation:** the only place that knows about time, config, logging and output.
 
 ## How we work
-- The branches and the route to upstream are described in `CLAUDE.md`, under "Working towards upstream". In short: one batch is one branch is one small upstream PR, which is squashed into one commit. `develop` in the fork collects the batches.
+- The branches and the route to upstream are described in `CLAUDE.md`, under "Working towards upstream". In short: a batch is a theme with one or more small PRs, each with one purpose. `develop` in the fork collects them, and they go upstream one by one.
 - Have at most two batches waiting upstream. No `v4` branch until "Zarr and new config".
 - Explore uncertain ideas in a throwaway script first; only commit code once we know the path works and stays clean.
 - Commits either keep results identical or change them on purpose, never both.
+
+## Status on 19 December 2026
+PR numbers up to 19 are in the fork; #535 and higher are upstream.
+
+**Next:** start "Physical tests". No PRs are open in the fork.
+
+**Waiting upstream:** #542 (vertical flux). It needs a review, or Peter's override.
+
+**To send upstream, in this order.** Each needs Peter's approval, with at most two waiting at a time:
+1. Low-maintenance CI: branch `low-maintenance-ci`, plus commit `3187984` (CI on all PRs).
+2. Docs: #3, #4 and #5. They don't depend on anything.
+3. Tracking options, after #542: #17 (tests), then the bug fixes #18 (periodic vertical flux) and #19 (restart). #18 changes the results of global runs, so it should be in the same release as #542.
+4. Other tests: #14 and #15, then #16 (figure of the output; needs #15).
+5. Tooling, after low-maintenance CI: #8 (uv), #9 (link check), #6 (lint fixes), #12 (ruff), #13 (ruff's default rules). First ask the team about uv and ruff.
+
+The branches were not made in this order, so expect small conflicts, for example in `CHANGELOG.md`.
+
+**Waiting for others:** the 4TU OPeNDAP server refuses connections. Peter could contact 4TU.
 
 ## v3.x: no breaking changes, in this order
 
@@ -33,7 +51,7 @@
 
 **Clean development setup**: in `develop`; not upstream yet
 - uv is the recommended setup, and ruff replaces black, isort and flake8. pre-commit runs it with a fixed version, also in CI.
-- [Adopt ruff's default rules](https://github.com/Peter9192/WAM2layers/issues/11).
+- ruff's default rules are used, except two that make our code less readable.
 - To do: drop mypy from the dev tools for now. It reports 21 errors and nobody runs it. Reconsider after "One simulation object".
 
 **Docs and examples that work**: mostly in `develop`; not upstream yet
@@ -44,19 +62,22 @@
 **Vertical flux fix** (#539): in `develop`, and waiting for review upstream as #542
 - For the Eiffel example, total `e_track` increases by 1.9%, with nearly the same pattern. Propose a release once it is merged.
 
-**Sturdier tests**
-- Compare the plotted data instead of PNGs, so a package update no longer means new reference figures. Check all output variables by parametrizing the existing tests.
-- Add regression cases where little code is needed: periodic, moving tagging region, restart.
+**Sturdier tests**: in `develop`; not upstream yet
+- The regression tests check all output variables. The figure test checks the results, the data in the figure and the image, in that order.
+- Moving regions, periodic boundaries and restart are tested by comparing two runs that should be equal.
+- These tests found three bugs, which are fixed: the figure left out the last period, the vertical flux was not periodic, and restart failed (#309).
 
 **Physical tests** (#357)
 I tried your idea of tracking forward and then backward, in a throwaway script:
 - **Round trip works, with a limit.** With constant wind and no rain or evaporation, a blob moves to the right place and returns exactly to its starting point with all its mass. It doesn't return to its starting shape: upwind smearing happens in both directions, leaving half the peak after 48 hours each way. So test centre and mass, not the field. This also covers the plain advection case.
-- **A stronger test for real data:** rain in B that came from A must be the same whether tracked forward from A or backward from B. On the Volta day the two agree within 1%, for two choices of regions. This checks both directions against each other, including rain, evaporation and vertical exchange.
+- **A stronger test for real data:** rain in B that came from A must be the same whether tracked forward from A or backward from B. On the Volta day the two agree within 0.5% for two choices of regions, measured after the vertical flux fix. This checks both directions against each other, including rain, evaporation and vertical exchange.
 - Add these two, each about 20 lines and without new helpers. Try the dateline and a resting atmosphere afterwards; skip solid-body rotation unless it turns out simple.
 
 **Known bugs**, one commit each
-- NaN fluxes at zero wind, cell area on non-square grids, restart (#309), `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code.
+- NaN fluxes at zero wind, cell area on non-square grids, `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code.
 - `mask_with_regionmask` selects regions by position, but regions outside the data are left out first. On a regional grid it can select the wrong region, or crash.
+- `time_bnds` assumes full output periods, so it is wrong if a run starts or ends halfway a period.
+- The figure of the output probably can't find its files if the tracking period doesn't start at a multiple of `output_frequency`, and `visualize input` seems to skip the last files too (`dates[:-1]`). Both are from reading the code, not tested.
 
 **Reliable OPeNDAP** (#506)
 - Likely cause, from the code: every hour of data opens the remote file twice and never closes it, and you found that a second open of the same file fails. The retry only catches `IndexError`, while users report `RuntimeError`.
@@ -66,6 +87,7 @@ I tried your idea of tracking forward and then backward, in a throwaway script:
 **One simulation object** (#361, #260)
 - Send this as several small PRs, so that the steps with identical results stay visible upstream.
 - The two directions are nearly the same calculation: backward flips the fluxes and swaps source and sink. Forward, evaporation is the source and rain the sink; backward, the reverse. So one `step` function can serve both, given source, sink and the sign of time.
+- After a restart, the percentages in the log are wrong (`inf`, `nan` or far above 100%), because they miss the moisture tagged before. Solve that here.
 - First move numpy conversion, logging and file writing out of the numerics, then merge. Small steps, with identical results after each commit.
 - On top, one small class that holds only config, time and state:
   `sim = Simulation(config)`, `sim.step()`, `sim.run()`, with the current fields available for plotting.
