@@ -13,7 +13,6 @@ import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Union
 
 import click
 
@@ -32,7 +31,7 @@ from wam2layers.tracking.forwardtrack import (
 logger = logging.getLogger(__name__)
 
 
-def setup_logging(log_path: Union[str, Path], debug: bool):
+def setup_logging(log_path: str | Path, debug: bool):
     """Configure logging behaviour.
 
     Messages with logging.INFO (and higher) are written to stdout
@@ -144,7 +143,6 @@ def forwardtrack():
 @click.group()
 def preproc_cli():
     """Pre-process raw input data for tracking with WAM2layers"""
-    pass
 
 
 @preproc_cli.command()
@@ -228,7 +226,6 @@ def arco_era5(ctx, config_file):
 @click.group()
 def visualize_cli():
     """Visualize input or output data of a WAM2layers experiment"""
-    ...
 
 
 @visualize_cli.command()
