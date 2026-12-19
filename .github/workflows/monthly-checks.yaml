@@ -16,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MPLBACKEND: Agg
+      UV_MANAGED_PYTHON: 1  # use the newest Python instead of the one on the runner
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.14.0"
-          python-version: "3.13"
+          version: latest
       - run: uv sync --upgrade --no-editable --extra dev
       - run: uv pip list
       - run: uv run --no-sync pytest
@@ -29,7 +29,7 @@ jobs:
   links:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
