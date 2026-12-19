@@ -25,11 +25,11 @@
 ## Status on 19 December 2026
 PR numbers up to 19 are in the fork; #535 and higher are upstream.
 
-**Next:** the rest of "Known bugs". Waiting for review in the fork: #22 (physical tests) and #23 (no wind).
+**Next:** "Numerical diffusion" once #22 (physical tests) is merged in the fork, then the rest of "Known bugs".
 
 **Waiting upstream:** all bug fixes so far, each with its own test, at Peter's request (an exception to the limit of two):
 - #543: Python 3.14 and 3.15. Best merged first, followed by release v3.3.2: on these versions, pip now silently installs a beta from 2023.
-- #544: restart. #545: last period in the figure.
+- #544: restart. #545: last period in the figure. #547: no wind.
 - #542: vertical flux, and #546: periodic vertical flux. Both change results, so they belong in the same release.
 - They conflict in `CHANGELOG.md`; #542 and #546 also in `calculate_fz`, and #544 and #546 in `tests/test_tracking_options.py`. Resolve this each time one is merged.
 
@@ -85,8 +85,15 @@ The branches were not made in this order, so expect small conflicts, for example
 - A round trip with constant wind, and a comparison of forward and backward tracking between two regions. They notice most deliberate errors in the model, and the regression tests notice the others.
 - Skipped: the dateline is covered by the test for periodic boundaries, and solid-body rotation adds little. An atmosphere at rest led to #23.
 
+**Numerical diffusion**
+- The round trip shows how much the upwind scheme smears out the moisture. Each step moves a fraction C (the Courant number) of the moisture to the next cell, which is a random walk. In a script, the spread matches that theory within 1.5%: per step, the variance grows by C(1-C)dx² in x and in y, and the covariance by -CxCy dx dy.
+- So it is directional. With wind along the grid, moisture only spreads along the wind: 137 km after one day, for 10 m/s, 0.25° and steps of 600 s. With diagonal wind it spreads in all directions, and most across the wind. Tracking back adds the same amount again, instead of undoing it.
+- It decreases with a finer grid, and increases slightly with a smaller timestep.
+- Test: extend the round trip with a check of the variances and covariance against the theory, about 5 lines. Allow 3%.
+- Movie: the blob moving forward and back, with ellipses for the expected spread, for wind along the grid and diagonal wind. Make it with a small script in `scripts/`, and show it in the docs, next to the theory or on the page about the simulation.
+- Not covered yet: wind that varies in space and time, and the extra spread through vertical mixing. Use this as the yardstick for a second numerical scheme (#262), and for advice on the timestep (#141).
+
 **Known bugs**, one commit each
-- NaN fluxes at zero wind: #23 in the fork. One calm grid cell made 90% of the output NaN.
 - Cell area on non-square grids, `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code, such as `analysis/checks.py` (#384 is about this file, so ask first) and `check_advection.ipynb`, which imports a function that no longer exists.
 - `mask_with_regionmask` selects regions by position, but regions outside the data are left out first. On a regional grid it can select the wrong region, or crash.
 - If the server returns an error, both download commands save the error page as if it were data.
