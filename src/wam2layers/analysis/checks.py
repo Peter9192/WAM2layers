@@ -91,9 +91,7 @@ def check_range(data, range):
 def check_uniform(coord):
     spacing = np.diff(coord)
     if not spacing.min() == spacing.max():
-        warnings.warn(
-            f"Coordinate spacing is not uniform for coord {coord} of {data.name}"
-        )
+        warnings.warn(f"Coordinate spacing is not uniform for coord {coord.name}")
 
 
 def check_coords(data, coords):

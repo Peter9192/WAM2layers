@@ -140,8 +140,8 @@ def interpolate(x, xp, fp, axis, descending=False) -> np.ndarray:
     lower = upper - 1
 
     # This will allow numpy advanced indexing to take an (N-1)D slice of an ND array
-    upper = (upper, *np.meshgrid(*[range(l) for l in x.shape], indexing="ij"))
-    lower = (lower, *np.meshgrid(*[range(l) for l in x.shape], indexing="ij"))
+    upper = (upper, *np.meshgrid(*[range(n) for n in x.shape], indexing="ij"))
+    lower = (lower, *np.meshgrid(*[range(n) for n in x.shape], indexing="ij"))
 
     fy = fp[lower] + (fp[upper] - fp[lower]) * (x - xp[lower]) / (xp[upper] - xp[lower])
     return fy
