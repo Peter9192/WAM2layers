@@ -90,7 +90,7 @@ The branches were not made in this order, so expect small conflicts, for example
 - So it is directional. With wind along the grid, moisture only spreads along the wind: 137 km after one day, for 10 m/s, 0.25° and steps of 600 s. With diagonal wind it spreads in all directions, and most across the wind. Tracking back adds the same amount again, instead of undoing it.
 - It decreases with a finer grid, and increases slightly with a smaller timestep.
 - #24 in the fork: the round trip test checks the spread against the theory, and allows 3%.
-- #25 in the fork: a docs page with a movie, which is made when the docs are built. The page on the simulation ("One simulation object") can be made in the same way.
+- #25 in the fork, and draft #548 upstream for feedback from Ruud: a docs page with a movie, which is made when the docs are built. The page on the simulation ("One simulation object") can be made in the same way.
 - Not covered yet: wind that varies in space and time, and the extra spread through vertical mixing. Use this as the yardstick for a second numerical scheme (#262), and for advice on the timestep (#141).
 
 **Known bugs**, one commit each
