@@ -332,9 +332,9 @@ def download_from_config(ctx, config_file, protocol, crop):
 
 if __name__ == "__main__":
     # To debug the program, invoke with `python -m wam2layers.cli track config.yaml`
-    import ipdb
+    import ipdb  # noqa: T100
 
     try:
         cli()  # or whatever function your CLI runs
-    except Exception:
+    except Exception:  # noqa: BLE001
         ipdb.post_mortem()
