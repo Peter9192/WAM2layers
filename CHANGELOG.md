@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- A page in the documentation about numerical diffusion, with a movie
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 
