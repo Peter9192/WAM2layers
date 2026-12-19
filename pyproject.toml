@@ -57,13 +57,10 @@ arco = [
     "gcsfs",
 ]
 dev = [
-    "black",
     "cffconvert",
-    "isort",
     "ipdb",
     "pytest",
     "pre-commit",
-    "flake8",
     "mypy",
     "wam2layers[viz]",  # So plotting tests won't fail
 ]
@@ -88,8 +85,11 @@ wam2layers = "wam2layers.cli:cli"
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}
 
-[tool.isort]
-profile = "black"
+[tool.ruff]
+extend-exclude = ["*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]  # common mistakes and import order
 
 [tool.mypy]
 ignore_missing_imports = true
