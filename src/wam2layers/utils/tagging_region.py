@@ -65,7 +65,7 @@ def mask_with_regionmask(region_source, regions, input_file, output_dir, return_
             )
 
     # create (a) mask(s) of the required region(s):
-    mask = getattr(available_regions, "mask_3D")(longitude, latitude)
+    mask = available_regions.mask_3D(longitude, latitude)
 
     # Specify region ID - what to store
     region_ids = np.array(regions)

@@ -5,7 +5,6 @@ from copy import deepcopy
 from datetime import datetime as pydt
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -95,7 +94,7 @@ def read_or_retry(filename: str) -> xr.Dataset:
 
 
 @lru_cache(maxsize=6)
-def _load_slice_with_cache(filename, time, subset: str, bbox: Optional[str] = None):
+def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None):
     """Load data slice from file."""
     variables = {
         "fluxes": ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"],
@@ -137,7 +136,7 @@ def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Datas
     return da0 + (t - t0) / (t1 - t0) * (da1 - da0)
 
 
-def load_tagging_region(config: Config, t: Optional[CfDateTime] = None):
+def load_tagging_region(config: Config, t: CfDateTime | None = None):
     if config.tagging_region.suffix == ".shp":
         logger.info("Generating mask from shapefile...")
         ds = xr.open_dataset(next(config.preprocessed_data_folder.glob("*.nc")))

@@ -4,7 +4,7 @@ import warnings
 from itertools import product
 from multiprocessing.pool import Pool
 from pathlib import Path
-from typing import Literal, Union
+from typing import Literal
 
 import xarray as xr
 
@@ -83,9 +83,7 @@ def get_input_data(
     return data, input_data_attrs
 
 
-def prep_experiment(
-    config_file: Union[str, Path], data_source: Literal["ERA5", "CMIP"]
-):
+def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"]):
     """Pre-process all data for a given config file.
 
     This function expects the following configuration settings:
