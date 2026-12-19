@@ -1,8 +1,8 @@
+import datetime as pydt
 import logging
 import time
 import traceback
 from copy import deepcopy
-from datetime import datetime as pydt
 from functools import lru_cache
 from pathlib import Path
 
@@ -169,7 +169,7 @@ def add_time_bounds(ds: xr.Dataset, t: CfDateTime, config: Config):
 def get_main_attrs(attrs: dict, config: Config):
     """Create the main dataset attributes, including appending to the history."""
     new_history = (
-        f"created on {pydt.utcnow():%Y-%m-%dT%H:%M:%SZ} "
+        f"created on {pydt.datetime.now(pydt.UTC):%Y-%m-%dT%H:%M:%SZ} "
         f"using wam2layers version {__version__}; "
     )
     new_attrs = {
@@ -179,7 +179,7 @@ def get_main_attrs(attrs: dict, config: Config):
         ),
         "source": (
             "Moisture tracking applied to original data; "
-            f"{attrs['source'] if 'source' in attrs else 'UNKNOWN'}"
+            f"{attrs.get('source', 'UNKNOWN')}"
         ),
         "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
         "Conventions": "CF-1.6",

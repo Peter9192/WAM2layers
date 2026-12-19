@@ -124,7 +124,7 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
         # We can speed up preprocessing by processing days of data in parallel:
         parallel_preprocess(day_groups, data_source, config)
     else:  # Process the data sequentially
-        for _, datetimes in day_groups.items():
+        for datetimes in day_groups.values():
             preprocess(datetimes, data_source, config)
 
 
