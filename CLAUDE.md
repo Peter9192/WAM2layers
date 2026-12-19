@@ -7,21 +7,20 @@ WAM2layers is an atmospheric moisture tracking model: it determines where precip
 ## Commands
 
 ```sh
-pip install -e .[dev]          # extras: viz (cartopy), arco (zarr, gcsfs), docs, complete
+uv sync --extra dev            # extras: viz (cartopy), arco (zarr, gcsfs), docs, complete
 
-pytest tests/                  # run from the repo root: tests use relative paths
-pytest tests/test_workflow.py  # end-to-end regression tests
-pytest tests/test_workflow.py::TestBacktrack::test_backtrack_result
+uv run pytest                  # run from the repo root: tests use relative paths
+uv run pytest tests/test_workflow.py  # end-to-end regression tests
+uv run pytest tests/test_workflow.py::TestBacktrack::test_backtrack_result
 
-black . && isort .             # or: pre-commit run
-mypy src/ --install-types --ignore-missing-imports
+uv run pre-commit run --all-files  # ruff and some small checks
 
-sphinx-build -nW --keep-going -b html docs docs/_build/html
+uv run --extra docs sphinx-build -nW --keep-going -b html docs docs/_build/html
 ```
 
-CI only runs pytest (Python 3.11-3.13), not the linters or mypy.
+CI runs pytest (Python 3.11-3.13) and pre-commit with the versions in `uv.lock`; after changing dependencies, run `uv lock`. A monthly workflow tests the newest dependencies and the links in the docs.
 
-If several checkouts exist, check that `python -c "import wam2layers; print(wam2layers.__file__)"` points at this one. Otherwise pytest silently tests the other copy; prefix commands with `PYTHONPATH=src` to force this source.
+Without uv, if several checkouts exist, check that `python -c "import wam2layers; print(wam2layers.__file__)"` points at this one. Otherwise pytest silently tests the other copy; prefix commands with `PYTHONPATH=src` to force this source.
 
 Typical model run:
 
@@ -75,4 +74,4 @@ Work is prepared in a fork (`Peter9192/WAM2layers`) and goes to `WAM2layers/WAM2
 - Let contributors' own PRs be merged instead of copying their commits into ours. If CI fails for another reason, fix that in a separate PR first, then update their branch from `main`.
 - The core maintainers have little time: keep PRs quick to review and add no recurring chores.
 - Opening, changing or merging anything upstream, or pushing to a contributor's branch, needs explicit approval.
-- Fork PRs go to `develop`, never to `main`. CI runs on every PR, whatever its target.
+- Fork PRs go to `develop`, never to `main` or to the branch of another PR. If one depends on another, wait until that one is merged. CI runs on every PR, whatever its target.

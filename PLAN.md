@@ -26,30 +26,23 @@
 
 **Green CI** (#535): done, merged upstream as #540, followed by #536 (xarray deprecations).
 
-**Low-maintenance CI**: [ready in the fork](https://github.com/Peter9192/WAM2layers/pull/2) and merged into `develop`; not upstream yet
+**Low-maintenance CI**: in `develop`; not upstream yet
 - CI installs exact versions from `uv.lock`, and actions are pinned to commit hashes. Dependabot updates both every quarter.
 - A separate monthly test uses the newest dependencies and opens an issue if it fails, so nobody has to watch it.
 - The developer guide describes the routine: at most an hour a month and an afternoon per quarter. Skipping a round breaks nothing.
 
-**Clean development setup**
-- `uv sync --extra dev` creates a fresh `.venv` for this checkout. Your current install points to your other clone, so tests here silently run the wrong code. Document this as the standard setup; plain pip keeps working.
-- Linters, my proposal: **ruff only**, replacing black, isort and flake8. One tool, one short section in `pyproject.toml`.
-- pre-commit stays, but only as the way to run ruff: the same pinned version locally (optional) and in CI (required).
-- I tried it: the formatter changes about 30 lines in 4 files, and basic lint rules give 24 findings. One formatting commit, one for lint fixes.
-- Drop mypy from the dev tools for now: it reports 21 errors and nobody runs it. Reconsider after "One simulation object".
+**Clean development setup**: in `develop`; not upstream yet
+- uv is the recommended setup, and ruff replaces black, isort and flake8. pre-commit runs it with a fixed version, also in CI.
+- [Adopt ruff's default rules](https://github.com/Peter9192/WAM2layers/issues/11).
+- To do: drop mypy from the dev tools for now. It reports 21 errors and nobody runs it. Reconsider after "One simulation object".
 
-**Docs and examples that work**
-I checked the docs. Most links work, but following the instructions literally fails in several places:
-- **Quickstart:** `wam2layers download` gets its data from the 4TU OPeNDAP server, which refused my connections on two occasions. Check whether that is the server or my network. If it is the server, look for a plain HTTP download.
-- **Interactive example:** fails with an `AttributeError`, because `import wam2layers` doesn't load `wam2layers.tracking`.
-- **Small errors:** links to `example-config.yaml` (it is `example_config.yaml`), `pip install wam2layers=3.2.2` (needs `==`), evaporation and rain in "kg m-2 s-2" (should be s-1), config names in the quickstart, and the section on the command line in `develop.md`, which describes code that is gone.
-- Run both example cases from start to finish as a new user would, and fix what fails.
-- Let the monthly test also check the links, so this stays correct without anyone watching.
+**Docs and examples that work**: mostly in `develop`; not upstream yet
+- The instructions, links and interactive example are corrected, and the monthly checks include the links.
+- The Eiffel example runs from start to finish with a local copy of the data.
+- To do: `wam2layers download` fails, because the 4TU OPeNDAP server refuses connections from both of us. Contact 4TU, or look for a plain HTTP download. Then also run the Volta example.
 
-**Vertical flux fix** (#539)
-- Apply the division by cell area only to the divergence (two expressions), add the single-column test from the issue, and update the reference data.
-- In a trial on one-day cases, total `e_track` changed by +0.25% and `p_track` by -1.4% (upper) and -3.0% (lower).
-- Check first with @mullenkamp, whom you invited to make this PR. Then propose a release.
+**Vertical flux fix** (#539): in `develop`, and waiting for review upstream as #542
+- For the Eiffel example, total `e_track` increases by 1.9%, with nearly the same pattern. Propose a release once it is merged.
 
 **Sturdier tests**
 - Compare the plotted data instead of PNGs, so a package update no longer means new reference figures. Check all output variables by parametrizing the existing tests.
@@ -63,6 +56,7 @@ I tried your idea of tracking forward and then backward, in a throwaway script:
 
 **Known bugs**, one commit each
 - NaN fluxes at zero wind, cell area on non-square grids, restart (#309), `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code.
+- `mask_with_regionmask` selects regions by position, but regions outside the data are left out first. On a regional grid it can select the wrong region, or crash.
 
 **Reliable OPeNDAP** (#506)
 - Likely cause, from the code: every hour of data opens the remote file twice and never closes it, and you found that a second open of the same file fails. The retry only catches `IndexError`, while users report `RuntimeError`.
