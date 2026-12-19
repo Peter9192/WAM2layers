@@ -18,7 +18,7 @@ uv run pre-commit run --all-files  # ruff and some small checks
 uv run --extra docs sphinx-build -nW --keep-going -b html docs docs/_build/html
 ```
 
-CI runs pytest (Python 3.11-3.13) and pre-commit with the versions in `uv.lock`; after changing dependencies, run `uv lock`. A monthly workflow tests the newest dependencies and the links in the docs.
+CI runs pytest (oldest and newest supported Python) and pre-commit with the versions in `uv.lock`; after changing dependencies, run `uv lock`. A monthly workflow tests the newest dependencies and the links in the docs.
 
 Without uv, if several checkouts exist, check that `python -c "import wam2layers; print(wam2layers.__file__)"` points at this one. Otherwise pytest silently tests the other copy; prefix commands with `PYTHONPATH=src` to force this source.
 

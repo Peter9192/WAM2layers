@@ -25,26 +25,39 @@
 ## Status on 19 December 2026
 PR numbers up to 19 are in the fork; #535 and higher are upstream.
 
-**Next:** start "Physical tests". No PRs are open in the fork.
+**Next:** start "Physical tests". #21 (current versions) is open in the fork.
 
-**Waiting upstream:** #542 (vertical flux). It needs a review, or Peter's override.
+**Waiting upstream:** all bug fixes so far, each with its own test, at Peter's request (an exception to the limit of two):
+- #543: Python 3.14 and 3.15. Best merged first, followed by release v3.3.2: on these versions, pip now silently installs a beta from 2023.
+- #544: restart. #545: last period in the figure.
+- #542: vertical flux, and #546: periodic vertical flux. Both change results, so they belong in the same release.
+- They conflict in `CHANGELOG.md`; #542 and #546 also in `calculate_fz`, and #544 and #546 in `tests/test_tracking_options.py`. Resolve this each time one is merged.
 
 **To send upstream, in this order.** Each needs Peter's approval, with at most two waiting at a time:
-1. Low-maintenance CI: branch `low-maintenance-ci`, plus commit `3187984` (CI on all PRs).
-2. Docs: #3, #4 and #5. They don't depend on anything.
-3. Tracking options, after #542: #17 (tests), then the bug fixes #18 (periodic vertical flux) and #19 (restart). #18 changes the results of global runs, so it should be in the same release as #542.
-4. Other tests: #14 and #15, then #16 (figure of the output; needs #15).
-5. Tooling, after low-maintenance CI: #8 (uv), #9 (link check), #6 (lint fixes), #12 (ruff), #13 (ruff's default rules). First ask the team about uv and ruff.
+1. "Packaging", see below.
+2. Low-maintenance CI: branch `low-maintenance-ci`, plus commit `3187984` (CI on all PRs) and #21.
+3. Docs: #3, #4 and #5. They don't depend on anything.
+4. Tests: #14, #15, and what is left of #16 and #17. Their other parts are in #544, #545 and #546.
+5. Tooling, after low-maintenance CI: #8 (uv), #9 (link check), #6 (lint fixes), #12 (ruff), #13 (ruff's default rules). First ask the team about uv and ruff. Formatting changes stay out of upstream for now.
 
 The branches were not made in this order, so expect small conflicts, for example in `CHANGELOG.md`.
 
-**Waiting for others:** the 4TU OPeNDAP server refuses connections. Peter could contact 4TU.
+**Waiting for others:** the 4TU OPeNDAP server refuses connections. Peter could contact 4TU, also about the eight corrupt days in the 0.5° data (#515).
 
 ## v3.x: no breaking changes, in this order
 
 **Green CI** (#535): done, merged upstream as #540, followed by #536 (xarray deprecations).
 
+**Current Python versions**: upstream as #543, and #21 in the fork
+- Python 3.12 or newer, without an upper limit: that limit made pip fall back to an old release.
+- CI tests the oldest and the newest version. The monthly checks use the newest, so that a new version reports itself.
+
+**Packaging**: one or two small PRs, before 18 February 2027
+- setuptools stops supporting our license notation on that date, after which a release may fail to build.
+- Declare `requests` and `geopandas`, which we import but only get through other packages. Remove the duplicate entries.
+
 **Low-maintenance CI**: in `develop`; not upstream yet
+- The monthly checks and Dependabot only work on the default branch, so they have never run. Start the checks by hand once after the merge.
 - CI installs exact versions from `uv.lock`, and actions are pinned to commit hashes. Dependabot updates both every quarter.
 - A separate monthly test uses the newest dependencies and opens an issue if it fails, so nobody has to watch it.
 - The developer guide describes the routine: at most an hour a month and an afternoon per quarter. Skipping a round breaks nothing.
@@ -52,11 +65,12 @@ The branches were not made in this order, so expect small conflicts, for example
 **Clean development setup**: in `develop`; not upstream yet
 - uv is the recommended setup, and ruff replaces black, isort and flake8. pre-commit runs it with a fixed version, also in CI.
 - ruff's default rules are used, except two that make our code less readable.
-- To do: drop mypy from the dev tools for now. It reports 21 errors and nobody runs it. Reconsider after "One simulation object".
+- To do: drop mypy from the dev tools and the developer guide for now. It reports 21 errors and nobody runs it. Reconsider after "One simulation object".
 
 **Docs and examples that work**: mostly in `develop`; not upstream yet
 - The instructions, links and interactive example are corrected, and the monthly checks include the links.
 - The Eiffel example runs from start to finish with a local copy of the data.
+- To do: the documented build command fails with 5 warnings; `wam2layers==3.2.2` can't be installed on the Python 3.13 we recommend; the CMIP section talks about ARCO-ERA5; the section on tests is outdated; the release template contains two templates.
 - To do: `wam2layers download` fails, because the 4TU OPeNDAP server refuses connections from both of us. Contact 4TU, or look for a plain HTTP download. Then also run the Volta example.
 
 **Vertical flux fix** (#539): in `develop`, and waiting for review upstream as #542
@@ -74,8 +88,13 @@ I tried your idea of tracking forward and then backward, in a throwaway script:
 - Add these two, each about 20 lines and without new helpers. Try the dateline and a resting atmosphere afterwards; skip solid-body rotation unless it turns out simple.
 
 **Known bugs**, one commit each
-- NaN fluxes at zero wind, cell area on non-square grids, `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code.
+- NaN fluxes at zero wind, cell area on non-square grids, `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code, such as `analysis/checks.py` (#384 is about this file, so ask first) and `check_advection.ipynb`, which imports a function that no longer exists.
 - `mask_with_regionmask` selects regions by position, but regions outside the data are left out first. On a regional grid it can select the wrong region, or crash.
+- If the server returns an error, both download commands save the error page as if it were data.
+- A typo in an optional setting is ignored: with `tracking_domian`, you silently get the full domain.
+- Deprecated xarray calls remain in the ERA5, CMIP and ARCO code and in the figures (#536 only fixed `io.py`).
+- ERA5 rain and evaporation are totals over the past hour, but we use them as values at that time, so they seem to be half an hour off (#360). Measure the effect before "One simulation object"; a fix changes results.
+- Small, when we are in that code anyway: #310, #395, #495.
 - `time_bnds` assumes full output periods, so it is wrong if a run starts or ends halfway a period.
 - The figure of the output probably can't find its files if the tracking period doesn't start at a multiple of `output_frequency`, and `visualize input` seems to skip the last files too (`dates[:-1]`). Both are from reading the code, not tested.
 
@@ -97,6 +116,7 @@ I tried your idea of tracking forward and then backward, in a throwaway script:
 - `sim.step(backward=True)` is possible, but reversing halfway only makes sense for pure transport. With rain and evaporation, the tracked water means something different in each direction: "came from A" or "will rain in B".
 
 **Pluggable input data**
+- First add a small CMIP test (#422): the CMIP and ARCO code is hardly tested.
 - Split `preprocess()` into compute and write. On-the-fly preprocessing then means calling the compute part from the loop.
 - CMIP7, with table and variable names as settings (#423).
 - NextGEMS: integrate on healpix, then regrid only the 2D results to lat-lon, so the solver doesn't change.
