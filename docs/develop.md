@@ -381,12 +381,14 @@ similar to using Python dataclasses, for example:
 ```python
 from dataclasses import dataclass
 
+
 @dataclass
 class Config:
     a: str
     b: int = 10
 
-config = Config(a='test')
+
+config = Config(a="test")
 print(config)
 # Config(a='test', b=10)
 
@@ -501,7 +503,7 @@ A simple example:
 
 ```py
 def add(a: int, b: int) -> float:
-   return float(a+b)
+    return float(a + b)
 ```
 The `add` function requires two arguments of the integer type, and will return a
 floating point number.

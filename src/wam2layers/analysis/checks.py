@@ -64,7 +64,7 @@ def check_nonnegative(data):
 
 def check_order_of_magnitude(data, order):
     """Check if data is within the given order of magnitude."""
-    if not data.min() >= 10 ** order and data.max() <= 10**order:
+    if not data.min() >= 10**order and data.max() <= 10**order:
         warnings.warn(
             f"Data  for {data.name}is not within the order of magnitude {order}."
         )
