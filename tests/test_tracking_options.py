@@ -43,9 +43,6 @@ def test_moving_tagging_region(tmp_path):
     np.testing.assert_allclose(result, expected, rtol=1e-5)
 
 
-@pytest.mark.xfail(
-    reason="The vertical flux is not periodic", raises=AssertionError, strict=True
-)
 def test_periodic_boundary(tmp_path):
     """On a periodic grid, it should not matter at which longitude the data starts."""
     shift = {"longitude": 15}
