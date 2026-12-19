@@ -121,19 +121,22 @@ below.
 ### Follow the style guide
 
 Try to follow the Python style guide
-([pep8](https://peps.python.org/pep-0008/)). This is where the developer tools
-come in handy:
+([pep8](https://peps.python.org/pep-0008/)). You don't have to do this by hand. We
+have configured a tool called [ruff](https://docs.astral.sh/ruff/) that formats the
+code, sorts the import statements, and warns about common mistakes such as unused
+variables. Together with a few other small checks, it is run by
+[pre-commit](https://pre-commit.com/), which makes sure that everyone uses the same
+version:
 
 ```
-# flake8 can check your code against PEP8
-flake8 .
+# check all files, and fix what can be fixed automatically
+pre-commit run --all-files
 
-# isort can automatically format import statements
-isort .
-
-# we use black for automatic formatting
-black .
+# optional: check the files you changed each time you make a commit
+pre-commit install
 ```
+
+The same checks run automatically when you open a pull request.
 
 ### Verify your changes
 
@@ -179,14 +182,6 @@ extension](https://code.visualstudio.com/docs/sourcecontrol/overview). It
 provides a more visual experience. Similarly, you could also use [Github
 desktop](https://desktop.github.com/).
 ```
-
-#### Pre-commit
-
-To help you make clean commits, we have configured this repository with pre-commit.
-This is completely optional, but we recommend you to give it a try. You can run
-pre-commit once by typing `pre-commit run` before committing some changes. If you
-like this, and you want to do it automatically with each commit, you can type
-`pre-commit install`.
 
 ### Open a (draft) pull request
 
@@ -252,7 +247,8 @@ We have automated most of this work, with three tools:
 - **Dependabot.** We have configured a tool called
   [Dependabot](https://docs.github.com/en/code-security/dependabot) that checks
   every quarter whether there are new versions of the packages in the lockfile,
-  and of the GitHub Actions that run our tests and publish our releases. If so, it
+  of the GitHub Actions that run our tests and publish our releases, and of the
+  pre-commit checks. If so, it
   opens a pull request to update them. The tests run on these pull requests like
   on any other, so you can see whether the update is safe to merge.
 - **A monthly test with the newest packages.** Because users do get the newest
