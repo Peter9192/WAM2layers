@@ -64,6 +64,8 @@ wam2layers visualize output config-eiffel.yaml
 
 `tests/test_tracking_options.py` compares two runs that should give the same result, e.g. one go versus a restart halfway. Prefer this over new reference data. Make sure such a test can't pass if the second run does nothing. Only backward tracking is covered, so check forward tracking separately.
 
+`tests/test_physics.py` has cases where we know what should happen: a round trip with constant wind, including the numerical diffusion that theory predicts, and forward versus backward tracking between two regions. Keep the theory in its own function, and compare simulated with expected values directly.
+
 If a new test finds a bug that gets its own PR, mark it with `xfail(reason=..., raises=<expected error>, strict=True)`. Without `raises`, the mark also hides mistakes in the test. The PR that fixes the bug removes the mark.
 
 Before trusting a new test, check that it fails for the right reason: without the fix, or after breaking the code on purpose.
@@ -87,4 +89,5 @@ Work is prepared in a fork (`Peter9192/WAM2layers`) and goes to `WAM2layers/WAM2
 - Opening, changing or merging anything upstream, or pushing to a contributor's branch, needs explicit approval.
 - Fork PRs go to `develop`, never to `main` or to the branch of another PR. If one depends on another, wait until that one is merged (check this with `gh pr view`). CI runs on every PR, whatever its target.
 - Issues are enabled in the fork, for discussing choices before they go upstream. "Closes #" doesn't work there, because `develop` is not the default branch.
+- Code in the documentation runs when it is built (see `docs/numerical_diffusion.md`). Read the Docs is about five times slower than a laptop, so check the preview of the PR.
 - Documentation for developers is explanatory and conversational, like the rest of `docs/develop.md`.

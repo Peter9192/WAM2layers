@@ -23,9 +23,14 @@
 - Commits either keep results identical or change them on purpose, never both.
 
 ## Status on 19 December 2026
-PR numbers up to 19 are in the fork; #535 and higher are upstream.
+PR numbers up to 25 are in the fork; #535 and higher are upstream. Open issues have lower numbers and are upstream too.
 
-**Next:** the rest of "Known bugs". Waiting for review in the fork: #24 (test of the numerical diffusion) and #25 (docs page with a movie).
+**Start here next time**
+1. Check for news upstream: reviews of #542 to #547, and Ruud's reaction to #548. After each merge: sync `main`, merge it into `develop`, and resolve the conflicts in the other PRs.
+2. Peter: answer mullenkamp, who wants to approve #542 and asks how. Their approval may not count for the required review, because that usually takes write access.
+3. Continue with "Known bugs", starting with those that can silently give wrong results: the cell area on non-square grids, ignored typos in the config, and dew in CMIP.
+
+Nothing is waiting for review in the fork. All tests pass on `develop`.
 
 **Waiting upstream:** all bug fixes so far, each with its own test, at Peter's request (an exception to the limit of two):
 - #543: Python 3.14 and 3.15. Best merged first, followed by release v3.3.2: on these versions, pip now silently installs a beta from 2023.
@@ -37,7 +42,7 @@ PR numbers up to 19 are in the fork; #535 and higher are upstream.
 1. "Packaging", see below.
 2. Low-maintenance CI: branch `low-maintenance-ci`, plus commit `3187984` (CI on all PRs) and #21 (current versions).
 3. Docs: #3, #4 and #5. Wait until some of the bug fixes are merged. They don't depend on anything.
-4. Tests: #14, #15, and what is left of #16 and #17. Their other parts are in #544, #545 and #546. Then #22 and #24, which need #542.
+4. Tests: #14, #15, and what is left of #16 and #17. Their other parts are in #544, #545 and #546. Then #22 and #24 together, which need #542; the docstring in #24 refers to the docs page in #548.
 5. Tooling, after low-maintenance CI: #8 (uv), #9 (link check), #6 (lint fixes), #12 (ruff), #13 (ruff's default rules). First ask the team about uv and ruff. Formatting changes stay out of upstream for now.
 
 The branches were not made in this order, so expect small conflicts, for example in `CHANGELOG.md`.
@@ -48,7 +53,7 @@ The branches were not made in this order, so expect small conflicts, for example
 
 **Green CI** (#535): done, merged upstream as #540, followed by #536 (xarray deprecations).
 
-**Current Python versions**: upstream as #543, and #21 in the fork
+**Current Python versions**: in `develop`, and waiting for review upstream as #543
 - Python 3.12 or newer, without an upper limit: that limit made pip fall back to an old release.
 - CI tests the oldest and the newest version. The monthly checks use the newest, so that a new version reports itself.
 
@@ -85,12 +90,15 @@ The branches were not made in this order, so expect small conflicts, for example
 - A round trip with constant wind, and a comparison of forward and backward tracking between two regions. They notice most deliberate errors in the model, and the regression tests notice the others.
 - Skipped: the dateline is covered by the test for periodic boundaries, and solid-body rotation adds little. An atmosphere at rest led to #23.
 
-**Numerical diffusion**
+**Numerical diffusion**: in `develop`; the docs page is upstream as draft #548, for feedback from Ruud
 - The round trip shows how much the upwind scheme smears out the moisture. Each step moves a fraction C (the Courant number) of the moisture to the next cell, which is a random walk. In a script, the spread matches that theory within 1.5%: per step, the variance grows by C(1-C)dx² in x and in y, and the covariance by -CxCy dx dy.
 - So it is directional. With wind along the grid, moisture only spreads along the wind: 137 km after one day, for 10 m/s, 0.25° and steps of 600 s. With diagonal wind it spreads in all directions, and most across the wind. Tracking back adds the same amount again, instead of undoing it.
 - It decreases with a finer grid, and increases slightly with a smaller timestep.
-- #24 in the fork: the round trip test checks the spread against the theory, and allows 3%.
-- #25 in the fork, and draft #548 upstream for feedback from Ruud: a docs page with a movie, which is made when the docs are built. The page on the simulation ("One simulation object") can be made in the same way.
+- The round trip test checks the spread against this theory (#24). The docs page explains it with a movie, which is made when the docs are built (#25). The page on the simulation ("One simulation object") can be made in the same way.
+- Idea from Peter: give an estimate for a real experiment in the log, e.g. "numerical diffusion so far: about 300 km". In each step, calculate C(1-C)dx² and C(1-C)dy² from the fluxes and states, average them over the tracked moisture, and add them up; the square root is a distance. Moisture that is tagged later has had less time to spread, so the average needs some thought.
+  - Try it in a script first, on the Eiffel example. Compare it with the difference between runs with another timestep, and on a coarser grid.
+  - It only includes the numerical scheme, so the message must say so. Differences in wind and the vertical mixing (`kvf`) also spread the moisture.
+  - The same numbers could give the suggested timestep in the log (#395).
 - Not covered yet: wind that varies in space and time, and the extra spread through vertical mixing. Use this as the yardstick for a second numerical scheme (#262), and for advice on the timestep (#141).
 
 **Known bugs**, one commit each
