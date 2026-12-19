@@ -14,10 +14,8 @@ from wam2layers.tracking.io import (
     load_data,
     load_tagging_region,
     output_path,
-    write_output,
 )
 from wam2layers.tracking.shared import initialize_tagging_region
-from wam2layers.utils.grid import get_boundary, get_grid_info
 
 logger = logging.getLogger(__name__)
 
