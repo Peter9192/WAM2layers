@@ -26,7 +26,7 @@
 ## Status on 20 December 2026
 PR numbers up to 25 are in the fork; #535 and higher are upstream. Open issues have lower numbers and are upstream too.
 
-**Start here next time:** continue with "Trailblazing" below. The status upstream was last checked on 19 December.
+**Start here next time:** the third round of "Trailblazing" below: more layers. The status upstream was last checked on 20 December: mullenkamp approved #542 after checking it locally (it may not count for the required review, as they have no write access); no other news on #542 to #548.
 
 **When we go back to clean PRs**
 1. Check for news upstream: reviews of #542 to #547, and Ruud's reaction to #548. After each merge: sync `main`, merge it into `develop`, and resolve the conflicts in the other PRs.
@@ -57,14 +57,21 @@ The branch `trailblaze` (draft #26 in the fork) tries out most of this plan. `tr
 - Try every item far enough to know if it works, what it costs and what it looks like. Write down roadblocks, measurements and choices for Peter in `FINDINGS.md`.
 - A negative result is fine: say so and go on.
 
-**Next round, in this order**
-1. `State`, `Forcing` and one complete `step`: "One simulation object".
-2. Time and memory per part, for every run: "Profiling". Use it for the items after it.
-3. Stabilisation, with a global case: "Stabilisation".
-4. Tests for what no test notices now: "Sturdier tests".
-5. Input checks, config and regions: the sections with these names.
-6. `wam2layers animate`, then a prototype of the GUI: "Movie and GUI".
-7. JAX in a full run, on CPU and GPU. Then a small Rust version of `step`, to compare: "Faster solver".
+The first two rounds are done; the second is reported at the top of `trailblaze/FINDINGS.md`, with a target structure and a list of 15 clean PRs. Don't rewrite the v3.x section below around that list yet: that waits until the target is clear, layers included.
+
+**Third round: an n-layer core, with a two-layer wrapper**
+Goal: find out whether the solver can work with any number of layers, so that a two-layer and an n-layer command share everything except the output format. Peter: always a layer dimension internally, no `fx_lower` and so on; but it is a big step away from the original code, so it is not yet decided that we want it upstream.
+- Core: every array with layers is [L, M, N], and L is never written in the code. fz lives on the L-1 interfaces between layers, like the face fluxes horizontally.
+- `calculate_fz`: a cumulative sum of the residuals from the bottom layer up, distributing the closure error over the layers by their moisture, as now.
+- Vertical transport: an upwind flux and dispersion per interface, then the difference along the layer axis, with zero flux at the surface and at the top.
+- Limit on fz: per interface, from the two adjacent layers.
+- Excess moisture in `move`: pushed up through the column, then down. Find the simplest rule that keeps moisture conserved.
+- First check: with two layers, the results are identical to today, in a separate commit.
+- Internally, `State` and the output always have a `layer` dimension. Only the two-layer wrapper (files, output, plots) turns it into the names used now (`_lower`, `_upper`), so the current CLI and file formats stay as they are.
+- Preprocessing: integrate into layers between a list of boundaries (fractions of surface pressure), on the fly from the raw Eiffel model levels.
+- A trailblaze command, or script, for n layers that writes the layer dimension.
+- Experiment: Eiffel with 2, 3, 5 and 10 layers. How far does `e_track` move from two layers, does it converge, what does it cost, how often does the limit on fz act, and what to do with `kvf` for thin layers?
+- Write down in `FINDINGS.md`: how much code changes, whether the core became simpler, and whether an n-layer option is worth a PR, or should stay a branch.
 
 **Done when** we can describe the target: the structure of the code, which of these ideas we keep, and a list of clean PRs to get there. Then rewrite this plan around that list.
 
