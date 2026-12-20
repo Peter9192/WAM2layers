@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 import cftime
 import pytest
@@ -55,6 +56,19 @@ def test_check_date_order_invalid_preprocess():
         match="preprocess_end_date should be later than preprocess_start_date",
     ):
         config.preprocess_end_date = cftime.DatetimeGregorian(2022, 7, 30)
+
+
+@pytest.mark.parametrize("config_file", [EXAMPLE_CONFIG, TEST_CONFIG])
+def test_warn_about_typo(config_file, tmp_path, caplog):
+    """A typo in an optional setting should not go unnoticed."""
+    Config.from_yaml(config_file)
+    assert "unknown setting" not in caplog.text
+
+    config_with_typo = tmp_path / "config.yaml"
+    original = Path(config_file).read_text()
+    config_with_typo.write_text(original + "\ntracking_domian: [0, 50, 10, 55]")
+    Config.from_yaml(config_with_typo)
+    assert "unknown setting 'tracking_domian'" in caplog.text
 
 
 @pytest.mark.parametrize("value", ["all", "All"])

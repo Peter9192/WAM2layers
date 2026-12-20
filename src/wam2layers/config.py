@@ -542,6 +542,14 @@ class Config(BaseModel):
         return path
 
     @model_validator(mode="before")
+    @classmethod
+    def warn_about_unknown_settings(cls, settings):
+        """A typo in an optional setting would otherwise go unnoticed."""
+        for name in settings.keys() - cls.model_fields.keys():
+            logger.warning(f"Ignoring unknown setting '{name}' in the configuration.")
+        return settings
+
+    @model_validator(mode="before")
     def convert_dates(self: dict[str, str]):
         # Before validator: calendar entry might be missing.
         if "calendar" not in self:
