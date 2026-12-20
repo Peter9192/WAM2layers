@@ -261,7 +261,7 @@ def write_output(
     add_time_bounds(output, t, config)
     output.attrs = get_main_attrs(output.attrs, config)
 
-    comp = dict(zlib=True, complevel=8)
+    comp = dict(zlib=True, complevel=1)
     encoding = {var: comp for var in output.data_vars}
     time_encoding = {"units": "seconds since 1900-01-01"}  # TODO: check cftime output
     encoding["time"] = time_encoding

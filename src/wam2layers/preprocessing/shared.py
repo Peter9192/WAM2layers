@@ -247,7 +247,7 @@ def preprocess(
 
         with profile("writing"):
             if is_new_day:
-                comp = dict(zlib=True, complevel=8)
+                comp = dict(zlib=True, complevel=1)
                 encoding = {var: comp for var in ds.data_vars}
                 time_encoding = {"units": "seconds since 1900-01-01"}
                 encoding["time"] = time_encoding
