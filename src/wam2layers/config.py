@@ -435,6 +435,25 @@ class Config(BaseModel):
 
     """
 
+    strict_input_checks: bool = True
+    """Whether to stop if the preprocessed data has the wrong structure.
+
+    Before tracking, WAM2layers checks that the preprocessed data has all variables,
+    that latitude decreases, longitude increases, both have equal steps, and that there
+    are no missing values. If not, it stops with an error, because the results would
+    probably be wrong. Unusual values, such as more than 100 kg m-2 of moisture in a
+    layer, only give a warning.
+
+    Set this to false to continue anyway, with a warning, for example if you are sure
+    that your data is right.
+
+    For example:
+
+    .. code-block:: yaml
+
+        strict_input_checks: false
+    """
+
     level_layer_boundary: int = 111
     """Which level to use for the layer boundary.
 

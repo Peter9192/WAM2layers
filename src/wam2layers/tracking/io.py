@@ -8,6 +8,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers import __version__
+from wam2layers.checks import check_input
 from wam2layers.config import BoundingBox, Config
 from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.reference.variables import DATA_ATTRIBUTES
@@ -132,13 +133,7 @@ class InputData:
             domain = self.config.tracking_domain
             self.day = load_day(filename, str(domain) if domain else None)
             self.filename = filename
-            if self.day.latitude[0] < self.day.latitude[-1]:
-                raise ValueError(
-                    f"Latitude should be decreasing, but it is increasing in {filename}. "
-                    "Please preprocess your data again with the current version of "
-                    "WAM2layers. Earlier results for this data are wrong, because "
-                    "moisture moved north instead of south and vice versa."
-                )
+            check_input(self.day, filename, self.config.strict_input_checks)
         return self.day.sel(time=t).drop_vars("time")
 
     def at(self, t: CfDateTime, *names: str) -> list[np.ndarray]:

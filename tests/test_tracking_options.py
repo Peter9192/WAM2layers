@@ -74,7 +74,7 @@ def test_latitude_order(tmp_path):
     """With increasing latitude, moisture would move in the wrong direction."""
     ds = xr.open_dataset(INPUT_DIR / INPUT_FILE).sortby("latitude")
     ds.to_netcdf(tmp_path / INPUT_FILE)
-    with pytest.raises(ValueError, match="Latitude should be decreasing"):
+    with pytest.raises(ValueError, match="latitude should be decreasing"):
         track(tmp_path / "output", preprocessed_data_folder=str(tmp_path))
 
 

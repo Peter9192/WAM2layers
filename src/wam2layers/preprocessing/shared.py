@@ -8,6 +8,7 @@ from typing import Literal
 
 import xarray as xr
 
+from wam2layers.checks import check_input
 from wam2layers.config import Config
 from wam2layers.preprocessing import arco, cmip, era5, logger
 from wam2layers.preprocessing.input_validation import validate_input
@@ -240,6 +241,8 @@ def preprocess(
             input_data.load()
         with profile("calculating"):
             ds = integrate_two_layers(input_data, attrs, config).load()
+            source = f"the preprocessed data for {datetime}"
+            check_input(ds, source, config.strict_input_checks)
 
         # Save preprocessed data
         filename = f"{datetime.strftime('%Y-%m-%d')}_fluxes_storages.nc"
