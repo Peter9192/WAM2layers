@@ -29,7 +29,10 @@ project = "WAM2layers"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "**.ipynb_checkpoints"]
 nitpicky = True
 # types in config.py that have no page to link to
-nitpick_ignore_regex = [("py:class", r"(cftime|pydantic|pathlib|wam2layers)\..*|file")]
+nitpick_ignore_regex = [
+    ("py:class", r"(cftime|pydantic|pathlib|wam2layers|xarray)\..*|file"),
+    ("py:obj", r"typing\.Annotated\[.*"),  # the dates in config.py
+]
 
 html_theme = "sphinx_rtd_theme"
 
