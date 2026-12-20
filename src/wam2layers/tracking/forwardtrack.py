@@ -8,10 +8,8 @@ from xarray.core.coordinates import DatasetCoordinates
 from wam2layers.config import Config
 from wam2layers.tracking.core import (
     calculate_fz,
-    horizontal_advection,
     stabilize_fluxes,
-    vertical_advection,
-    vertical_dispersion,
+    step,
 )
 from wam2layers.tracking.io import (
     load_data,
@@ -21,7 +19,7 @@ from wam2layers.tracking.io import (
 )
 from wam2layers.tracking.shared import initialize_tagging_region, initialize_time
 from wam2layers.utils.calendar import cftime_from_timestamp, round_cftime
-from wam2layers.utils.grid import get_boundary, get_grid_info, stagger_x, stagger_y
+from wam2layers.utils.grid import get_grid_info, stagger_x, stagger_y
 from wam2layers.utils.profiling import ProgressTracker
 
 logger = logging.getLogger(__name__)
@@ -37,81 +35,41 @@ def forwardtrack(
 ):
     a, dy, dx = get_grid_info(F)
 
-    # Unpack input data
-    fx_upper = stagger_x(F["fx_upper"].values, config.periodic_boundary)
-    fy_upper = stagger_y(F["fy_upper"].values, config.periodic_boundary)
-    fx_lower = stagger_x(F["fx_lower"].values, config.periodic_boundary)
-    fy_lower = stagger_y(F["fy_lower"].values, config.periodic_boundary)
-    evap = F["evap"].values
-    precip = F["precip"].values
-    f_vert = F["f_vert"].values
-    s_upper = S0["s_upper"].values
-    s_lower = S0["s_lower"].values
+    bc = config.periodic_boundary
+    layers = ["lower", "upper"]
+    s_track = np.array([output[f"s_track_{i}_restart"] for i in layers])
+    s0 = np.array([S0[f"s_{i}"] for i in layers])
+    s1 = np.array([S1[f"s_{i}"] for i in layers])
+    fx = np.array([stagger_x(F[f"fx_{i}"].values, bc) for i in layers])
+    fy = np.array([stagger_y(F[f"fy_{i}"].values, bc) for i in layers])
+    fz = F["f_vert"].values
 
-    s_track_upper = output["s_track_upper_restart"].values
-    s_track_lower = output["s_track_lower_restart"].values
+    # All moisture evaporates from the lower layer, and rain comes from both
+    evap = np.array([F["evap"], 0 * F["evap"]])
+    precip = F["precip"].values * s0 / s0.sum(axis=0)
 
-    # Short name for often used expressions
-    precip_lower = precip * s_lower / (s_upper + s_lower)
-    precip_upper = precip * s_upper / (s_upper + s_lower)
-    s_track_relative_lower = np.minimum(s_track_lower / s_lower, 1.0)
-    s_track_relative_upper = np.minimum(s_track_upper / s_upper, 1.0)
-
-    bc = config.periodic_boundary  # boundary condition True/False
-    # TODO: apply terms in successive steps instead of all at once?
-    s_track_lower += config.timestep * (
-        horizontal_advection(s_track_relative_lower, fx_lower, fy_lower, bc)
-        / a[:, None]
-        + vertical_advection(f_vert, s_track_relative_lower, s_track_relative_upper)
-        + vertical_dispersion(
-            f_vert, s_track_relative_lower, s_track_relative_upper, config.kvf
-        )
-        + region * evap
-        - precip_lower * s_track_relative_lower
+    tagged = np.asarray(region) * evap
+    s_track, tracked, losses, gains = step(
+        s_track,
+        s0,
+        s1,
+        fx,
+        fy,
+        fz,
+        tagged,
+        precip,
+        a[:, None],
+        config.timestep,
+        config.kvf,
+        bc,
     )
-
-    s_track_upper += config.timestep * (
-        horizontal_advection(s_track_relative_upper, fx_upper, fy_upper, bc)
-        / a[:, None]
-        - vertical_advection(f_vert, s_track_relative_lower, s_track_relative_upper)
-        - vertical_dispersion(
-            f_vert, s_track_relative_lower, s_track_relative_upper, config.kvf
-        )
-        - precip_upper * s_track_relative_upper
-    )
-
-    # Remove boundary transport from s_track and bookkeep losses
-    boundary = get_boundary(s_track_upper, periodic=config.periodic_boundary)
-    losses = np.where(boundary, (s_track_upper + s_track_lower), 0)
-    s_track_upper = xr.where(boundary, 0, s_track_upper)
-    s_track_lower = xr.where(boundary, 0, s_track_lower)
-
-    # lower and upper: redistribute unaccounted water that is otherwise lost from the sytem
-    overshoot_lower = np.maximum(0, s_track_lower - S1["s_lower"])
-    overshoot_upper = np.maximum(0, s_track_upper - S1["s_upper"])
-    s_track_lower = s_track_lower - overshoot_lower + overshoot_upper
-    s_track_upper = s_track_upper - overshoot_upper + overshoot_lower
-
-    # account for negative storages that are set to zero: "numerically gained water"
-    gains_lower = np.where(s_track_lower < 0, -s_track_lower, 0)
-    gains_upper = np.where(s_track_upper < 0, -s_track_upper, 0)
-    gains = gains_lower + gains_upper
-    s_track_lower = np.maximum(s_track_lower, 0)
-    s_track_upper = np.maximum(s_track_upper, 0)
-
-    # At this point the storages could still be overfull internally, thus stabilize and assign internal losses
-    losses_lower = np.maximum(0, s_track_lower - S1["s_lower"])
-    losses_upper = np.maximum(0, s_track_upper - S1["s_upper"])
-    losses += losses_lower + losses_upper
-    s_track_lower = np.minimum(s_track_lower, S1["s_lower"])
-    s_track_upper = np.minimum(s_track_upper, S1["s_upper"])
 
     # Update output fields
-    output["tagged_evap"] += region * evap * config.timestep
-    output["p_track_lower"] += precip_lower * s_track_relative_lower * config.timestep
-    output["p_track_upper"] += precip_upper * s_track_relative_upper * config.timestep
-    output["s_track_lower_restart"].values = s_track_lower
-    output["s_track_upper_restart"].values = s_track_upper
+    output["tagged_evap"] += region * F["evap"].values * config.timestep
+    output["p_track_lower"] += tracked[0]
+    output["p_track_upper"] += tracked[1]
+    output["s_track_lower_restart"].values = s_track[0]
+    output["s_track_upper_restart"].values = s_track[1]
     output["losses"] += losses
     output["gains"] += gains
 

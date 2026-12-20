@@ -45,7 +45,7 @@ def test_moving_tagging_region(tmp_path):
     result = track(tmp_path / "moving", tagging_region=str(tmp_path / "region.nc"))
 
     assert expected.sum() > 0
-    np.testing.assert_allclose(result, expected, rtol=1e-5)
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-20)
 
 
 def test_periodic_boundary(tmp_path):

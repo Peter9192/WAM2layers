@@ -3,7 +3,7 @@ from functools import partial
 import numpy as np
 
 from wam2layers.config import Config
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.utils.grid import get_boundary, get_grid_info
 from wam2layers.utils.profiling import ProgressTracker
 
 # Functions to pad boundaries of arrays
@@ -256,3 +256,70 @@ def calculate_fz(F, S0, S1, dt, kvf, periodic_x=False):
 
     # Reinstate the sign and convert accumulation back to flux
     return np.sign(fz) * fz_stable / dt
+
+
+def step(
+    s_track, s_start, s_end, fx, fy, fz, source, sink, area, dt, kvf, periodic_x=False
+):
+    """Move the tracked moisture one timestep, forward or backward in time.
+
+    The change in tracked moisture is the sum of horizontal transport, exchange
+    between the layers, newly tagged moisture (source) and moisture that leaves the
+    atmosphere (sink). Transport and sink are proportional to the fraction of the
+    moisture that is tracked.
+
+    Tracking backward is the same calculation as tracking forward, except that all
+    fluxes change sign, and that rain and evaporation trade places: backward, rain is
+    the source and evaporation the sink.
+
+    The first dimension of most arguments is the layer: lower, then upper.
+
+    Arguments:
+        s_track: tracked moisture at the start of the step, [2, M, N]
+        s_start: total moisture at the start of the step, [2, M, N]
+        s_end: total moisture at the end of the step, [2, M, N]
+        fx: eastward flux through the cell interfaces, see horizontal_advection
+        fy: northward flux through the cell interfaces, see horizontal_advection
+        fz: downward flux between the layers, [M, N]
+        source: moisture added to the tracked moisture, per second, [2, M, N]
+        sink: all moisture leaving the atmosphere, per second, [2, M, N]
+        area: area of the grid cells, [M, 1]
+        dt: timestep in seconds
+        kvf: net to gross vertical flux multiplication parameter
+        periodic_x: whether the grid is periodic in the x direction
+
+    Returns:
+        s_track: tracked moisture at the end of the step, [2, M, N]
+        tracked: tracked moisture that left the atmosphere, [2, M, N]
+        losses: moisture that crossed the boundary or didn't fit in the column, [M, N]
+        gains: moisture added to prevent negative values, [M, N]
+    """
+    fraction = np.minimum(s_track / s_start, 1.0)
+
+    transport = [
+        horizontal_advection(*layer, periodic_x) for layer in zip(fraction, fx, fy)
+    ]
+    down = vertical_advection(fz, *fraction) + vertical_dispersion(fz, *fraction, kvf)
+    exchange = [down, -down]
+    tracked = dt * sink * fraction
+    s_track = s_track + dt * (np.array(transport) / area + exchange + source) - tracked
+
+    # Moisture that reaches the boundary has left the domain
+    boundary = get_boundary(fz, periodic=periodic_x)
+    losses = np.where(boundary, s_track.sum(axis=0), 0)
+    s_track = np.where(boundary, 0, s_track)
+
+    # There can't be more tracked moisture than total moisture. Move the excess to the
+    # other layer.
+    excess = np.maximum(s_track - s_end, 0)
+    s_track = s_track - excess + excess[::-1]
+
+    # Set negative values to zero
+    gains = np.maximum(-s_track, 0).sum(axis=0)
+    s_track = np.maximum(s_track, 0)
+
+    # Remove what still doesn't fit
+    losses += np.maximum(s_track - s_end, 0).sum(axis=0)
+    s_track = np.minimum(s_track, s_end)
+
+    return s_track, tracked, losses, gains
