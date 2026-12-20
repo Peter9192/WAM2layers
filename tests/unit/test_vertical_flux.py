@@ -31,3 +31,26 @@ def test_no_vertical_flux_if_column_is_in_balance(precip, evap):
     )
 
     np.testing.assert_allclose(fz, 0, atol=1e-12)
+
+
+def test_vertical_flux_is_limited():
+    """The gross vertical flux can at most empty the layer with the least moisture.
+
+    Here 8 kg/m2 moves down during the step, but the layers hold 5 and 6 on average.
+    With kvf = 3, the gross flux is 4 times the net flux, so the net flux is limited
+    to 5 / 4.
+    """
+    uniform = np.ones((3, 3))
+    no_wind = np.zeros((2, 3, 3))
+    fz = calculate_fz(
+        fx=no_wind,
+        fy=no_wind,
+        s0=np.array([1 * uniform, 10 * uniform]),
+        s1=np.array([9 * uniform, 2 * uniform]),
+        precip=0 * uniform,
+        evap=0 * uniform,
+        area=1,
+        dt=TIMESTEP,
+        kvf=3,
+    )
+    np.testing.assert_allclose(fz * TIMESTEP, 5 / 4)

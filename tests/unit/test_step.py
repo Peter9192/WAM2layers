@@ -34,3 +34,34 @@ def test_mass_balance():
     before = s_track.sum() + source.sum() + gains.sum()
     after = new_s_track.sum() + tracked.sum() + losses.sum()
     np.testing.assert_allclose(after, before)
+
+
+def test_excess_moves_to_the_other_layer():
+    """If a layer has more tracked than total moisture, the excess goes to the other.
+
+    Only what doesn't fit in either layer is lost.
+    """
+    shape = (2, 5, 5)
+    s_total = np.full(shape, 10.0)
+    s_track = np.zeros(shape)
+    s_track[0, 2, 2], s_track[1, 2, 3] = 12, 15  # 2 too much below, 5 too much above
+    s_track[0, 2, 3] = 8  # 2 of the excess fits below
+
+    new_s_track, _, losses, gains = move(
+        s_track,
+        s_total,
+        s_total,
+        fx=np.zeros((2, 3, 4)),
+        fy=np.zeros((2, 4, 3)),
+        fz=np.zeros(shape[1:]),
+        source=0,
+        sink=0,
+        grid=Grid(area=1, dx=1, dy=1, periodic=False),
+        dt=1,
+        kvf=3,
+    )
+
+    np.testing.assert_allclose(new_s_track[:, 2, 2], [10, 2])
+    np.testing.assert_allclose(new_s_track[:, 2, 3], [10, 10])
+    np.testing.assert_allclose(losses[2, 2:4], [0, 3])
+    np.testing.assert_allclose(gains, 0)
