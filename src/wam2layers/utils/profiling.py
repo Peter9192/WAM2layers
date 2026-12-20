@@ -1,8 +1,16 @@
 import logging
+import sys
 import time
+from collections import defaultdict
+from contextlib import contextmanager
 
 import numpy as np
 import psutil
+
+try:
+    import resource
+except ImportError:  # Windows
+    resource = None
 import xarray as xr
 
 from wam2layers.config import Config
@@ -11,25 +19,55 @@ from wam2layers.utils.grid import get_boundary
 logger = logging.getLogger(__name__)
 
 
+def peak_memory() -> float:
+    """Return the most memory that this process has used so far, in MB."""
+    if sys.platform == "win32":
+        return psutil.Process().memory_info().peak_wset / 1e6
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak / 1e6 if sys.platform == "darwin" else peak / 1e3  # bytes or kB
+
+
 class Profiler:
+    """Measure how much time and memory each part of a run takes.
+
+    For example:
+
+        profile = Profiler()
+        with profile("reading"):
+            ...
+        logger.info(profile.summary())
+    """
+
     def __init__(self):
-        self.t0 = time.time()
-        self.mem0 = self._current_memory()
+        self.start = time.perf_counter()
+        self.memory_at_start = peak_memory()
+        self.seconds = defaultdict(float)
+        self.memory = defaultdict(float)  # how much the peak grew during each part
 
-    def __call__(self):
-        """Report memory and time increments."""
-        dt = round((time.time() - self.t0), 2)
-        dmem = self._current_memory() - self.mem0
-        # self.t0 = time.time()
-        # self.mem0 = self._current_memory()
-        return dt, dmem
+    @contextmanager
+    def __call__(self, part: str):
+        start, memory = time.perf_counter(), peak_memory()
+        yield
+        self.seconds[part] += time.perf_counter() - start
+        self.memory[part] += peak_memory() - memory
 
-    def _current_memory(self):
-        return psutil.Process().memory_info().rss / (1024 * 1024)
+    @property
+    def elapsed(self) -> float:
+        return time.perf_counter() - self.start
+
+    def summary(self) -> str:
+        other = self.elapsed - sum(self.seconds.values())
+        times = [f"{part} {s:.1f} s" for part, s in self.seconds.items()]
+        growth = [f"{part} +{mb:.0f} MB" for part, mb in self.memory.items() if mb]
+        return (
+            f"Time: {', '.join(times)}, other {other:.1f} s. "
+            f"Peak memory: {peak_memory():.0f} MB "
+            f"(at the start {self.memory_at_start:.0f} MB; {', '.join(growth) or '-'})."
+        )
 
 
 class ProgressTracker:
-    def __init__(self, output, direction="backward", periodic_x=False):
+    def __init__(self, output, profile, direction="backward", periodic_x=False):
         """Keep track of tagged and tracked moisture."""
         self.tagged, self.tracked = {
             "backward": (["tagged_precip"], ["e_track"]),
@@ -38,7 +76,7 @@ class ProgressTracker:
         self.periodic_x = periodic_x
         self.totals = {"tagged": self.in_atmosphere(output)}  # 0, unless we restart
         self.totals |= dict.fromkeys(["tracked", "boundary", "lost", "gained"], 0)
-        self.profile = Profiler()
+        self.profile = profile
         self.stability_correction_previous_grid = 0.0
         self.stability_correction_previous_factor = 1.0
 
@@ -75,8 +113,6 @@ class ProgressTracker:
             - percentage["gained"]
         )
 
-        time, memory = self.profile()
-
         logger.info(
             f"{t} - "
             f"Tracked moisture: {percentage['tracked']:.2f}%. "
@@ -85,7 +121,7 @@ class ProgressTracker:
             f"Lost moisture: {percentage['lost']:.2f}%. "
             f"Gained moisture: {percentage['gained']:.2f}%. "
             f"Tagging closure: {closure:.2f}%. "
-            f"Time since start: {time}s, RAM: {memory:.2f} MB"
+            f"Time since start: {self.profile.elapsed:.0f} s."
         )
 
     def track_stability_correction(

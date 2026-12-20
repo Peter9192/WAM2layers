@@ -20,6 +20,7 @@ from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
+from wam2layers.utils.profiling import Profiler
 
 
 def get_input_dates(config: Config) -> xr.CFTimeIndex:
@@ -125,19 +126,20 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
         # We can speed up preprocessing by processing days of data in parallel:
         parallel_preprocess(day_groups, data_source, config)
     else:  # Process the data sequentially
+        profile = Profiler()
         for datetimes in day_groups.values():
-            preprocess(datetimes, data_source, config)
+            preprocess(datetimes, data_source, config, profile)
+        logger.info(f"Preprocessing complete. {profile.summary()}")
 
 
 def integrate_two_layers(
-    datetime: CfDateTime, data_source: Literal["ERA5", "CMIP", "ARCO"], config: Config
+    input_data: xr.Dataset, input_data_attrs: dict, config: Config
 ) -> xr.Dataset:
-    """Load the input data for one time, and integrate it vertically into two layers.
+    """Integrate the input data for one time vertically into two layers.
 
     Returns:
         Dataset with the states, the fluxes, rain and evaporation
     """
-    input_data, input_data_attrs = get_input_data(datetime, config, data_source)
     surface_data = input_data.drop_dims("level")
     level_data = input_data.drop_vars(surface_data.data_vars)
 
@@ -220,6 +222,7 @@ def preprocess(
     datetimes: xr.CFTimeIndex,
     data_source: Literal["ERA5", "CMIP", "ARCO"],
     config: Config,
+    profile: Profiler,
 ):
     """Preprocess one day of input data and write it to a file.
 
@@ -227,27 +230,33 @@ def preprocess(
         datetimes: Which datetimes have to be extracted.
         data_source: The name of the data source ("ERA5", "CMIP" or "ARCO")
         config: The WAM2layers configuration
+        profile: measures the time and memory of reading, calculating and writing
     """
     for i, datetime in enumerate(datetimes):
         is_new_day = i == 0
         logger.info(datetime)
-        ds = integrate_two_layers(datetime, data_source, config)
+        with profile("reading"):
+            input_data, attrs = get_input_data(datetime, config, data_source)
+            input_data.load()
+        with profile("calculating"):
+            ds = integrate_two_layers(input_data, attrs, config).load()
 
         # Save preprocessed data
         filename = f"{datetime.strftime('%Y-%m-%d')}_fluxes_storages.nc"
         output_path = config.preprocessed_data_folder / filename
 
-        if is_new_day:
-            comp = dict(zlib=True, complevel=8)
-            encoding = {var: comp for var in ds.data_vars}
-            time_encoding = {"units": "seconds since 1900-01-01"}
-            encoding["time"] = time_encoding
-            ds.to_netcdf(
-                output_path, unlimited_dims=["time"], mode="w", encoding=encoding
-            )
+        with profile("writing"):
+            if is_new_day:
+                comp = dict(zlib=True, complevel=8)
+                encoding = {var: comp for var in ds.data_vars}
+                time_encoding = {"units": "seconds since 1900-01-01"}
+                encoding["time"] = time_encoding
+                ds.to_netcdf(
+                    output_path, unlimited_dims=["time"], mode="w", encoding=encoding
+                )
 
-        else:
-            append_to_netcdf(output_path, ds, expanding_dim="time")
+            else:
+                append_to_netcdf(output_path, ds, expanding_dim="time")
 
 
 def group_timestamps_by_day(daterange: xr.CFTimeIndex) -> dict[int, xr.CFTimeIndex]:
@@ -278,7 +287,7 @@ def parallel_preprocess(
     up preprocessing significantly.
     """
     pool = Pool(config.parallel_processes)
-    args = product(day_groups.values(), (data_source,), (config,))
+    args = product(day_groups.values(), (data_source,), (config,), (Profiler(),))
     pool.starmap(preprocess, args)
 
 

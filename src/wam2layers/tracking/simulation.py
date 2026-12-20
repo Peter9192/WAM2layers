@@ -15,7 +15,7 @@ from wam2layers.tracking.io import (
     write_output,
 )
 from wam2layers.utils.calendar import round_cftime
-from wam2layers.utils.profiling import ProgressTracker
+from wam2layers.utils.profiling import Profiler, ProgressTracker
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,7 @@ class Simulation:
             self.time, self.end = config.tracking_end_date, config.tracking_start_date
         else:
             self.time, self.end = config.tracking_start_date, config.tracking_end_date
+        self.profile = Profiler()
         self.dt = pd.Timedelta(seconds=config.timestep) * (-1 if self.backward else 1)
         self.data = InputData(config)
 
@@ -59,7 +60,10 @@ class Simulation:
 
         self.tagging_region = load_tagging_region(config, self.data.coords)
         self.progress = ProgressTracker(
-            self.output, config.tracking_direction, config.periodic_boundary
+            self.output,
+            self.profile,
+            config.tracking_direction,
+            config.periodic_boundary,
         )
         logger.info(f"Output will be written to {config.output_folder.absolute()}.")
 
@@ -70,7 +74,7 @@ class Simulation:
             output_time = round_cftime(self.time, self.config.output_frequency, "floor")
             if self.time == output_time or self.finished:
                 self.write()
-        logger.info("Experiment complete.")
+        logger.info(f"Experiment complete. {self.profile.summary()}")
 
     @property
     def finished(self):
@@ -82,10 +86,12 @@ class Simulation:
     def step(self):
         """Move one timestep forward, or backward when tracking backward."""
         end = self.time + self.dt
-        forcing = self.data.forcing(self.time, end)
-        dt, kvf = self.dt.total_seconds(), self.config.kvf
-        tagging = self.tagging_mask(self.time)
-        self.state = step(self.state, forcing, tagging, self.data.grid, dt, kvf)
+        with self.profile("reading"):
+            forcing = self.data.forcing(self.time, end)
+        with self.profile("calculating"):
+            dt, kvf = self.dt.total_seconds(), self.config.kvf
+            tagging = self.tagging_mask(self.time)
+            self.state = step(self.state, forcing, tagging, self.data.grid, dt, kvf)
         self.time = end
 
     def tagging_mask(self, time):
@@ -123,5 +129,6 @@ class Simulation:
             self.state.correction, output, self.config, self.time
         )
         self.progress.report(self.time, output)
-        write_output(output, self.time, self.config)
+        with self.profile("writing"):
+            write_output(output, self.time, self.config)
         self.state = State.start(self.state.s_track)
