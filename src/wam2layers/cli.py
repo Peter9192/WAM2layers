@@ -23,10 +23,7 @@ from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
 from wam2layers.preprocessing.shared import prep_experiment
-from wam2layers.tracking.backtrack import run_experiment as run_backtrack_experiment
-from wam2layers.tracking.forwardtrack import (
-    run_experiment as run_forwardtrack_experiment,
-)
+from wam2layers.tracking.simulation import Simulation
 
 logger = logging.getLogger(__name__)
 
@@ -105,10 +102,7 @@ def track(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info(f"Starting {config.tracking_direction} tracking experiment.")
-    if config.tracking_direction == "backward":
-        run_backtrack_experiment(config_file)
-    else:
-        run_forwardtrack_experiment(config_file)
+    Simulation(config).run()
 
 
 @cli.command(hidden=True)

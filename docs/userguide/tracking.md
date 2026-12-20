@@ -25,8 +25,7 @@ For more information, see [](./config) or have a look at the example config file
 
 ```{tip}
 The actual code that is executed can be found in
-`src/wam2layers/tracking/backtrack.py` or `src/wam2layers/tracking/forwardtrack.py`. This script reads the configuration,
-loads the preprocessed data step by step, calculates the proportion of tracked
+`src/wam2layers/tracking/simulation.py`. This script loads the preprocessed data step by step, calculates the proportion of tracked
 moisture in each grid cell, and writes the output to a file. You can configure
 how often output is written.
 

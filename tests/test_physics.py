@@ -1,15 +1,16 @@
 """Tests for the physics of the tracking, with cases where we know what should happen."""
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.tracking import backtrack, forwardtrack
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.config import Config
+from wam2layers.tracking.core import step
+from wam2layers.tracking.simulation import Simulation
+from wam2layers.utils.grid import get_grid_info, stagger_x, stagger_y
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
 
@@ -35,12 +36,10 @@ def expected_movement(wind, timestep, cell_size, n_steps):
     return displacement, covariance
 
 
-def measure_blob(output):
+def measure_blob(s_track, latitude, longitude, area):
     """Return the mass, the average position and the covariance of tracked moisture."""
-    area, _, _ = get_grid_info(output)
-    s_track = output.s_track_upper_restart + output.s_track_lower_restart
-    mass = (s_track * area[:, None]).values.flatten()
-    x, y = np.meshgrid(output.longitude, output.latitude)
+    mass = (s_track.sum(axis=0) * area).flatten()
+    x, y = np.meshgrid(longitude, latitude)
     coordinates = np.array([x.flatten(), y.flatten()])
 
     position = np.average(coordinates, axis=1, weights=mass)
@@ -58,46 +57,40 @@ def test_round_trip(wind):
     diffusion should be as large as we expect from theory.
     """
     n_steps = 48  # 24 hours
-    config = SimpleNamespace(timestep=1800, periodic_boundary=False, kvf=3)
+    timestep = 1800  # seconds
 
     # A grid with cells of 1 degree, so distances in degrees are also in grid cells
-    latitude = xr.DataArray(np.arange(30.0, -31, -1), dims="latitude")
-    longitude = xr.DataArray(np.arange(-30.0, 31), dims="longitude")
+    latitude, longitude = np.arange(30.0, -31, -1), np.arange(-30.0, 31)
     grid = xr.Dataset(coords={"latitude": latitude, "longitude": longitude})
-    uniform = xr.ones_like(latitude * longitude)
-    _, dy, dx = get_grid_info(grid)
+    area, dy, dx = get_grid_info(grid)
+    area = area[:, np.newaxis]
 
     # The same wind everywhere, and no rain, evaporation or vertical exchange
     u, v = wind
-    S = grid.assign(s_upper=10 * uniform, s_lower=20 * uniform)
-    F = grid.assign(
-        fx_upper=S.s_upper * u * dy,
-        fx_lower=S.s_lower * u * dy,
-        fy_upper=S.s_upper * v * dx,
-        fy_lower=S.s_lower * v * dx,
-        f_vert=0 * uniform,
-        precip=0 * uniform,
-        evap=0 * uniform,
-    )
+    uniform = np.ones((latitude.size, longitude.size))
+    s_total = np.array([20 * uniform, 10 * uniform])  # lower and upper layer
+    fx = np.array([stagger_x(s * u * dy) for s in s_total])
+    fy = np.array([stagger_y(s * v * dx) for s in s_total])
+    constants = dict(s_start=s_total, s_end=s_total, source=0, sink=0 * s_total)
+    constants |= dict(area=area, dt=timestep, kvf=3)
 
     # Start with a round blob of tracked moisture in the middle of the grid
-    blob = np.exp(-(latitude**2 + longitude**2) / 18)
-    totals = ["p_track_upper", "p_track_lower", "e_track"]
-    totals += ["tagged_evap", "tagged_precip", "losses", "gains"]
-    output = grid.assign({name: 0 * uniform for name in totals})
-    output["s_track_upper_restart"] = blob.copy()
-    output["s_track_lower_restart"] = blob.copy()
+    x, y = np.meshgrid(longitude, latitude)
+    blob = np.exp(-(x**2 + y**2) / 18)
+    s_track = np.array([blob, blob])
 
-    start_mass, start_position, start_covariance = measure_blob(output)
+    start_mass, start_position, start_covariance = measure_blob(
+        s_track, latitude, longitude, area
+    )
     # In theory, each way adds the same amount of spread to that of the blob itself
     displacement, covariance_one_way = expected_movement(
-        wind, config.timestep, cell_size=dy, n_steps=n_steps
+        wind, timestep, cell_size=dy, n_steps=n_steps
     )
 
     # Forward: the blob has moved with the wind, and is smeared out
     for _ in range(n_steps):
-        forwardtrack.forwardtrack(F, S, S, 0, output, config)
-    mass, position, covariance = measure_blob(output)
+        s_track, *_ = step(s_track, fx=fx, fy=fy, fz=0 * uniform, **constants)
+    mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position + displacement, atol=0.05)
     np.testing.assert_allclose(
@@ -106,8 +99,8 @@ def test_round_trip(wind):
 
     # Backward: the blob is back where it started, but smeared out twice
     for _ in range(n_steps):
-        backtrack.backtrack(F, S, S, 0, output, config)
-    mass, position, covariance = measure_blob(output)
+        s_track, *_ = step(s_track, fx=-fx, fy=-fy, fz=0 * uniform, **constants)
+    mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position, atol=0.05)
     np.testing.assert_allclose(
@@ -115,7 +108,7 @@ def test_round_trip(wind):
     )
 
 
-def track(run_experiment, output_folder, **options):
+def track(output_folder, **options):
     """Run the West Africa case with other options and return the total output."""
     config = yaml.safe_load(CONFIG_FILE.read_text())
     config["tagging_end_date"] = config["tracking_end_date"]
@@ -124,7 +117,7 @@ def track(run_experiment, output_folder, **options):
 
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
-    run_experiment(str(config_file))
+    Simulation(Config.from_yaml(config_file)).run()
     output = xr.open_mfdataset(
         str(output_folder / "*.nc"),
         data_vars="minimal",
@@ -151,13 +144,11 @@ def test_forward_and_backward_agree(tmp_path):
     B = [0, 2, 3, 8]  # next to A, on the east side
 
     forward = track(
-        forwardtrack.run_experiment,
         tmp_path / "forward",
         tracking_direction="forward",
         tagging_region=A,
     )
     backward = track(
-        backtrack.run_experiment,
         tmp_path / "backward",
         tracking_direction="backward",
         tagging_region=B,

@@ -15,7 +15,6 @@ from wam2layers.tracking.io import (
     load_tagging_region,
     output_path,
 )
-from wam2layers.tracking.shared import initialize_tagging_region
 from wam2layers.utils.calendar import round_cftime
 
 logger = logging.getLogger(__name__)
@@ -62,19 +61,8 @@ def _plot_input(config: Config, ax):
     forwardtrack = evaporation
     """
     # Load config and some useful stuf.
-    if isinstance(config.tagging_region, Path):
-        region = load_tagging_region(config)
-
-    else:
-        t = config.tracking_end_date
-        grid = load_data(t, config, "states").coords
-        lat, lon = grid["latitude"], grid["longitude"]
-        bbox = config.tagging_region
-        region = xr.DataArray(
-            initialize_tagging_region(bbox, lat, lon),
-            coords={"latitude": lat, "longitude": lon},
-            dims=["latitude", "longitude"],
-        )
+    grid = load_data(config.tracking_end_date, config, "states").coords
+    region = load_tagging_region(config, grid)
 
     # Load data
     start = config.tagging_start_date
@@ -112,20 +100,8 @@ def _plot_output(config: Config, ax):
     forwardtrack = precipitation
     backtrack = evaporation
     """
-    if isinstance(config.tagging_region, Path):
-        region = load_tagging_region(config)
-    else:
-        t = config.tracking_end_date
-        grid = load_data(t, config, "states").coords
-        lat, lon = grid["latitude"], grid["longitude"]
-        bbox = config.tagging_region
-        region = xr.DataArray(
-            initialize_tagging_region(bbox, lat, lon),
-            coords={"latitude": lat, "longitude": lon},
-            dims=["latitude", "longitude"],
-        )
-    # original code
-    # region = load_tagging_region(config)
+    grid = load_data(config.tracking_end_date, config, "states").coords
+    region = load_tagging_region(config, grid)
 
     # Load data
     # Output is written at multiples of the output frequency, and at the last time that

@@ -15,7 +15,7 @@ from wam2layers.analysis.visualization import (
     visualize_input_data,
 )
 from wam2layers.config import Config
-from wam2layers.tracking.backtrack import run_experiment
+from wam2layers.tracking.simulation import Simulation
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -54,7 +54,7 @@ def test_input_figure(config_file):
 
 def test_shorter_output_periods(config_file):
     """The output figure and the time bounds should be right for incomplete periods."""
-    run_experiment(str(config_file))
+    Simulation(Config.from_yaml(config_file)).run()
     files = sorted((config_file.parent / "output").glob("*.nc"))
     output = xr.open_mfdataset(files, combine="nested", concat_dim="time")
 

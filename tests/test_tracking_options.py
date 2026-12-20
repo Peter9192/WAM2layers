@@ -7,7 +7,8 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.tracking.backtrack import run_experiment
+from wam2layers.config import Config
+from wam2layers.tracking.simulation import Simulation
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -24,7 +25,7 @@ def track(output_folder: Path, **options) -> xr.DataArray:
 
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
-    run_experiment(str(config_file))
+    Simulation(Config.from_yaml(config_file)).run()
     return xr.open_mfdataset(
         str(output_folder / "backtrack_*.nc"),
         data_vars="minimal",

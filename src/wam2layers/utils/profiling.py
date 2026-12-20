@@ -29,9 +29,9 @@ class Profiler:
 
 
 class ProgressTracker:
-    def __init__(self, output, mode="backtrack", periodic_x=False):
+    def __init__(self, output, direction="backward", periodic_x=False):
         """Keep track of tagged and tracked moisture."""
-        self.mode = mode
+        self.direction = direction
         self.periodic_x = periodic_x
         self.total_tagged_moisture = 0
         self.tracked = 0
@@ -52,10 +52,10 @@ class ProgressTracker:
         area_weighted_output = output * np.cos(np.deg2rad(output["latitude"]))
         totals = area_weighted_output.sum()
 
-        if self.mode == "backtrack":
+        if self.direction == "backward":
             self.tracked += totals["e_track"]
             self.total_tagged_moisture += totals["tagged_precip"]
-        else:  # mode is forwardtrack
+        else:  # forward
             self.tracked += totals["p_track_lower"] + totals["p_track_upper"]
             self.total_tagged_moisture += totals["tagged_evap"]
 
@@ -74,10 +74,10 @@ class ProgressTracker:
         area_weighted_output = output * np.cos(np.deg2rad(output["latitude"]))
         totals = area_weighted_output.sum()
 
-        if self.mode == "backtrack":
+        if self.direction == "backward":
             tracked = self.tracked + totals["e_track"]
             total_tagged_moisture = self.total_tagged_moisture + totals["tagged_precip"]
-        else:  # mode is forwardtrack
+        else:  # forward
             tracked = self.tracked + totals["p_track_upper"] + totals["p_track_lower"]
             total_tagged_moisture = self.total_tagged_moisture + totals["tagged_evap"]
         still_in_atmosphere = (
