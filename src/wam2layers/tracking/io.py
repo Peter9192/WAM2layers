@@ -117,7 +117,7 @@ class InputData:
     def __init__(self, config: Config):
         self.config = config
         self.filename, self.day = None, None
-        self.times = {}
+        self.times, self.interpolated = {}, {}
         backward = config.tracking_direction == "backward"
         first = self.read(
             config.tracking_end_date if backward else config.tracking_start_date
@@ -143,13 +143,18 @@ class InputData:
         """Return these fields at time t; "s", "fx" and "fy" for both layers."""
         t0 = round_cftime(t, self.config.input_frequency, "floor")
         t1 = round_cftime(t, self.config.input_frequency, "ceil")
-        self.times = {
-            t: self.times[t] if t in self.times else self.fields(self.read(t))
-            for t in (t0, t1)
-        }
+        if not {t0, t1} <= self.times.keys():
+            self.times = {
+                t: self.times[t] if t in self.times else self.fields(self.read(t))
+                for t in (t0, t1)
+            }
+            self.interpolated = {}  # only for times between t0 and t1
         weight = 0 if t0 == t1 else (t - t0) / (t1 - t0)
         before, after = self.times[t0], self.times[t1]
-        return [before[n] + weight * (after[n] - before[n]) for n in names]
+        fields = self.interpolated.setdefault(t, {})
+        for n in set(names) - fields.keys():
+            fields[n] = before[n] + weight * (after[n] - before[n])
+        return [fields[n] for n in names]
 
     @staticmethod
     def fields(ds: xr.Dataset) -> dict[str, np.ndarray]:
