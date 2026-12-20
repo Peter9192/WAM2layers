@@ -77,7 +77,7 @@ def open_var(files: tuple[Path], var: str) -> xr.DataArray:
         xr.open_dataset(
             file,
             chunks={"time": 1, "latitude": -1, "longitude": -1},
-            use_cftime=True,
+            decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
         )
         for file in files
     ]

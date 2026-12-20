@@ -49,6 +49,12 @@ for name, options in {
     result = track(name, *options)
     corr = np.corrcoef(result.e_track.values.ravel(), normal.e_track.values.ravel())
     print(f"{name}: correlation of e_track with correct result {corr[0, 1]:.2f}")
-    print(f"  mean latitude of sources {centre(result.e_track):.2f}, correct {centre(normal.e_track):.2f}")
-    print(f"  mean latitude of tagged rain {centre(result.tagged_precip):.2f}, correct {centre(normal.tagged_precip):.2f}")
-    print(f"  total e_track relative to correct {float(result.e_track.sum() / normal.e_track.sum()):.2f}")
+    print(
+        f"  mean latitude of sources {centre(result.e_track):.2f}, correct {centre(normal.e_track):.2f}"
+    )
+    print(
+        f"  mean latitude of tagged rain {centre(result.tagged_precip):.2f}, correct {centre(normal.tagged_precip):.2f}"
+    )
+    print(
+        f"  total e_track relative to correct {float(result.e_track.sum() / normal.e_track.sum()):.2f}"
+    )

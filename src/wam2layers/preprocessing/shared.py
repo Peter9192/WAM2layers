@@ -24,11 +24,12 @@ from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
 
 def get_input_dates(config: Config) -> xr.CFTimeIndex:
     """Dates for pre-processing."""
-    return xr.cftime_range(
+    return xr.date_range(
         start=config.preprocess_start_date,
         end=config.preprocess_end_date,
         freq=config.input_frequency,
         calendar=config.calendar,
+        use_cftime=True,
     ).round("1min")  # round to whole minutes: avoids leap(micro)seconds
 
 

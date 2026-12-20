@@ -56,7 +56,7 @@ def select_subdomain(ds: xr.Dataset, bbox: str):
         # Roll the first lon that's NOT in the bbox to the front of the array
         # That way, all values that ARE in the bbox, must be contiguous.
         in_bbox = (ds.longitude < east) | (ds.longitude > west)
-        n_roll = in_bbox.argmin().item()  # first false value
+        n_roll = in_bbox.argmin("longitude").item()  # first false value
         ds_rolled = ds.roll(longitude=-n_roll, roll_coords=True)
         in_bbox = (ds_rolled.longitude < east) | (ds_rolled.longitude > west)
         return ds_rolled.sel(longitude=in_bbox, latitude=slice(north, south))

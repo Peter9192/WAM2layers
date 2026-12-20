@@ -127,11 +127,12 @@ def _plot_output(config: Config, ax):
     # region = load_tagging_region(config)
 
     # Load data
-    dates = xr.cftime_range(
+    dates = xr.date_range(
         start=config.tracking_start_date,
         end=config.tracking_end_date,
         freq=config.output_frequency,
         inclusive="left",
+        use_cftime=True,
     )
 
     # Files are named after the last time that was calculated. That is the start of
@@ -145,7 +146,14 @@ def _plot_output(config: Config, ax):
     elif len(output_files) == 0:
         raise ValueError("Too few output files to visualize.")
 
-    ds = xr.open_mfdataset(output_files, combine="nested", concat_dim="time")
+    ds = xr.open_mfdataset(
+        output_files,
+        combine="nested",
+        concat_dim="time",
+        data_vars="minimal",
+        coords="minimal",
+        compat="override",
+    )
     if config.tracking_direction == "backward":
         out_track = ds.e_track.sum("time")
     else:

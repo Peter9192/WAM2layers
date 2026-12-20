@@ -117,7 +117,7 @@ def open_arco_pl():
     data = xr.open_zarr(
         "gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3",
         chunks=None,
-        use_cftime=True,
+        decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
         storage_options={"token": "anon"},
     )[REQUIRED_VARS]
 

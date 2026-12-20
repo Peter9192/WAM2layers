@@ -63,7 +63,9 @@ def main(action, reference):
                 scale = float(abs(old[var]).max()) or 1
                 worst = max(worst, float(abs(new[var] - old[var]).max()) / scale)
                 assert np.isfinite(new[var]).all()
-        print(f"{name}: {len(expected_files)} files, largest relative difference {worst:.1e}")
+        print(
+            f"{name}: {len(expected_files)} files, largest relative difference {worst:.1e}"
+        )
 
 
 main(*sys.argv[1:])

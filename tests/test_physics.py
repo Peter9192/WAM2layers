@@ -125,7 +125,12 @@ def track(run_experiment, output_folder, **options):
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
     run_experiment(str(config_file))
-    output = xr.open_mfdataset(str(output_folder / "*.nc"))
+    output = xr.open_mfdataset(
+        str(output_folder / "*.nc"),
+        data_vars="minimal",
+        coords="minimal",
+        compat="override",
+    )
     return output.drop_vars("time_bnds").sum("time").load()
 
 
