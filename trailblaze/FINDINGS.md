@@ -1,3 +1,179 @@
+# Findings of the second round, 20 December 2026
+
+All on branch `trailblaze`, on top of the first round (below). Nothing upstream was read
+or changed. All tests pass (175), the docs build without warnings, and pre-commit passes.
+Since the first round, `src/` has 350 lines less, with more features; since `develop`, 930
+less.
+
+## In short
+1. **The solver has its final shape.** `core.step(state, forcing, tagging, grid, dt)` holds
+   the whole algorithm, for both directions (dt < 0 is backward). `State`, `Forcing` and
+   `Grid` are named tuples of numpy arrays. `Simulation.step` reads the forcing and calls
+   `step`. Results are the same as before.
+2. **One set of fluxes, no special cases at the boundary** (your idea). Every array has the
+   size of the grid. `face_fluxes` gives the flux through the east and south side of each
+   cell; `Grid.create` makes static masks of the open sides and of the boundary cells; all
+   neighbours come from `np.roll`. Advection, the vertical flux, the Courant number and the
+   flux limit use the same face fluxes. `stagger_x`, `stagger_y` and all padding are gone.
+   The test cases give the same results: in the interior, the divergence of these face
+   fluxes is exactly the centred difference that `calculate_fz` used (`np.gradient`).
+3. **Stabilisation: split the timestep instead of reducing the wind.** This changes results,
+   and makes them much better (table below). Near the poles, the flux limit still takes over.
+4. **JAX runs `core.py` as it is**, with `jax.numpy` in place of numpy, on CPU and GPU, and
+   agrees within 1e-7. Rust is about as fast, but needs a rewrite.
+
+## 1. State, Forcing and one complete step
+- `InputData` returns the `Forcing` between two times, and keeps only the two surrounding
+  input times in memory. It replaces both LRU caches. Eiffel: 12 instead of 22 s, with
+  identical results (before the stabilisation change).
+- `Simulation.output` is now a property that turns the `State` into a dataset with the
+  names of the output files, so the docs page and plotting still work.
+- The stability warning is checked when output is written, not every step.
+- Log files are named after the command (`wam2layers_track_...log`), because tracking and
+  plotting now fit in one second and overwrote each other's log.
+
+## 2. Profiling
+Every run ends with one line, for preprocessing and for tracking:
+
+    Time: reading 7.0 s, calculating 12.3 s, writing 0.6 s, other 2.9 s.
+    Peak memory: 268 MB (at the start 138 MB; reading +60 MB, calculating +7 MB, ...)
+
+The peak memory per part comes from the operating system (`ru_maxrss`, or `peak_wset` on
+Windows), so it costs nothing and catches short peaks. What it showed:
+- Preprocessing Eiffel spent 18 of 40 s writing, because of compression level 8. Level 1
+  takes 7 s and the files are 2% larger. Changed.
+- Preprocessing global data at 0.25 degrees (ARCO-ERA5, 37 levels) peaks at 4.8 GB, mostly
+  in the vertical integration. 45 s per hour, of which 23 s reading from the cloud.
+- Tracking Eiffel is now about one third reading. Global tracking is mostly calculating.
+
+## 3. Stabilisation
+Global case: 11 hours of ARCO-ERA5 (31 August 2022), backward, 0.25 degrees, timestep 600
+s. Three tagging regions. The table gives the part of `e_track` that ends up in another
+place than with a timestep of 60 s.
+
+| | Rhine | Arctic | Southern Ocean | Eiffel (14 days, 480 s) |
+|---|---|---|---|---|
+| current stabilisation | 1.0% | 3.4% | 12.4% | 2.3% |
+| no stabilisation | 1.0% | unstable | unstable | |
+| split steps, current limit | 0.25% | 0.15% | 0.34% | 0.9% |
+| split steps, limit at 1 (now) | 0.25% | 0.15% | 0.18% | 0.20% |
+
+- At 600 s, 16% of the global cells have a Courant number above 1: 3 to 16% at
+  mid-latitudes (jets), and up to 80 near the poles. Without a fix, global runs blow up.
+- The current limit reduces the wind in 40% of the cells; it is far too strict.
+- Now: where the Courant number (what leaves a cell through all sides, divided by what it
+  holds) exceeds 1, the timestep is split into enough parts. Between 80S and 80N that took
+  3 parts here; Eiffel splits 1153 of 2520 steps in two. Beyond 80 degrees the cells are too
+  narrow, and the limit takes over; it now only reduces the fluxes out of a cell that would
+  lose more than it holds (it was half).
+- It costs time: Eiffel 23 instead of 12 s. The global case took twice as long, not three
+  times, because reading takes the same time.
+- I found and fixed a mistake of my own on the way: the Courant number looked at the
+  outflow forward in time, also when tracking backward.
+
+## 4. Sturdier tests
+- New unit tests for the limit on the vertical flux and for moving excess moisture to the
+  other layer. Each fails when that part of the code is removed.
+- I broke the code on purpose in 15 ways. Every one is now caught by at least one test.
+  The regression tests still miss 5 (no stabilisation, the limit on the vertical flux,
+  excess not moved, excess not limited, negative values kept); each of these has a unit
+  test.
+- A coarse version of Eiffel (1 degree, 3 days, 4.5 MB) misses exactly the same 5, because
+  nothing comes near the limits. So it adds nothing to CI. Not done.
+- New tests: a split timestep equals three small ones; the Courant number for uniform wind;
+  the input checks; dates in another calendar; loading a config writes nothing; regions on
+  regional and global grids; periodic advection; the animation.
+
+## 5. Input checks, config and regions
+- **Input checks** (`checks.py`, 72 lines): one table with the usual range per variable,
+  and one function that reports everything in one message. A wrong structure (missing
+  variables, coordinates in the wrong order or with unequal steps, missing values) stops the
+  model; `strict_input_checks: false` turns that into a warning. Unusual values only warn.
+  Runs once per day when tracking (0.1 s for Eiffel, 1.4 s for a global day) and after each
+  preprocessed time. No false alarms on Eiffel and global ERA5.
+- **Config:** one `Date` type reads and writes itself, so `convert_dates` and the lists of
+  dates in `to_string` are gone. Dates can now be set as text after loading. Folders are
+  made when something is written, not when the config is loaded.
+- **Regions:** `region_mask(region, grid)` (one function, 40 lines) makes the mask from a
+  shapely shape, a shapefile (all shapes in it) or regions from regionmask. It uses
+  regionmask's fractional masks, which sample 10 by 10 points per cell, so values at the
+  edge are accurate to 0.1; it agrees with the old shapefile mask within 0.03 per cell and
+  is 4.5 times faster. It replaces `shapefile_mask.py` and `tagging_region.py` (650 lines),
+  and the three notebooks become one docs page with a shapefile, an AR6 region, a circle
+  and a moving region. `pyshp` is no longer needed.
+
+## 6. Movie and GUI
+- `wam2layers animate config.yaml [--every 1h] [--output movie.gif]`: runs the simulation
+  without writing output, and saves a GIF (Pillow, no ffmpeg). The Rhine example takes 8 s
+  for 69 frames.
+- `trailblaze/gui.py`: a server from the standard library and one page with play, step
+  and a map. Each request takes a few steps and returns the tracked moisture as a PNG, so
+  it works through an SSH tunnel, without new dependencies. Tested with curl; I couldn't
+  open a browser here. No coastlines yet.
+
+## 7. Faster solver
+| 11 global hours, 0.25 degrees | total | of which calculating |
+|---|---|---|
+| numpy | 33 s | 27 s |
+| JAX, CPU | 16 s (5 s compiling) | about 4 s |
+| JAX, GPU (laptop, 4 GB) | 12 s (5 s compiling) | about 3 s |
+
+- For Eiffel the grid is small: calculating takes 11 s with numpy, 4.5 s with JAX on the
+  CPU, and 7 s on the GPU, where copying the data costs more than it saves.
+- JAX runs the step asynchronously, so its times per part are approximate.
+- JAX on the CPU uses 2.7 instead of 1 GB for the global case. JAX must not reserve the
+  GPU memory up front on a 4 GB GPU (`XLA_PYTHON_CLIENT_PREALLOCATE=false`).
+- Rust (`trailblaze/rust_move`, 140 lines, no dependencies): `move` for one global step
+  takes 31 ms on one thread and 10 ms on 4 to 8, against 76 ms with numpy; it agrees within
+  3e-10. It was written before the new layout, which would make it simpler. It only covers
+  `move`, and still needs packages for all platforms.
+- My advice: JAX as an optional backend, later. It needs no second copy of the algorithm.
+  Rust only if JAX turns out to be a problem.
+
+## Where we want to go
+**Structure** (the four boundaries in the plan):
+- Reader: `preprocessing/era5.py`, `cmip.py`, `arco.py` give standard variables.
+- Integration: `integrate_two_layers(input_data, attrs, config)` gives the two layers;
+  `preprocess` only loops, measures and writes.
+- Solver: `core.py`, about 370 lines: `Grid`, `State`, `Forcing`, the stencils on face
+  fluxes, `calculate_fz`, `limit_fluxes`, `courant_number`, `step` and `move`. Numpy only;
+  runs in JAX unchanged.
+- Simulation: `simulation.py` (160 lines) and `InputData` in `io.py`: time, substeps,
+  tagging, output, logging. The CLI, `animate` and the GUI only talk to `Simulation`.
+
+**Clean PRs, in this order** (each identical results unless it says otherwise):
+1. CMIP fixes, with the CMIP test (changes CMIP results; first round).
+2. Packaging (deadline 18 February; first round).
+3. Bug fixes from the first round, one commit each.
+4. Regions: `region_mask`, the docs page, and removing `tagging_region.py`, the notebooks
+   and `shapefile_mask.py`. Includes the fix for two regions.
+5. Config, all in one: `~`, `levels`, unknown settings, `Date`, folders when writing.
+6. Input checks (#384).
+7. Log file names, and the time and memory report. Compression level 1.
+8. One step for both directions (first round).
+9. `Simulation` instead of `run_experiment`.
+10. `State`, `Forcing`, `Grid` and `InputData`, with the whole algorithm in `core.step`.
+11. Face fluxes and masks.
+12. New unit tests (could go earlier, they pass on the old code too).
+13. Split timesteps (changes results; release note).
+14. Rain half an hour off, #360 (changes results; first round).
+15. `wam2layers animate`.
+Later: the GUI as an add-on, JAX as an optional backend, zarr (v4).
+
+## Decisions for Peter
+- **Substeps**: the cells beyond 80 degrees are left to the limit, and that number is
+  fixed in the code. Alternatives: a maximum number of substeps, or a setting.
+- **Stability warning**: it now only fires near the poles in global runs, but then at every
+  output. Keep the debug file, or only log it?
+- Removing `tagging_region.py` and the notebooks changes what users can import. Fine, or
+  keep the old functions for a release with a deprecation warning?
+- Shapefiles now use all shapes (was: only the first), with cell fractions accurate to 0.1.
+- The name `strict_input_checks`, and the usual ranges in `checks.py`.
+- The log file records debug messages of all packages (e.g. matplotlib, Pillow): 550 kB
+  for a movie. Limit the file to our own messages?
+
+---
+
 # Findings of the trailblazing session, 20 December 2026
 
 Everything is on the local branch `trailblaze`, which starts at `develop`. Nothing was
