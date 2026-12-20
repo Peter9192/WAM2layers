@@ -180,7 +180,7 @@ def load_tagging_region(config: Config, grid) -> xr.DataArray:
         logger.info("Generating mask from shapefile...")
         mask = create_mask(xr.Dataset(coords=grid), region)
         logger.info("Writing mask to debug folder.")
-        (config.output_folder / "debug").mkdir(exist_ok=True)
+        (config.output_folder / "debug").mkdir(parents=True, exist_ok=True)
         mask.to_dataset().to_netcdf(config.output_folder / "debug/tagging_region.nc")
         return mask
 
@@ -244,6 +244,7 @@ def write_output(
 ) -> None:
     # TODO: add back (and cleanup) coordinates and units
     path = output_path(t, config)
+    config.output_folder.mkdir(parents=True, exist_ok=True)
     logger.info(f"{t} - Writing output to file {path}")
 
     output = output.assign_coords({"time": t})

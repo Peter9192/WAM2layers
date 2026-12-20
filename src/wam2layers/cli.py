@@ -40,6 +40,7 @@ def setup_logging(log_path: str | Path, debug: bool):
         debug: If DEBUG level messages should also be printed to the terminal.
     """
     # https://stackoverflow.com/a/58828499
+    Path(log_path).mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     command = "_".join(
         ["wam2layers", *click.get_current_context().command_path.split()[1:]]

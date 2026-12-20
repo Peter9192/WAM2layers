@@ -568,15 +568,6 @@ class Config(BaseModel):
             return path.expanduser().absolute()
         return path  # Leave URLs untouched
 
-    @field_validator("preprocessed_data_folder", "output_folder")
-    @classmethod
-    def _make_dir(cls, path):
-        """Create output dirs if they don't exist yet."""
-        if isinstance(path, Path) and not path.exists():
-            logger.info(f"Creating output folder {path}")
-            path.mkdir(parents=True)
-        return path
-
     @model_validator(mode="before")
     @classmethod
     def warn_about_unknown_settings(cls, settings):

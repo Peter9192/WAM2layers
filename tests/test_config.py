@@ -162,3 +162,11 @@ def test_dates_in_other_calendar(tmp_path):
     exported = Config.from_yaml(tmp_path / "config.yaml")
     assert exported.tracking_start_date == config.tracking_start_date
 
+
+def test_no_folders_when_loading(tmp_path):
+    """Loading a configuration should not change anything on disk."""
+    settings = yaml.safe_load(Path(TEST_CONFIG).read_text())
+    settings |= {"output_folder": str(tmp_path / "output")}
+    settings |= {"preprocessed_data_folder": str(tmp_path / "input")}
+    Config(**settings)
+    assert list(tmp_path.iterdir()) == []

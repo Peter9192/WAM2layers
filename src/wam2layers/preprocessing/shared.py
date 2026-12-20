@@ -112,6 +112,7 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
     if data_source == "CMIP":
         validate_calendar_type(config)
 
+    config.preprocessed_data_folder.mkdir(parents=True, exist_ok=True)
     daterange = get_input_dates(config)
     day_groups = group_timestamps_by_day(daterange)
 
