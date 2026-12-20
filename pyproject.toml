@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]  # first version that supports our license notation
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,9 +7,8 @@ name = "wam2layers"
 description = "Atmospheric moisture tracking model"
 readme = "README.md"
 dynamic = ["version"]
-license = { text = "Apache 2.0" }
+license = "Apache-2.0"
 classifiers = [
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python",
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
@@ -33,17 +32,18 @@ dependencies = [
     "xarray>=2025.1.1",
     "netcdf4",
     "cftime",
-    "scipy",
     "click",
     "pydantic",
     "dask",
     "distributed",
     "psutil",
     "regionmask",
+    "geopandas",
     "matplotlib",
     "cmocean",
     "seaborn",
     "threddsclient",
+    "requests",
     "pyshp",
     "shapely",
 ]
@@ -68,7 +68,6 @@ docs = [
     "myst-nb",
     "sphinx_rtd_theme",
     "sphinx",
-    "myst-nb",
 ]
 complete = ["wam2layers[viz,arco,dev,docs]"]
 
