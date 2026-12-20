@@ -35,7 +35,9 @@ variables = {
     "fluxes": ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"],
     "states": ["s_upper", "s_lower"],
 }
-io.load_slice = lambda t, subset, config: integrate(t)[variables[subset]].copy(deep=True)
+io.load_slice = lambda t, subset, config: integrate(t)[variables[subset]].copy(
+    deep=True
+)
 result = run("on the fly", preprocessed_data_folder=tempfile.mkdtemp())
 assert expected.sum() > 0
 print("largest difference", float(abs(result - expected).max() / expected.max()))

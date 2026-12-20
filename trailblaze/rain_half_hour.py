@@ -19,7 +19,7 @@ original = simulation.load_data
 
 
 def load_data(t, config, subset="fluxes"):
-    ds = original(t, config, subset)
+    ds = original(t, config, subset).copy()
     if subset == "fluxes":
         end_of_hour = original(
             round_cftime(t, config.input_frequency, "ceil"), config, subset
@@ -45,7 +45,12 @@ for var in old:
     a, b = (old[var] * weight), (new[var] * weight)
     r = np.corrcoef(a.values.ravel(), b.values.ravel())[0, 1]
     moved = abs(b / b.sum() - a / a.sum()).sum() / 2
-    print(f"{var}: total {100 * float(b.sum() / a.sum() - 1):+.2f}%, correlation {r:.5f}, share in another place {100 * float(moved):.1f}%")
+    print(
+        f"{var}: total {100 * float(b.sum() / a.sum() - 1):+.2f}%, correlation {r:.5f}, share in another place {100 * float(moved):.1f}%"
+    )
 for coord in ["latitude", "longitude"]:
-    c = [float((x.e_track * weight * x[coord]).sum() / (x.e_track * weight).sum()) for x in (old, new)]
+    c = [
+        float((x.e_track * weight * x[coord]).sum() / (x.e_track * weight).sum())
+        for x in (old, new)
+    ]
     print(f"mean {coord} of the sources: {c[0]:.2f} -> {c[1]:.2f}")

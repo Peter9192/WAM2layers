@@ -1,8 +1,6 @@
 import datetime as pydt
 import logging
 import time
-import traceback
-from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,6 +17,9 @@ from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
 
+FLUXES = ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"]
+STATES = ["s_upper", "s_lower"]
+
 
 def input_path(date: CfDateTime, input_dir: Path):
     return f"{input_dir}/{date.strftime('%Y-%m-%d')}_fluxes_storages.nc"
@@ -28,18 +29,6 @@ def output_path(date: CfDateTime, config: Config):
     output_dir = config.output_folder
     mode = "backtrack" if config.tracking_direction == "backward" else "forwardtrack"
     return f"{output_dir}/{mode}_{date.strftime('%Y-%m-%dT%H-%M')}.nc"
-
-
-def fully_load_and_detach(ds: xr.Dataset) -> xr.Dataset:
-    """Force all variables into memory and detach from OPeNDAP/netCDF backend."""
-    # Extract data variables with explicit dimension names
-    loaded_vars = {var: (ds[var].dims, ds[var].values) for var in ds.data_vars}
-
-    # Extract coords similarly (some coords are multi-dimensional)
-    loaded_coords = {
-        coord: (ds.coords[coord].dims, ds.coords[coord].values) for coord in ds.coords
-    }
-    return xr.Dataset(data_vars=loaded_vars, coords=loaded_coords, attrs=ds.attrs)
 
 
 def select_subdomain(ds: xr.Dataset, bbox: str):
@@ -62,51 +51,67 @@ def select_subdomain(ds: xr.Dataset, bbox: str):
         return ds_rolled.sel(longitude=in_bbox, latitude=slice(north, south))
 
 
-def read_or_retry(filename: str) -> xr.Dataset:
-    """Read a file, retrying if it fails.
+def check_values(ds: xr.Dataset, filename: str) -> None:
+    """Raise an error if the data can't be right.
 
-    Avoids spurious errors in decoding time when using OpenDAP
-
-    Retry behaviour copied from xarray.backends.common.robust_getitem
+    If a connection breaks while downloading, the netCDF library can return random
+    values instead of an error.
     """
-    max_retries = 8  # ~ 4 minutes maximum, so far always worked within 6 tries.
-    initial_delay = 500  # milliseconds
+    total_moisture = ds.s_upper + ds.s_lower  # about 0.1 to 80 kg/m2
+    valid = (total_moisture > 0.001) & (total_moisture < 1000)
+    for name in ["fx_upper", "fx_lower", "fy_upper", "fy_lower"]:
+        valid &= abs(ds[name]) < 1e5  # kg/m/s, strong transport is about 1e3
+    for name in ["precip", "evap"]:
+        valid &= abs(ds[name]) < 1  # kg/m2/s, that is 3600 mm per hour
+    time = ds.indexes["time"]  # these are only numbers if the attributes got lost
+    valid_time = isinstance(time, xr.CFTimeIndex) and time.is_monotonic_increasing
+    if not (valid.all() and valid_time and valid.size > 0):
+        raise OSError(f"Invalid values in {filename}. The file or download is damaged.")
 
+
+def open_file(filename: str, bbox: str | None) -> xr.Dataset:
+    """Open a file with preprocessed data for one day."""
+    ds = xr.open_dataset(
+        filename,
+        engine="netcdf4",
+        cache=False,
+        decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
+    )
+    ds = ds[FLUXES + STATES]
+    return ds if bbox is None else select_subdomain(ds, bbox)
+
+
+@lru_cache(maxsize=2)  # we need two days to interpolate around midnight
+def load_day(filename: str, bbox: str | None) -> xr.Dataset:
+    """Open a local file, or download all data for this day if it is on a server."""
+    if not filename.startswith("http"):
+        return open_file(filename, bbox)
+
+    max_retries = 8  # ~ 4 minutes maximum
     for n in range(max_retries + 1):
         try:
-            return xr.open_dataset(
-                filename,
-                engine="netcdf4",
-                cache=False,
-                decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
-            )
-        except IndexError:
+            logger.debug(f"Downloading {filename}")
+            with open_file(filename, bbox) as ds:
+                ds.load()
+            check_values(ds, filename)
+            return ds
+        # Servers fail in many ways, e.g. with IndexError for random values in time
+        except (IndexError, OSError, RuntimeError, ValueError) as exc:
             if n == max_retries:
                 raise
-            base_delay = initial_delay * 2**n
-            next_delay = base_delay + np.random.randint(base_delay)
-            msg = (
-                f"file read failed, waiting {next_delay} ms before trying again "
-                f"({max_retries - n} tries remaining). {traceback.format_exc(limit=2, chain=False)}"
+            delay = 0.5 * 2**n * np.random.uniform(1, 2)  # seconds
+            logger.warning(
+                f"Downloading {filename} failed ({exc}). Trying again in {delay:.0f} "
+                f"seconds ({max_retries - n} tries remaining)."
             )
-            logger.debug(msg)
-            time.sleep(1e-3 * next_delay)
+            time.sleep(delay)
 
 
 @lru_cache(maxsize=6)
 def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None):
-    """Load data slice from file."""
-    variables = {
-        "fluxes": ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"],
-        "states": ["s_upper", "s_lower"],
-    }[subset]
-
-    logger.debug(f"Loading {subset} at time {time} from {filename}")
-
-    ds = read_or_retry(filename)
-    ds = ds.sel(time=time).drop_vars("time").squeeze()
-    ds = ds[variables]
-
+    """Load data for one time."""
+    variables = {"fluxes": FLUXES, "states": STATES}[subset]
+    ds = load_day(filename, bbox)[variables]
     if ds.latitude[0] < ds.latitude[-1]:
         raise ValueError(
             f"Latitude should be decreasing, but it is increasing in {filename}. "
@@ -114,21 +119,14 @@ def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None)
             "Earlier results for this data are wrong, because moisture moved north "
             "instead of south and vice versa."
         )
-
-    if bbox is not None:
-        ds = select_subdomain(ds, bbox)
-
-    return fully_load_and_detach(ds)
+    return ds.sel(time=time).drop_vars("time").squeeze().load()
 
 
 def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
     filename = input_path(t, config.preprocessed_data_folder)
     time = t.strftime("%Y-%m-%dT%H:%M:%S")
     domain = str(config.tracking_domain) if config.tracking_domain else None
-
-    # Avoid modifying the cached slice!
-    slice = _load_slice_with_cache(filename, time, subset, domain)
-    return deepcopy(slice)
+    return _load_slice_with_cache(filename, time, subset, domain)
 
 
 def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Dataset:
