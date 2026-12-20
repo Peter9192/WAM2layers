@@ -74,6 +74,8 @@ Before trusting a new test, check that it fails for the right reason: without th
 
 Work is prepared in a fork (`Peter9192/WAM2layers`) and goes to `WAM2layers/WAM2layers` in small PRs. `PLAN.md` lists what comes next.
 
+Peter likes to wrap up a session at some point. Then commit and push what's done, update `PLAN.md` and the memory notes, and say where to start next time.
+
 - `main` mirrors upstream; never commit to it or merge fork PRs into it.
 - `develop` (fork only) starts with this file and `PLAN.md`, and collects batches of work so they can be used together before upstream has them. Never open an upstream PR from `develop`: it would include these two files.
 - A batch is a theme with one or more small PRs. Start the branch of each PR from `develop` and name it after the theme, e.g. `docs/...`, `tests/...`, `tooling/...` or `fix/...`. Peter reviews and merges all PRs.
