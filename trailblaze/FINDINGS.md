@@ -46,6 +46,22 @@ Windows), so it costs nothing and catches short peaks. What it showed:
   in the vertical integration. 45 s per hour, of which 23 s reading from the cloud.
 - Tracking Eiffel is now about one third reading. Global tracking is mostly calculating.
 
+Where the time goes in more detail (cProfile, two days of Eiffel, 5.4 s):
+
+| part | time | of which |
+|---|---|---|
+| `core.step` | 2.2 s | `move` 0.9, flux limit 0.45, `calculate_fz` 0.4, face fluxes and outflow 0.55 |
+| forcing | 1.8 s | reading and decompressing 0.7, interpolating and stacking the rest |
+| writing | 1.0 s | mostly netCDF encoding |
+
+- Better data loading can save at most about a third for regional runs, and little for
+  global runs, where calculating takes 80%. Interpolating each field once per time
+  (committed) saves 0.3 s of the 1.8 s. The preprocessed files are chunked per hour, so
+  nothing is decompressed twice. Reading the next day in a background thread would hide
+  the remaining 0.7 s; not tried.
+- The calculation has no single hot spot: it is many array operations on the whole grid.
+  Fusing them is what JAX does (section 7).
+
 ## 3. Stabilisation
 Global case: 11 hours of ARCO-ERA5 (31 August 2022), backward, 0.25 degrees, timestep 600
 s. Three tagging regions. The table gives the part of `e_track` that ends up in another
@@ -70,6 +86,42 @@ place than with a timestep of 60 s.
   times, because reading takes the same time.
 - I found and fixed a mistake of my own on the way: the Courant number looked at the
   outflow forward in time, also when tracking backward.
+
+### The timestep, after your questions
+- **"Closer to 60 s" is not "more accurate".** Shorter steps cause more numerical
+  diffusion (upwind: about u dx (1 - C) / 2), so the 60 s run is the most diffusive of
+  all. The table above shows that splitting removes the instability and the wrong
+  transport of the old limit, not that it is closer to the truth.
+- **The number of substeps is now an upper bound for the whole step**, from the fluxes and
+  the moisture at its start and end (they change linearly between input times). Without
+  splitting, `fixed_timestep: true` gives the old behaviour, with a warning that says to
+  use a shorter timestep.
+- **Starting from whole hours gains nothing.** One step for the whole domain is set by the
+  fastest wind: in 54 of 56 samples the upper-layer jet between 42 and 58N, not the narrow
+  cells near the poles. Everywhere else the step is far below the limit. After splitting,
+  the median Courant number is 0.15 whether the timestep is 480 or 3600 s, and the spread
+  of `e_track` differs by 0.2%:
+
+| Eiffel, 14 days | steps | e_track elsewhere than at 60 s | effective cells |
+|---|---|---|---|
+| fixed 60 s | 20160 | | 6514 |
+| fixed 480 s | 2520 | 0.32% | 6503 |
+| split, at most 480 s | 3867 | 0.18% | 6509 |
+| split, at most 900 s | 3170 | 0.24% | 6508 |
+| split, at most 1800 s | 3179 | 0.24% | 6507 |
+| split, at most 3600 s | 3853 | 0.20% | 6508 |
+| fixed 3600 s | 336 | 1340%, gains 275% | |
+
+  (effective cells: (sum e)^2 / sum e^2, weighted by area; more is more spread.)
+- So most numerical diffusion comes from the grid (u dx / 2), not from the timestep. Less
+  diffusion needs a better scheme (e.g. a second-order limiter scheme), not a better
+  timestep. A different step per region or per layer would mostly save time.
+- A fixed timestep that is far too long still blows up: the limit keeps the outflow of a
+  cell below what it holds, but not the inflow, so cells overflow into `gains`. The log
+  warns, and the output says so (gains 275%).
+- Your point about other grids stands: on an equal-area grid (healpix), or a rotated one,
+  the cell size no longer sets the step, and with face fluxes the stencils only need
+  other neighbours and masks.
 
 ## 4. Sturdier tests
 - New unit tests for the limit on the vertical flux and for moving excess moisture to the
