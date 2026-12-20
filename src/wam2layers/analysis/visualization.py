@@ -16,6 +16,7 @@ from wam2layers.tracking.io import (
     output_path,
 )
 from wam2layers.tracking.shared import initialize_tagging_region
+from wam2layers.utils.calendar import round_cftime
 
 logger = logging.getLogger(__name__)
 
@@ -78,26 +79,26 @@ def _plot_input(config: Config, ax):
     # Load data
     start = config.tagging_start_date
     end = config.tagging_end_date
-    dates = pd.date_range(
-        start=start,
-        end=end,
-        freq=config.output_frequency,
-        inclusive="left",
+    days = xr.date_range(
+        start=round_cftime(start, "1D", "floor"), end=end, freq="1D", use_cftime=True
     )
-
-    input_files = []
-    for date in dates[:-1]:
-        input_files.append(
-            input_path(date, config.preprocessed_data_folder)
-        )  # takes current directory but needs a better fix
-    ds = xr.open_mfdataset(input_files, combine="nested", concat_dim="time")
+    ds = xr.open_mfdataset(
+        [input_path(day, config.preprocessed_data_folder) for day in days],
+        combine="nested",
+        concat_dim="time",
+        data_vars="minimal",
+        coords="minimal",
+        compat="override",
+        decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
+    )
     if config.tracking_direction == "backward":
         subset = ds.precip.sel(time=slice(start, end))
     else:
         subset = ds.evap.sel(time=slice(start, end))
 
     # TODO: check if backtrack files or forwardtrack files were in output
-    input = (subset * region * 3600).sum("time").compute()
+    seconds = pd.Timedelta(config.input_frequency).total_seconds()
+    input = (subset * region * seconds).sum("time").compute()
 
     # Make figure
     input.plot(ax=ax, cmap=cmocean.cm.rain, cbar_kwargs=dict(fraction=0.05, shrink=0.5))
@@ -127,18 +128,17 @@ def _plot_output(config: Config, ax):
     # region = load_tagging_region(config)
 
     # Load data
+    # Output is written at multiples of the output frequency, and at the last time that
+    # was calculated: the start for backward tracking, and the end for forward tracking.
+    start, end = config.tracking_start_date, config.tracking_end_date
     dates = xr.date_range(
-        start=config.tracking_start_date,
-        end=config.tracking_end_date,
+        start=round_cftime(start, config.output_frequency, "ceil"),
+        end=end,
         freq=config.output_frequency,
-        inclusive="left",
         use_cftime=True,
     )
-
-    # Files are named after the last time that was calculated. That is the start of
-    # each period for backward tracking, and the end for forward tracking.
-    if config.tracking_direction == "forward":
-        dates = [*dates[1:], config.tracking_end_date]
+    final = start if config.tracking_direction == "backward" else end
+    dates = [date for date in dates if start < date < end] + [final]
     output_files = [output_path(date, config) for date in dates]
 
     if not all(Path(file).exists() for file in output_files):
