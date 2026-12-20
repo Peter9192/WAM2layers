@@ -35,7 +35,7 @@ if backend != "numpy":
     for module in [grid_module, core]:  # with jax.numpy instead of numpy
         source = Path(module.__file__).read_text().replace("import numpy as np\n", "")
         source = source.replace("from wam2layers.utils.grid import", "# ")
-        exec(compile(source, module.__name__, "exec"), namespace)
+        exec(compile(source, module.__name__, "exec"), namespace)  # noqa: S102
     namespace["get_boundary"] = lambda field, periodic: get_boundary(
         np.zeros(field.shape), periodic
     )

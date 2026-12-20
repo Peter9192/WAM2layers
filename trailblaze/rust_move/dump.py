@@ -4,7 +4,13 @@ uv run python trailblaze/rust_move/dump.py <folder with config.yaml>
 cd trailblaze/rust_move && cargo run --release -- data
 """
 
-import os, sys, time, numpy as np
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
 from wam2layers.config import Config
 from wam2layers.tracking import core, simulation
 
@@ -40,7 +46,7 @@ arrays = dict(
 for name, a in arrays.items():
     np.ascontiguousarray(a, dtype="f8").tofile(f"{D}/{name}.bin")
 M, N = s_start.shape[1:]
-open(f"{D}/meta.txt", "w").write(f"{M} {N} {dt} {kvf}\n")
+Path(f"{D}/meta.txt").write_text(f"{M} {N} {dt} {kvf}\n")
 args = captured["args"]
 start = time.perf_counter()
 for _ in range(20):
