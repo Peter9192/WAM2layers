@@ -1,6 +1,39 @@
-import pytest
+import subprocess
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 
-from wam2layers.download import get_4tu_catalog, get_4tu_id, parse_doi
+import pytest
+import requests
+
+from wam2layers import download_preprocessed
+from wam2layers.download import download, get_4tu_catalog, get_4tu_id, parse_doi
+
+
+@pytest.fixture
+def broken_server():
+    """Start a server that returns an error page for each request."""
+
+    class ErrorPage(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_error(500)
+
+    server = HTTPServer(("localhost", 0), ErrorPage)
+    Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://localhost:{server.server_port}"
+    server.shutdown()
+
+
+def test_server_error(broken_server, tmp_path, monkeypatch):
+    """If the server returns an error page, don't save it as if it were data."""
+    with pytest.raises(requests.HTTPError):
+        download(f"{broken_server}/data.nc", tmp_path)
+
+    monkeypatch.setattr(download_preprocessed, "ENDPOINT_HTTP", broken_server)
+    with pytest.raises(subprocess.CalledProcessError):
+        download_preprocessed.download_http(datetime(2021, 7, 1), tmp_path)
+
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize(

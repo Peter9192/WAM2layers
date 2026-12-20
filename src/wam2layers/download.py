@@ -68,8 +68,10 @@ def download(url, destination, local_filename=None):
     local_path = destination / local_filename
 
     logger.info(f"Downloading {local_filename}")
-    with requests.get(url, stream=True) as r, open(local_path, "wb") as f:
-        shutil.copyfileobj(r.raw, f)
+    with requests.get(url, stream=True) as r:
+        r.raise_for_status()
+        with open(local_path, "wb") as f:
+            shutil.copyfileobj(r.raw, f)
 
 
 def get_4tu_id(doi):
