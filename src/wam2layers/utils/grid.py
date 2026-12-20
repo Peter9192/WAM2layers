@@ -18,12 +18,8 @@ def stagger_x(fx, periodic_x=False):
     if not periodic_x:
         return 0.5 * (fx[:, :-1] + fx[:, 1:])[1:-1, :]
 
-    ny, nx = fx.shape
-    fx_new = np.zeros((ny, nx + 1))
-    fx_new[:, 1:-1] = 0.5 * (fx[:, :-1] + fx[:, 1:])
-    fx_new[:, 0] = 0.5 * (fx[:, 0] + fx[:, -1])
-    fx_new[:, -1] = 0.5 * (fx[:, 0] + fx[:, -1])
-    return fx_new[1:-1, :]
+    east = 0.5 * (fx + np.roll(fx, -1, axis=1))  # at the east side of each cell
+    return np.concatenate([east[:, -1:], east], axis=1)[1:-1]  # add the west side
 
 
 def stagger_y(fy, periodic_x=False):
