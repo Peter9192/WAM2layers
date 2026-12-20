@@ -137,6 +137,8 @@ class ProgressTracker:
                 "grid.\n"
                 f"    Average correction factor was {correction_factor.mean():.2f}, "
                 f"the strongest correction factor was {strongest_correction:.2f}\n"
+                "    No correction would be needed with a timestep of "
+                f"{int(config.timestep * strongest_correction)} seconds or less.\n"
                 f"    The correction factor field is written to {filename}.\n"
                 "    The next warning will only be raised when at least 10% more cells "
                 "are corrected, or the strongest correction factor is 10% stronger."
