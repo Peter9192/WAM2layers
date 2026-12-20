@@ -32,7 +32,8 @@ def setup_logging(log_path: str | Path, debug: bool):
     """Configure logging behaviour.
 
     Messages with logging.INFO (and higher) are written to stdout
-    Messages with logging.DEBUG (and higher) are written to wam2layers.log
+    Messages with logging.DEBUG (and higher) are written to a file named after the
+    command and the time, e.g. wam2layers_track_20260101-120000.log
 
     Args:
         log_path: Folder in which the logging file should be created.
@@ -40,9 +41,11 @@ def setup_logging(log_path: str | Path, debug: bool):
     """
     # https://stackoverflow.com/a/58828499
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-
+    command = "_".join(
+        ["wam2layers", *click.get_current_context().command_path.split()[1:]]
+    )
     file_handler = logging.FileHandler(
-        Path(log_path, f"wam2layers_{timestamp}.log"), mode="w"
+        Path(log_path, f"{command}_{timestamp}.log"), mode="w"
     )
     stream_handler = logging.StreamHandler()
 
