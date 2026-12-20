@@ -96,3 +96,14 @@ def test_restart(tmp_path, caplog):
     # All moisture should be accounted for, including what was tagged before the restart
     assert caplog.text.count("Tagging closure") == 2
     assert caplog.text.count("Tagging closure: 100.00%") == 2
+
+
+def test_split_timestep(tmp_path, monkeypatch):
+    """A timestep that is split in three is the same as three smaller timesteps."""
+    expected = track(tmp_path / "small", timestep=200)
+    not_split = track(tmp_path / "large", timestep=600)
+    monkeypatch.setattr(Simulation, "substeps", lambda self, forcing: 3)
+    result = track(tmp_path / "split", timestep=600)
+
+    assert not np.allclose(not_split, expected, rtol=1e-3)
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-20)

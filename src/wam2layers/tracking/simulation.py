@@ -1,13 +1,15 @@
 """Run a moisture tracking experiment, in one go or step by step."""
 
 import logging
+import math
+from collections import Counter
 
 import numpy as np
 import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.tracking.core import State, step
+from wam2layers.tracking.core import State, courant_number, step
 from wam2layers.tracking.io import (
     InputData,
     load_tagging_region,
@@ -44,6 +46,7 @@ class Simulation:
         else:
             self.time, self.end = config.tracking_start_date, config.tracking_end_date
         self.profile = Profiler()
+        self.substeps_used = Counter()
         self.dt = pd.Timedelta(seconds=config.timestep) * (-1 if self.backward else 1)
         self.data = InputData(config)
 
@@ -74,6 +77,9 @@ class Simulation:
             output_time = round_cftime(self.time, self.config.output_frequency, "floor")
             if self.time == output_time or self.finished:
                 self.write()
+        if split := {n: count for n, count in self.substeps_used.items() if n > 1}:
+            parts = ", ".join(f"{count} in {n}" for n, count in sorted(split.items()))
+            logger.info(f"Timesteps were split because of strong wind: {parts}.")
         logger.info(f"Experiment complete. {self.profile.summary()}")
 
     @property
@@ -84,15 +90,34 @@ class Simulation:
         return self.time + self.dt > self.end
 
     def step(self):
-        """Move one timestep forward, or backward when tracking backward."""
-        end = self.time + self.dt
+        """Move one timestep forward, or backward when tracking backward.
+
+        Where the wind is so strong that moisture would move further than one grid
+        cell, the timestep is split into smaller steps. Near the poles, the grid cells
+        are so narrow that this would take too many steps; there, the fluxes are
+        reduced instead (see stabilize_fluxes).
+        """
+        start, end = self.time, self.time + self.dt
         with self.profile("reading"):
-            forcing = self.data.forcing(self.time, end)
-        with self.profile("calculating"):
-            dt, kvf = self.dt.total_seconds(), self.config.kvf
-            tagging = self.tagging_mask(self.time)
-            self.state = step(self.state, forcing, tagging, self.data.grid, dt, kvf)
+            forcing = self.data.forcing(start, end)
+        n = self.substeps(forcing)
+        self.substeps_used[n] += 1
+        for i in range(n):
+            if n > 1:
+                self.time = start + (self.dt * i / n).round("1us")
+                with self.profile("reading"):
+                    forcing = self.data.forcing(self.time, self.time + self.dt / n)
+            with self.profile("calculating"):
+                dt, kvf = self.dt.total_seconds() / n, self.config.kvf
+                tagging = self.tagging_mask(self.time)
+                self.state = step(self.state, forcing, tagging, self.data.grid, dt, kvf)
         self.time = end
+
+    def substeps(self, forcing) -> int:
+        """Return in how many steps the moisture moves at most one grid cell."""
+        courant = courant_number(forcing, self.data.grid, self.dt.total_seconds())
+        away_from_poles = abs(self.data.coords["latitude"].values[1:-1]) <= 80
+        return max(1, math.ceil(courant[:, away_from_poles].max()))
 
     def tagging_mask(self, time):
         """Return which part of each grid cell is tagged at this time, from 0 to 1."""

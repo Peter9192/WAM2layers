@@ -123,8 +123,9 @@ def vertical_dispersion(fv, s_lower, s_upper, kvf):
 def stabilize_fluxes(fx, fy, s, area, dt):
     """Reduce the fluxes where they would move too much water in a single timestep.
 
-    CFL: Water cannot move further than one grid cell per timestep. We are stricter
-    than that: at most half of the water can leave a grid cell.
+    CFL: Water cannot move further than one grid cell per timestep. The simulation
+    splits a timestep where needed, except near the poles, where the cells are so
+    narrow that this would take too many steps. There, this limit takes over.
 
     Arguments:
         fx: eastward flux in kg/s, at the center of the grid cells
@@ -138,7 +139,7 @@ def stabilize_fluxes(fx, fy, s, area, dt):
         factor: the factor by which they are reduced; 1 means no reduction
     """
     outflow = (np.abs(fx) + np.abs(fy)) * dt
-    available = 1 / 2 * s * area
+    available = s * area
     factor = available / np.maximum(outflow, available)
     return fx * factor, fy * factor, factor
 
@@ -255,6 +256,32 @@ class Grid(NamedTuple):
     dx: np.ndarray  # length of the north and south sides, m, [M, 1]
     dy: float  # length of the east and west sides, m
     periodic: bool  # whether the grid wraps around in the x direction
+
+
+def courant_number(forcing: Forcing, grid: Grid, dt) -> np.ndarray:
+    """Return the part of the moisture that leaves each grid cell in one timestep.
+
+    The upwind scheme is only stable if this is at most 1. It is the sum of what leaves
+    through each side, divided by what the cell holds at the start.
+
+    Returns:
+        the Courant number of the cells that are not on the boundary, [2, M-2, N-2],
+        or [2, M-2, N] if the grid is periodic
+    """
+    fx = np.stack([stagger_x(f * grid.dy, grid.periodic) for f in forcing.fx])
+    fy = np.stack([stagger_y(f * grid.dx, grid.periodic) for f in forcing.fy])
+    if not grid.periodic:  # nothing flows through the outer sides of the boundary
+        fx = np.pad(fx, ((0, 0), (0, 0), (1, 1)))
+        fy = np.pad(fy, ((0, 0), (0, 0), (1, 1)))
+    outflow = (
+        np.maximum(fx[..., 1:], 0)  # east
+        + np.maximum(-fx[..., :-1], 0)  # west
+        + np.maximum(fy[:, :-1], 0)  # north
+        + np.maximum(-fy[:, 1:], 0)  # south
+    )
+    s = np.minimum(forcing.s0, forcing.s1)[:, 1:-1]
+    courant = outflow * abs(dt) / (s * grid.area[1:-1])
+    return courant if grid.periodic else courant[..., 1:-1]
 
 
 def step(state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf) -> State:
