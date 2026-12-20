@@ -6,13 +6,11 @@ import numpy as np
 import pytest
 import xarray as xr
 import yaml
-from matplotlib import pyplot as plt
 
 from wam2layers.analysis.visualization import (
-    _plot_input,
-    _plot_output,
-    get_projection,
-    visualize_input_data,
+    plot_input,
+    plot_output,
+    visualize_both,
 )
 from wam2layers.config import Config
 from wam2layers.tracking.simulation import Simulation
@@ -33,23 +31,14 @@ def config_file(tmp_path):
     return config_file
 
 
-def data_in_figure(plot, config):
-    ax = plt.figure().add_subplot(projection=get_projection())
-    plot(config, ax)
-    return ax.collections[0].get_array()
-
-
 def test_input_figure(config_file):
     """The figure shows the rain in the region from 12:00 to 23:00."""
     region = xr.open_dataarray("tests/test_data/region_rhine.nc").drop_vars("time")
     ds = xr.open_dataset(INPUT_DIR / "2022-08-31_fluxes_storages.nc")
     expected = (ds.precip.isel(time=slice(12, 24)) * region * 3600).sum("time")
 
-    result = data_in_figure(_plot_input, Config.from_yaml(config_file))
+    result = plot_input(Config.from_yaml(config_file)).collections[0].get_array()
     np.testing.assert_allclose(result, expected, rtol=1e-5)
-
-    visualize_input_data(config_file)
-    assert (config_file.parent / "output/figures/input_event.png").exists()
 
 
 def test_shorter_output_periods(config_file):
@@ -61,5 +50,8 @@ def test_shorter_output_periods(config_file):
     hours = output.time_bnds.dt.hour + output.time_bnds.dt.minute / 60
     np.testing.assert_allclose(hours, [[6, 3 + 1 / 3], [12, 6], [18, 12], [23, 18]])
 
-    result = data_in_figure(_plot_output, Config.from_yaml(config_file))
+    result = plot_output(Config.from_yaml(config_file)).collections[0].get_array()
     np.testing.assert_allclose(result, output.e_track.sum("time"), rtol=1e-5)
+
+    visualize_both(config_file)
+    assert (config_file.parent / "output/figures/summary_subplots.png").exists()

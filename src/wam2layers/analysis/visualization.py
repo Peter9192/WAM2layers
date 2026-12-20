@@ -42,36 +42,47 @@ def get_projection():
         return None
 
 
-def polish(ax, region):
+def plot_map(field: xr.DataArray, region: xr.DataArray, ax=None, title="", **kwargs):
+    """Plot a field on a map, with the outline of the tagging region.
+
+    For example, the tracked moisture in a running simulation:
+
+        plot_map(sim.output.s_track_lower_restart, sim.tagging_region)
+
+    Args:
+        field: what to plot, with dimensions latitude and longitude
+        region: the tagging region; "time" can be an extra dimension
+        ax: where to plot; by default, make a new figure
+        title: the title above the map
+        kwargs: other options for the plot function of xarray, e.g. vmax
+
+    Returns:
+        The axes with the map
+    """
+    if ax is None:
+        ax = plt.figure(figsize=(16, 10)).add_subplot(projection=get_projection())
+
+    options = dict(cmap=cmocean.cm.rain, cbar_kwargs=dict(fraction=0.05, shrink=0.5))
+    field.plot(ax=ax, **(options | kwargs))
+    if "time" in region.dims:
+        region = region.max("time")
+    region.plot.contour(ax=ax, levels=[0.5], colors="k")
+
     if package_available("cartopy"):
         import cartopy.feature
 
         ax.add_feature(cartopy.feature.COASTLINE, linewidth=0.8)
         ax.add_feature(cartopy.feature.BORDERS, linestyle="-", linewidth=0.2)
-    else:
-        warnings.warn(MISSING_CARTOPY_MSG, UserWarning, stacklevel=1)
-    ax.set_xlim(region.longitude.min(), region.longitude.max())
-    ax.set_ylim(region.latitude.min(), region.latitude.max())
+    ax.set_xlim(field.longitude.min(), field.longitude.max())
+    ax.set_ylim(field.latitude.min(), field.latitude.max())
+    ax.set_title(title, loc="left")
+    return ax
 
 
-def _plot_input(config: Config, ax):
-    """
-    Return subplot with input.
-    backtrack = precipitation
-    forwardtrack = evaporation
-    """
-    # Load config and some useful stuf.
-    grid = load_data(config.tracking_end_date, config, "states").coords
-    region = load_tagging_region(config, grid)
-
-    # Load data
-    start = config.tagging_start_date
-    end = config.tagging_end_date
-    days = xr.date_range(
-        start=round_cftime(start, "1D", "floor"), end=end, freq="1D", use_cftime=True
-    )
-    ds = xr.open_mfdataset(
-        [input_path(day, config.preprocessed_data_folder) for day in days],
+def open_files(files) -> xr.Dataset:
+    """Open files for subsequent times as one dataset."""
+    return xr.open_mfdataset(
+        files,
         combine="nested",
         concat_dim="time",
         data_vars="minimal",
@@ -79,31 +90,27 @@ def _plot_input(config: Config, ax):
         compat="override",
         decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
     )
-    if config.tracking_direction == "backward":
-        subset = ds.precip.sel(time=slice(start, end))
-    else:
-        subset = ds.evap.sel(time=slice(start, end))
-
-    # TODO: check if backtrack files or forwardtrack files were in output
-    seconds = pd.Timedelta(config.input_frequency).total_seconds()
-    input = (subset * region * seconds).sum("time").compute()
-
-    # Make figure
-    input.plot(ax=ax, cmap=cmocean.cm.rain, cbar_kwargs=dict(fraction=0.05, shrink=0.5))
-    ax.set_title("Cumulative input during tagging [mm]", loc="left")
-    polish(ax, region.where(region > 0, drop=True))
 
 
-def _plot_output(config: Config, ax):
-    """
-    Return subplot with tracked moisture
-    forwardtrack = precipitation
-    backtrack = evaporation
-    """
+def get_region(config: Config) -> xr.DataArray:
     grid = load_data(config.tracking_end_date, config, "states").coords
-    region = load_tagging_region(config, grid)
+    return load_tagging_region(config, grid)
 
-    # Load data
+
+def total_input(config: Config) -> xr.DataArray:
+    """Return the moisture that gets tagged: rain (backward) or evaporation (forward)."""
+    start, end = config.tagging_start_date, config.tagging_end_date
+    days = xr.date_range(
+        start=round_cftime(start, "1D", "floor"), end=end, freq="1D", use_cftime=True
+    )
+    ds = open_files([input_path(day, config.preprocessed_data_folder) for day in days])
+    flux = ds.precip if config.tracking_direction == "backward" else ds.evap
+    seconds = pd.Timedelta(config.input_frequency).total_seconds()
+    return (flux.sel(time=slice(start, end)) * seconds).sum("time").compute()
+
+
+def total_output(config: Config) -> xr.DataArray:
+    """Return the tracked evaporation (backward) or rain (forward) of all output files."""
     # Output is written at multiples of the output frequency, and at the last time that
     # was calculated: the start for backward tracking, and the end for forward tracking.
     start, end = config.tracking_start_date, config.tracking_end_date
@@ -116,99 +123,58 @@ def _plot_output(config: Config, ax):
     final = start if config.tracking_direction == "backward" else end
     dates = [date for date in dates if start < date < end] + [final]
     output_files = [output_path(date, config) for date in dates]
-
     if not all(Path(file).exists() for file in output_files):
         raise FileNotFoundError(f"Could not find all files: {output_files}.")
-    elif len(output_files) == 0:
-        raise ValueError("Too few output files to visualize.")
 
-    ds = xr.open_mfdataset(
-        output_files,
-        combine="nested",
-        concat_dim="time",
-        data_vars="minimal",
-        coords="minimal",
-        compat="override",
-    )
+    ds = open_files(output_files)
     if config.tracking_direction == "backward":
-        out_track = ds.e_track.sum("time")
-    else:
-        out_track = ds.p_track_lower.sum("time") + ds.p_track_upper.sum("time")
+        return ds.e_track.sum("time").compute()
+    return (ds.p_track_lower + ds.p_track_upper).sum("time").compute()
 
-    # Make figure
-    out_track.plot(
-        ax=ax,
-        vmin=0,
-        robust=True,
-        cmap=cmocean.cm.rain,
-        cbar_kwargs=dict(fraction=0.05, shrink=0.5),
-    )
 
-    ax.set_title("Accumulated tracked moisture [mm]", loc="left")
+def plot_input(config: Config, ax=None):
+    """Plot the moisture that gets tagged, zoomed in on the tagging region."""
+    region = get_region(config)
+    mask = region.max("time") if "time" in region.dims else region
+    title = "Cumulative input during tagging [mm]"
+    ax = plot_map(total_input(config) * mask, region, ax, title)
+    zoom = mask.where(mask > 0, drop=True)
+    ax.set_xlim(zoom.longitude.min(), zoom.longitude.max())
+    ax.set_ylim(zoom.latitude.min(), zoom.latitude.max())
+    return ax
 
-    # Add source/tagged region outline
-    region.plot.contour(ax=ax, levels=[0.5], colors="k")
-    polish(ax, region)
+
+def plot_output(config: Config, ax=None):
+    """Plot the tracked moisture."""
+    field, title = total_output(config), "Accumulated tracked moisture [mm]"
+    return plot_map(field, get_region(config), ax, title, vmin=0, robust=True)
+
+
+def save_figure(fig, config: Config, name):
+    path = Path(config.output_folder) / "figures" / name
+    path.parent.mkdir(exist_ok=True, parents=True)
+    fig.savefig(path, dpi=200)
+    logger.info(f"Figure written to {path}.")
 
 
 def visualize_input_data(config_file):
-    """An figure showing the cumulative moisture inputs.
-
-    TODO: make figure creation independent of case.
-    """
+    """A figure showing the cumulative moisture inputs."""
     config = Config.from_yaml(config_file)
-
-    # Make figure
-    fig = plt.figure(figsize=(16, 10))
-    ax = fig.add_subplot(111, projection=get_projection())
-
-    _plot_input(config, ax)
-
-    # Save
-    out_dir = Path(config.output_folder) / "figures"
-    out_dir.mkdir(exist_ok=True, parents=True)
-    path_to_fig = out_dir / "input_event.png"
-    fig.savefig(path_to_fig, dpi=200)
-    logger.info(f"Figure of cumulative moisture inputs written to {path_to_fig}.")
+    save_figure(plot_input(config).figure, config, "input_event.png")
 
 
 def visualize_output_data(config_file):
-    """An figure showing the cumulative moisture origins.
-
-    TODO: make figure creation independent of case.
-    """
-    # Load config and some useful stuf.
+    """A figure showing the cumulative moisture origins."""
     config = Config.from_yaml(config_file)
-
-    # Make figure
-    fig = plt.figure(figsize=(16, 10))
-    ax = fig.add_subplot(111, projection=get_projection())
-    _plot_output(config, ax)
-
-    # Save
-    out_dir = Path(config.output_folder) / "figures"
-    out_dir.mkdir(exist_ok=True, parents=True)
-    path_to_fig = out_dir / "cumulative_sources.png"
-    fig.savefig(path_to_fig, dpi=200)
-    logger.info(f"Figure of cumulative moisture sources written to {path_to_fig}.")
+    save_figure(plot_output(config).figure, config, "cumulative_sources.png")
 
 
 def visualize_both(config_file):
-    """Diagnostic figure with four subplots combining input and output data."""
-    # Load config and some useful stuf.
+    """Diagnostic figure combining input and output data."""
     config = Config.from_yaml(config_file)
-
-    # Make figure
     fig, [ax1, ax2] = plt.subplots(
         2, 1, figsize=(16, 10), subplot_kw=dict(projection=get_projection())
     )
-
-    _plot_input(config, ax1)
-    _plot_output(config, ax2)
-
-    # Save
-    out_dir = Path(config.output_folder) / "figures"
-    out_dir.mkdir(exist_ok=True, parents=True)
-    path_to_fig = out_dir / "summary_subplots.png"
-    fig.savefig(path_to_fig, dpi=200)
-    logger.info(f"Diagnostic figure of input and output data written to {path_to_fig}.")
+    plot_input(config, ax1)
+    plot_output(config, ax2)
+    save_figure(fig, config, "summary_subplots.png")

@@ -10,7 +10,7 @@ import xarray as xr
 from click.testing import CliRunner
 from matplotlib import pyplot as plt
 
-from wam2layers.analysis.visualization import _plot_output, get_projection
+from wam2layers.analysis.visualization import get_projection, plot_output
 from wam2layers.cli import cli
 from wam2layers.config import Config
 
@@ -405,7 +405,7 @@ class TestVisualize:
 
         # 2. Does the figure show the sum of all output files?
         ax = plt.figure().add_subplot(projection=get_projection())
-        _plot_output(config, ax)
+        plot_output(config, ax)
         expected_data = sum(
             xr.open_dataset(file)[var].squeeze().values
             for file in config.output_folder.glob("*track_*.nc")
