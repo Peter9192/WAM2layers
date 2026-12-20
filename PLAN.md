@@ -13,24 +13,26 @@
 ## The four boundaries we are working towards
 - **Reader:** dataset-specific files in, standard variables out.
 - **Integration:** 3D fields in, two-layer states and fluxes out.
-- **Solver:** `step(state, fluxes, source, sink, dt)`, numpy arrays in and out; no config, files or logging.
+- **Solver:** `step(state, forcing, dt)` holds the whole algorithm, including the vertical flux. Plain arrays in and out; no config, files or logging.
 - **Simulation:** the only place that knows about time, config, logging and output.
 
 ## How we work
 - The branches and the route to upstream are described in `CLAUDE.md`, under "Working towards upstream". In short: a batch is a theme with one or more small PRs, each with one purpose. `develop` in the fork collects them, and they go upstream one by one.
+- Two phases: first trailblaze until we have a good view of where we want to go, then go back and get there step by step with clean, small PRs. See "Trailblazing".
 - Have at most two batches waiting upstream. No `v4` branch until "Zarr and new config".
 - Explore uncertain ideas in a throwaway script first; only commit code once we know the path works and stays clean.
 - Commits either keep results identical or change them on purpose, never both.
 
-## Status on 19 December 2026
+## Status on 20 December 2026
 PR numbers up to 25 are in the fork; #535 and higher are upstream. Open issues have lower numbers and are upstream too.
 
-**Start here next time**
+**Start here next time:** continue with "Trailblazing" below. The status upstream was last checked on 19 December.
+
+**When we go back to clean PRs**
 1. Check for news upstream: reviews of #542 to #547, and Ruud's reaction to #548. After each merge: sync `main`, merge it into `develop`, and resolve the conflicts in the other PRs.
 2. Peter: answer mullenkamp, who wants to approve #542 and asks how. Their approval may not count for the required review, because that usually takes write access.
-3. Continue with "Known bugs", starting with those that can silently give wrong results: the cell area on non-square grids, ignored typos in the config, and dew in CMIP.
 
-Nothing is waiting for review in the fork. All tests pass on `develop`.
+In the fork, only draft #26 (`trailblaze`) is open; it is not meant to be merged. All tests pass on `develop`.
 
 **Waiting upstream:** all bug fixes so far, each with its own test, at Peter's request (an exception to the limit of two):
 - #543: Python 3.14 and 3.15. Best merged first, followed by release v3.3.2: on these versions, pip now silently installs a beta from 2023.
@@ -49,6 +51,25 @@ The branches were not made in this order, so expect small conflicts, for example
 
 **Waiting for others:** the 4TU OPeNDAP server refuses connections. Peter could contact 4TU, also about the eight corrupt days in the 0.5° data (#515).
 
+## Trailblazing
+The branch `trailblaze` (draft #26 in the fork) tries out most of this plan. `trailblaze/FINDINGS.md` on that branch reports the first round; the sections below say what it changes. Continue there, after merging `develop` into it to get this plan:
+- Commit only to `trailblaze`: nothing to `develop`, nothing upstream. Small commits, so that we can reuse them.
+- Try every item far enough to know if it works, what it costs and what it looks like. Write down roadblocks, measurements and choices for Peter in `FINDINGS.md`.
+- A negative result is fine: say so and go on.
+
+**Next round, in this order**
+1. `State`, `Forcing` and one complete `step`: "One simulation object".
+2. Time and memory per part, for every run: "Profiling". Use it for the items after it.
+3. Stabilisation, with a global case: "Stabilisation".
+4. Tests for what no test notices now: "Sturdier tests".
+5. Input checks, config and regions: the sections with these names.
+6. `wam2layers animate`, then a prototype of the GUI: "Movie and GUI".
+7. JAX in a full run, on CPU and GPU. Then a small Rust version of `step`, to compare: "Faster solver".
+
+**Done when** we can describe the target: the structure of the code, which of these ideas we keep, and a list of clean PRs to get there. Then rewrite this plan around that list.
+
+**Don't wait too long with** "Packaging", which has a deadline, and the CMIP fixes, because CMIP results may be wrong now.
+
 ## v3.x: no breaking changes, in this order
 
 **Green CI** (#535): done, merged upstream as #540, followed by #536 (xarray deprecations).
@@ -58,8 +79,9 @@ The branches were not made in this order, so expect small conflicts, for example
 - CI tests the oldest and the newest version. The monthly checks use the newest, so that a new version reports itself.
 
 **Packaging**: one or two small PRs, before 18 February 2027
-- setuptools stops supporting our license notation on that date, after which a release may fail to build.
-- Declare `requests` and `geopandas`, which we import but only get through other packages. Remove the duplicate entries.
+- When we build a wheel, setuptools warns that our license notation must change by that date, "or your builds will no longer be supported".
+- Declare `requests` and `geopandas`, which we import but only get through other packages. Remove the duplicate entries, and `seaborn` and `distributed`, which we never import.
+- Done on `trailblaze`, which builds without warnings, except that `seaborn` and `distributed` are still there.
 
 **Low-maintenance CI**: in `develop`; not upstream yet
 - The monthly checks and Dependabot only work on the default branch, so they have never run. Start the checks by hand once after the merge.
@@ -75,6 +97,7 @@ The branches were not made in this order, so expect small conflicts, for example
 **Docs and examples that work**: mostly in `develop`; not upstream yet
 - The instructions, links and interactive example are corrected, and the monthly checks include the links.
 - The Eiffel example runs from start to finish with a local copy of the data.
+- The to-dos below are done on `trailblaze`, except for the download.
 - To do: the documented build command fails with 57 warnings, mostly about links to other packages; `wam2layers==3.2.2` can't be installed on the Python 3.13 we recommend; the CMIP section talks about ARCO-ERA5; the section on tests is outdated; the release template contains two templates.
 - To do: `wam2layers download` fails, because the 4TU OPeNDAP server refuses connections from both of us. Contact 4TU, or look for a plain HTTP download. Then also run the Volta example.
 
@@ -85,6 +108,8 @@ The branches were not made in this order, so expect small conflicts, for example
 - The regression tests check all output variables. The figure test checks the results, the data in the figure and the image, in that order.
 - Moving regions, periodic boundaries and restart are tested by comparing two runs that should be equal.
 - These tests found three bugs, which are fixed: the figure left out the last period, the vertical flux was not periodic, and restart failed (#309).
+- Still missing. We broke the code on purpose in 11 ways: the workflow tests missed 5, and the other tests caught 3 of those. No test notices it if the limit on the vertical flux is removed, or if excess moisture no longer moves to the other layer. Add a small unit test for each.
+- Eiffel does notice both, but its input is 2 GB. Make it an optional test that runs if the data is available, and see if a smaller version can run in CI.
 
 **Physical tests** (#357): in `develop`; not upstream yet
 - A round trip with constant wind, and a comparison of forward and backward tracking between two regions. They notice most deliberate errors in the model, and the regression tests notice the others.
@@ -96,50 +121,76 @@ The branches were not made in this order, so expect small conflicts, for example
 - It decreases with a finer grid, and increases slightly with a smaller timestep.
 - The round trip test checks the spread against this theory (#24). The docs page explains it with a movie, which is made when the docs are built (#25). The page on the simulation ("One simulation object") can be made in the same way.
 - Idea from Peter: give an estimate for a real experiment in the log, e.g. "numerical diffusion so far: about 300 km". In each step, calculate C(1-C)dx² and C(1-C)dy² from the fluxes and states, average them over the tracked moisture, and add them up; the square root is a distance. Moisture that is tagged later has had less time to spread, so the average needs some thought.
-  - Try it in a script first, on the Eiffel example. Compare it with the difference between runs with another timestep, and on a coarser grid.
+  - Tried in a script: about 240 km for Eiffel. The check was not conclusive (4 times too high for a coarser grid), so keep it out of the log for now.
   - It only includes the numerical scheme, so the message must say so. Differences in wind and the vertical mixing (`kvf`) also spread the moisture.
   - The same numbers could give the suggested timestep in the log (#395).
 - Not covered yet: wind that varies in space and time, and the extra spread through vertical mixing. Use this as the yardstick for a second numerical scheme (#262), and for advice on the timestep (#141).
 
-**Known bugs**, one commit each
-- Cell area on non-square grids, `~` in paths, `levels: all`, and dew in CMIP, which seems to be subtracted from precipitation (not tested yet). Delete unused code, such as `analysis/checks.py` (#384 is about this file, so ask first) and `check_advection.ipynb`, which imports a function that no longer exists.
-- `mask_with_regionmask` selects regions by position, but regions outside the data are left out first. On a regional grid it can select the wrong region, or crash.
+**CMIP fixes**, together in one release
+- CMIP6 files run from south to north and nothing turns them around, so moisture moves in the wrong north-south direction, without an error. Confirmed with artificial files; check it with a real one, then warn people who used CMIP.
+- For data that is already preprocessed, try to sort the latitude when loading, with a warning, instead of stopping.
+- Dew was subtracted from rain, and cells on non-square grids had the wrong area. `levels` is ignored (not fixed yet).
+- Rain half an hour off (#360): small for hourly data (`e_track` +0.2%), but for 6-hourly data it is 3 hours, and `e_track` changes by 5%. Use the total of the period we are in instead of interpolating. This changes results.
+
+**Known bugs**, one commit each; fixed on `trailblaze` unless it says otherwise
+- `~` in paths, `levels: all`, unused code, deprecated xarray calls, `time_bnds` for incomplete periods, gained moisture with the wrong sign in the log, and `visualize input`, which always stops with an error.
 - If the server returns an error, both download commands save the error page as if it were data.
-- A typo in an optional setting is ignored: with `tracking_domian`, you silently get the full domain.
-- Deprecated xarray calls remain in the ERA5, CMIP and ARCO code and in the figures (#536 only fixed `io.py`).
-- ERA5 rain and evaporation are totals over the past hour, but we use them as values at that time, so they seem to be half an hour off (#360). Measure the effect before "One simulation object"; a fix changes results.
-- Small, when we are in that code anyway: #310, #395, #495.
-- `time_bnds` assumes full output periods, so it is wrong if a run starts or ends halfway a period.
-- The figure of the output probably can't find its files if the tracking period doesn't start at a multiple of `output_frequency`, and `visualize input` seems to skip the last files too (`dates[:-1]`). Both are from reading the code, not tested.
+- Not fixed: `cmocean` uses something that matplotlib removes in version 3.13; the colour bar of the input shows the unit of the flux; #310 and #495 (not looked at).
+
+**Input checks** (#384)
+- `analysis/checks.py` was turned off because it caused more problems than it solved, but Peter wants something like it. It also has bugs: `check_range` hardly looks at the upper limit. Replace it rather than repair it.
+- Idea: one table with limits per variable, and one function that reports everything it finds in one message. Use it on preprocessed data.
+- We can't foresee how people use the model, so everything can be overruled: strange values give a warning, and a wrong structure gives an error that a setting turns off.
+
+**Config**: all fixes in one PR
+- `~` in paths, `levels`, and a warning for unknown settings (with `tracking_domian`, you silently get the full domain).
+- More elegant, but still easy to maintain for researchers: one date type that can read and write itself, so that `to_string` and `convert_dates` don't need lists of dates. Reading a date depends on `calendar`, so try if that stays simple.
+- Create folders when writing, not when loading the config. Sections are for v4.
+
+**Regions** (`utils/tagging_region.py`)
+- This code has been checked less than the rest. Regions were selected by position instead of number, and two regions gave a mask of 0.5 (both fixed on `trailblaze`). From reading the code: without a region number, only the first shape in a file is used, and the zoomed map changes the sign of longitudes.
+- Most of it is duplicate plotting code. Rewrite it as one short function that makes the mask, plus the general `plot_map`. Combine it with `utils/shapefile_mask.py`, and test it on a regional and a global grid.
 
 **Reliable OPeNDAP** (#506)
-- Likely cause, from the code: every hour of data opens the remote file twice and never closes it, and you found that a second open of the same file fails. The retry only catches `IndexError`, while users report `RuntimeError`.
-- Proposed fix: open each daily file once, read the subdomain for the whole day in one go, and close it. That should also remove most of the waiting, and perhaps the retry code. Keep hourly reads for large local files if memory requires it.
-- Try this in a short script against the 4TU server first; I couldn't connect to it today. If the server itself is the problem, stop, and recommend downloading first; then fix the cropping there (#513).
+- Read each day once instead of every hour twice. On a local server: 12 requests instead of 400, and 5 s instead of 36 s.
+- If a response is cut off, the netCDF library can return random numbers without an error. We check for impossible values and try again, but can't notice everything. So recommend downloading first; then fix the cropping there (#513).
+- Must be tested on a live server before it goes upstream. 4TU's OPeNDAP server still refused connections on 20 December, although their website works. Another public server can show the general behaviour.
 
 **One simulation object** (#361, #260)
-- Send this as several small PRs, so that the steps with identical results stay visible upstream.
-- The two directions are nearly the same calculation: backward flips the fluxes and swaps source and sink. Forward, evaporation is the source and rain the sink; backward, the reverse. So one `step` function can serve both, given source, sink and the sign of time.
-- After a restart, the percentages in the log are wrong (`inf`, `nan` or far above 100%), because they miss the moisture tagged before. Solve that here.
-- First move numpy conversion, logging and file writing out of the numerics, then merge. Small steps, with identical results after each commit.
-- On top, one small class that holds only config, time and state:
-  `sim = Simulation(config)`, `sim.step()`, `sim.run()`, with the current fields available for plotting.
-- The command line stays the main way to use the model, and the one we support and document first. `Simulation` is the same thing with more control, so it needs no second set of features.
-- Once it is stable, add one docs page that explains how the model works by stepping through a small simulation, using the test data in the repository. It replaces the interactive example and the "Idea" box, and is run when the docs are built, so it can't go out of date unnoticed.
-- The command line becomes `Simulation(config).run()`, replacing both `run_experiment` functions.
-- `sim.step(backward=True)` is possible, but reversing halfway only makes sense for pure transport. With rain and evaporation, the tracked water means something different in each direction: "came from A" or "will rain in B".
+- Works on `trailblaze`: one `step` for both directions, and a small class with `sim.step()` and `sim.run()`. Same results, about 580 fewer lines. The percentages after a restart are right, and a docs page steps through a simulation. Peter likes both the class and the `step` function in `core.py`.
+- `run_experiment` may disappear, also in v3.x.
+- To improve: `Simulation.step` is too long, and the algorithm is split between it and `core.step`. Try:
+  - `State` and `Forcing`: plain containers with numpy arrays, which also suit JAX and Rust.
+  - Something that returns the `Forcing` for a given time, and keeps only the two surrounding hours in memory. It uses xarray to find the right times and numpy to interpolate, and replaces the LRU caches. A first try took 16.5 instead of 21.7 s for Eiffel, with identical `e_track`.
+  - `core.step(state, forcing, dt)` holds the whole algorithm; `Simulation.step` only takes care of time, tagging and totals.
+- Send this as several small PRs, with identical results after each, so that the steps stay visible upstream.
+- The command line stays the main way to use the model, and the one we document first. `Simulation` is the same thing with more control.
+
+**Stabilisation** (#141, #395)
+- Peter suspects that we don't need `stabilize_fluxes`, and for Eiffel that is right. Compared with a timestep of 60 s, 2.3% of `e_track` ends up in another place with stabilisation at 480 s, and only 0.3% without it. At 240 s it makes no difference.
+- It is too strict: it changed 13% of the cells in the upper layer, while 0.08% really lost more water than they had.
+- Near the poles the cells are narrow, so global runs probably do need something. Try: check the real outflow of each cell, and take smaller steps where needed instead of reducing the wind. Test this on a global case with realistic wind. It changes results.
+
+**Profiling**
+- Peter likes the profiling, so keep it. Report the time and peak memory for reading, calculating and writing at the end of every run, in the same way for preprocessing and tracking.
 
 **Pluggable input data**
-- First add a small CMIP test (#422): the CMIP and ARCO code is hardly tested.
-- Split `preprocess()` into compute and write. On-the-fly preprocessing then means calling the compute part from the loop.
+- Done on `trailblaze`: a small CMIP test (#422), and `preprocess()` split into compute and write. With that, tracking without preprocessing first works in a script. ARCO works with real data.
 - CMIP7, with table and variable names as settings (#423).
 - NextGEMS: integrate on healpix, then regrid only the 2D results to lat-lon, so the solver doesn't change.
 
-**Faster solver**
-- Try numba on the isolated `step`, and keep it only if the gain justifies the dependency; the baseline is 0.21 s per step at 0.25°. Coordinate with #538.
+**Faster solver** (#538)
+- Eiffel went from 89 to 26 s without new dependencies, mostly by reading less often and using numpy. Next is the interpolation, see `Forcing`.
+- JAX looks best: it runs our numpy code with two small changes, and agrees within about 1e-6. Per step, for the calculations only: 3.3 ms with numpy, 1.0 on the CPU and 0.06 on a laptop GPU for Eiffel; 97, 21 and 2.6 ms for a global 0.25° grid. Try it in a full run, where reading and copying data count too. Keep it an optional dependency.
+- Numba makes `step` 3 times faster with loops (7 times with 8 threads). A stencil, which is what Peter had in mind, was not tried.
+- Rust: Peter is still interested. Compare it with JAX once `step` has its final form, including the work of building packages for all platforms.
+- Dask: not needed to fit tracking in memory. A global run at 0.25° (80°S to 80°N) uses 550 MB. Preprocessing was not measured.
 
-**Better plots**
-- Plotting functions accept a dataset and return axes; fix `visualize input` (#498).
+**Movie and GUI**
+- `plot_map` on `trailblaze` accepts any field and returns the axes (#498). Build on that.
+- `wam2layers animate config.yaml`: step through a `Simulation` and save a movie, like the one in the README. GIF works without ffmpeg; mp4 can be optional, with a package that includes it.
+- GUI in the browser, as an add-on that only talks to `Simulation`: a small local server and one page, with play, pause and a map. It must be simple and work on a laptop, Mac, WSL and HPC (through an SSH tunnel). Don't write the solver again in the browser.
+- With a GPU, live animation should be possible, in the style of Sebastian Lague. Try that after JAX and the prototype.
 
 ## v4: breaking changes only
 
@@ -149,10 +200,10 @@ The branches were not made in this order, so expect small conflicts, for example
 - Before release: rerun the v3 paper cases, write a migration guide, and have others try a release candidate.
 
 ## Later, only if needed
-Rust backend, dask decomposition, native healpix solver, second numerical scheme (#262), age and distance tracking (#306). "One simulation object" should make most of these possible, but we add no code in advance for them.
+Dask decomposition, native healpix solver, second numerical scheme (#262), age and distance tracking (#306). "One simulation object" should make most of these possible, but we add no code in advance for them.
 
 ## Questions for you
 1. Who can review a batch now and then? The pace should follow their time, not ours.
 2. The vertical flux fix and some known bugs change results. Is that acceptable in v3.x releases with a clear changelog entry (my assumption)?
-3. Should "Pluggable input data" or "Faster solver" come first? They are independent.
+3. Can you contact 4TU about the OPeNDAP server?
 4. Is the core team fine with uv and ruff as the standard tools? Both affect every contributor.
