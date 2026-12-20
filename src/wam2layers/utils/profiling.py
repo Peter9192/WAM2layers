@@ -152,6 +152,18 @@ class ProgressTracker:
             self.stability_correction_previous_grid = corrected_percent
             warn = True
 
+        if config.fixed_timestep:
+            advice = (
+                "    The fluxes were reduced where the moisture would move further "
+                "than one grid cell\n    in one timestep. Use a shorter timestep, or "
+                "leave out fixed_timestep."
+            )
+        else:
+            advice = (
+                "    The fluxes were reduced where even a split timestep would move "
+                "moisture\n    further than one grid cell, near the poles."
+            )
+
         if warn:
             # Write correction field to output debug file
             # TODO: doesn't feel like the right place to do this.
@@ -173,9 +185,7 @@ class ProgressTracker:
                 "grid.\n"
                 f"    Average correction factor was {correction_factor.mean():.2f}, "
                 f"the strongest correction factor was {strongest_correction:.2f}\n"
-                "    The fluxes were reduced where even a split timestep would move "
-                "moisture\n    further than one grid cell, usually near the poles. A "
-                "smaller timestep makes this rarer.\n"
+                f"{advice}\n"
                 f"    The correction factor field is written to {filename}.\n"
                 "    The next warning will only be raised when at least 10% more cells "
                 "are corrected, or the strongest correction factor is 10% stronger."

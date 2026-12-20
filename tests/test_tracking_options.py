@@ -102,8 +102,22 @@ def test_split_timestep(tmp_path, monkeypatch):
     """A timestep that is split in three is the same as three smaller timesteps."""
     expected = track(tmp_path / "small", timestep=200)
     not_split = track(tmp_path / "large", timestep=600)
-    monkeypatch.setattr(Simulation, "substeps", lambda self, forcing: 3)
+    monkeypatch.setattr(Simulation, "substeps", lambda self, start, end: 3)
     result = track(tmp_path / "split", timestep=600)
 
     assert not np.allclose(not_split, expected, rtol=1e-3)
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-20)
+
+
+def test_fixed_timestep(tmp_path, caplog):
+    """A fixed timestep is never split, and gives a warning when it is too long."""
+    caplog.set_level("INFO")
+    split = track(tmp_path / "split", timestep=3600)
+    assert "stability correction" not in caplog.text
+    assert "Timesteps were split" in caplog.text
+
+    caplog.clear()
+    fixed = track(tmp_path / "fixed", timestep=3600, fixed_timestep=True)
+    assert "Use a shorter timestep" in caplog.text
+    assert "Timesteps were split" not in caplog.text
+    assert not np.allclose(fixed, split, rtol=1e-3)

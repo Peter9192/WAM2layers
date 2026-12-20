@@ -11,6 +11,9 @@ All notable changes to this project will be documented in this file.
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 
+### Changed
+- Where the wind would move moisture further than one grid cell, the timestep is split into shorter steps, instead of reducing the wind. This changes the results, and makes them much less dependent on the timestep. Near the poles (beyond 80 degrees), the wind is still reduced. Set `fixed_timestep: true` for the old behaviour
+
 ### Fixed
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))

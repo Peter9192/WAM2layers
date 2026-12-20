@@ -358,18 +358,34 @@ class Config(BaseModel):
     """
 
     timestep: int
-    """Timestep in seconds with which to perform the tracking.
+    """The longest timestep in seconds with which to perform the tracking.
 
-    The data will be interpolated during model execution. Too large timestep will
-    violate CFL criterion, too small timestep will lead to excessive numerical
-    diffusion and slow progress. For best performance, the input_frequency
-    should be divisible by the timestep.
+    The data will be interpolated during model execution. A timestep is split
+    into shorter steps where the moisture would otherwise move further than one
+    grid cell (unless `fixed_timestep` is set). The result then hardly depends on
+    the timestep: the steps are split anyway where the wind is strongest. The
+    input_frequency should be divisible by the timestep.
 
     For example:
 
     .. code-block:: yaml
 
-        timestep: 600  # timestep in seconds
+        timestep: 3600  # timestep in seconds
+
+    """
+
+    fixed_timestep: bool = False
+    """Never split the timestep.
+
+    Where the moisture would move further than one grid cell in one step, the
+    fluxes are reduced instead, and a warning is logged. This was the only
+    option before version 3.3.
+
+    For example:
+
+    .. code-block:: yaml
+
+        fixed_timestep: true
 
     """
 

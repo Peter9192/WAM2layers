@@ -9,7 +9,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.tracking.core import State, courant_number, step
+from wam2layers.tracking.core import Forcing, State, courant_number, step
 from wam2layers.tracking.io import (
     InputData,
     load_tagging_region,
@@ -93,29 +93,39 @@ class Simulation:
         """Move one timestep forward, or backward when tracking backward.
 
         Where the wind is so strong that moisture would move further than one grid
-        cell, the timestep is split into smaller steps. Near the poles, the grid cells
-        are so narrow that this would take too many steps; there, the fluxes are
-        reduced instead (see limit_fluxes).
+        cell, the timestep is split into smaller steps, unless the timestep is fixed.
+        Near the poles, the grid cells are so narrow that this would take too many
+        steps; there, the fluxes are reduced instead (see limit_fluxes).
         """
         start, end = self.time, self.time + self.dt
-        with self.profile("reading"):
-            forcing = self.data.forcing(start, end)
-        n = self.substeps(forcing)
+        n = 1 if self.config.fixed_timestep else self.substeps(start, end)
         self.substeps_used[n] += 1
         for i in range(n):
-            if n > 1:
-                self.time = start + (self.dt * i / n).round("1us")
-                with self.profile("reading"):
-                    forcing = self.data.forcing(self.time, self.time + self.dt / n)
+            self.time = start + (self.dt * i / n).round("1us")
+            with self.profile("reading"):
+                forcing = self.data.forcing(self.time, self.time + self.dt / n)
             with self.profile("calculating"):
                 dt, kvf = self.dt.total_seconds() / n, self.config.kvf
                 tagging = self.tagging_mask(self.time)
                 self.state = step(self.state, forcing, tagging, self.data.grid, dt, kvf)
         self.time = end
 
-    def substeps(self, forcing) -> int:
-        """Return in how many steps the moisture moves at most one grid cell."""
-        courant = courant_number(forcing, self.data.grid, self.dt.total_seconds())
+    def substeps(self, start, end) -> int:
+        """Return in how many steps the moisture moves at most one grid cell.
+
+        Between two input times, the fluxes and the moisture change linearly. So the
+        outflow of a cell is largest at the start or the end of the step, and the
+        moisture is smallest at one of those times.
+        """
+        with self.profile("reading"):
+            (s0, *fluxes0), (s1, *fluxes1) = (
+                self.data.at(t, "s", "fx", "fy") for t in (start, end)
+            )
+        s, dt = np.minimum(s0, s1), self.dt.total_seconds()
+        courant = np.maximum(
+            courant_number(Forcing(s, s, *fluxes0, 0, 0), self.data.grid, dt),
+            courant_number(Forcing(s, s, *fluxes1, 0, 0), self.data.grid, dt),
+        )
         away_from_poles = abs(self.data.coords["latitude"].values) <= 80
         return max(1, math.ceil(courant[:, away_from_poles].max()))
 
