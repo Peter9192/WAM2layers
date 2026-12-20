@@ -28,7 +28,6 @@ def test_download_again_if_data_is_damaged(damage, monkeypatch):
     downloads = iter([damage(good_file), good_file])
     monkeypatch.setattr(io, "open_file", lambda *args: next(downloads))
     monkeypatch.setattr(io.time, "sleep", lambda seconds: None)
-    io.load_day.cache_clear()
 
     result = io.load_day("https://example.com/data.nc", bbox=None)
 

@@ -30,13 +30,7 @@ expected = run(
 integrate = lru_cache(maxsize=4)(
     lambda t: integrate_two_layers(t, "ERA5", config).squeeze("time", drop=True)
 )
-variables = {
-    "fluxes": ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"],
-    "states": ["s_upper", "s_lower"],
-}
-io.load_slice = lambda t, subset, config: integrate(t)[variables[subset]].copy(
-    deep=True
-)
+io.InputData.read = lambda self, t: integrate(t)
 result = run("on the fly", preprocessed_data_folder=tempfile.mkdtemp())
 assert expected.sum() > 0
 print("largest difference", float(abs(result - expected).max() / expected.max()))

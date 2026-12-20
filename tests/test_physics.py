@@ -8,7 +8,7 @@ import xarray as xr
 import yaml
 
 from wam2layers.config import Config
-from wam2layers.tracking.core import step
+from wam2layers.tracking.core import Grid, move
 from wam2layers.tracking.simulation import Simulation
 from wam2layers.utils.grid import get_grid_info, stagger_x, stagger_y
 
@@ -72,7 +72,7 @@ def test_round_trip(wind):
     fx = np.array([stagger_x(s * u * dy) for s in s_total])
     fy = np.array([stagger_y(s * v * dx) for s in s_total])
     constants = dict(s_start=s_total, s_end=s_total, source=0, sink=0 * s_total)
-    constants |= dict(area=area, dt=timestep, kvf=3)
+    constants |= dict(grid=Grid(area, dx, dy, periodic=False), dt=timestep, kvf=3)
 
     # Start with a round blob of tracked moisture in the middle of the grid
     x, y = np.meshgrid(longitude, latitude)
@@ -89,7 +89,7 @@ def test_round_trip(wind):
 
     # Forward: the blob has moved with the wind, and is smeared out
     for _ in range(n_steps):
-        s_track, *_ = step(s_track, fx=fx, fy=fy, fz=0 * uniform, **constants)
+        s_track, *_ = move(s_track, fx=fx, fy=fy, fz=0 * uniform, **constants)
     mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position + displacement, atol=0.05)
@@ -99,7 +99,7 @@ def test_round_trip(wind):
 
     # Backward: the blob is back where it started, but smeared out twice
     for _ in range(n_steps):
-        s_track, *_ = step(s_track, fx=-fx, fy=-fy, fz=0 * uniform, **constants)
+        s_track, *_ = move(s_track, fx=-fx, fy=-fy, fz=0 * uniform, **constants)
     mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position, atol=0.05)

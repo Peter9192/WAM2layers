@@ -1,6 +1,6 @@
 import numpy as np
 
-from wam2layers.tracking.core import step
+from wam2layers.tracking.core import Grid, move
 
 
 def test_mass_balance():
@@ -15,7 +15,7 @@ def test_mass_balance():
     s_track = s_start * random.uniform(0, 1, size=s_start.shape)
     source, sink = random.uniform(0, 1, size=(2, 2, n_lat, n_lon))
 
-    new_s_track, tracked, losses, gains = step(
+    new_s_track, tracked, losses, gains = move(
         s_track,
         s_start,
         s_end,
@@ -24,7 +24,7 @@ def test_mass_balance():
         fz=random.uniform(-10, 10, size=(n_lat, n_lon)),
         source=source,
         sink=sink,
-        area=1,
+        grid=Grid(area=1, dx=1, dy=1, periodic=False),
         dt=1,
         kvf=3,
     )

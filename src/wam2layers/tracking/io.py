@@ -1,7 +1,6 @@
 import datetime as pydt
 import logging
 import time
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +11,9 @@ from wam2layers import __version__
 from wam2layers.config import BoundingBox, Config
 from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.reference.variables import DATA_ATTRIBUTES
+from wam2layers.tracking.core import Forcing, Grid
 from wam2layers.utils.calendar import CfDateTime, round_cftime
+from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
@@ -81,7 +82,6 @@ def open_file(filename: str, bbox: str | None) -> xr.Dataset:
     return ds if bbox is None else select_subdomain(ds, bbox)
 
 
-@lru_cache(maxsize=2)  # we need two days to interpolate around midnight
 def load_day(filename: str, bbox: str | None) -> xr.Dataset:
     """Open a local file, or download all data for this day if it is on a server."""
     if not filename.startswith("http"):
@@ -107,39 +107,65 @@ def load_day(filename: str, bbox: str | None) -> xr.Dataset:
             time.sleep(delay)
 
 
-@lru_cache(maxsize=6)
-def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None):
-    """Load data for one time."""
-    variables = {"fluxes": FLUXES, "states": STATES}[subset]
-    ds = load_day(filename, bbox)[variables]
-    if ds.latitude[0] < ds.latitude[-1]:
-        raise ValueError(
-            f"Latitude should be decreasing, but it is increasing in {filename}. "
-            "Please preprocess your data again with the current version of WAM2layers. "
-            "Earlier results for this data are wrong, because moisture moved north "
-            "instead of south and vice versa."
+class InputData:
+    """The preprocessed data, interpolated linearly to any time.
+
+    Only the two input times around the current time are kept in memory.
+    """
+
+    def __init__(self, config: Config):
+        self.config = config
+        self.filename, self.day = None, None
+        self.times = {}
+        backward = config.tracking_direction == "backward"
+        first = self.read(
+            config.tracking_end_date if backward else config.tracking_start_date
         )
-    return ds.sel(time=time).drop_vars("time").squeeze().load()
+        self.coords = first.coords
+        area, dy, dx = get_grid_info(first)
+        self.grid = Grid(area[:, np.newaxis], dx, dy, config.periodic_boundary)
 
+    def read(self, t: CfDateTime) -> xr.Dataset:
+        """Read the data at one of the input times."""
+        filename = input_path(t, self.config.preprocessed_data_folder)
+        if filename != self.filename:
+            domain = self.config.tracking_domain
+            self.day = load_day(filename, str(domain) if domain else None)
+            self.filename = filename
+            if self.day.latitude[0] < self.day.latitude[-1]:
+                raise ValueError(
+                    f"Latitude should be decreasing, but it is increasing in {filename}. "
+                    "Please preprocess your data again with the current version of "
+                    "WAM2layers. Earlier results for this data are wrong, because "
+                    "moisture moved north instead of south and vice versa."
+                )
+        return self.day.sel(time=t).drop_vars("time")
 
-def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
-    filename = input_path(t, config.preprocessed_data_folder)
-    time = t.strftime("%Y-%m-%dT%H:%M:%S")
-    domain = str(config.tracking_domain) if config.tracking_domain else None
-    return _load_slice_with_cache(filename, time, subset, domain)
+    def at(self, t: CfDateTime, *names: str) -> list[np.ndarray]:
+        """Return these fields at time t; "s", "fx" and "fy" for both layers."""
+        t0 = round_cftime(t, self.config.input_frequency, "floor")
+        t1 = round_cftime(t, self.config.input_frequency, "ceil")
+        self.times = {
+            t: self.times[t] if t in self.times else self.fields(self.read(t))
+            for t in (t0, t1)
+        }
+        weight = 0 if t0 == t1 else (t - t0) / (t1 - t0)
+        before, after = self.times[t0], self.times[t1]
+        return [before[n] + weight * (after[n] - before[n]) for n in names]
 
+    @staticmethod
+    def fields(ds: xr.Dataset) -> dict[str, np.ndarray]:
+        names = ["s", "fx", "fy"]
+        layers = {n: np.stack([ds[f"{n}_lower"], ds[f"{n}_upper"]]) for n in names}
+        return layers | {n: ds[n].values for n in ["precip", "evap"]}
 
-def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Dataset:
-    """Load variable at t, interpolate if needed."""
-    t0 = round_cftime(t, config.input_frequency, "floor")
-    t1 = round_cftime(t, config.input_frequency, "ceil")
-
-    if t == t0 or t == t1:
-        return load_slice(t, subset, config)
-
-    da0 = load_slice(t0, subset, config)
-    da1 = load_slice(t1, subset, config)
-    return da0 + (t - t0) / (t1 - t0) * (da1 - da0)
+    def forcing(self, start: CfDateTime, end: CfDateTime) -> Forcing:
+        """Return the atmosphere during a timestep, forward or backward in time."""
+        [s_start] = self.at(start, "s")
+        fluxes = self.at(start + (end - start) / 2, "fx", "fy", "precip", "evap")
+        [s_end] = self.at(end, "s")
+        s0, s1 = (s_start, s_end) if start < end else (s_end, s_start)
+        return Forcing(s0, s1, *fluxes)
 
 
 def load_tagging_region(config: Config, grid) -> xr.DataArray:

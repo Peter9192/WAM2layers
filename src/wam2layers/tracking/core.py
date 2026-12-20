@@ -1,8 +1,9 @@
 from functools import partial
+from typing import NamedTuple
 
 import numpy as np
 
-from wam2layers.utils.grid import get_boundary
+from wam2layers.utils.grid import get_boundary, stagger_x, stagger_y
 
 # Functions to pad boundaries of arrays
 pad_x_wrap = partial(np.pad, pad_width=((0, 0), (1, 1)), mode="wrap")
@@ -212,19 +213,108 @@ def calculate_fz(fx, fy, s0, s1, precip, evap, area, dt, kvf, periodic_x=False):
     return np.clip(fz, -limit, limit) / dt
 
 
-def step(
-    s_track, s_start, s_end, fx, fy, fz, source, sink, area, dt, kvf, periodic_x=False
-):
-    """Move the tracked moisture one timestep, forward or backward in time.
+class State(NamedTuple):
+    """The tracked moisture now, and what happened to it since the last output.
+
+    The first dimension of the 3D fields is the layer: lower, then upper.
+    """
+
+    s_track: np.ndarray  # tracked moisture in the atmosphere, kg/m2, [2, M, N]
+    tracked: np.ndarray  # tracked moisture that left the atmosphere, kg/m2, [2, M, N]
+    tagged: np.ndarray  # newly tagged moisture, kg/m2, [M, N]
+    losses: np.ndarray  # crossed the boundary or didn't fit in the column, [M, N]
+    gains: np.ndarray  # added to prevent negative values, kg/m2, [M, N]
+    correction: np.ndarray  # strongest reduction of the fluxes, 1 is none, [2, M, N]
+
+    @classmethod
+    def start(cls, s_track):
+        """Start with this tracked moisture, and nothing else."""
+        zeros = 0 * s_track
+        return cls(s_track, zeros, zeros[0], zeros[0], zeros[0], zeros + 1)
+
+
+class Forcing(NamedTuple):
+    """The atmosphere during one timestep, from the preprocessed data.
+
+    The states are always in the order of time, also when tracking backward. The other
+    fields are at the middle of the timestep.
+    """
+
+    s0: np.ndarray  # total moisture at the earliest time, kg/m2, [2, M, N]
+    s1: np.ndarray  # total moisture at the latest time, kg/m2, [2, M, N]
+    fx: np.ndarray  # eastward moisture flux, kg/m/s, [2, M, N]
+    fy: np.ndarray  # northward moisture flux, kg/m/s, [2, M, N]
+    precip: np.ndarray  # rain, kg/m2/s, [M, N]
+    evap: np.ndarray  # evaporation, kg/m2/s, [M, N]
+
+
+class Grid(NamedTuple):
+    """The size of the grid cells."""
+
+    area: np.ndarray  # m2, [M, 1]
+    dx: np.ndarray  # length of the north and south sides, m, [M, 1]
+    dy: float  # length of the east and west sides, m
+    periodic: bool  # whether the grid wraps around in the x direction
+
+
+def step(state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf) -> State:
+    """Move the tracked moisture one timestep forward, or backward if dt < 0.
+
+    Arguments:
+        state: the tracked moisture at the start of the step
+        forcing: the atmosphere during the step
+        tagging: which part of the moisture is tagged in each grid cell, 0 to 1, [M, N]
+        grid: the size of the grid cells
+        dt: timestep in seconds, negative to track backward
+        kvf: net to gross vertical flux multiplication parameter
+
+    Returns:
+        The state at the end of the step
+    """
+    backward, dt = dt < 0, abs(dt)
+    s0, s1, fx, fy, precip, evap = forcing
+    s_start, s_end = (s1, s0) if backward else (s0, s1)
+
+    # Convert the fluxes to kg/s through the sides of a grid cell, and limit them
+    fx, fy, correction = stabilize_fluxes(
+        fx * grid.dy, fy * grid.dx, s_start, grid.area, dt
+    )
+
+    # The vertical flux follows from the change in time, always looking forward
+    fz = calculate_fz(fx, fy, s0, s1, precip, evap, grid.area, dt, kvf, grid.periodic)
+    fx = np.stack([stagger_x(f, grid.periodic) for f in fx])
+    fy = np.stack([stagger_y(f, grid.periodic) for f in fy])
+
+    # Rain comes from both layers, and all moisture evaporates into the lower layer
+    precip = precip * s_start / s_start.sum(axis=0)
+    evap = np.stack([evap, 0 * evap])
+
+    # Backward in time, all fluxes change sign, and rain and evaporation trade places
+    source, sink = (precip, evap) if backward else (evap, precip)
+    if backward:
+        fx, fy, fz = -fx, -fy, -fz
+
+    source = tagging * source
+    s_track, tracked, losses, gains = move(
+        state.s_track, s_start, s_end, fx, fy, fz, source, sink, grid, dt, kvf
+    )
+    return State(
+        s_track,
+        state.tracked + tracked,
+        state.tagged + source.sum(axis=0) * dt,
+        state.losses + losses,
+        state.gains + gains,
+        np.minimum(state.correction, correction),
+    )
+
+
+def move(s_track, s_start, s_end, fx, fy, fz, source, sink, grid, dt, kvf):
+    """Move the tracked moisture along with all fluxes, in the direction of tracking.
 
     The change in tracked moisture is the sum of horizontal transport, exchange
     between the layers, newly tagged moisture (source) and moisture that leaves the
     atmosphere (sink). Transport and sink are proportional to the fraction of the
     moisture that is tracked.
-
-    Tracking backward is the same calculation as tracking forward, except that all
-    fluxes change sign, and that rain and evaporation trade places: backward, rain is
-    the source and evaporation the sink.
 
     The first dimension of most arguments is the layer: lower, then upper.
 
@@ -237,10 +327,9 @@ def step(
         fz: downward flux between the layers, [M, N]
         source: moisture added to the tracked moisture, per second, [2, M, N]
         sink: all moisture leaving the atmosphere, per second, [2, M, N]
-        area: area of the grid cells, [M, 1]
+        grid: the size of the grid cells
         dt: timestep in seconds
         kvf: net to gross vertical flux multiplication parameter
-        periodic_x: whether the grid is periodic in the x direction
 
     Returns:
         s_track: tracked moisture at the end of the step, [2, M, N]
@@ -250,16 +339,16 @@ def step(
     """
     fraction = np.minimum(s_track / s_start, 1.0)
 
-    transport = [
-        horizontal_advection(*layer, periodic_x) for layer in zip(fraction, fx, fy)
-    ]
+    transport = np.stack(
+        [horizontal_advection(*layer, grid.periodic) for layer in zip(fraction, fx, fy)]
+    )
     down = vertical_advection(fz, *fraction) + vertical_dispersion(fz, *fraction, kvf)
-    exchange = [down, -down]
+    exchange = np.stack([down, -down])
     tracked = dt * sink * fraction
-    s_track = s_track + dt * (np.array(transport) / area + exchange + source) - tracked
+    s_track = s_track + dt * (transport / grid.area + exchange + source) - tracked
 
     # Moisture that reaches the boundary has left the domain
-    boundary = get_boundary(fz, periodic=periodic_x)
+    boundary = get_boundary(fz, periodic=grid.periodic)
     losses = np.where(boundary, s_track.sum(axis=0), 0)
     s_track = np.where(boundary, 0, s_track)
 
