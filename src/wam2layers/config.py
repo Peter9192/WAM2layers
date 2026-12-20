@@ -380,7 +380,7 @@ class Config(BaseModel):
 
     """
 
-    levels: "list[int] | Literal['All']"
+    levels: list[int] | Literal["all"]
     """Which levels to use from the raw input data.
 
     A list of integers corresponding to the levels in the input data, or a
@@ -517,6 +517,12 @@ class Config(BaseModel):
             settings = yaml.safe_load(f)
 
         return cls(**settings)
+
+    @field_validator("levels", mode="before")
+    @classmethod
+    def _lowercase_all(cls, levels):
+        """Until v3.3 only "All" was accepted, whereas "all" was documented."""
+        return "all" if levels == "All" else levels
 
     @field_validator("preprocessed_data_folder", "output_folder")
     @classmethod

@@ -57,6 +57,13 @@ def test_check_date_order_invalid_preprocess():
         config.preprocess_end_date = cftime.DatetimeGregorian(2022, 7, 30)
 
 
+@pytest.mark.parametrize("value", ["all", "All"])
+def test_all_levels(value):
+    config = Config.from_yaml(TEST_CONFIG)
+    config.levels = value
+    assert config.levels == "all"
+
+
 def test_home_directory(tmp_path, monkeypatch):
     """The documentation uses paths that start with ~, so these should work."""
     monkeypatch.setenv("HOME", str(tmp_path))
