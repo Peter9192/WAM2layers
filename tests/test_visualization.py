@@ -55,3 +55,17 @@ def test_shorter_output_periods(config_file):
 
     visualize_both(config_file)
     assert (config_file.parent / "output/figures/summary_subplots.png").exists()
+
+
+def test_animation(config_file, tmp_path):
+    """One frame every 6 hours, and no output files."""
+    from PIL import Image
+
+    from wam2layers.analysis.animation import animate
+
+    config = Config.from_yaml(config_file)
+    animate(config, tmp_path / "movie.gif", every="6h")
+
+    movie = Image.open(tmp_path / "movie.gif")
+    assert movie.n_frames == 4  # from 23:00 back: 17:00, 11:00, 05:00 and 03:20
+    assert not (tmp_path / "output").exists()  # no output files

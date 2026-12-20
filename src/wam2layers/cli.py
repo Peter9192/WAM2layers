@@ -281,6 +281,33 @@ def both(ctx, config_file):
     visualization.visualize_both(config_file)
 
 
+@cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+@click.option("--every", default="1h", help="Time between the frames (default: 1h)")
+@click.option("--output", default=None, help="Where to save it (default: movie.gif)")
+def animate(ctx, config_file, every, output):
+    """Make a movie of the tracked moisture in the atmosphere.
+
+    This runs the tracking, but writes no output files. A file name that ends in .gif
+    needs nothing else; other formats, such as .mp4, need ffmpeg.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    Usage examples:
+
+        \b
+        - wam2layers animate path/to/cases/era5_2021.yaml
+        - wam2layers animate config.yaml --every 3h --output movie.mp4
+    """
+    from wam2layers.analysis.animation import animate
+
+    config = Config.from_yaml(config_file)
+    setup_logging(config.output_folder, ctx.obj["debug"])
+    logger.info("Welcome to WAM2layers.")
+    animate(config, output or config.output_folder / "movie.gif", every)
+
+
 cli.add_command(preproc_cli, name="preprocess")
 cli.add_command(visualize_cli, name="visualize")
 
