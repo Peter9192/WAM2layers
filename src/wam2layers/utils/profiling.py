@@ -6,6 +6,7 @@ import psutil
 import xarray as xr
 
 from wam2layers.config import Config
+from wam2layers.utils.grid import get_boundary
 
 logger = logging.getLogger(__name__)
 
@@ -30,96 +31,60 @@ class Profiler:
 class ProgressTracker:
     def __init__(self, output, direction="backward", periodic_x=False):
         """Keep track of tagged and tracked moisture."""
-        self.direction = direction
+        self.tagged, self.tracked = {
+            "backward": (["tagged_precip"], ["e_track"]),
+            "forward": (["tagged_evap"], ["p_track_lower", "p_track_upper"]),
+        }[direction]
         self.periodic_x = periodic_x
-        self.total_tagged_moisture = 0
-        self.tracked = 0
-        self.lost_water = 0
-        self.gained_water = 0
-        self.boundary_transport = 0
-        self.store_intermediate_states(output)
+        self.totals = {"tagged": self.in_atmosphere(output)}  # 0, unless we restart
+        self.totals |= dict.fromkeys(["tracked", "boundary", "lost", "gained"], 0)
         self.profile = Profiler()
         self.stability_correction_previous_grid = 0.0
         self.stability_correction_previous_factor = 1.0
 
-    def store_intermediate_states(self, output):
-        """Update moisture totals based on output since previous time step.
+    def total(self, field):
+        """Sum over the grid, taking into account the size of the grid cells."""
+        return (field * np.cos(np.deg2rad(field.latitude))).sum().item()
 
-        Intended for when the output fields are reset at write time, so we
-        don't lose accumulations from previous outputs.
-        """
-        area_weighted_output = output * np.cos(np.deg2rad(output["latitude"]))
-        totals = area_weighted_output.sum()
+    def in_atmosphere(self, output):
+        return self.total(output.s_track_lower_restart + output.s_track_upper_restart)
 
-        if self.direction == "backward":
-            self.tracked += totals["e_track"]
-            self.total_tagged_moisture += totals["tagged_precip"]
-        else:  # forward
-            self.tracked += totals["p_track_lower"] + totals["p_track_upper"]
-            self.total_tagged_moisture += totals["tagged_evap"]
+    def report(self, t, output):
+        """Add the output since the previous report to the totals, and print them."""
+        boundary = get_boundary(output.losses, periodic=self.periodic_x)
+        totals = self.totals
+        totals["tagged"] += sum(self.total(output[name]) for name in self.tagged)
+        totals["tracked"] += sum(self.total(output[name]) for name in self.tracked)
+        totals["boundary"] += self.total(output.losses.where(boundary, 0))
+        totals["lost"] += self.total(output.losses.where(~boundary, 0))
+        totals["gained"] += self.total(output.gains)
 
-        if self.periodic_x:
-            interior_losses = area_weighted_output.losses[1:-1, :].sum()
-        else:
-            interior_losses = area_weighted_output.losses[1:-1, 1:-1].sum()
-        boundary_transport = totals["losses"] - interior_losses
-
-        self.lost_water += interior_losses
-        self.boundary_transport += boundary_transport
-        self.gained_water += totals["gains"]
-
-    def print_progress(self, t, output):
-        """Print some useful runtime diagnostics."""
-        area_weighted_output = output * np.cos(np.deg2rad(output["latitude"]))
-        totals = area_weighted_output.sum()
-
-        if self.direction == "backward":
-            tracked = self.tracked + totals["e_track"]
-            total_tagged_moisture = self.total_tagged_moisture + totals["tagged_precip"]
-        else:  # forward
-            tracked = self.tracked + totals["p_track_upper"] + totals["p_track_lower"]
-            total_tagged_moisture = self.total_tagged_moisture + totals["tagged_evap"]
-        still_in_atmosphere = (
-            totals["s_track_upper_restart"] + totals["s_track_lower_restart"]
-        )
-
-        if self.periodic_x:
-            interior_losses = area_weighted_output.losses[1:-1, :].sum()
-        else:
-            interior_losses = area_weighted_output.losses[1:-1, 1:-1].sum()
-        boundary_transport = totals["losses"] - interior_losses
-        boundary_transport = totals["losses"] - interior_losses
-
-        lost_water = self.lost_water + interior_losses
-        boundary_transport = self.boundary_transport + boundary_transport
-        gained_water = self.gained_water + totals["gains"]
-
-        # TODO Everything above is a duplication of self.store_intermediate_states; combine into one
-
-        tracked_percentage = tracked / total_tagged_moisture * 100
-        in_atmos_percentage = still_in_atmosphere / total_tagged_moisture * 100
-        lost_percentage = lost_water / total_tagged_moisture * 100
-        gained_percentage = gained_water / total_tagged_moisture * 100
-        boundary_percentage = boundary_transport / total_tagged_moisture * 100
-        closure_check_percentage = (
-            tracked_percentage
-            + in_atmos_percentage
-            + lost_percentage
-            + gained_percentage
-            + boundary_percentage
+        # As percentage of the moisture that was tagged so far. After a restart, this
+        # includes the tagged moisture that was still in the atmosphere at that time.
+        percentage = {
+            name: 100 * total / totals["tagged"] if totals["tagged"] else 0
+            for name, total in (
+                totals | {"in_atmosphere": self.in_atmosphere(output)}
+            ).items()
+        }
+        closure = (
+            percentage["tracked"]
+            + percentage["in_atmosphere"]
+            + percentage["boundary"]
+            + percentage["lost"]
+            - percentage["gained"]
         )
 
         time, memory = self.profile()
 
-        # TODO: print boundary losses and internal losses separately
         logger.info(
             f"{t} - "
-            f"Tracked moisture: {tracked_percentage.item():.2f}%. "
-            f"Tagged in atmosphere: {in_atmos_percentage.item():.2f}%. "
-            f"Boundary transport: {boundary_percentage.item():.2f}%. "
-            f"Lost moisture: {lost_percentage.item():.2f}%. "
-            f"Gained moisture: {gained_percentage.item():.2f}%. "
-            f"Tagging closure: {closure_check_percentage.item():.2f}%. "
+            f"Tracked moisture: {percentage['tracked']:.2f}%. "
+            f"Tagged in atmosphere: {percentage['in_atmosphere']:.2f}%. "
+            f"Boundary transport: {percentage['boundary']:.2f}%. "
+            f"Lost moisture: {percentage['lost']:.2f}%. "
+            f"Gained moisture: {percentage['gained']:.2f}%. "
+            f"Tagging closure: {closure:.2f}%. "
             f"Time since start: {time}s, RAM: {memory:.2f} MB"
         )
 

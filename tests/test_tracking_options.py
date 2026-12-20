@@ -78,7 +78,7 @@ def test_latitude_order(tmp_path):
         track(tmp_path / "output", preprocessed_data_folder=str(tmp_path))
 
 
-def test_restart(tmp_path):
+def test_restart(tmp_path, caplog):
     """Tracking in two parts should give the same result as tracking in one go.
 
     Backward tracking starts at the end date, so the second part continues from
@@ -88,6 +88,11 @@ def test_restart(tmp_path):
     expected = track(tmp_path / "one_go")
 
     track(tmp_path / "two_parts", tracking_start_date=halfway)
-    result = track(tmp_path / "two_parts", tracking_end_date=halfway, restart=True)
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        result = track(tmp_path / "two_parts", tracking_end_date=halfway, restart=True)
 
     np.testing.assert_allclose(result, expected, rtol=1e-5)
+    # All moisture should be accounted for, including what was tagged before the restart
+    assert caplog.text.count("Tagging closure") == 2
+    assert caplog.text.count("Tagging closure: 100.00%") == 2

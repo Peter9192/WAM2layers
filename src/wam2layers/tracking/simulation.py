@@ -167,7 +167,6 @@ class Simulation:
 
     def write(self):
         """Write the output to a file, and start again with new totals."""
-        self.progress.print_progress(self.time, self.output)
-        self.progress.store_intermediate_states(self.output)
+        self.progress.report(self.time, self.output)
         write_output(self.output, self.time, self.config)
         self.output[self.totals] *= 0

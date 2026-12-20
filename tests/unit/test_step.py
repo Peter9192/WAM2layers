@@ -1,0 +1,36 @@
+import numpy as np
+
+from wam2layers.tracking.core import step
+
+
+def test_mass_balance():
+    """No moisture gets lost, even if the fluxes are too large for the timestep.
+
+    With such large fluxes, some grid cells become negative, and others become too full.
+    The model corrects that, and reports it as gains and losses.
+    """
+    random = np.random.default_rng(seed=1)
+    n_lat, n_lon = 20, 30
+    s_start, s_end = random.uniform(5, 15, size=(2, 2, n_lat, n_lon))
+    s_track = s_start * random.uniform(0, 1, size=s_start.shape)
+    source, sink = random.uniform(0, 1, size=(2, 2, n_lat, n_lon))
+
+    new_s_track, tracked, losses, gains = step(
+        s_track,
+        s_start,
+        s_end,
+        fx=random.uniform(-10, 10, size=(2, n_lat - 2, n_lon - 1)),
+        fy=random.uniform(-10, 10, size=(2, n_lat - 1, n_lon - 2)),
+        fz=random.uniform(-10, 10, size=(n_lat, n_lon)),
+        source=source,
+        sink=sink,
+        area=1,
+        dt=1,
+        kvf=3,
+    )
+
+    assert losses[1:-1, 1:-1].sum() > 0
+    assert gains.sum() > 0
+    before = s_track.sum() + source.sum() + gains.sum()
+    after = new_s_track.sum() + tracked.sum() + losses.sum()
+    np.testing.assert_allclose(after, before)
