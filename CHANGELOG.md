@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- `Simulation`, to run the model step by step in Python, and a page in the documentation about it. It replaces `run_experiment` in `backtrack.py` and `forwardtrack.py`
+- A warning for unknown settings in the config file, such as typos
+- A suggestion for the timestep in the warning about the stability correction
 - A page in the documentation about numerical diffusion, with a movie
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
@@ -15,6 +18,16 @@ All notable changes to this project will be documented in this file.
 - The figure of the output left out the last period of the simulation
 - A grid cell without any wind made most of the output invalid (NaN)
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
+- For CMIP data, tracked moisture moved north instead of south and vice versa. Please preprocess your data again
+- For CMIP data, dew was subtracted from precipitation instead of added
+- The area of grid cells was wrong if they have a different size in latitude and longitude. This changes the results for such grids
+- Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` could be in the wrong place on regional grids, and got a value below 1 when combining several regions
+- Data from an OPeNDAP server could be damaged without any error. This is now usually detected. Reading is also much faster
+- `wam2layers visualize input` stopped with an error
+- `levels: all` and paths starting with `~` did not work
+- Failed downloads were saved as if they were data
+- `time_bnds` was wrong for output periods that are not complete, and the figure of the output could not find these files
+- The percentages in the log were wrong after a restart
 
 ## Release v3.3.1 (2026-03-20)
 
