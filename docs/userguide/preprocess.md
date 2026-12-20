@@ -94,12 +94,12 @@ that can also be used, you can use tools like ESMValTool and our [ESGF searcher]
 ```
 
 #### Configuration
-The configuration for ARCO-ERA5 data is largely the same as for ERA5 data.
+The configuration for CMIP6 data is largely the same as for ERA5 data.
 You can base your configuration file off the [ERA5 example config](https://github.com/WAM2layers/WAM2layers/blob/main/example_config.yaml).
 
 However, for CMIP6 data you can format the 'preprocessing' section of the
 config file in the following way (note that the pressure levels can differ between
-different CMIP models);
+different CMIP models):
 
 ```yml
 # Preprocessing

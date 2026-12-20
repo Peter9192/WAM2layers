@@ -494,20 +494,28 @@ to add the example case for other users as well.
 
 ### Tests
 
-The folder tests is intended for test code. Currently the content is very
-minimal, but it would be good to add more tests in the future. Tests allow you
-to check whether your code still works after you make some (perhaps seemingly
-unrelated) changes. They can be set up to be run automatically when you make a pull request.
-
-[Pytest](https://docs.pytest.org/en/7.2.x/) is used to run the tests. For example
+Tests check whether the code still works after you make some (perhaps seemingly
+unrelated) changes. They run automatically when you make a pull request. You can run
+them with [pytest](https://docs.pytest.org/), from the base of the repository:
 
 ```
-pytest tests/
+pytest
 ```
 
-It is possible to run a single test (for example, when debugging). For example:
+There are different kinds of tests in the folder `tests`:
+
+- `test_workflow.py` runs the model from start to finish, and compares the results with
+  earlier results in `tests/test_data/verify_output`.
+- `test_physics.py` contains cases where we know what should happen, for example moisture
+  that moves with a constant wind.
+- `test_tracking_options.py` compares two runs that should give the same result, for
+  example with and without a restart.
+- The other files test smaller parts of the code.
+
+It is possible to run a single test (for example, when debugging):
+
 ```
-pytest tests/test_workflow.py::TestBacktrack::test_backtrack
+pytest tests/test_workflow.py::TestBacktrack::test_backtrack_result
 ```
 
 For more information, please have a look at the documentation of pytest.
@@ -528,17 +536,6 @@ Adding types to code can help in detecting issues early, document what the funct
 inputs should be, as well as make it easier for a developer's IDE to give useful
 suggestions.
 More info on typing can be found [here](https://docs.python.org/3/library/typing.html).
-
-To check if types are defined correctly, we use ["mypy"](https://mypy-lang.org/).
-Mypy will go through all the source files, as well as imported packages, and check for
-errors.
-To run mypy do:
-
-```sh
-mypy src/ --install-types --ignore-missing-imports
-```
-
-`install-types` only needs to be run the first time, afterwards this is not needed.
 
 If you are unsure about adding types, it is not required so you can leave them out.
 

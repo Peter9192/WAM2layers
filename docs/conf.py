@@ -28,6 +28,8 @@ project = "WAM2layers"
 # basic build settings
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "**.ipynb_checkpoints"]
 nitpicky = True
+# types in config.py that have no page to link to
+nitpick_ignore_regex = [("py:class", r"(cftime|pydantic|pathlib|wam2layers)\..*|file")]
 
 html_theme = "sphinx_rtd_theme"
 

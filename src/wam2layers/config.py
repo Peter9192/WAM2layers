@@ -138,6 +138,7 @@ class Config(BaseModel):
 
     You can either specify a path that contains a netcdf file, a shapefile, or
     a bounding box of the form [west, south, east, north]:
+
     - The netcdf file should consist of ones (tagging region) and zeros
       (non-tagging region).
       Values between 0 and 1 are possible as well and can be used in case the
@@ -438,8 +439,8 @@ class Config(BaseModel):
     """Which level to use for the layer boundary.
 
     Defaults to layer number 111 (ERA5). The pressure at this boundary can be found
-    in `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
-        TODO: Check if this is a reasonable choice for boundary
+    in `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv`
+    TODO: Check if this is a reasonable choice for boundary
 
     Any layer numbers greater than the specified one will be
     included in the lower layer.
@@ -466,7 +467,7 @@ class Config(BaseModel):
 
     Defaults together with pressure_boundary_offset to layer number 111 (ERA5).
     The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv`
 
     For example:
 
@@ -490,7 +491,7 @@ class Config(BaseModel):
 
     Defaults together with pressure_boundary_factor to layer number 111 (ERA5).
     The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv`
 
     For example:
 
