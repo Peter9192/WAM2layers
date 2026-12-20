@@ -75,6 +75,7 @@ def plot_map(field: xr.DataArray, region: xr.DataArray, ax=None, title="", **kwa
         ax.add_feature(cartopy.feature.BORDERS, linestyle="-", linewidth=0.2)
     ax.set_xlim(field.longitude.min(), field.longitude.max())
     ax.set_ylim(field.latitude.min(), field.latitude.max())
+    ax.set_title("")  # xarray adds the time of the tagging region
     ax.set_title(title, loc="left")
     return ax
 
