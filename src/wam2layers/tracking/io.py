@@ -107,6 +107,14 @@ def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None)
     ds = ds.sel(time=time).drop_vars("time").squeeze()
     ds = ds[variables]
 
+    if ds.latitude[0] < ds.latitude[-1]:
+        raise ValueError(
+            f"Latitude should be decreasing, but it is increasing in {filename}. "
+            "Please preprocess your data again with the current version of WAM2layers. "
+            "Earlier results for this data are wrong, because moisture moved north "
+            "instead of south and vice versa."
+        )
+
     if bbox is not None:
         ds = select_subdomain(ds, bbox)
 

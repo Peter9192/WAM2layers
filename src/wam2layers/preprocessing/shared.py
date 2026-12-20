@@ -212,6 +212,7 @@ def preprocess(
         )
 
         ds = shift_longitude(ds)
+        ds = ds.sortby("latitude", ascending=False)  # CMIP data starts in the south
         add_bounds(ds)
 
         # Add attributes

@@ -61,6 +61,7 @@ def test_preprocess_cmip(config_file, tmp_path):
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     assert list(output.time.dt.hour) == [6, 12, 18]
+    assert list(output.latitude) == [12, 11, 10]  # the input is the other way around
 
     # The humidity decreases to 0 at the top of the atmosphere, above 5000 Pa
     total_water = HUMIDITY * (SURFACE_PRESSURE - 5000 / 2) / 9.80665

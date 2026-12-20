@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 import xarray as xr
 import yaml
 
@@ -61,6 +62,14 @@ def test_periodic_boundary(tmp_path):
     )
 
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
+
+
+def test_latitude_order(tmp_path):
+    """With increasing latitude, moisture would move in the wrong direction."""
+    ds = xr.open_dataset(INPUT_DIR / INPUT_FILE).sortby("latitude")
+    ds.to_netcdf(tmp_path / INPUT_FILE)
+    with pytest.raises(ValueError, match="Latitude should be decreasing"):
+        track(tmp_path / "output", preprocessed_data_folder=str(tmp_path))
 
 
 def test_restart(tmp_path):
