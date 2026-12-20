@@ -159,8 +159,9 @@ class Config(BaseModel):
       (non-tagging region).
       Values between 0 and 1 are possible as well and can be used in case the
       region of interest overlaps with part of a grid cell.
-    - The shapefile should contain only one polygon. The mask generated from the
-      shapefile is also written to the debug directory in the output folder.
+    - All shapes in the shapefile together form the tagging region. Grid cells that
+      are partly inside get a value between 0 and 1. The mask is also written to the
+      debug directory in the output folder.
       The entire shapefile polygon needs to be inside -180, -80, 180, 80.
     - The bounding box should be inside -180, -80, 180, 80; if west > south, the
       coordinates will be rolled to retain a continous longitude, this can be used

@@ -15,7 +15,7 @@ from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.tracking.core import Forcing, Grid
 from wam2layers.utils.calendar import CfDateTime, round_cftime
 from wam2layers.utils.grid import get_grid_info
-from wam2layers.utils.shapefile_mask import create_mask
+from wam2layers.utils.regions import region_mask
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +178,7 @@ def load_tagging_region(config: Config, grid) -> xr.DataArray:
 
     if region.suffix == ".shp":
         logger.info("Generating mask from shapefile...")
-        mask = create_mask(xr.Dataset(coords=grid), region)
+        mask = region_mask(region, grid)
         logger.info("Writing mask to debug folder.")
         (config.output_folder / "debug").mkdir(parents=True, exist_ok=True)
         mask.to_dataset().to_netcdf(config.output_folder / "debug/tagging_region.nc")
