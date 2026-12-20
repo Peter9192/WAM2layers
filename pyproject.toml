@@ -61,7 +61,6 @@ dev = [
     "ipdb",
     "pytest",
     "pre-commit",
-    "mypy",
     "wam2layers[viz]",  # So plotting tests won't fail
 ]
 docs = [
@@ -93,9 +92,6 @@ extend-ignore = [
   "C408",    # allow dict(a=1)
   "RUF059",  # allow a, dy, dx = get_grid_info(F), also if we only need a
 ]
-
-[tool.mypy]
-ignore_missing_imports = true
 
 [tool.uv]
 required-version = ">=0.14"  # e.g. 0.5 cannot read our uv.lock
