@@ -57,6 +57,14 @@ def test_check_date_order_invalid_preprocess():
         config.preprocess_end_date = cftime.DatetimeGregorian(2022, 7, 30)
 
 
+def test_home_directory(tmp_path, monkeypatch):
+    """The documentation uses paths that start with ~, so these should work."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    config = Config.from_yaml(TEST_CONFIG)
+    config.output_folder = "~/output"
+    assert config.output_folder == tmp_path / "output"
+
+
 class TestValidateRegion:
     def test_path_expanded(self):
         """Check path is expanded."""
