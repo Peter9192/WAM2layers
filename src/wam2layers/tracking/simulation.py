@@ -95,7 +95,7 @@ class Simulation:
         Where the wind is so strong that moisture would move further than one grid
         cell, the timestep is split into smaller steps. Near the poles, the grid cells
         are so narrow that this would take too many steps; there, the fluxes are
-        reduced instead (see stabilize_fluxes).
+        reduced instead (see limit_fluxes).
         """
         start, end = self.time, self.time + self.dt
         with self.profile("reading"):
@@ -116,7 +116,7 @@ class Simulation:
     def substeps(self, forcing) -> int:
         """Return in how many steps the moisture moves at most one grid cell."""
         courant = courant_number(forcing, self.data.grid, self.dt.total_seconds())
-        away_from_poles = abs(self.data.coords["latitude"].values[1:-1]) <= 80
+        away_from_poles = abs(self.data.coords["latitude"].values) <= 80
         return max(1, math.ceil(courant[:, away_from_poles].max()))
 
     def tagging_mask(self, time):

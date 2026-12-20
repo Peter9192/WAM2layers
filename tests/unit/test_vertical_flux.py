@@ -10,7 +10,7 @@ TIMESTEP = 600  # s
 def test_no_vertical_flux_if_column_is_in_balance(precip, evap):
     """If precipitation and evaporation explain all changes, fz should be 0."""
     uniform = np.ones((3, 3))
-    no_wind = np.zeros((2, 3, 3))
+    no_wind = np.zeros((2, 2, 3, 3))  # through the sides of the cells
 
     # Both layers contain 10 kg m-2 on average, so they produce equal precipitation
     change_lower = (evap - precip / 2) * TIMESTEP
@@ -19,8 +19,8 @@ def test_no_vertical_flux_if_column_is_in_balance(precip, evap):
     change = np.array([change_lower * uniform, change_upper * uniform])
 
     fz = calculate_fz(
-        fx=no_wind,
-        fy=no_wind,
+        fx=no_wind[0],
+        fy=no_wind[1],
         s0=s_mean - change / 2,
         s1=s_mean + change / 2,
         precip=precip * uniform,
@@ -41,10 +41,10 @@ def test_vertical_flux_is_limited():
     to 5 / 4.
     """
     uniform = np.ones((3, 3))
-    no_wind = np.zeros((2, 3, 3))
+    no_wind = np.zeros((2, 2, 3, 3))  # through the sides of the cells
     fz = calculate_fz(
-        fx=no_wind,
-        fy=no_wind,
+        fx=no_wind[0],
+        fy=no_wind[1],
         s0=np.array([1 * uniform, 10 * uniform]),
         s1=np.array([9 * uniform, 2 * uniform]),
         precip=0 * uniform,

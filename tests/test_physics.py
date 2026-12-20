@@ -8,9 +8,9 @@ import xarray as xr
 import yaml
 
 from wam2layers.config import Config
-from wam2layers.tracking.core import Grid, move
+from wam2layers.tracking.core import Grid, face_fluxes, move
 from wam2layers.tracking.simulation import Simulation
-from wam2layers.utils.grid import get_grid_info, stagger_x, stagger_y
+from wam2layers.utils.grid import get_grid_info
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
 
@@ -69,10 +69,10 @@ def test_round_trip(wind):
     u, v = wind
     uniform = np.ones((latitude.size, longitude.size))
     s_total = np.array([20 * uniform, 10 * uniform])  # lower and upper layer
-    fx = np.array([stagger_x(s * u * dy) for s in s_total])
-    fy = np.array([stagger_y(s * v * dx) for s in s_total])
+    grid = Grid.create(area, dx, dy, uniform.shape)
+    fx, fy = face_fluxes(s_total * u, s_total * v, grid)
     constants = dict(s_start=s_total, s_end=s_total, source=0, sink=0 * s_total)
-    constants |= dict(grid=Grid(area, dx, dy, periodic=False), dt=timestep, kvf=3)
+    constants |= dict(grid=grid, dt=timestep, kvf=3)
 
     # Start with a round blob of tracked moisture in the middle of the grid
     x, y = np.meshgrid(longitude, latitude)

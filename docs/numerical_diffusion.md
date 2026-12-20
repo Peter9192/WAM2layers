@@ -47,8 +47,8 @@ y = np.arange(44, -25, -1)  # like latitude, from north to south
 def simulate(cx, cy):
     """Track a blob forward and then backward, and return all steps."""
     s = np.exp(-(x**2 + y[:, None] ** 2) / (2 * START_VARIANCE))
-    u = np.full((y.size - 2, x.size - 1), cx)
-    v = np.full((y.size - 1, x.size - 2), cy)
+    u = np.full(s.shape, cx)  # through the east side of each grid cell
+    v = np.full(s.shape, cy)  # through the south side
     steps = [s]
     for direction in [1] * N_STEPS + [-1] * N_STEPS:
         s = s + horizontal_advection(s, direction * u, direction * v)

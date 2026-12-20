@@ -2,8 +2,8 @@
 
 uv run --with "jax[cuda12]" python trailblaze/jax_run.py <config> numpy|cpu|gpu <out>
 
-core.py is run as it is, with jax.numpy in place of numpy. Only the boundary mask is
-made with numpy, because it is the same in every step.
+core.py is run as it is, with jax.numpy in place of numpy. The masks in Grid are made
+with numpy, once.
 """
 
 import sys
@@ -11,12 +11,9 @@ import time
 from functools import partial
 from pathlib import Path
 
-import numpy as np
-
 from wam2layers.config import Config
 from wam2layers.tracking import core, simulation
 from wam2layers.utils import grid as grid_module
-from wam2layers.utils.grid import get_boundary
 
 config_file, backend, output = sys.argv[1:4]
 config = Config.from_yaml(config_file)
@@ -36,9 +33,6 @@ if backend != "numpy":
         source = Path(module.__file__).read_text().replace("import numpy as np\n", "")
         source = source.replace("from wam2layers.utils.grid import", "# ")
         exec(compile(source, module.__name__, "exec"), namespace)  # noqa: S102
-    namespace["get_boundary"] = lambda field, periodic: get_boundary(
-        np.zeros(field.shape), periodic
-    )
     grid = sim.data.grid
     dt, kvf = sim.dt.total_seconds(), config.kvf
 

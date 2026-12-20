@@ -124,7 +124,10 @@ class InputData:
         )
         self.coords = first.coords
         area, dy, dx = get_grid_info(first)
-        self.grid = Grid(area[:, np.newaxis], dx, dy, config.periodic_boundary)
+        shape = (first.sizes["latitude"], first.sizes["longitude"])
+        self.grid = Grid.create(
+            area[:, np.newaxis], dx, dy, shape, config.periodic_boundary
+        )
 
     def read(self, t: CfDateTime) -> xr.Dataset:
         """Read the data at one of the input times."""

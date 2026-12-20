@@ -1,26 +1,34 @@
 import numpy as np
 import pytest
 
-from wam2layers.tracking.core import Forcing, Grid, courant_number, stabilize_fluxes
+from wam2layers.tracking.core import Forcing, Grid, courant_number, limit_fluxes
 
 
 def test_no_wind():
     """Without wind, the fluxes should stay 0, and not become NaN."""
-    no_wind = np.zeros((3, 3))
+    fx, fy = np.zeros((3, 3)), np.zeros((3, 3))
     moisture = np.full((3, 3), 10)
-    fx, fy, factor = stabilize_fluxes(no_wind, no_wind, moisture, area=1, dt=600)
+    fx, fy, factor = limit_fluxes(fx, fy, moisture, area=1, dt=600)
     np.testing.assert_array_equal(fx, 0)
     np.testing.assert_array_equal(fy, 0)
     np.testing.assert_array_equal(factor, 1)
 
 
 def test_at_most_all_moisture_leaves():
-    """Fluxes are only reduced if needed, and keep their direction."""
-    fx, fy = np.array([1.0, 30.0]), np.array([2.0, -60.0])  # kg/s
-    fx, fy, factor = stabilize_fluxes(fx, fy, np.array([10, 10]), area=1, dt=1)
-    np.testing.assert_allclose(fx, [1, 10 / 3])
-    np.testing.assert_allclose(fy, [2, -20 / 3])
-    np.testing.assert_allclose(factor, [1, 1 / 9])
+    """Only fluxes out of a cell that would lose too much are reduced.
+
+    The middle cell holds 10, and loses 30 to the east and 20 to the north. Both are
+    reduced by a factor 5. The flux into it from the west is not reduced. The arrays
+    hold the flux through the east and the south side of each cell.
+    """
+    fx, fy = np.zeros((3, 3)), np.zeros((3, 3))
+    fx[1, 0], fx[1, 1], fy[0, 1] = 4.0, 30.0, 20.0
+    s = np.full((3, 3), 10.0)
+    fx, fy, factor = limit_fluxes(fx, fy, s, area=1, dt=1)
+    np.testing.assert_allclose(fx[1], [4, 6, 0])
+    np.testing.assert_allclose(fy[0, 1], 4)
+    np.testing.assert_allclose(factor[1, 1], 1 / 5)
+    assert (factor[factor != factor[1, 1]] == 1).all()
 
 
 @pytest.mark.parametrize("periodic", [False, True])
@@ -29,11 +37,11 @@ def test_courant_number(periodic):
     shape = (2, 5, 6)
     s, u = np.full(shape, 10.0), 4.0  # kg/m2, m/s
     forcing = Forcing(s, s, fx=u * s, fy=0 * s, precip=0, evap=0)
-    grid = Grid(
-        area=np.full((5, 1), 2e6), dx=np.full((5, 1), 1000), dy=2000, periodic=periodic
-    )
+    area, dx = np.full((5, 1), 2e6), np.full((5, 1), 1000)
+    grid = Grid.create(area, dx, dy=2000, shape=shape[1:], periodic=periodic)
 
     courant = courant_number(forcing, grid, dt=100)
 
-    assert courant.shape == (2, 3, 6 if periodic else 4)
-    np.testing.assert_allclose(courant, 4 * 100 / 1000)
+    # On a grid that is not periodic, nothing leaves through the east side
+    inner = slice(None) if periodic else slice(None, -1)
+    np.testing.assert_allclose(courant[..., inner], 4 * 100 / 1000)

@@ -1,6 +1,6 @@
 import numpy as np
 
-from wam2layers.tracking.core import Grid, move
+from wam2layers.tracking.core import Grid, face_fluxes, move
 
 
 def test_mass_balance():
@@ -15,16 +15,18 @@ def test_mass_balance():
     s_track = s_start * random.uniform(0, 1, size=s_start.shape)
     source, sink = random.uniform(0, 1, size=(2, 2, n_lat, n_lon))
 
+    grid = Grid.create(area=1, dx=1, dy=1, shape=(n_lat, n_lon))
+    fx, fy = face_fluxes(*random.uniform(-10, 10, size=(2, 2, n_lat, n_lon)), grid)
     new_s_track, tracked, losses, gains = move(
         s_track,
         s_start,
         s_end,
-        fx=random.uniform(-10, 10, size=(2, n_lat - 2, n_lon - 1)),
-        fy=random.uniform(-10, 10, size=(2, n_lat - 1, n_lon - 2)),
+        fx=fx,
+        fy=fy,
         fz=random.uniform(-10, 10, size=(n_lat, n_lon)),
         source=source,
         sink=sink,
-        grid=Grid(area=1, dx=1, dy=1, periodic=False),
+        grid=grid,
         dt=1,
         kvf=3,
     )
@@ -51,12 +53,12 @@ def test_excess_moves_to_the_other_layer():
         s_track,
         s_total,
         s_total,
-        fx=np.zeros((2, 3, 4)),
-        fy=np.zeros((2, 4, 3)),
+        fx=np.zeros(shape),
+        fy=np.zeros(shape),
         fz=np.zeros(shape[1:]),
         source=0,
         sink=0,
-        grid=Grid(area=1, dx=1, dy=1, periodic=False),
+        grid=Grid.create(area=1, dx=1, dy=1, shape=shape[1:]),
         dt=1,
         kvf=3,
     )
