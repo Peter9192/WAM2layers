@@ -3,6 +3,7 @@ from pathlib import Path
 
 import cftime
 import pytest
+import yaml
 
 from wam2layers.config import BoundingBox, Config
 
@@ -23,7 +24,7 @@ def test_load_test_config():
 @pytest.mark.parametrize("config_file", [EXAMPLE_CONFIG, TEST_CONFIG])
 def test_config_export(tmp_path, config_file):
     """Verify that a config written to a file is identical to the original one."""
-    cfg = Config.from_yaml(EXAMPLE_CONFIG)
+    cfg = Config.from_yaml(config_file)
     export_path = tmp_path / "config.yaml"
     cfg.to_file(export_path)
     cfg_exported = Config.from_yaml(export_path)
@@ -148,3 +149,16 @@ def test_frequency_validators(field, value, expected, tmp_path):
     cfg.to_file(out_path)
     cfg_roundtrip = Config.from_yaml(out_path)
     assert getattr(cfg_roundtrip, field) == expected
+
+
+def test_dates_in_other_calendar(tmp_path):
+    """Dates are read in the calendar of the configuration, and written back."""
+    settings = yaml.safe_load(Path(TEST_CONFIG).read_text()) | {"calendar": "noleap"}
+    config = Config(**settings)
+    config.tracking_start_date = "2022-08-30T06:00"
+    assert config.tracking_start_date == cftime.DatetimeNoLeap(2022, 8, 30, 6)
+
+    config.to_file(tmp_path / "config.yaml")
+    exported = Config.from_yaml(tmp_path / "config.yaml")
+    assert exported.tracking_start_date == config.tracking_start_date
+

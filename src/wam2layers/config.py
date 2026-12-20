@@ -1,4 +1,3 @@
-import json
 import logging
 from pathlib import Path
 from typing import Annotated, Literal, NamedTuple
@@ -7,10 +6,13 @@ import yaml
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     FilePath,
     HttpUrl,
+    PlainSerializer,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -34,6 +36,20 @@ CALENDAR_TYPES = Literal[
     "julian",
     "all_leap",
     "366_day",
+]
+
+
+def read_date(value, info: ValidationInfo):
+    """Read a date like "2021-07-15T23:00", in the calendar of the configuration."""
+    if isinstance(value, str):
+        return cftime_from_iso(value, info.data.get("calendar", "standard"))
+    return value
+
+
+Date = Annotated[
+    CfDateTime,
+    BeforeValidator(read_date),
+    PlainSerializer(lambda date: date.strftime("%Y-%m-%dT%H:%M"), return_type=str),
 ]
 
 
@@ -202,7 +218,7 @@ class Config(BaseModel):
 
     """
 
-    preprocess_start_date: CfDateTime
+    preprocess_start_date: Date
     """Start date for preprocessing.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date.
@@ -216,7 +232,7 @@ class Config(BaseModel):
 
     """
 
-    preprocess_end_date: CfDateTime
+    preprocess_end_date: Date
     """End date for preprocessing.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date.
@@ -257,7 +273,7 @@ class Config(BaseModel):
         parallel_processes: 4
     """
 
-    tracking_start_date: CfDateTime
+    tracking_start_date: Date
     """Start date for tracking.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
@@ -272,7 +288,7 @@ class Config(BaseModel):
 
     """
 
-    tracking_end_date: CfDateTime
+    tracking_end_date: Date
     """Start date for tracking.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
@@ -285,7 +301,7 @@ class Config(BaseModel):
         tracking_end_date: "2021-07-15T23:00"
     """
 
-    tagging_start_date: CfDateTime
+    tagging_start_date: Date
     """Start date for tagging.
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
@@ -304,7 +320,7 @@ class Config(BaseModel):
 
     """
 
-    tagging_end_date: CfDateTime
+    tagging_end_date: Date
     """End date for tagging.
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
@@ -569,30 +585,6 @@ class Config(BaseModel):
             logger.warning(f"Ignoring unknown setting '{name}' in the configuration.")
         return settings
 
-    @model_validator(mode="before")
-    def convert_dates(self: dict[str, str]):
-        # Before validator: calendar entry might be missing.
-        if "calendar" not in self:
-            self["calendar"] = "standard"
-        elif self["calendar"] not in CALENDAR_TYPES.__args__:
-            msg = f"Calendar '{self['calendar']} is not a valid calendar type."
-            raise ValueError(msg)
-
-        c = self["calendar"]
-
-        date_entries = [
-            "tracking_start_date",
-            "tracking_end_date",
-            "tagging_start_date",
-            "tagging_end_date",
-            "preprocess_start_date",
-            "preprocess_end_date",
-        ]
-        for date in date_entries:
-            if not isinstance(self[date], CfDateTime.__args__):
-                self[date] = cftime_from_iso(self[date], c)
-        return self
-
     @model_validator(mode="after")
     def check_date_order(self):
         if self.tracking_start_date > self.tracking_end_date:
@@ -623,18 +615,5 @@ class Config(BaseModel):
             f.write(self.to_string())
 
     def to_string(self: "Config"):
-        """Pydantic can't serialize the dates. We convert these to string manually."""
-        dates = [
-            "preprocess_start_date",
-            "preprocess_end_date",
-            "tracking_start_date",
-            "tracking_end_date",
-            "tagging_start_date",
-            "tagging_end_date",
-        ]
-        jsonconfig = self.model_dump_json(exclude=dates)
-        jsondict = json.loads(jsonconfig)
-
-        for date in dates:
-            jsondict[date] = getattr(self, date).strftime("%Y-%m-%dT%H:%M")
-        return json.dumps(jsondict)
+        """Return the configuration as JSON."""
+        return self.model_dump_json()
