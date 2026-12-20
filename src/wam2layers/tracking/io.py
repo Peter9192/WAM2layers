@@ -166,12 +166,18 @@ def load_tagging_region(config: Config, t: CfDateTime | None = None):
 
 
 def add_time_bounds(ds: xr.Dataset, t: CfDateTime, config: Config):
-    """Compute the time bounds and add them to the output dataset."""
+    """Compute the time bounds and add them to the output dataset.
+
+    The first and the last period can be shorter than the output frequency.
+    """
     dt = pd.Timedelta(config.output_frequency)
     if config.tracking_direction == "forward":
-        ds["time_bnds"] = (("time", "bnds"), np.array(((t - dt, t),)))
+        previous = round_cftime(t, config.output_frequency, "ceil") - dt
+        previous = max(previous, config.tracking_start_date)
     else:
-        ds["time_bnds"] = (("time", "bnds"), np.array(((t + dt, t),)))
+        previous = round_cftime(t, config.output_frequency, "floor") + dt
+        previous = min(previous, config.tracking_end_date)
+    ds["time_bnds"] = (("time", "bnds"), np.array(((previous, t),)))
 
 
 def get_main_attrs(attrs: dict, config: Config):
