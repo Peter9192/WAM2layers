@@ -14,6 +14,7 @@ prefer to visit our [quickstart](../quickstart) instead.
 :maxdepth: 1
 installation
 using
+simulation
 input
 config
 preprocess

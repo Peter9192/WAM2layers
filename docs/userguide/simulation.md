@@ -1,0 +1,72 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+---
+
+# Step by step
+
+What does WAM2layers do when you type `wam2layers track`? On this page we run a small
+simulation ourselves, one timestep at a time. You can copy the code to a notebook and
+change it. The results on this page are calculated when the documentation is built.
+
+We use an example that is included in the source code: rain in the Rhine basin on 31
+August 2022. We track it backward, to see where it evaporated.
+
+```{code-cell} python
+:tags: [remove-cell]
+import logging
+import os
+import warnings
+
+os.chdir("../..")  # the paths in the example start at the base of the repository
+logging.disable()
+warnings.filterwarnings("ignore")
+```
+
+```{code-cell} python
+from wam2layers.analysis.visualization import plot_map
+from wam2layers.config import Config
+from wam2layers.tracking.simulation import Simulation
+
+config = Config.from_yaml("tests/test_data/config_rhine.yaml")
+config.preprocessed_data_folder = "tests/test_data/verify_output/preprocessed_data"
+sim = Simulation(config)
+sim.time
+```
+
+Tracking backward starts at the end. Nothing has been tagged yet. Take a single step:
+
+```{code-cell} python
+sim.step()
+print(sim.time)
+plot_map(sim.output.s_track_lower_restart, sim.tagging_region);
+```
+
+Rain in the region is now tagged, and added to the tracked moisture in the atmosphere. In
+each step, the model
+
+1. loads the total moisture before and after the step, and the fluxes in between;
+2. limits the fluxes, so that a grid cell can't lose more water than it has;
+3. calculates how much moisture is exchanged between the two layers;
+4. moves the tracked moisture along with all these fluxes, adds newly tagged moisture, and
+   removes what leaves the atmosphere.
+
+After a few more hours, the tracked moisture has moved against the wind:
+
+```{code-cell} python
+for _ in range(60):  # 10 hours
+    sim.step()
+print(sim.time)
+plot_map(sim.output.s_track_lower_restart, sim.tagging_region);
+```
+
+Some of it has already reached the place where it evaporated. This is the result that we
+are usually interested in:
+
+```{code-cell} python
+plot_map(sim.output.e_track, sim.tagging_region);
+```
+
+To continue until the end, and write the output to files, use `sim.run()`. This is also
+what the [command line](using.md) does.
