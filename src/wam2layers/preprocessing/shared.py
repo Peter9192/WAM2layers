@@ -129,97 +129,109 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
             preprocess(datetimes, data_source, config)
 
 
+def integrate_two_layers(
+    datetime: CfDateTime, data_source: Literal["ERA5", "CMIP", "ARCO"], config: Config
+) -> xr.Dataset:
+    """Load the input data for one time, and integrate it vertically into two layers.
+
+    Returns:
+        Dataset with the states, the fluxes, rain and evaporation
+    """
+    input_data, input_data_attrs = get_input_data(datetime, config, data_source)
+    surface_data = input_data.drop_dims("level")
+    level_data = input_data.drop_vars(surface_data.data_vars)
+
+    if config.level_type == "pressure_levels":
+        level_data, pb = extend_pressurelevels(level_data, surface_data, config)
+        level_data, dp = interp_dp_midpoints(level_data)
+        level_data = mask_below_surface_data(level_data, surface_data["ps"])
+    else:
+        dp = level_data["dp"]
+
+    # Calculate column water vapour
+    g = 9.80665  # gravitational acceleration [m/s2]
+    cwv = level_data["q"] * dp / g  # (kg/m2)
+
+    if "tcw" in surface_data:
+        # Calculate column water instead of column water vapour
+        correction = surface_data["tcw"] / cwv.sum(dim="level")
+        cw = correction * cwv  # column water (kg/m2)
+        logger.debug(
+            "Total column water correction:\n"
+            "    ratio total column water / computed integrated water vapour\n"
+            f"    mean over grid for this timestep {correction.mean().item():.4f}"
+        )
+    else:  # Fluxes will be calculated based on the column water vapour
+        cw = cwv
+
+    # Integrate fluxes and states to upper and lower layer
+    if config.level_type == "model_levels":
+        lower_layer = dp["level"] > config.level_layer_boundary
+        upper_layer = ~lower_layer
+
+    if config.level_type == "pressure_levels":
+        upper_layer = level_data["p"] < pb.broadcast_like(level_data["p"])
+        lower_layer = ~upper_layer
+
+    # Vertically integrate state over two layers
+    s_lower = cw.where(lower_layer).sum(dim="level")
+    s_upper = cw.where(upper_layer).sum(dim="level")
+
+    # Determine the fluxes
+    fx = level_data["u"] * cw  # eastward atmospheric moisture flux (kg m-1 s-1)
+    fy = level_data["v"] * cw  # northward atmospheric moisture flux (kg m-1 s-1)
+
+    # Vertically integrate fluxes over two layers
+    fx_lower = fx.where(lower_layer).sum(dim="level")  # kg m-1 s-1
+    fy_lower = fy.where(lower_layer).sum(dim="level")  # kg m-1 s-1
+    fx_upper = fx.where(upper_layer).sum(dim="level")  # kg m-1 s-1
+    fy_upper = fy.where(upper_layer).sum(dim="level")  # kg m-1 s-1
+
+    # Combine everything into one dataset
+    ds = (
+        xr.Dataset(
+            {
+                "fx_upper": fx_upper.assign_attrs(units="kg m-1 s-1"),
+                "fy_upper": fy_upper.assign_attrs(units="kg m-1 s-1"),
+                "fx_lower": fx_lower.assign_attrs(units="kg m-1 s-1"),
+                "fy_lower": fy_lower.assign_attrs(units="kg m-1 s-1"),
+                "s_upper": s_upper.assign_attrs(units="kg m-2"),
+                "s_lower": s_lower.assign_attrs(units="kg m-2"),
+                "evap": surface_data["evap"],
+                "precip": surface_data["precip"],
+            }
+        )
+        .expand_dims("time")
+        .astype("float32")
+    )
+
+    ds = shift_longitude(ds)
+    ds = ds.sortby("latitude", ascending=False)  # CMIP data starts in the south
+    add_bounds(ds)
+
+    # Add attributes
+    for var in PREPROCESSED_DATA_ATTRIBUTES:
+        ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
+    ds.attrs.update(input_data_attrs)
+    return ds
+
+
 def preprocess(
-    datetimes: xr.CFTimeIndex, data_source: Literal["ERA5", "CMIP"], config: Config
+    datetimes: xr.CFTimeIndex,
+    data_source: Literal["ERA5", "CMIP", "ARCO"],
+    config: Config,
 ):
-    """Preprocess one day of input data.
+    """Preprocess one day of input data and write it to a file.
 
     Args:
         datetimes: Which datetimes have to be extracted.
-        data_source: The name of the data source ("ERA5" or "CMIP")
+        data_source: The name of the data source ("ERA5", "CMIP" or "ARCO")
         config: The WAM2layers configuration
     """
     for i, datetime in enumerate(datetimes):
         is_new_day = i == 0
         logger.info(datetime)
-
-        input_data, input_data_attrs = get_input_data(datetime, config, data_source)
-        surface_data = input_data.drop_dims("level")
-        level_data = input_data.drop_vars(surface_data.data_vars)
-
-        if config.level_type == "pressure_levels":
-            level_data, pb = extend_pressurelevels(level_data, surface_data, config)
-            level_data, dp = interp_dp_midpoints(level_data)
-            level_data = mask_below_surface_data(level_data, surface_data["ps"])
-        else:
-            dp = level_data["dp"]
-
-        # Calculate column water vapour
-        g = 9.80665  # gravitational acceleration [m/s2]
-        cwv = level_data["q"] * dp / g  # (kg/m2)
-
-        if "tcw" in surface_data:
-            # Calculate column water instead of column water vapour
-            correction = surface_data["tcw"] / cwv.sum(dim="level")
-            cw = correction * cwv  # column water (kg/m2)
-            if is_new_day:
-                logger.info(
-                    "Total column water correction:\n"
-                    "    ratio total column water / computed integrated water vapour\n"
-                    f"    mean over grid for this timestep {correction.mean().item():.4f}"
-                )
-        else:  # Fluxes will be calculated based on the column water vapour
-            cw = cwv
-
-        # Integrate fluxes and states to upper and lower layer
-        if config.level_type == "model_levels":
-            lower_layer = dp["level"] > config.level_layer_boundary
-            upper_layer = ~lower_layer
-
-        if config.level_type == "pressure_levels":
-            upper_layer = level_data["p"] < pb.broadcast_like(level_data["p"])
-            lower_layer = ~upper_layer
-
-        # Vertically integrate state over two layers
-        s_lower = cw.where(lower_layer).sum(dim="level")
-        s_upper = cw.where(upper_layer).sum(dim="level")
-
-        # Determine the fluxes
-        fx = level_data["u"] * cw  # eastward atmospheric moisture flux (kg m-1 s-1)
-        fy = level_data["v"] * cw  # northward atmospheric moisture flux (kg m-1 s-1)
-
-        # Vertically integrate fluxes over two layers
-        fx_lower = fx.where(lower_layer).sum(dim="level")  # kg m-1 s-1
-        fy_lower = fy.where(lower_layer).sum(dim="level")  # kg m-1 s-1
-        fx_upper = fx.where(upper_layer).sum(dim="level")  # kg m-1 s-1
-        fy_upper = fy.where(upper_layer).sum(dim="level")  # kg m-1 s-1
-
-        # Combine everything into one dataset
-        ds = (
-            xr.Dataset(
-                {
-                    "fx_upper": fx_upper.assign_attrs(units="kg m-1 s-1"),
-                    "fy_upper": fy_upper.assign_attrs(units="kg m-1 s-1"),
-                    "fx_lower": fx_lower.assign_attrs(units="kg m-1 s-1"),
-                    "fy_lower": fy_lower.assign_attrs(units="kg m-1 s-1"),
-                    "s_upper": s_upper.assign_attrs(units="kg m-2"),
-                    "s_lower": s_lower.assign_attrs(units="kg m-2"),
-                    "evap": surface_data["evap"],
-                    "precip": surface_data["precip"],
-                }
-            )
-            .expand_dims("time")
-            .astype("float32")
-        )
-
-        ds = shift_longitude(ds)
-        ds = ds.sortby("latitude", ascending=False)  # CMIP data starts in the south
-        add_bounds(ds)
-
-        # Add attributes
-        for var in PREPROCESSED_DATA_ATTRIBUTES:
-            ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
-        ds.attrs.update(input_data_attrs)
+        ds = integrate_two_layers(datetime, data_source, config)
 
         # Save preprocessed data
         filename = f"{datetime.strftime('%Y-%m-%d')}_fluxes_storages.nc"
