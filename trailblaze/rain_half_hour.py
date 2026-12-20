@@ -33,7 +33,6 @@ def run(shifted):
     config = Config.from_yaml(sys.argv[1])
     config.output_folder = f"{sys.argv[2]}/{'shifted' if shifted else 'original'}"
     sim = simulation.Simulation(config)
-    sources, tagged, per_period = 0, 0, []
     sim.write = lambda: None  # so the totals are not reset
     sim.run()
     return sim.output[[sim.totals[0], "tagged_precip"]].load()

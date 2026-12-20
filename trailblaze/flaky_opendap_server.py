@@ -16,7 +16,7 @@ from werkzeug.serving import WSGIRequestHandler, make_server
 
 app = DapServer(sys.argv[1])
 delay, failures = float(sys.argv[2]), float(sys.argv[3])
-log = open("requests.log", "w", buffering=1)
+log = open("requests.log", "w", buffering=1)  # noqa: SIM115
 random.seed(1)
 
 

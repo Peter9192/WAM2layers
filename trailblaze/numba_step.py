@@ -100,7 +100,9 @@ print(f"numpy {time_numpy:.4f} s")
 for threads in (1, 4, 8):
     numba.set_num_threads(threads)
     time_numba, result = seconds(numba_step)
-    print(f"numba, {threads} threads: {time_numba:.4f} s, {time_numpy / time_numba:.0f}x")
+    print(
+        f"numba, {threads} threads: {time_numba:.4f} s, {time_numpy / time_numba:.0f}x"
+    )
 print(
     "largest difference [kg/m2] in s_track, tracked, losses, gains:",
     [float(abs(a - b)[..., 1:-1, :].max()) for a, b in zip(result, expected)],

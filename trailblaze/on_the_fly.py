@@ -4,7 +4,6 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-import numpy as np
 import xarray as xr
 
 from wam2layers.config import Config

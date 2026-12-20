@@ -40,4 +40,6 @@ result = result.sortby("time")
 for name in ["e_track", "losses", "s_track_lower_restart"]:
     np.testing.assert_allclose(result[name], expected[name], rtol=1e-6)
 size = lambda paths: sum(f.stat().st_size for f in paths if f.is_file()) // 1000
-print(f"netCDF {size(files)} kB in {len(files)} files, zarr {size(store.rglob('*'))} kB in {len(list(store.rglob('*')))} files")
+print(
+    f"netCDF {size(files)} kB in {len(files)} files, zarr {size(store.rglob('*'))} kB in {len(list(store.rglob('*')))} files"
+)

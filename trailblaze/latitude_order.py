@@ -9,7 +9,6 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 import yaml
-
 from wam2layers.tracking.backtrack import run_experiment
 
 tmp = Path(tempfile.mkdtemp())
