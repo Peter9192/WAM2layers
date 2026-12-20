@@ -92,32 +92,35 @@ class Simulation:
     def step(self):
         """Move one timestep forward, or backward when tracking backward."""
         config = self.config
-        dt = pd.Timedelta(seconds=config.timestep) * (-1 if self.backward else 1)
+        timestep, periodic = config.timestep, config.periodic_boundary
+        dt = pd.Timedelta(seconds=timestep) * (-1 if self.backward else 1)
 
         # Load the total moisture before and after this step, and the fluxes in between
         start, end = self.time, self.time + dt
-        S_start = load_data(start, config, "states")
-        S_end = load_data(end, config, "states")
-        F = load_data(start + dt / 2, config, "fluxes")
+        s_start = stack(load_data(start, config, "states"), "s")
+        s_end = stack(load_data(end, config, "states"), "s")
+        fluxes = load_data(start + dt / 2, config, "fluxes")
+        precip, evap = fluxes.precip.values, fluxes.evap.values
 
-        # Convert the fluxes to kg/s, through each side of a grid cell
-        area, dy, dx = get_grid_info(F)
-        for layer in LAYERS:
-            F["fx_" + layer] *= dy
-            F["fy_" + layer] *= dx
-        stabilize_fluxes(F, S_start, self.progress, config, start)
+        # Convert horizontal fluxes to kg/s through each side of a grid cell
+        area, dy, dx = get_grid_info(fluxes)
+        area = area[:, np.newaxis]
+        fx, fy, correction = stabilize_fluxes(
+            stack(fluxes, "fx") * dy, stack(fluxes, "fy") * dx, s_start, area, timestep
+        )
+        self.progress.track_stability_correction(correction, self.output, config, start)
 
-        # Calculate the flux between the layers, always looking forward in time
-        S0, S1 = (S_end, S_start) if self.backward else (S_start, S_end)
-        periodic = config.periodic_boundary
-        fz = calculate_fz(F, S0, S1, config.timestep, config.kvf, periodic).values
-        fx = np.array([stagger_x(f, periodic) for f in stack(F, "fx")])
-        fy = np.array([stagger_y(f, periodic) for f in stack(F, "fy")])
+        # The vertical flux follows from the change in time, always looking forward
+        s0, s1 = (s_end, s_start) if self.backward else (s_start, s_end)
+        fz = calculate_fz(
+            fx, fy, s0, s1, precip, evap, area, timestep, config.kvf, periodic
+        )
+        fx = np.array([stagger_x(f, periodic) for f in fx])
+        fy = np.array([stagger_y(f, periodic) for f in fy])
 
         # Rain comes from both layers, and all moisture evaporates into the lower layer
-        s_start, s_end = stack(S_start, "s"), stack(S_end, "s")
-        precip = F.precip.values * s_start / s_start.sum(axis=0)
-        evap = np.array([F.evap, 0 * F.evap])
+        precip = precip * s_start / s_start.sum(axis=0)
+        evap = np.array([evap, 0 * evap])
 
         # Backward in time, all fluxes change sign, and rain and evaporation trade places
         source, sink = (precip, evap) if self.backward else (evap, precip)
@@ -135,8 +138,8 @@ class Simulation:
             fz,
             tagged,
             sink,
-            area[:, None],
-            config.timestep,
+            area,
+            timestep,
             config.kvf,
             periodic,
         )
@@ -146,10 +149,10 @@ class Simulation:
         output["losses"] += losses
         output["gains"] += gains
         if self.backward:
-            output["tagged_precip"] += tagged.sum(axis=0) * config.timestep
+            output["tagged_precip"] += tagged.sum(axis=0) * timestep
             output["e_track"] += tracked[0]
         else:
-            output["tagged_evap"] += tagged.sum(axis=0) * config.timestep
+            output["tagged_evap"] += tagged.sum(axis=0) * timestep
             output["p_track_lower"] += tracked[0]
             output["p_track_upper"] += tracked[1]
         self.time = end

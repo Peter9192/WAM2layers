@@ -1,22 +1,22 @@
-from types import SimpleNamespace
-
 import numpy as np
-import xarray as xr
 
 from wam2layers.tracking.core import stabilize_fluxes
 
 
 def test_no_wind():
     """Without wind, the fluxes should stay 0, and not become NaN."""
-    coords = {"latitude": [50.5, 50.0, 49.5], "longitude": [5.0, 5.5, 6.0]}
-    no_wind = xr.DataArray(np.zeros((3, 3)), coords)
-    F = xr.Dataset(
-        {f: no_wind for f in ["fx_upper", "fy_upper", "fx_lower", "fy_lower"]}
-    )
-    S = xr.Dataset({"s_upper": no_wind + 10, "s_lower": no_wind + 20})
-    progress_tracker = SimpleNamespace(track_stability_correction=lambda *args: None)
+    no_wind = np.zeros((3, 3))
+    moisture = np.full((3, 3), 10)
+    fx, fy, factor = stabilize_fluxes(no_wind, no_wind, moisture, area=1, dt=600)
+    np.testing.assert_array_equal(fx, 0)
+    np.testing.assert_array_equal(fy, 0)
+    np.testing.assert_array_equal(factor, 1)
 
-    stabilize_fluxes(F, S, progress_tracker, SimpleNamespace(timestep=600), t=None)
 
-    for flux in F.values():
-        np.testing.assert_array_equal(flux, 0)
+def test_at_most_half_of_the_moisture_leaves():
+    """Fluxes are only reduced if needed, and keep their direction."""
+    fx, fy = np.array([1.0, 30.0]), np.array([2.0, -60.0])  # kg/s
+    fx, fy, factor = stabilize_fluxes(fx, fy, np.array([10, 10]), area=1, dt=1)
+    np.testing.assert_allclose(fx, [1, 5 / 3])
+    np.testing.assert_allclose(fy, [2, -10 / 3])
+    np.testing.assert_allclose(factor, [1, 1 / 18])

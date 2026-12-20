@@ -2,7 +2,6 @@ import logging
 import time
 
 import numpy as np
-import pandas as pd
 import psutil
 import xarray as xr
 
@@ -125,11 +124,7 @@ class ProgressTracker:
         )
 
     def track_stability_correction(
-        self,
-        fy_corrected: xr.DataArray,
-        fy_abs: xr.DataArray,
-        config: Config,
-        t: pd.Timestamp,
+        self, correction_factor, output: xr.Dataset, config: Config, t
     ) -> None:
         """Issue warning if correction exceeds criterion.
 
@@ -140,9 +135,8 @@ class ProgressTracker:
         2. At least 10% more of the grid is corrected compared to the last warning
         3. Previous strongest correction factor is exceeded by 10%
         """
-        corrected_area = fy_corrected < fy_abs
-        corrected_percent = corrected_area.sum() / corrected_area.count() * 100
-        correction_factor = fy_corrected / fy_abs
+        correction_factor = correction_factor.min(axis=0)  # of both layers
+        corrected_percent = (correction_factor < 1).mean() * 100
         strongest_correction = correction_factor.min()
 
         warn = False
@@ -166,8 +160,12 @@ class ProgressTracker:
             timestamp = t.strftime("%Y%m%d-%H%M%S")
             filename = debug_dir / f"stability_correction_{timestamp}.nc"
 
-            correction_factor.name = "correction_factor"
-            correction_factor.to_netcdf(filename)
+            field = xr.DataArray(
+                correction_factor,
+                coords=output.losses.coords,
+                name="correction_factor",
+            )
+            field.to_netcdf(filename)
 
             logger.warning(
                 f"Warning: stability correction applied to {corrected_percent:.1f}% of "
