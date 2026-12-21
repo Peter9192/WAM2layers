@@ -154,6 +154,8 @@ class InputData:
             self.interpolated = {}  # only for times between t0 and t1
         weight = 0 if t0 == t1 else (t - t0) / (t1 - t0)
         before, after = self.times[t0], self.times[t1]
+        if t not in self.interpolated:  # only the last few times are needed again
+            self.interpolated = dict(list(self.interpolated.items())[-2:])
         fields = self.interpolated.setdefault(t, {})
         for n in set(names) - fields.keys():
             fields[n] = before[n] + weight * (after[n] - before[n])
