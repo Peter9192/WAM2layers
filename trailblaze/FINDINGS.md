@@ -14,7 +14,9 @@ cases and Eiffel), unless an option below is set.
    in the two cells. A dry cell next to a moist one then loses more than it holds: with
    ten layers the Courant number reached 770 (two layers: 1.2), and the run stalled on
    hundreds of substeps. The average wind at the face times the moisture upwind brings
-   it back to 2.1. This changes results, so it is your call.
+   it back to 2.1, but only forward in time: backward, the cell that loses moisture is
+   the other one, and the worst case becomes 863. So that is no solution; see the
+   correction at the end of section 1.
 3. **Other schemes are one setting**: `advection_scheme: upwind | minmod | van_leer | mc
    | superbee`. Only the value of the tracked fraction at each face changes, so nothing
    above `move` knows about it.
@@ -58,6 +60,12 @@ cases and Eiffel), unless an option below is set.
 - Cost: mostly the extra substeps, not the layers themselves.
 - The limit on fz hardly acts, so `kvf` is not a problem for thin layers yet. With only
   22 model levels in the Eiffel data, ten layers is about the most it can resolve.
+- Correction, after your question: the worst Courant number for ten layers, forward and
+  backward, with the face flux as now (average of the two cells) 770 and 441, and with
+  the wind at the face times the moisture upwind 2.1 and 863. Two layers: 1.2 in all
+  cases. The problem is a cell that holds little moisture in a thin layer, with a
+  large flux through it: a conduit. Which side is upwind depends on the direction of
+  tracking, so no choice of face flux from the layer totals fixes both directions.
 - Open: the face flux (point 2), and then the experiment again with 10 layers. Then
   decide whether n layers is worth a PR, or stays a branch. The core changes are small
   and keep two layers identical, so the core part could go upstream either way.
