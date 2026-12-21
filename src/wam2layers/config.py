@@ -119,7 +119,7 @@ class RawDataSettings(Settings):
     """
 
     location: str | None = None
-    """Where the raw data is: a file name pattern, or a URL.
+    """Where the raw data is, as a file name pattern or a URL.
 
     For files, the pattern is filled in for each date and variable. For example,
     the pattern
@@ -210,7 +210,7 @@ class ForcingSettings(Settings):
     """
 
     source: Literal["raw_data"] | HttpUrl | Path = "raw_data"
-    """Where the forcing data comes from: `raw_data`, or a forcing store.
+    """Where the forcing data comes from, `raw_data` or a forcing store.
 
     With `raw_data`, it is made from the raw data when the model needs it. Otherwise
     this is the folder or the URL of a store that was made before, by WAM2layers here
@@ -457,7 +457,7 @@ class Config(Settings):
     )
 
     raw_data: RawDataSettings
-    """The raw data: which dataset, where it is, and its calendar, time step and levels.
+    """The raw data, with its dataset, location, calendar, time step and levels.
 
     For example:
 
@@ -472,7 +472,7 @@ class Config(Settings):
     """
 
     forcing_data: ForcingSettings = ForcingSettings()
-    """The forcing data: its source, a store to keep it in, and the layers.
+    """The forcing data, with its source, a store to keep it in, and the layers.
 
     For example, made from the raw data and kept for next time:
 
