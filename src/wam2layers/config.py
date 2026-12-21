@@ -13,6 +13,7 @@ from pydantic import (
     HttpUrl,
     PlainSerializer,
     ValidationInfo,
+    WithJsonSchema,
     field_validator,
     model_validator,
 )
@@ -51,6 +52,7 @@ Date = Annotated[
     CfDateTime,
     BeforeValidator(read_date),
     PlainSerializer(lambda date: date.strftime("%Y-%m-%dT%H:%M"), return_type=str),
+    WithJsonSchema({"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$"}),
 ]
 
 
@@ -82,7 +84,9 @@ def validate_region(region):
 class Settings(BaseModel):
     """A section of the config; unknown settings give a warning."""
 
-    model_config = ConfigDict(validate_assignment=True)
+    # The docstring below each field is its description in the JSON schema, so that
+    # the config form in the documentation shows the same help as the reference.
+    model_config = ConfigDict(validate_assignment=True, use_attribute_docstrings=True)
 
     @model_validator(mode="before")
     @classmethod
@@ -454,6 +458,7 @@ class Config(Settings):
     model_config = ConfigDict(
         validate_assignment=True,
         arbitrary_types_allowed=True,  # required for cftime
+        use_attribute_docstrings=True,
     )
 
     raw_data: RawDataSettings
@@ -583,7 +588,7 @@ class Config(Settings):
     """
 
     tracking_end_date: Date
-    """Start date for tracking.
+    """End date for tracking.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.

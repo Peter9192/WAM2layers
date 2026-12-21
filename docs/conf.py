@@ -40,6 +40,7 @@ nitpick_ignore_regex = [
 ]
 
 html_theme = "sphinx_rtd_theme"
+html_static_path = ["_static"]  # for the config form (config_form.js)
 
 # pages that work in a browser, but not for the automatic link checker
 linkcheck_ignore = [r"https://github.com/(join|.*/issues/new.*)"]

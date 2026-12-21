@@ -199,3 +199,18 @@ def test_v3_config(tmp_path, caplog):
     (tmp_path / "v3.yaml").write_text(yaml.safe_dump(v3))
     assert Config.from_yaml(tmp_path / "v3.yaml") == Config.from_yaml(TEST_CONFIG)
     assert "settings of WAM2layers v3" in caplog.text
+
+
+@pytest.mark.parametrize("date", ["2022-08-31T12:00", "2022-08-31", "2022-08-31 12:00"])
+def test_date_schema(date):
+    """The JSON schema (used by the config form) accepts the dates that the config does."""
+    import re
+
+    pattern = Config.model_json_schema()["properties"]["tagging_start_date"]["pattern"]
+    settings = yaml.safe_load(Path(TEST_CONFIG).read_text())
+    try:
+        Config(**settings | {"tagging_start_date": date})
+        accepted = True
+    except ValueError:
+        accepted = False
+    assert bool(re.match(pattern, date)) == accepted
