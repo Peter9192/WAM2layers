@@ -7,6 +7,7 @@ extensions = [
     "sphinx_rtd_theme",
     "sphinx.ext.autodoc",
     "sphinx.ext.napoleon",
+    "sphinxcontrib.mermaid",
 ]
 
 # Options for autodoc
@@ -14,6 +15,10 @@ autodoc_class_signature = "separated"
 autodoc_member_order = "bysource"
 
 myst_enable_extensions = ["dollarmath"]
+
+# Markdown that code cells print can use directives, such as the diagrams in
+# how_it_works.md
+nb_render_markdown_format = "myst"
 
 html_logo = "_static/WAM_logo_v3.png"
 

@@ -64,6 +64,7 @@ dev = [
 ]
 docs = [
     "myst-nb",
+    "sphinxcontrib-mermaid",
     "sphinx_rtd_theme",
     "sphinx",
 ]

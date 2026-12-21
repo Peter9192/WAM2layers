@@ -28,4 +28,5 @@ numerical_schemes
 quickstart
 userguide/index
 develop
+how_it_works
 ```

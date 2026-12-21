@@ -1,0 +1,152 @@
+"""Draw which functions of WAM2layers call which, from the source code.
+
+Used by how_it_works.md when the documentation is built, so the graph follows the code.
+It reads the code with `ast` and doesn't run it. A call is recognised if it names a
+function or class of the package: directly, through `self`, through an imported module
+(`era5.get_input_data`), or by a method name that only one class has
+(`self.data.forcing`). Calls to other packages are left out.
+"""
+
+import ast
+from collections import defaultdict
+from pathlib import Path
+
+PACKAGE = Path(__file__).parent.parent / "src" / "wam2layers"
+
+
+def index_package(root=PACKAGE):
+    """Return the functions and methods of the package, and what each one calls.
+
+    Keys are "module:name" or "module:Class.name"; module is the path below the package,
+    such as "tracking/core".
+    """
+    calls, imports, defined = {}, defaultdict(dict), defaultdict(set)
+    trees = {}
+    for path in sorted(root.rglob("*.py")):
+        module = str(path.relative_to(root).with_suffix(""))
+        tree = ast.parse(path.read_text())
+        trees[module] = tree
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
+                "wam2layers"
+            ):
+                source = node.module.removeprefix("wam2layers").strip(".")
+                for alias in node.names:
+                    target = f"{source}/{alias.name}" if source else alias.name
+                    # a module (from wam2layers.preprocessing import era5) or a name
+                    if (root / f"{target}.py").exists():
+                        imports[module][alias.asname or alias.name] = ("module", target)
+                    else:
+                        imports[module][alias.asname or alias.name] = (
+                            "name",
+                            source.replace(".", "/"),
+                            alias.name,
+                        )
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                defined[module].add(node.name)
+
+    methods = defaultdict(list)  # method name -> keys
+    for module, tree in trees.items():
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                for item in node.body:
+                    if isinstance(item, ast.FunctionDef):
+                        methods[item.name].append(f"{module}:{node.name}.{item.name}")
+
+    def resolve(module, cls, func):
+        """Return the key of the function that a call refers to, or None."""
+        if isinstance(func, ast.Name):
+            name = func.id
+            if name in defined[module]:
+                return f"{module}:{name}"
+            if name in imports[module] and imports[module][name][0] == "name":
+                _, source, original = imports[module][name]
+                return f"{source}:{original}"
+        if isinstance(func, ast.Attribute):
+            value, name = func.value, func.attr
+            if isinstance(value, ast.Name) and value.id == "self" and cls:
+                key = f"{module}:{cls}.{name}"
+                return key if key in calls else None
+            if isinstance(value, ast.Name) and value.id in imports[module]:
+                kind, *target = imports[module][value.id]
+                if kind == "module":
+                    return f"{target[0]}:{name}"
+                return f"{target[0]}:{target[1]}.{name}"  # a classmethod
+            if len(methods[name]) == 1 and not name.startswith("__"):
+                return methods[name][0]
+        return None
+
+    def collect(module, cls, node):
+        return [
+            child.func
+            for child in ast.walk(node)
+            if isinstance(child, ast.Call)
+        ]
+
+    # first all keys, then the calls, so that calls through self can be checked
+    pending = []
+    for module, tree in trees.items():
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef):
+                calls[f"{module}:{node.name}"] = []
+                pending.append((module, None, node))
+            if isinstance(node, ast.ClassDef):
+                init = [f"{module}:{node.name}.__init__"]
+                has_init = any(
+                    isinstance(item, ast.FunctionDef) and item.name == "__init__"
+                    for item in node.body
+                )
+                calls[f"{module}:{node.name}"] = init if has_init else []
+                for item in node.body:
+                    if isinstance(item, ast.FunctionDef):
+                        calls[f"{module}:{node.name}.{item.name}"] = []
+                        pending.append((module, node.name, item))
+    for module, cls, node in pending:
+        key = f"{module}:{cls}.{node.name}" if cls else f"{module}:{node.name}"
+        found = [resolve(module, cls, func) for func in collect(module, cls, node)]
+        calls[key] = list(dict.fromkeys(k for k in found if k in calls and k != key))
+    return calls
+
+
+def reachable(calls, start, depth=4, skip=()):
+    """Return the edges that can be reached from start, to at most this depth."""
+    edges, seen, frontier = [], {start}, [start]
+    for _ in range(depth):
+        new = []
+        for caller in frontier:
+            for callee in calls.get(caller, []):
+                if any(s in callee for s in skip):
+                    continue
+                edges.append((caller, callee))
+                if callee not in seen:
+                    seen.add(callee)
+                    new.append(callee)
+        frontier = new
+    return edges
+
+
+def mermaid(edges, direction="LR"):
+    """Return a Mermaid flowchart of these edges, with a box per module."""
+    nodes = {key for edge in edges for key in edge}
+    ids = {key: f"n{i}" for i, key in enumerate(sorted(nodes))}
+    by_module = defaultdict(list)
+    for key in sorted(nodes):
+        module, name = key.split(":")
+        by_module[module].append(key)
+    lines = [f"flowchart {direction}"]
+    for module, keys in by_module.items():
+        lines.append(f'  subgraph {module.replace("/", "_")}["{module}.py"]')
+        for key in keys:
+            name = key.split(":")[1].replace(".__init__", "")
+            lines.append(f'    {ids[key]}["{name}"]')
+        lines.append("  end")
+    lines += [f"  {ids[a]} --> {ids[b]}" for a, b in edges]
+    return "\n".join(lines)
+
+
+def show(start, depth=4, skip=(), direction="LR"):
+    """Display the call graph from start in a notebook cell, as a Mermaid diagram."""
+    from IPython.display import Markdown
+
+    graph = mermaid(reachable(index_package(), start, depth, skip), direction)
+    return Markdown(f"```{{mermaid}}\n{graph}\n```")
