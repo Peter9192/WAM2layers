@@ -14,8 +14,8 @@ folder = sys.argv[1]
 days = sys.argv[2].split(",")
 q = xr.open_mfdataset([f"{folder}/ERA5_2021-07-{d}_ml_q.nc" for d in days]).q.load()
 ps = xr.open_mfdataset([f"{folder}/ERA5_2021-07-{d}_sp.nc" for d in days]).sp.load()
-lev = "level" if "level" in q.dims else [d for d in q.dims if "lev" in d][0]
-tdim = [d for d in q.dims if "time" in d][0]
+lev = "level" if "level" in q.dims else next(d for d in q.dims if "lev" in d)
+tdim = next(d for d in q.dims if "time" in d)
 foot = np.ones((3, 3), bool)
 foot[1, 1] = False
 print(

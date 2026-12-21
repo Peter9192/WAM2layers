@@ -5,7 +5,9 @@ import sys
 import xarray as xr
 
 q = xr.open_mfdataset(sys.argv[1:], combine="by_coords").q.load()
-lev = [d for d in q.dims if d not in ("time", "valid_time", "latitude", "longitude")][0]
+lev = next(
+    d for d in q.dims if d not in ("time", "valid_time", "latitude", "longitude")
+)
 n = q.isel({lev: 0}).size
 neg = (q < 0).sum([d for d in q.dims if d != lev]) / n
 tiny = (q < 1e-6).sum([d for d in q.dims if d != lev]) / n

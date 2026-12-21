@@ -1,6 +1,7 @@
 """Find CMIP7 UKESM1-3-LL esm-hist files via the ESGF-NG STAC API, read a time/space subset over HTTP byte ranges."""
 
 import json
+import os
 import sys
 import time
 import urllib.parse
@@ -26,7 +27,6 @@ wanted = {
     "hfls_tavg-u-hxy-u": (d0, d1),
 }
 tot = 0
-import os
 
 for bvn, (a, b) in wanted.items():
     if os.path.exists(f"{outdir}/{bvn}.nc"):
@@ -47,7 +47,7 @@ for bvn, (a, b) in wanted.items():
         r = k.rsplit("_", 1)[-1].split(".")[0].split("-")
         return int(r[0][:4]) <= 2021 and int(r[1][:8]) > 20210715
 
-    href = [x["href"] for k, x in assets.items() if covers(k)][0]
+    href = next(x["href"] for k, x in assets.items() if covers(k))
     print(bvn, feats[0]["id"].split(".")[-1], href.rsplit("/", 1)[-1])
     ds = xr.open_dataset(
         href + "#mode=bytes",
