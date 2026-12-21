@@ -175,7 +175,7 @@ def move_negative_moisture(cwv: xr.DataArray) -> tuple[xr.DataArray, float]:
     negative moisture. The tracking takes the tracked part of the moisture in a cell
     as tracked / total moisture; with a total that is negative or close to 0, that
     part becomes huge, and moving it creates moisture from nothing (with one layer per
-    model level, 4% of the tracked moisture in four days; 0.2% after this fix).
+    model level, 4.3% of the tracked moisture in four days; 0.3% after this fix).
 
     Going from the top down, a level with negative moisture is set to 0, and the
     deficit is taken from the level below. Whatever is left at the bottom is set to 0;
