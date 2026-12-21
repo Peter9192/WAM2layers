@@ -442,9 +442,14 @@ def calculate_fz(fx, fy, s0, s1, precip, evap, area, dt, kvf):
     fz = np.cumsum(residual - error, axis=0)[:-1]
 
     # During a timestep the gross vertical flux can at most empty the smaller of the
-    # two layers next to it
+    # two layers next to it. A layer between two others can lose moisture through both
+    # sides at once, so it offers each side half of what it holds; without that, thin
+    # layers with more than two layers went negative (trailblaze/FINDINGS.md, round 4).
     # TODO why is this not 'just' the upstream bucket?
-    limit = np.minimum(s_mean[:-1], s_mean[1:]) / (kvf + 1)
+    sides = np.full((len(s_mean), 1, 1), 2)
+    sides[[0, -1]] = 1
+    share = s_mean / sides
+    limit = np.minimum(share[:-1], share[1:]) / (kvf + 1)
     return np.clip(fz, -limit, limit) / dt
 
 

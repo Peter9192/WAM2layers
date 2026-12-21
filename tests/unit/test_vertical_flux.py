@@ -60,14 +60,31 @@ def test_vertical_flux_between_three_layers():
     """The flux through each interface is what the layers below it gained.
 
     The top layer loses 3, the middle one gains 1 and the bottom one 2, so 2 passes the
-    lower interface and 3 the upper one. All layers hold the same moisture, so the
-    limit does not act.
+    lower interface and 3 the upper one. With kvf = 0, the limit does not act.
     """
     uniform = np.ones((3, 3))
     no_wind = np.zeros((3, 3, 3))  # three layers
     s0 = np.array([10 * uniform, 10 * uniform, 10 * uniform])
     s1 = np.array([12 * uniform, 11 * uniform, 7 * uniform])
     fz = calculate_fz(
-        no_wind, no_wind, s0, s1, 0 * uniform, 0 * uniform, area=1, dt=1, kvf=1
+        no_wind, no_wind, s0, s1, 0 * uniform, 0 * uniform, area=1, dt=1, kvf=0
     )
     np.testing.assert_allclose(fz[:, 1, 1], [2, 3])
+
+
+def test_middle_layer_is_shared_between_its_sides():
+    """A layer between two others can't lose more than it holds through both sides.
+
+    The middle layer gives 1 to the layer below and 1 to the layer above. With kvf = 1
+    the gross flux through each side is twice that, 4 in all, more than the 3 it holds
+    on average. Each side may take half of it: a gross flux of 1.5, so a net flux of
+    0.75. Limiting each side on its own allows a net flux of 1.5, so all 4 would leave.
+    """
+    uniform = np.ones((3, 3))
+    no_wind = np.zeros((3, 3, 3))
+    s0 = np.array([10 * uniform, 4 * uniform, 10 * uniform])
+    s1 = np.array([11 * uniform, 2 * uniform, 11 * uniform])
+    fz = calculate_fz(
+        no_wind, no_wind, s0, s1, 0 * uniform, 0 * uniform, area=1, dt=1, kvf=1
+    )
+    np.testing.assert_allclose(fz[:, 1, 1], [0.75, -0.75])

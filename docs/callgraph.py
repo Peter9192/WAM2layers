@@ -77,11 +77,7 @@ def index_package(root=PACKAGE):
         return None
 
     def collect(module, cls, node):
-        return [
-            child.func
-            for child in ast.walk(node)
-            if isinstance(child, ast.Call)
-        ]
+        return [child.func for child in ast.walk(node) if isinstance(child, ast.Call)]
 
     # first all keys, then the calls, so that calls through self can be checked
     pending = []
