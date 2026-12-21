@@ -32,6 +32,14 @@ def face_fluxes(fx, fy, grid: Grid):
     The flux through a side is the average of the two cells next to it. Nothing flows
     through the outer sides of the grid, except east-west if the grid is periodic.
 
+    Why the average: the preprocessed data only has the flux in each cell, integrated
+    over a layer. Where a cell holds much less moisture than its neighbour, the average
+    can take more out of it in one step than it holds. With two layers that hardly
+    happens (Courant number at most 1.2 for Eiffel), but with ten layers, thin dry
+    layers reached 770. Using the moisture of the upwind cell instead only helps in one
+    direction of time: tracking backward, the other cell loses the moisture (863). See
+    trailblaze/FINDINGS.md, third round.
+
     Arguments:
         fx: eastward flux at the centre of the grid cells in kg/m/s, [..., M, N]
         fy: northward flux at the centre of the grid cells in kg/m/s, [..., M, N]
