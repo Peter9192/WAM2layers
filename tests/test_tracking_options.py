@@ -9,7 +9,6 @@ import yaml
 
 from wam2layers import workflows
 from wam2layers.config import Config
-from wam2layers.preprocessing.shared import on_the_fly, prep_experiment
 from wam2layers.tracking import simulation
 from wam2layers.tracking.simulation import Simulation
 
@@ -20,10 +19,14 @@ REGION_FILE = Path("tests/test_data/region_rhine.nc")
 
 
 def track(output_folder: Path, **options) -> xr.DataArray:
-    """Run the Rhine case with other options and return e_track at all output times."""
+    """Run the Rhine case with other options and return e_track at all output times.
+
+    By default from the preprocessed data of the reference output; forcing_data in
+    the options replaces that.
+    """
     config = yaml.safe_load(CONFIG_FILE.read_text())
-    config["preprocessed_data_folder"] = str(INPUT_DIR)
-    config["output_folder"] = str(output_folder)
+    config["forcing_data"] = {"source": str(INPUT_DIR)}
+    config["output_data"] = str(output_folder)
     config.update(options)
 
     config_file = output_folder.with_suffix(".yaml")
@@ -66,7 +69,7 @@ def test_periodic_boundary(tmp_path):
     result = track(
         tmp_path / "shifted",
         periodic_boundary=True,
-        preprocessed_data_folder=str(tmp_path / "input"),
+        forcing_data={"source": str(tmp_path / "input")},
         tagging_region=str(tmp_path / "region.nc"),
     )
 
@@ -78,7 +81,7 @@ def test_latitude_order(tmp_path):
     ds = xr.open_dataset(INPUT_DIR / INPUT_FILE).sortby("latitude")
     ds.to_netcdf(tmp_path / INPUT_FILE)
     with pytest.raises(ValueError, match="latitude should be decreasing"):
-        track(tmp_path / "output", preprocessed_data_folder=str(tmp_path))
+        track(tmp_path / "output", forcing_data={"source": str(tmp_path)})
 
 
 def test_restart(tmp_path, caplog):
@@ -137,25 +140,19 @@ def test_max_substeps(tmp_path, monkeypatch, caplog):
 
 
 @pytest.mark.parametrize("domain", [None, [0, 50, 10, 55]])
-def test_on_the_fly(tmp_path, monkeypatch, domain):
+def test_on_the_fly(tmp_path, domain):
     """Integrating the layers when needed gives exactly the same as preprocessing."""
     config = yaml.safe_load(CONFIG_FILE.read_text())
-    config["preprocessed_data_folder"] = str(tmp_path / "preprocessed")
-    (tmp_path / "preprocess.yaml").write_text(yaml.safe_dump(config))
-    prep_experiment(tmp_path / "preprocess.yaml", "era5")
+    config["forcing_data"] = {"store": str(tmp_path / "preprocessed")}
+    config["output_data"] = str(tmp_path / "preprocess")
+    workflows.preprocess(Config(**config))
 
     options = {"tracking_domain": domain}
-    preprocessed = {"preprocessed_data_folder": str(tmp_path / "preprocessed")}
+    preprocessed = {"forcing_data": {"source": str(tmp_path / "preprocessed")}}
     expected = track(tmp_path / "files", **options | preprocessed)
 
-    # Without preprocessed files, so that the run can only use the raw data
-    empty = {"preprocessed_data_folder": str(tmp_path / "empty")}
-
-    def forcing(config):
-        return on_the_fly(config, "era5")
-
-    monkeypatch.setattr(workflows.io, "forcing_data", forcing)
-    result = track(tmp_path / "on_the_fly", **options | empty)
+    # Without a store, so that the run can only use the raw data
+    result = track(tmp_path / "on_the_fly", **options | {"forcing_data": {}})
 
     assert expected.sum() > 0
     np.testing.assert_array_equal(result, expected)

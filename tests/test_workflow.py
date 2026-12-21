@@ -88,8 +88,8 @@ def test_config_backward(
     directories.
     """
     cfg = Config.from_yaml(CFG_FILE_BACKWARD)
-    cfg.preprocessed_data_folder = preprocessed_dir
-    cfg.output_folder = output_dir_backtrack
+    cfg.forcing_data.store = preprocessed_dir
+    cfg.output_data = output_dir_backtrack
     tmp_config = temp_directory / "config_rhine.yaml"
     cfg.to_file(tmp_config)
     return str(tmp_config)
@@ -105,8 +105,8 @@ def test_config_backward_pl(
     directories.
     """
     cfg = Config.from_yaml(CFG_FILE_BACKWARD_PL)
-    cfg.preprocessed_data_folder = preprocessed_dir_pl
-    cfg.output_folder = output_dir_backtrack
+    cfg.forcing_data.store = preprocessed_dir_pl
+    cfg.output_data = output_dir_backtrack
     tmp_config = temp_directory / "config_rhine_pl.yaml"
     cfg.to_file(tmp_config)
     return str(tmp_config)
@@ -121,7 +121,7 @@ def test_config_forward(
     The output data folder of this config is modified to use a temporary directory.
     """
     cfg = Config.from_yaml(CFG_FILE_FORWARD)
-    cfg.output_folder = output_dir_forwardtrack
+    cfg.output_data = output_dir_forwardtrack
     tmp_config = temp_directory / "config_west_africa.yaml"
     cfg.to_file(tmp_config)
     return str(tmp_config)
@@ -131,17 +131,13 @@ def test_config_forward(
 @pytest.fixture(scope="session")
 def preprocess(test_config_backward: str) -> None:
     runner = CliRunner()
-    runner.invoke(
-        cli, ["preprocess", "era5", test_config_backward], catch_exceptions=False
-    )
+    runner.invoke(cli, ["preprocess", test_config_backward], catch_exceptions=False)
 
 
 @pytest.fixture(scope="session")
 def preprocess_pl(test_config_backward_pl: str) -> None:
     runner = CliRunner()
-    runner.invoke(
-        cli, ["preprocess", "era5", test_config_backward_pl], catch_exceptions=False
-    )
+    runner.invoke(cli, ["preprocess", test_config_backward_pl], catch_exceptions=False)
 
 
 @pytest.fixture(scope="session")
@@ -397,7 +393,7 @@ class TestVisualize:
         # 1. Are the tracking results correct?
         for var in variables:
             assert_matches_reference(
-                config.output_folder / output_file,
+                config.output_data / output_file,
                 reference_dir / output_file,
                 var,
                 figures_directory,
@@ -408,7 +404,7 @@ class TestVisualize:
         plot_output(config, ax)
         expected_data = sum(
             xr.open_dataset(file)[var].squeeze().values
-            for file in config.output_folder.glob("*track_*.nc")
+            for file in config.output_data.glob("*track_*.nc")
             for var in variables
         )
         numpy.testing.assert_allclose(
@@ -422,7 +418,7 @@ class TestVisualize:
         )
 
         # 3. Does the figure look the same as before?
-        figure = config.output_folder / "figures" / "cumulative_sources.png"
+        figure = config.output_data / "figures" / "cumulative_sources.png"
         difference = matplotlib.testing.compare.compare_images(
             reference_dir / reference_figure, figure, tol=5
         )

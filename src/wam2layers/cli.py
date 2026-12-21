@@ -2,7 +2,7 @@
 
 This module contains all the functionality that makes it possible to run wam2layers on the command line, like so:
 
-    wam2layers preprocess era5 floodcase.yaml
+    wam2layers preprocess floodcase.yaml
     wam2layers track floodcase.yaml
 
 et cetera. It is built with [click](https://click.palletsprojects.com/en/8.1.x/).
@@ -20,9 +20,7 @@ from wam2layers import __version__, workflows
 from wam2layers.analysis import visualization
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
-from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
-from wam2layers.preprocessing.shared import prep_experiment
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +98,7 @@ def track(ctx, config_file):
         - wam2layers track path/to/cases/era5_2021.yaml
     """
     config = Config.from_yaml(config_file)
-    log_path = config.output_folder
+    log_path = config.output_data
     setup_logging(log_path, ctx.obj["debug"])
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
@@ -136,87 +134,29 @@ def forwardtrack():
     raise ValueError(msg)
 
 
-# Command line setup for preprocess
-@click.group()
-def preproc_cli():
-    """Pre-process raw input data for tracking with WAM2layers"""
-
-
-@preproc_cli.command()
+@cli.command()
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))
-def era5(ctx, config_file):
-    """Preprocess ERA5 data for WAM2layers tracking experiments.
+def preprocess(ctx, config_file):
+    """Fill the forcing store of the config, without tracking.
 
     CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    The forcing data is made from the raw data (or copied from another store) for
+    each day in the forcing period, and kept in forcing_data.store.
 
     Usage examples:
 
         \b
-        - wam2layers preprocess era5 path/to/cases/era5_2021.yaml
+        - wam2layers preprocess path/to/cases/era5_2021.yaml
     """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
+    config = Config.from_yaml(config_file)
+    log_path = config.forcing_data.store or config.output_data  # next to the store
     setup_logging(log_path, ctx.obj["debug"])
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing ERA5 data.")
-    prep_experiment(config_file, dataset="era5")
-
-
-@preproc_cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def cmip(ctx, config_file):
-    """Preprocess CMIP data for WAM2layers tracking experiments.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Note that currently only the right variables from the right MIPs are supported:
-        MIP table "3hr":
-            hfls,
-            pr
-        MIP table "6hrPlevPt":
-            hus,
-            huss,
-            ua,
-            uas,
-            va,
-            vas
-        MIP table "6hrLev":
-            ps
-
-    Usage examples:
-
-        \b
-        - wam2layers preprocess cmip path/to/cases/cmip_2021.yaml
-    """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing CMIP data.")
-    prep_experiment(config_file, dataset="cmip6")
-
-
-@preproc_cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def arco_era5(ctx, config_file):
-    """Preprocess ARCO-ERA5 data for WAM2layers tracking experiments.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Usage examples:
-
-        \b
-        - wam2layers preprocess arco-era5 path/to/cases/era5_2021.yaml
-    """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing ARCO-ERA5 data.")
-    prep_experiment(config_file, dataset="arco-era5")
+    logger.info(f"Preprocessing {config.raw_data.dataset} data.")
+    workflows.preprocess(config)
 
 
 # Command line setup for visualization
@@ -238,7 +178,7 @@ def input(ctx, config_file):
         \b
         - wam2layers visualize input path/to/cases/era5_2021.yaml
     """
-    log_path = Config.from_yaml(config_file).output_folder
+    log_path = Config.from_yaml(config_file).output_data
     setup_logging(log_path, ctx.obj["debug"])
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
@@ -259,7 +199,7 @@ def output(ctx, config_file):
         \b
         - wam2layers visualize output path/to/cases/era5_2021.yaml
     """
-    log_path = Config.from_yaml(config_file).output_folder
+    log_path = Config.from_yaml(config_file).output_data
     setup_logging(log_path, ctx.obj["debug"])
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
@@ -272,7 +212,7 @@ def output(ctx, config_file):
 @click.argument("config_file", type=click.Path(exists=True))
 def both(ctx, config_file):
     """Visualize both input and output data for experiment."""
-    log_path = Config.from_yaml(config_file).output_folder
+    log_path = Config.from_yaml(config_file).output_data
     setup_logging(log_path, ctx.obj["debug"])
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
@@ -302,12 +242,11 @@ def animate(ctx, config_file, every, output):
     from wam2layers.analysis.animation import animate
 
     config = Config.from_yaml(config_file)
-    setup_logging(config.output_folder, ctx.obj["debug"])
+    setup_logging(config.output_data, ctx.obj["debug"])
     logger.info("Welcome to WAM2layers.")
-    animate(config, output or config.output_folder / "movie.gif", every)
+    animate(config, output or config.output_data / "movie.gif", every)
 
 
-cli.add_command(preproc_cli, name="preprocess")
 cli.add_command(visualize_cli, name="visualize")
 
 
@@ -326,32 +265,6 @@ def download(ctx, case):
         )
 
     download_from_doi(doi, name=case)
-
-
-@cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-@click.option(
-    "--protocol",
-    type=click.Choice(["http", "dap4"]),
-    default="http",
-    help="""http is simpler but downloads full file;
-            dap4 can subselect on the server but is less stable (default: http)""",
-)
-@click.option(
-    "--crop/--no-crop",
-    default=True,
-    help="""Whether to crop the domain or keep the global extent.
-            If crop is true and protocol is http, cropping happens after download;
-            with dap4 it happens on the server (default: crop)""",
-)
-def download_from_config(ctx, config_file, protocol, crop):
-    """Download input data WAM2layers based on config file.
-
-    Downloads input data from Bakels '25 based on the provided wam2layers configuration file.
-    """
-    logging.basicConfig(level=logging.INFO)
-    download_bakels25(config_file, protocol, crop)
 
 
 if __name__ == "__main__":

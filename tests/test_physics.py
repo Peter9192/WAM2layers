@@ -161,7 +161,7 @@ def track(output_folder, **options):
     """Run the West Africa case with other options and return the total output."""
     config = yaml.safe_load(CONFIG_FILE.read_text())
     config["tagging_end_date"] = config["tracking_end_date"]
-    config["output_folder"] = str(output_folder)
+    config["output_data"] = str(output_folder)
     config.update(options)
 
     config_file = output_folder.with_suffix(".yaml")

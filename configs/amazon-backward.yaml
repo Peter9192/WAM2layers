@@ -4,14 +4,16 @@
 # See "Examples from the literature" in the documentation.
 
 # Data
-filename_template: ./ERA5/{year}/{month:02}/ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
-preprocessed_data_folder: ./preprocessed_data
-level_type: model_levels
-levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
-input_frequency: "1h"
-output_folder: ./output_amazon_backward
-preprocess_start_date: "2018-12-01T00:00"
-preprocess_end_date: "2020-02-01T00:00"
+raw_data:
+  dataset: era5
+  location: ./ERA5/{year}/{month:02}/ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
+  level_type: model_levels
+  levels: [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]
+  input_frequency: 1h
+forcing_data:
+  store: ./preprocessed_data
+  end_date: 2020-02-01T00:00
+output_data: ./output_amazon_backward
 
 # Tracking
 tracking_direction: backward

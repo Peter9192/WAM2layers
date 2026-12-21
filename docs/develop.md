@@ -378,13 +378,13 @@ def track(config_file):
     workflows.track(config)
 ```
 
-The function `track` in `workflows.py` gets the forcing data (`tracking/io.py`), gives
+The function `track` in `workflows.py` gets the forcing data (`forcing/store.py`), gives
 it to a `Simulation`, and writes the output that the simulation gives back. The class
 `Simulation` is defined in `tracking/simulation.py`. It doesn't read or write files
 itself: it interpolates the forcing data in time and takes one step after another. The calculations themselves are in the function `step` in
-`tracking/core.py`. These are good places to start reading. The subcommands
-`preprocess` and `visualize` are groups themselves, with their own subcommands such
-as `wam2layers preprocess era5`.
+`tracking/core.py`. These are good places to start reading. The subcommand
+`visualize` is a group itself, with its own subcommands such as `wam2layers visualize
+output`.
 
 ### Config file
 

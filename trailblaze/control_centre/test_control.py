@@ -16,10 +16,10 @@ from wam2layers.config import Config
 @pytest.fixture
 def control(tmp_path):
     settings = yaml.safe_load(Path("tests/test_data/config_rhine.yaml").read_text())
-    settings["preprocessed_data_folder"] = (
-        "tests/test_data/verify_output/preprocessed_data"
-    )
-    settings["output_folder"] = str(tmp_path)
+    settings["forcing_data"] = {
+        "source": "tests/test_data/verify_output/preprocessed_data"
+    }
+    settings["output_data"] = str(tmp_path)
     settings["tagging_start_date"] = settings["tracking_start_date"]  # tag at once
     return Control(Config(**settings), every=4)
 

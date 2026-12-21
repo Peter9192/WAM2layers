@@ -42,12 +42,13 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
+from wam2layers import workflows
 from wam2layers.config import Config
 from wam2layers.tracking import io
 from wam2layers.tracking.simulation import Simulation
 
 config = Config.from_yaml("path_to/example_data/floodcase_2021.yaml")
-sim = Simulation(io.forcing_data(config), config)
+sim = Simulation(workflows.forcing_data(config), config)
 
 sim.step()  # a single timestep
 sim.output.s_track_restart.sum("layer").plot()  # look at the current state

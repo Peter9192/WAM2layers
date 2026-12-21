@@ -40,9 +40,10 @@ CALENDAR_TYPES = Literal[
 
 
 def read_date(value, info: ValidationInfo):
-    """Read a date like "2021-07-15T23:00", in the calendar of the configuration."""
+    """Read a date like "2021-07-15T23:00", in the calendar of the raw data."""
     if isinstance(value, str):
-        return cftime_from_iso(value, info.data.get("calendar", "standard"))
+        raw_data = info.data.get("raw_data")
+        return cftime_from_iso(value, raw_data.calendar if raw_data else "standard")
     return value
 
 
@@ -78,47 +79,61 @@ def validate_region(region):
     return region
 
 
-class Config(BaseModel):
-    # Pydantic configuration
-    model_config = ConfigDict(
-        validate_assignment=True,
-        arbitrary_types_allowed=True,  # required for cftime
-    )
+class Settings(BaseModel):
+    """A section of the config; unknown settings give a warning."""
 
-    # Configuration settings
-    filename_template: str
-    """The filename pattern of the raw input data.
+    model_config = ConfigDict(validate_assignment=True)
 
-    Used to find the input files during preprocessing. The pattern will be
-    interpreted during execution of the model to find the input data for each
-    date and variable.
+    @model_validator(mode="before")
+    @classmethod
+    def warn_about_unknown_settings(cls, settings):
+        """A typo in an optional setting would otherwise go unnoticed."""
+        if isinstance(settings, dict):
+            for name in settings.keys() - cls.model_fields.keys():
+                logger.warning(
+                    f"Ignoring unknown setting '{name}' in the configuration."
+                )
+        return settings
 
-    For example, the following pattern:
 
-    .. code-block:: yaml
+class RawDataSettings(Settings):
+    """What the forcing data is made from: a dataset, and where it is.
 
-        filename_template: /ERA5data/{year}/{month:02}/ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
-
-    will be converted to
-
-    .. code-block:: python
-
-        /ERA5data/2021/07/ERA5_2021-07-15_ml_u.nc
-
-    for date 2022-07-15, variable u, and levtype "_ml" (note the underscore).
+    Under `raw_data:` in the config file. Except for `location`, these settings are
+    kept in a forcing store, and compared when the store is opened.
     """
 
-    preprocessed_data_folder: HttpUrl | Path
-    """Location where the pre-processed data should be stored.
+    dataset: Literal["era5", "arco-era5", "cmip6", "ukesm"] = "era5"
+    """Which dataset the raw data is.
 
-    If it does not exist, it will be created during pre-processing.
+    - era5: ERA5 in netCDF files as the Climate Data Store gives them
+    - arco-era5: ERA5 in the cloud, as one Zarr store (pressure levels only)
+    - cmip6: CMIP6 in netCDF files as ESGF gives them (pressure levels only)
+    - ukesm: UKESM1-3-LL of CMIP7 on model levels (experimental)
 
     For example:
 
     .. code-block:: yaml
 
-        preprocessed_data_folder: ~/floodcase_202107/preprocessed_data
+        dataset: era5
+    """
 
+    location: str | None = None
+    """Where the raw data is: a file name pattern, or a URL.
+
+    For files, the pattern is filled in for each date and variable. For example,
+    the pattern
+
+    .. code-block:: yaml
+
+        location: /ERA5data/{year}/{month:02}/ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
+
+    becomes `/ERA5data/2021/07/ERA5_2021-07-15_ml_u.nc` for 15 July 2021, variable
+    u, and levtype "_ml" (note the underscore). For ARCO-ERA5 it is the URL of the
+    Zarr store, by default the one of Google.
+
+    The location is not compared with that of a store: data that moved to another
+    disk is still the same data.
     """
 
     calendar: CALENDAR_TYPES = "standard"
@@ -132,6 +147,350 @@ class Config(BaseModel):
     .. code-block:: yaml
 
         calendar: noleap
+    """
+
+    input_frequency: Annotated[str, AfterValidator(fix_deprecated_frequency)]
+    """Time frequency of the raw input data.
+
+    This refers to the time frequency of the climate or weather model data
+    data. Primarily used during the preprocessing, but the setting does carry
+    over to the tracking as well.
+    TODO: Enable surface fluxes and atmospheric fluxes to have different
+    frequencies, which may happen with some data sets.
+
+    For example:
+
+    .. code-block:: yaml
+
+        input_frequency: '1h'
+
+    """
+
+    level_type: Literal["model_levels", "pressure_levels"]
+    """Type of vertical levels in the raw input data.
+
+    Can be either `model_levels` or `pressure_levels`.
+
+    For example:
+
+    .. code-block:: yaml
+
+        level_type: model_levels
+
+    """
+
+    levels: list[int] | Literal["all"] = "all"
+    """Which levels to use from the raw input data.
+
+    A list of integers corresponding to the levels in the input data, or a
+    subset thereof. Shorthand `"all"` will attempt to use all 137 ERA5 levels.
+
+    For example:
+
+    .. code-block:: yaml
+
+        levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
+
+    """
+
+    @field_validator("levels", mode="before")
+    @classmethod
+    def _lowercase_all(cls, levels):
+        """Until v3.3 only "All" was accepted, whereas "all" was documented."""
+        return "all" if levels == "All" else levels
+
+
+class ForcingSettings(Settings):
+    """The forcing data: where it comes from, where to keep it, and its layers.
+
+    Under `forcing_data:` in the config file. The forcing data is the moisture and its
+    fluxes in each layer, with precipitation and evaporation, at each input time. It
+    is made from the raw data on the fly, or read from a store that was made before.
+    The layer settings are kept in a store, and compared when the store is opened.
+    """
+
+    source: Literal["raw_data"] | HttpUrl | Path = "raw_data"
+    """Where the forcing data comes from: `raw_data`, or a forcing store.
+
+    With `raw_data`, it is made from the raw data when the model needs it. Otherwise
+    this is the folder or the URL of a store that was made before, by WAM2layers here
+    or elsewhere (for example on the 4TU OPeNDAP server).
+
+    For example:
+
+    .. code-block:: yaml
+
+        source: raw_data
+        source: https://opendap.4tu.nl/thredds/dodsC/data2/djht/f2c4ba20-ac3b-4d3b-a2c1-a5a2f36c3ce9/1/
+    """
+
+    store: Path | None = None
+    """A folder to keep the forcing data in, and to use it from next time.
+
+    The forcing data of each day is written here when it is first made, and read from
+    here when it is needed again. `wam2layers preprocess` fills it without tracking.
+    A store keeps the settings it was made with; opening it with other settings is an
+    error (or a warning, with `strict_input_checks: false`).
+
+    For example:
+
+    .. code-block:: yaml
+
+        store: ~/floodcase_202107/forcing_data
+    """
+
+    overwrite: bool = False
+    """Make the forcing data again, even for days that are in the store already.
+
+    For example:
+
+    .. code-block:: yaml
+
+        overwrite: true
+    """
+
+    start_date: str | None = None
+    """The first time for `wam2layers preprocess`; by default `tracking_start_date`.
+
+    Can be earlier than the tracking period, so that the store serves other runs too.
+    Formatted as `"YYYY-MM-DD[T]HH:MM"`.
+
+    For example:
+
+    .. code-block:: yaml
+
+        start_date: "2021-07-01T00:00"
+    """
+
+    @field_validator("source", "store")
+    @classmethod
+    def _expanduser(cls, path):
+        """Resolve ~ in paths; leave URLs as they are."""
+        return path.expanduser().absolute() if isinstance(path, Path) else path
+
+    end_date: str | None = None
+    """The last time for `wam2layers preprocess`; by default `tracking_end_date`.
+
+    For example:
+
+    .. code-block:: yaml
+
+        end_date: "2021-07-15T23:00"
+    """
+
+    parallel_preprocess: bool = False
+    """Run the preprocessor with multiple parallel processes.
+
+    Optional configuration. Should be True of False.
+    Parallel preprocessing is a lot faster but much more resource intensive.
+    Note that this feature is still experimental, and needs more testing.
+
+    For example:
+
+    .. code-block:: yaml
+
+        parallel_preprocess: True
+    """
+
+    parallel_processes: int | None = None
+    """The number of parallel processes to use (if parallel processing is enabled).
+
+    If this is left empty, the number of processes is set to the number of
+    CPU threads available on your system. You can define a lower number to
+    reduce the CPU and memory load.
+
+    For example:
+
+    .. code-block:: yaml
+
+        parallel_processes: 4
+    """
+
+    layer_boundaries: list[float] | None = None
+    """The boundaries between the layers, as a fraction of the surface pressure.
+
+    From the bottom up, so the values decrease. A level belongs to the layer that
+    contains the pressure at its middle. With n boundaries there are n + 1 layers,
+    and the preprocessed data and the output have a `layer` dimension. Without this
+    setting, there are two layers, split at `level_layer_boundary` or at the pressure
+    set by `pressure_boundary_factor` and `pressure_boundary_offset`, and the files
+    name the layers, as in `s_lower` and `s_upper`.
+
+    For example, five layers:
+
+    .. code-block:: yaml
+
+        layer_boundaries: [0.9, 0.8, 0.65, 0.45]
+
+    """
+
+    face_fluxes: bool = False
+    """Calculate the fluxes through the sides of the grid cells when preprocessing.
+
+    The tracking needs the moisture flux through the east and the south side of each
+    grid cell. By default, the preprocessed data holds the flux in each cell, summed
+    over the levels of a layer, and the tracking takes the average of two neighbouring
+    cells. With this setting, preprocessing averages the wind and the moisture of two
+    neighbouring cells for each level first, and then sums over the levels. That keeps
+    how wind and moisture vary together with height. The files then hold `fx_east` and
+    `fy_south` instead of `fx` and `fy`. Experimental.
+
+    For example:
+
+    .. code-block:: yaml
+
+        face_fluxes: true
+
+    """
+
+    level_layer_boundary: int = 111
+    """Which level to use for the layer boundary.
+
+    Defaults to layer number 111 (ERA5). The pressure at this boundary can be found
+    in `WAM2layers/src/wam2layers/datasets/tableERA5model_to_pressure.csv`
+    TODO: Check if this is a reasonable choice for boundary
+
+    Any layer numbers greater than the specified one will be
+    included in the lower layer.
+
+    For example:
+
+    .. code-block:: yaml
+
+        level_layer_boundary: 111
+
+    """
+
+    pressure_boundary_factor: float = 0.72878581
+    """Pressure level boundary multiplication factor.
+
+    The layer boundary is placed at:
+        A * P_surf + B
+    Where `P_surf` is the air pressure at the surface (at this location and time),
+        `A` is the `pressure_boundary_factor`,
+        and `B` is the `pressure_boundary_offset`.
+
+    The air above this point is in the upper layer, the rest in the lower layer. A
+    level that crosses the boundary is split between the layers.
+
+    Defaults together with pressure_boundary_offset to layer number 111 (ERA5).
+    The pressure at this boundary can be found in
+    `WAM2layers/src/wam2layers/datasets/tableERA5model_to_pressure.csv`
+
+    For example:
+
+    .. code-block:: yaml
+
+        pressure_boundary_factor: 0.72878581
+
+    """
+
+    pressure_boundary_offset: float = 7438.803223
+    """Pressure level boundary offset.
+
+    The layer boundary is placed at:
+        A * P_surf + B
+    Where `P_surf` is the air pressure at the surface (at this location and time),
+        `A` is the `pressure_boundary_factor`,
+        and `B` is the `pressure_boundary_offset`.
+
+    The air above this point is in the upper layer, the rest in the lower layer. A
+    level that crosses the boundary is split between the layers.
+
+    Defaults together with pressure_boundary_factor to layer number 111 (ERA5).
+    The pressure at this boundary can be found in
+    `WAM2layers/src/wam2layers/datasets/tableERA5model_to_pressure.csv`
+
+    For example:
+
+    .. code-block:: yaml
+
+        pressure_boundary_offset: 7438.803223
+
+    """
+
+
+LAYER_SETTINGS = {
+    "layer_boundaries",
+    "face_fluxes",
+    "level_layer_boundary",
+    "pressure_boundary_factor",
+    "pressure_boundary_offset",
+}
+
+
+V3_RAW = {"filename_template": "location", "calendar": "calendar"}
+V3_RAW |= {name: name for name in ["input_frequency", "level_type", "levels"]}
+V3_FORCING = {"preprocess_start_date": "start_date", "preprocess_end_date": "end_date"}
+V3_FORCING |= {name: name for name in LAYER_SETTINGS}
+V3_FORCING |= {name: name for name in ["parallel_preprocess", "parallel_processes"]}
+
+
+def upgrade_v3(settings: dict) -> dict:
+    """Return the settings of a v3 config in the sections of this one.
+
+    The preprocessed data folder becomes the store, or the source if it is a URL.
+    """
+    settings = dict(settings)
+    raw = {new: settings.pop(old) for old, new in V3_RAW.items() if old in settings}
+    forcing = {
+        new: settings.pop(old) for old, new in V3_FORCING.items() if old in settings
+    }
+    if "preprocessed_data_folder" in settings:
+        folder = str(settings.pop("preprocessed_data_folder"))
+        forcing["source" if folder.startswith("http") else "store"] = folder
+    if "output_folder" in settings:
+        settings["output_data"] = settings.pop("output_folder")
+    return settings | {"raw_data": raw, "forcing_data": forcing}
+
+
+class Config(Settings):
+    """All settings of a run: the raw data, the forcing data, and the tracking.
+
+    The settings in `raw_data` and the layer settings in `forcing_data` make the
+    forcing data; the other settings are what a run does with it.
+    """
+
+    model_config = ConfigDict(
+        validate_assignment=True,
+        arbitrary_types_allowed=True,  # required for cftime
+    )
+
+    raw_data: RawDataSettings
+    """The raw data: which dataset, where it is, and its calendar, time step and levels.
+
+    For example:
+
+    .. code-block:: yaml
+
+        raw_data:
+          dataset: era5
+          location: ./ERA5/ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
+          input_frequency: 1h
+          level_type: model_levels
+          levels: all
+    """
+
+    forcing_data: ForcingSettings = ForcingSettings()
+    """The forcing data: its source, a store to keep it in, and the layers.
+
+    For example, made from the raw data and kept for next time:
+
+    .. code-block:: yaml
+
+        forcing_data:
+          source: raw_data
+          store: ./forcing_data
+    """
+
+    output_data: Path
+    """The folder for the output of the tracking, and the log files.
+
+    For example:
+
+    .. code-block:: yaml
+
+        output_data: ~/floodcase_202107/output_data
     """
 
     tracking_direction: Literal["forward", "backward"]
@@ -208,72 +567,6 @@ class Config(BaseModel):
 
     """
 
-    output_folder: Path
-    """Location where output of tracking and analysis should be written.
-
-    For example:
-
-    .. code-block:: yaml
-
-        output_folder: ~/floodcase_202107/output_data
-
-    """
-
-    preprocess_start_date: Date
-    """Start date for preprocessing.
-
-    Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date.
-    The preprocess_start_date is included in the preprocessing.
-
-    For example:
-
-    .. code-block:: yaml
-
-        preprocess_start_date: "2021-07-01T00:00"
-
-    """
-
-    preprocess_end_date: Date
-    """End date for preprocessing.
-
-    Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date.
-    The preprocess_end_date is included in the preprocessing.
-
-    For example:
-
-    .. code-block:: yaml
-
-        preprocess_end_date: "2021-07-15T23:00"
-    """
-
-    parallel_preprocess: bool = False
-    """Run the preprocessor with multiple parallel processes.
-
-    Optional configuration. Should be True of False.
-    Parallel preprocessing is a lot faster but much more resource intensive.
-    Note that this feature is still experimental, and needs more testing.
-
-    For example:
-
-    .. code-block:: yaml
-
-        parallel_preprocess: True
-    """
-
-    parallel_processes: int | None = None
-    """The number of parallel processes to use (if parallel processing is enabled).
-
-    If this is left empty, the number of processes is set to the number of
-    CPU threads available on your system. You can define a lower number to
-    reduce the CPU and memory load.
-
-    For example:
-
-    .. code-block:: yaml
-
-        parallel_processes: 4
-    """
-
     tracking_start_date: Date
     """Start date for tracking.
 
@@ -340,23 +633,6 @@ class Config(BaseModel):
 
     """
 
-    input_frequency: Annotated[str, AfterValidator(fix_deprecated_frequency)]
-    """Time frequency of the raw input data.
-
-    This refers to the time frequency of the climate or weather model data
-    data. Primarily used during the preprocessing, but the setting does carry
-    over to the tracking as well.
-    TODO: Enable surface fluxes and atmospheric fluxes to have different
-    frequencies, which may happen with some data sets.
-
-    For example:
-
-    .. code-block:: yaml
-
-        input_frequency: '1h'
-
-    """
-
     timestep: int
     """The longest timestep in seconds with which to perform the tracking.
 
@@ -398,33 +674,6 @@ class Config(BaseModel):
     .. code-block:: yaml
 
         output_frequency: '1d'
-
-    """
-
-    level_type: Literal["model_levels", "pressure_levels"]
-    """Type of vertical levels in the raw input data.
-
-    Can be either `model_levels` or `pressure_levels`.
-
-    For example:
-
-    .. code-block:: yaml
-
-        level_type: model_levels
-
-    """
-
-    levels: list[int] | Literal["all"]
-    """Which levels to use from the raw input data.
-
-    A list of integers corresponding to the levels in the input data, or a
-    subset thereof. Shorthand `"all"` will attempt to use all 137 ERA5 levels.
-
-    For example:
-
-    .. code-block:: yaml
-
-        levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
 
     """
 
@@ -512,109 +761,6 @@ class Config(BaseModel):
         strict_input_checks: false
     """
 
-    layer_boundaries: list[float] | None = None
-    """The boundaries between the layers, as a fraction of the surface pressure.
-
-    From the bottom up, so the values decrease. A level belongs to the layer that
-    contains the pressure at its middle. With n boundaries there are n + 1 layers,
-    and the preprocessed data and the output have a `layer` dimension. Without this
-    setting, there are two layers, split at `level_layer_boundary` or at the pressure
-    set by `pressure_boundary_factor` and `pressure_boundary_offset`, and the files
-    name the layers, as in `s_lower` and `s_upper`.
-
-    For example, five layers:
-
-    .. code-block:: yaml
-
-        layer_boundaries: [0.9, 0.8, 0.65, 0.45]
-
-    """
-
-    face_fluxes: bool = False
-    """Calculate the fluxes through the sides of the grid cells when preprocessing.
-
-    The tracking needs the moisture flux through the east and the south side of each
-    grid cell. By default, the preprocessed data holds the flux in each cell, summed
-    over the levels of a layer, and the tracking takes the average of two neighbouring
-    cells. With this setting, preprocessing averages the wind and the moisture of two
-    neighbouring cells for each level first, and then sums over the levels. That keeps
-    how wind and moisture vary together with height. The files then hold `fx_east` and
-    `fy_south` instead of `fx` and `fy`. Experimental.
-
-    For example:
-
-    .. code-block:: yaml
-
-        face_fluxes: true
-
-    """
-
-    level_layer_boundary: int = 111
-    """Which level to use for the layer boundary.
-
-    Defaults to layer number 111 (ERA5). The pressure at this boundary can be found
-    in `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv`
-    TODO: Check if this is a reasonable choice for boundary
-
-    Any layer numbers greater than the specified one will be
-    included in the lower layer.
-
-    For example:
-
-    .. code-block:: yaml
-
-        level_layer_boundary: 111
-
-    """
-
-    pressure_boundary_factor: float = 0.72878581
-    """Pressure level boundary multiplication factor.
-
-    The layer boundary is placed at:
-        A * P_surf + B
-    Where `P_surf` is the air pressure at the surface (at this location and time),
-        `A` is the `pressure_boundary_factor`,
-        and `B` is the `pressure_boundary_offset`.
-
-    The air above this point is in the upper layer, the rest in the lower layer. A
-    level that crosses the boundary is split between the layers.
-
-    Defaults together with pressure_boundary_offset to layer number 111 (ERA5).
-    The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv`
-
-    For example:
-
-    .. code-block:: yaml
-
-        pressure_boundary_factor: 0.72878581
-
-    """
-
-    pressure_boundary_offset: float = 7438.803223
-    """Pressure level boundary offset.
-
-    The layer boundary is placed at:
-        A * P_surf + B
-    Where `P_surf` is the air pressure at the surface (at this location and time),
-        `A` is the `pressure_boundary_factor`,
-        and `B` is the `pressure_boundary_offset`.
-
-    The air above this point is in the upper layer, the rest in the lower layer. A
-    level that crosses the boundary is split between the layers.
-
-    Defaults together with pressure_boundary_factor to layer number 111 (ERA5).
-    The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv`
-
-    For example:
-
-    .. code-block:: yaml
-
-        pressure_boundary_offset: 7438.803223
-
-    """
-
     @classmethod
     def from_yaml(cls, config_file):
         """Read settings from a configuration.yaml file.
@@ -630,30 +776,46 @@ class Config(BaseModel):
         """
         with open(config_file) as f:
             settings = yaml.safe_load(f)
-
+        if "raw_data" not in settings:
+            logger.warning(
+                f"{config_file} has the settings of WAM2layers v3; they are read as "
+                "raw_data, forcing_data and output_data. To update the file, see "
+                "trailblaze/upgrade_config.py."
+            )
+            settings = upgrade_v3(settings)
         return cls(**settings)
 
-    @field_validator("levels", mode="before")
-    @classmethod
-    def _lowercase_all(cls, levels):
-        """Until v3.3 only "All" was accepted, whereas "all" was documented."""
-        return "all" if levels == "All" else levels
-
-    @field_validator("preprocessed_data_folder", "output_folder")
+    @field_validator("output_data")
     @classmethod
     def _expanduser(cls, path):
-        """Resolve ~ in input paths."""
-        if isinstance(path, Path):
-            return path.expanduser().absolute()
-        return path  # Leave URLs untouched
+        """Resolve ~ in paths."""
+        return path.expanduser().absolute()
 
-    @model_validator(mode="before")
     @classmethod
-    def warn_about_unknown_settings(cls, settings):
-        """A typo in an optional setting would otherwise go unnoticed."""
-        for name in settings.keys() - cls.model_fields.keys():
-            logger.warning(f"Ignoring unknown setting '{name}' in the configuration.")
-        return settings
+    def from_output(cls, path) -> "Config":
+        """Return the config of a run, from one of its output files."""
+        import xarray as xr
+
+        with xr.open_dataset(path) as ds:
+            return cls.model_validate_json(ds.attrs["WAM2Layers_config"])
+
+    @property
+    def forcing_period(self) -> tuple[CfDateTime, CfDateTime]:
+        """The first and last time for `wam2layers preprocess`."""
+        calendar = self.raw_data.calendar
+        start = self.forcing_data.start_date
+        end = self.forcing_data.end_date
+        return (
+            cftime_from_iso(start, calendar) if start else self.tracking_start_date,
+            cftime_from_iso(end, calendar) if end else self.tracking_end_date,
+        )
+
+    def forcing_settings(self) -> dict:
+        """The settings that make the forcing data, as a forcing store keeps them."""
+        return {
+            "raw_data": self.raw_data.model_dump(mode="json", exclude={"location"}),
+            "layers": self.forcing_data.model_dump(mode="json", include=LAYER_SETTINGS),
+        }
 
     @model_validator(mode="after")
     def check_date_order(self):
@@ -663,10 +825,9 @@ class Config(BaseModel):
             )
         if self.tagging_start_date > self.tagging_end_date:
             raise ValueError("tagging_end_date should be later than tagging_start_date")
-        if self.preprocess_start_date > self.preprocess_end_date:
-            raise ValueError(
-                "preprocess_end_date should be later than preprocess_start_date"
-            )
+        start, end = self.forcing_period
+        if start > end:
+            raise ValueError("forcing_data: end_date should be later than start_date")
 
         if self.tracking_domain is not None and self.periodic_boundary:
             logger.warning(

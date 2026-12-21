@@ -1,12 +1,9 @@
-import subprocess
-from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
 import pytest
 import requests
 
-from wam2layers import download_preprocessed
 from wam2layers.download import download, get_4tu_catalog, get_4tu_id, parse_doi
 
 
@@ -24,14 +21,10 @@ def broken_server():
     server.shutdown()
 
 
-def test_server_error(broken_server, tmp_path, monkeypatch):
+def test_server_error(broken_server, tmp_path):
     """If the server returns an error page, don't save it as if it were data."""
     with pytest.raises(requests.HTTPError):
         download(f"{broken_server}/data.nc", tmp_path)
-
-    monkeypatch.setattr(download_preprocessed, "ENDPOINT_HTTP", broken_server)
-    with pytest.raises(subprocess.CalledProcessError):
-        download_preprocessed.download_http(datetime(2021, 7, 1), tmp_path)
 
     assert list(tmp_path.iterdir()) == []
 

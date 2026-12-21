@@ -9,12 +9,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.tracking.io import (
-    forcing_data,
-    input_path,
-    load_tagging_region,
-    output_path,
-)
+from wam2layers.tracking.io import load_tagging_region, output_path
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.layers import from_two_layers
 
@@ -95,21 +90,31 @@ def open_files(files) -> xr.Dataset:
 
 
 def get_region(config: Config) -> xr.DataArray:
-    t = round_cftime(config.tracking_start_date, config.input_frequency, "floor")
+    t = round_cftime(
+        config.tracking_start_date, config.raw_data.input_frequency, "floor"
+    )
+    from wam2layers.workflows import forcing_data
+
     first = forcing_data(config)(t)
     return load_tagging_region(config, first.drop_vars("layer", errors="ignore").coords)
 
 
 def total_input(config: Config) -> xr.DataArray:
     """Return the moisture that gets tagged: rain (backward) or evaporation (forward)."""
+    from wam2layers.workflows import forcing_data
+
     start, end = config.tagging_start_date, config.tagging_end_date
-    days = xr.date_range(
-        start=round_cftime(start, "1D", "floor"), end=end, freq="1D", use_cftime=True
+    times = xr.date_range(
+        start=start,
+        end=end,
+        freq=config.raw_data.input_frequency,
+        calendar=config.raw_data.calendar,
+        use_cftime=True,
     )
-    ds = open_files([input_path(day, config.preprocessed_data_folder) for day in days])
-    flux = ds.precip if config.tracking_direction == "backward" else ds.evap
-    seconds = pd.Timedelta(config.input_frequency).total_seconds()
-    return (flux.sel(time=slice(start, end)) * seconds).sum("time").compute()
+    data = forcing_data(config)
+    name = "precip" if config.tracking_direction == "backward" else "evap"
+    seconds = pd.Timedelta(config.raw_data.input_frequency).total_seconds()
+    return xr.concat([data(t)[name] for t in times], "time").sum("time") * seconds
 
 
 def total_output(config: Config) -> xr.DataArray:
@@ -154,7 +159,7 @@ def plot_output(config: Config, ax=None):
 
 
 def save_figure(fig, config: Config, name):
-    path = Path(config.output_folder) / "figures" / name
+    path = Path(config.output_data) / "figures" / name
     path.parent.mkdir(exist_ok=True, parents=True)
     fig.savefig(path, dpi=200)
     logger.info(f"Figure written to {path}.")

@@ -62,7 +62,7 @@ Most cases use ERA5 on model levels, as in the [Eiffel example](example-data). T
 are two ways to get it:
 
 - Download ERA5 yourself (see [input data](input-data)) and preprocess it with
-  `wam2layers preprocess era5 config.yaml`. This gives the full 0.25° resolution.
+  `wam2layers preprocess config.yaml`. This gives the full 0.25° resolution.
 - Use the preprocessed ERA5 data at 0.5° from 1941 to 2024 (see
   [remote data](opendap)), and run `wam2layers download-from-config config.yaml`.
   This saves a lot of time and disk space. The preprocessing options in the

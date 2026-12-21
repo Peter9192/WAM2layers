@@ -27,18 +27,20 @@ warnings.filterwarnings("ignore")
 ```{code-cell} python
 from wam2layers.analysis.visualization import plot_map
 from wam2layers.config import Config
+from wam2layers.forcing.store import open_store
 from wam2layers.tracking import io
 from wam2layers.tracking.simulation import Simulation
 
 config = Config.from_yaml("tests/test_data/config_rhine.yaml")
-forcing_data = io.from_disk("tests/test_data/verify_output/preprocessed_data")
+forcing_data = open_store("tests/test_data/verify_output/preprocessed_data", config)
 sim = Simulation(forcing_data, config)
 sim.time
 ```
 
 The simulation is driven by forcing data: the moisture and the fluxes in each layer,
-rain and evaporation. Here it comes from the files of the preprocessing, but it can
-come from anywhere that gives a dataset for a time: `forcing_data(time)`.
+rain and evaporation. Here it comes from a store that was made before, but it can come
+from anywhere that gives a dataset for a time: `forcing_data(time)`. The page on
+[forcing data](forcing.md) makes it from the raw data, step by step.
 
 Tracking backward starts at the end. Nothing has been tagged yet. Take a single step:
 

@@ -5,7 +5,7 @@ import cftime
 import pytest
 import yaml
 
-from wam2layers.config import BoundingBox, Config
+from wam2layers.config import BoundingBox, Config, RawDataSettings
 
 EXAMPLE_CONFIG = "example_config.yaml"
 TEST_CONFIG = "tests/test_data/config_rhine.yaml"
@@ -50,13 +50,12 @@ def test_check_date_order_invalid_tagging():
 
 
 def test_check_date_order_invalid_preprocess():
-    """Raise error when preprocess_end_date is earlier than preprocess_start_date."""
-    config = Config.from_yaml(TEST_CONFIG)
-    with pytest.raises(
-        ValueError,
-        match="preprocess_end_date should be later than preprocess_start_date",
-    ):
-        config.preprocess_end_date = cftime.DatetimeGregorian(2022, 7, 30)
+    """Raise error when the forcing period ends before it starts."""
+    settings = yaml.safe_load(Path(TEST_CONFIG).read_text())
+    settings["forcing_data"] |= {"start_date": "2022-08-31T00:00"}
+    settings["forcing_data"] |= {"end_date": "2022-07-30T00:00"}
+    with pytest.raises(ValueError, match="end_date should be later than start_date"):
+        Config(**settings)
 
 
 @pytest.mark.parametrize("config_file", [EXAMPLE_CONFIG, TEST_CONFIG])
@@ -75,16 +74,16 @@ def test_warn_about_typo(config_file, tmp_path, caplog):
 @pytest.mark.parametrize("value", ["all", "All"])
 def test_all_levels(value):
     config = Config.from_yaml(TEST_CONFIG)
-    config.levels = value
-    assert config.levels == "all"
+    settings = config.raw_data.model_dump() | {"levels": value}
+    assert RawDataSettings(**settings).levels == "all"
 
 
 def test_home_directory(tmp_path, monkeypatch):
     """The documentation uses paths that start with ~, so these should work."""
     monkeypatch.setenv("HOME", str(tmp_path))
     config = Config.from_yaml(TEST_CONFIG)
-    config.output_folder = "~/output"
-    assert config.output_folder == tmp_path / "output"
+    config.output_data = "~/output"
+    assert config.output_data == tmp_path / "output"
 
 
 class TestValidateRegion:
@@ -139,21 +138,24 @@ def test_frequency_validators(field, value, expected, tmp_path):
     cfg = Config.from_yaml("tests/test_data/config_rhine.yaml")
 
     # Update the field with a deprecated/valid alias
-    setattr(cfg, field, value)
+    section = cfg.raw_data if field == "input_frequency" else cfg
+    setattr(section, field, value)
 
     # The validator should normalize on assignment
-    assert getattr(cfg, field) == expected
+    assert getattr(section, field) == expected
 
     # Check that roundtripping through file keeps the normalized version
     out_path = tmp_path / "config.yaml"
     cfg.to_file(out_path)
     cfg_roundtrip = Config.from_yaml(out_path)
-    assert getattr(cfg_roundtrip, field) == expected
+    section = cfg_roundtrip.raw_data if field == "input_frequency" else cfg_roundtrip
+    assert getattr(section, field) == expected
 
 
 def test_dates_in_other_calendar(tmp_path):
     """Dates are read in the calendar of the configuration, and written back."""
-    settings = yaml.safe_load(Path(TEST_CONFIG).read_text()) | {"calendar": "noleap"}
+    settings = yaml.safe_load(Path(TEST_CONFIG).read_text())
+    settings["raw_data"]["calendar"] = "noleap"
     config = Config(**settings)
     config.tracking_start_date = "2022-08-30T06:00"
     assert config.tracking_start_date == cftime.DatetimeNoLeap(2022, 8, 30, 6)
@@ -166,8 +168,8 @@ def test_dates_in_other_calendar(tmp_path):
 def test_no_folders_when_loading(tmp_path):
     """Loading a configuration should not change anything on disk."""
     settings = yaml.safe_load(Path(TEST_CONFIG).read_text())
-    settings |= {"output_folder": str(tmp_path / "output")}
-    settings |= {"preprocessed_data_folder": str(tmp_path / "input")}
+    settings |= {"output_data": str(tmp_path / "output")}
+    settings |= {"forcing_data": {"store": str(tmp_path / "input")}}
     Config(**settings)
     assert list(tmp_path.iterdir()) == []
 
@@ -184,3 +186,16 @@ def test_example_configs(tmp_path, config_file):
         settings["tagging_region"] = "tests/test_data/shape/Rhine.shp"
     (tmp_path / "config.yaml").write_text(yaml.safe_dump(settings))
     Config.from_yaml(tmp_path / "config.yaml")
+
+
+def test_v3_config(tmp_path, caplog):
+    """A config of WAM2layers v3 is read in the new sections, with a warning."""
+    settings = yaml.safe_load(Path(TEST_CONFIG).read_text())
+    v3 = {k: v for k, v in settings.items() if k not in ["raw_data", "forcing_data"]}
+    v3 |= {"filename_template": settings["raw_data"]["location"]}
+    v3 |= {k: settings["raw_data"][k] for k in ["level_type", "levels"]}
+    v3 |= {"input_frequency": "1h", "output_folder": v3.pop("output_data")}
+    v3 |= {"preprocessed_data_folder": settings["forcing_data"]["store"]}
+    (tmp_path / "v3.yaml").write_text(yaml.safe_dump(v3))
+    assert Config.from_yaml(tmp_path / "v3.yaml") == Config.from_yaml(TEST_CONFIG)
+    assert "settings of WAM2layers v3" in caplog.text

@@ -10,8 +10,8 @@ from typing import get_args
 
 import numpy as np
 
+from wam2layers import workflows
 from wam2layers.config import Config
-from wam2layers.tracking import io
 from wam2layers.tracking.simulation import Simulation
 
 # Settings that only change how the tracking is calculated. Changing them needs a
@@ -49,7 +49,7 @@ class Control:
 
     def __init__(self, config: Config, forcing_data=None, every=10, memory=500e6):
         self.config, self.every, self.memory = config, every, memory
-        self.forcing_data = forcing_data or io.forcing_data(config)
+        self.forcing_data = forcing_data or workflows.forcing_data(config)
         self.restart()
 
     def restart(self, **settings):

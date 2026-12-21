@@ -168,7 +168,7 @@ class ProgressTracker:
             # Write correction field to output debug file
             # TODO: doesn't feel like the right place to do this.
             # a model object could improve the code structure.
-            debug_dir = config.output_folder / "debug"
+            debug_dir = config.output_data / "debug"
             debug_dir.mkdir(parents=True, exist_ok=True)
             timestamp = t.strftime("%Y%m%d-%H%M%S")
             filename = debug_dir / f"stability_correction_{timestamp}.nc"

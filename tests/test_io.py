@@ -3,8 +3,8 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.tracking import io
-from wam2layers.tracking.io import select_subdomain
+from wam2layers.forcing import store as io
+from wam2layers.forcing.store import select_subdomain
 
 INPUT_FILE = (
     "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"

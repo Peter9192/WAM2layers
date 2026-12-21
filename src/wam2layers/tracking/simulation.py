@@ -9,8 +9,9 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
+from wam2layers.forcing.store import ForcingData
 from wam2layers.tracking.core import Forcing, State, courant_number, step
-from wam2layers.tracking.io import ForcingData, Interpolation, load_tagging_region
+from wam2layers.tracking.io import Interpolation, load_tagging_region
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.profiling import Profiler, ProgressTracker
 
@@ -29,7 +30,7 @@ class Simulation:
     function of time, and gives its output back. For example:
 
         config = Config.from_yaml("config.yaml")
-        sim = Simulation(io.forcing_data(config), config)
+        sim = Simulation(workflows.forcing_data(config), config)
         sim.step()  # a single timestep
         sim.output.s_track_restart.sum("layer").plot()  # look at the current state
         for time, output in sim.run():  # continue until the end
@@ -40,7 +41,7 @@ class Simulation:
 
     Arguments:
         forcing_data: gives the forcing data at each input time, with a layer
-            dimension, such as io.from_disk or io.from_url
+            dimension, such as workflows.forcing_data(config) or store.open_store
         config: the settings of the experiment
         tagging_region: which part of each grid cell is tagged, from 0 to 1; by
             default from the config

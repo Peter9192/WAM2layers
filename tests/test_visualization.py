@@ -23,8 +23,8 @@ INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 def config_file(tmp_path):
     """Track from 03:20 to 23:00, so the first and last output period are shorter."""
     config = yaml.safe_load(CONFIG_FILE.read_text())
-    config["preprocessed_data_folder"] = str(INPUT_DIR)
-    config["output_folder"] = str(tmp_path / "output")
+    config["forcing_data"] = {"source": str(INPUT_DIR)}
+    config["output_data"] = str(tmp_path / "output")
     config["tracking_start_date"] = "2022-08-31T03:20"
     config_file = tmp_path / "config.yaml"
     config_file.write_text(yaml.safe_dump(config))
