@@ -453,7 +453,7 @@ place than with a timestep of 60 s.
 - `trailblaze/gui.py`: a server from the standard library and one page with play, step
   and a map. Each request takes a few steps and returns the tracked moisture as a PNG, so
   it works through an SSH tunnel, without new dependencies. Tested with curl; I couldn't
-  open a browser here. No coastlines yet.
+  open a browser here. No coastlines yet. Replaced by `trailblaze/control_centre`.
 
 ## 7. Faster solver
 | 11 global hours, 0.25 degrees | total | of which calculating |
