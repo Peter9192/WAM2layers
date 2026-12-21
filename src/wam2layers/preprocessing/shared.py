@@ -1,7 +1,7 @@
 """General preprocessing routine."""
 
 import warnings
-from itertools import product
+from itertools import pairwise, product
 from multiprocessing.pool import Pool
 from pathlib import Path
 from typing import Literal
@@ -185,7 +185,7 @@ def integrate_layers(
         edges = [b * surface_data["ps"] for b in [1, *config.layer_boundaries, 0]]
         weights = [
             (np.minimum(p + dp / 2, bottom) - np.maximum(p - dp / 2, top)).clip(0) / dp
-            for bottom, top in zip(edges[:-1], edges[1:])
+            for bottom, top in pairwise(edges)
         ]
     else:
         if config.level_type == "model_levels":
