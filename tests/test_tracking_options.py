@@ -142,7 +142,7 @@ def test_on_the_fly(tmp_path, monkeypatch, domain):
     config = yaml.safe_load(CONFIG_FILE.read_text())
     config["preprocessed_data_folder"] = str(tmp_path / "preprocessed")
     (tmp_path / "preprocess.yaml").write_text(yaml.safe_dump(config))
-    prep_experiment(tmp_path / "preprocess.yaml", "ERA5")
+    prep_experiment(tmp_path / "preprocess.yaml", "era5")
 
     options = {"tracking_domain": domain}
     preprocessed = {"preprocessed_data_folder": str(tmp_path / "preprocessed")}
@@ -150,7 +150,10 @@ def test_on_the_fly(tmp_path, monkeypatch, domain):
 
     # Without preprocessed files, so that the run can only use the raw data
     empty = {"preprocessed_data_folder": str(tmp_path / "empty")}
-    forcing = lambda config: on_the_fly(config, "ERA5")
+
+    def forcing(config):
+        return on_the_fly(config, "era5")
+
     monkeypatch.setattr(workflows.io, "forcing_data", forcing)
     result = track(tmp_path / "on_the_fly", **options | empty)
 

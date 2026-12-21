@@ -26,9 +26,12 @@ from callgraph import show
 ## Preprocessing
 
 `wam2layers preprocess era5 config.yaml` calls `prep_experiment`. For each time, it gets
-the input data from the source (`era5`, `cmip` or `arco`) in a standard form, checks it
-(`validate_input`), integrates it into layers (`integrate_layers`), checks the result
-(`check_input`) and writes it to a file per day.
+the raw data (`raw_data`): the dataset module (`era5`, `arco_era5`, `cmip6` or `ukesm`)
+reads the variables as they are stored (`fetch`) and turns them into the variables that
+the integration takes (`fix`). These are checked (`validate_input`), integrated into
+layers (`integrate_layers`), checked again (`check_input`) and written to a file per
+day. Each dataset module has the same two functions, so `raw_data` can call any of them;
+the diagram shows all of them.
 
 ```{code-cell} python3
 :tags: [remove-input]

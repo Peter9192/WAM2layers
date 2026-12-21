@@ -3,8 +3,10 @@
 Used by how_it_works.md when the documentation is built, so the graph follows the code.
 It reads the code with `ast` and doesn't run it. A call is recognised if it names a
 function or class of the package: directly, through `self`, through an imported module
-(`era5.get_input_data`), or by a method name that only one class has
-(`self.data.forcing`). Calls to other packages are left out.
+(`era5.fetch`), by a method name that only one class has (`self.data.forcing`), or
+through a table of modules (`module = DATASETS[name]; module.fetch(...)`): then the
+call goes to each imported module that has a function of that name. Calls to other
+packages are left out.
 """
 
 import ast
@@ -36,10 +38,13 @@ def index_package(root=PACKAGE):
                     # a module (from wam2layers.preprocessing import era5) or a name
                     if (root / f"{target}.py").exists():
                         imports[module][alias.asname or alias.name] = ("module", target)
-                    else:
+                    else:  # a name, maybe from the __init__ of a package
+                        source = source.replace(".", "/")
+                        if (root / source / "__init__.py").exists():
+                            source = f"{source}/__init__"
                         imports[module][alias.asname or alias.name] = (
                             "name",
-                            source.replace(".", "/"),
+                            source,
                             alias.name,
                         )
             if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
@@ -54,27 +59,30 @@ def index_package(root=PACKAGE):
                         methods[item.name].append(f"{module}:{node.name}.{item.name}")
 
     def resolve(module, cls, func):
-        """Return the key of the function that a call refers to, or None."""
+        """Return the keys of the functions that a call refers to."""
         if isinstance(func, ast.Name):
             name = func.id
             if name in defined[module]:
-                return f"{module}:{name}"
+                return [f"{module}:{name}"]
             if name in imports[module] and imports[module][name][0] == "name":
                 _, source, original = imports[module][name]
-                return f"{source}:{original}"
+                return [f"{source}:{original}"]
         if isinstance(func, ast.Attribute):
             value, name = func.value, func.attr
             if isinstance(value, ast.Name) and value.id == "self" and cls:
                 key = f"{module}:{cls}.{name}"
-                return key if key in calls else None
+                return [key] if key in calls else []
             if isinstance(value, ast.Name) and value.id in imports[module]:
                 kind, *target = imports[module][value.id]
                 if kind == "module":
-                    return f"{target[0]}:{name}"
-                return f"{target[0]}:{target[1]}.{name}"  # a classmethod
+                    return [f"{target[0]}:{name}"]
+                return [f"{target[0]}:{target[1]}.{name}"]  # a classmethod
             if len(methods[name]) == 1 and not name.startswith("__"):
-                return methods[name][0]
-        return None
+                return methods[name]
+            if isinstance(value, ast.Name):  # maybe a module from a table
+                modules = [t[1] for t in imports[module].values() if t[0] == "module"]
+                return [f"{m}:{name}" for m in modules if name in defined[m]]
+        return []
 
     def collect(module, cls, node):
         return [child.func for child in ast.walk(node) if isinstance(child, ast.Call)]
@@ -99,7 +107,9 @@ def index_package(root=PACKAGE):
                         pending.append((module, node.name, item))
     for module, cls, node in pending:
         key = f"{module}:{cls}.{node.name}" if cls else f"{module}:{node.name}"
-        found = [resolve(module, cls, func) for func in collect(module, cls, node)]
+        found = [
+            k for func in collect(module, cls, node) for k in resolve(module, cls, func)
+        ]
         calls[key] = list(dict.fromkeys(k for k in found if k in calls and k != key))
     return calls
 
@@ -131,7 +141,10 @@ def mermaid(edges, direction="LR"):
         by_module[module].append(key)
     lines = [f"flowchart {direction}"]
     for module, keys in by_module.items():
-        lines.append(f'  subgraph {module.replace("/", "_")}["{module}.py"]')
+        label = (
+            module.removesuffix("/__init__").removesuffix("__init__") or "wam2layers"
+        )
+        lines.append(f'  subgraph {module.replace("/", "_")}["{label}.py"]')
         for key in keys:
             name = key.split(":")[1].replace(".__init__", "")
             lines.append(f'    {ids[key]}["{name}"]')

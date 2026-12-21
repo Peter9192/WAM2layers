@@ -3,8 +3,8 @@ import pytest
 import xarray as xr
 from numpy.testing import assert_almost_equal, assert_array_equal
 
-from wam2layers.preprocessing.era5 import get_dp_modellevels, get_edges, load_era5_ab
-from wam2layers.preprocessing.utils import midpoints
+from wam2layers.datasets.era5 import get_dp_modellevels, get_edges, load_era5_ab
+from wam2layers.datasets.utils import midpoints
 
 
 def test_midpoints():

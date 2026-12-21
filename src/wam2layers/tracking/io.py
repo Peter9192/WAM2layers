@@ -11,11 +11,10 @@ import xarray as xr
 from wam2layers import __version__
 from wam2layers.checks import check_input
 from wam2layers.config import BoundingBox, Config
-from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.tracking.core import Forcing, Grid, face_fluxes
 from wam2layers.utils.calendar import CfDateTime, round_cftime
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.utils.grid import add_bounds, get_grid_info
 from wam2layers.utils.layers import (
     AT_SIDES,
     from_two_layers,

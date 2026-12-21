@@ -4,20 +4,19 @@ import warnings
 from itertools import pairwise, product
 from multiprocessing.pool import Pool
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 import xarray as xr
 
 from wam2layers.checks import check_input
 from wam2layers.config import Config
-from wam2layers.preprocessing import arco, cmip, era5, logger
-from wam2layers.preprocessing.input_validation import validate_input
-from wam2layers.preprocessing.utils import add_bounds
+from wam2layers.datasets import raw_data
+from wam2layers.preprocessing import logger
 from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
 from wam2layers.tracking.io import ForcingData, forcing_variables, tracking_domain
-from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
+from wam2layers.utils.calendar import CfDateTime
+from wam2layers.utils.grid import add_bounds
 from wam2layers.utils.layers import to_two_layers
 from wam2layers.utils.profiling import Profiler
 
@@ -33,58 +32,7 @@ def get_input_dates(config: Config) -> xr.CFTimeIndex:
     ).round("1min")  # round to whole minutes: avoids leap(micro)seconds
 
 
-def get_input_data(
-    datetime: CfDateTime,
-    config: Config,
-    data_source: Literal["ERA5", "CMIP"] = "ERA5",
-) -> tuple[xr.Dataset, dict[str, str]]:
-    """Retrieve input data from a specified source (e.g. ERA5, CMIP6).
-
-    This will load the xr.Dataset required for the preprocessing routines.
-        This dataset has the following coordinates: latitude, longitude, level.
-            Note that for pressure level data, the level coordinates should be the air
-            pressure (Pa). For model level data these are integers, counting down
-            towards the surface.
-        It has the following variables:
-            q: Specific humidity at pressure levels (kg/kg)
-            u: Eastward horizontal wind speed at pressure levels (m/s)
-            v: Northward horizontal wind speed at pressure levels (m/s)
-            ps: Air pressure at the surface (Pa)
-            twc (optional): Total column water content (kg/m2)
-        If the data uses model layers, this dataset has the variable:
-            dp: Pressure difference over each model layer (Pa).
-        If the data uses pressure layers, the dataset will have the following additional
-        variables:
-            qs: Specific humidity at the surface (kg/kg)
-            us: Eastward horizontal wind speed at the surface (m/s)
-            vs: Northward horizontal wind speed at the surface (m/s)
-
-    Args:
-        datetime: Which day of data should be loaded
-        config: WAM2layers configuration
-        data_source (optional): Which source to use. Defaults to "ERA5".
-
-    Returns:
-        Prepared input data
-        Attributes corresponding to the input data source
-    """
-    if data_source == "ERA5":
-        data, input_data_attrs = era5.get_input_data(datetime, config)
-    elif data_source == "CMIP":
-        data = cmip.get_input_data(datetime, config)
-        data.load()
-        input_data_attrs = {}
-    elif data_source == "ARCO":
-        data, input_data_attrs = arco.get_input_data(datetime, config)
-    else:
-        msg = "Only the ERA5 input data loader has been implemented."
-        raise NotImplementedError(msg)
-
-    validate_input(data, config)
-    return data, input_data_attrs
-
-
-def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"]):
+def prep_experiment(config_file: str | Path, dataset: str):
     """Pre-process all data for a given config file.
 
     This function expects the following configuration settings:
@@ -107,9 +55,6 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
     """
     config = Config.from_yaml(config_file)
 
-    if data_source == "CMIP":
-        validate_calendar_type(config)
-
     config.preprocessed_data_folder.mkdir(parents=True, exist_ok=True)
     daterange = get_input_dates(config)
     day_groups = group_timestamps_by_day(daterange)
@@ -124,11 +69,11 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
         warnings.warn(msg)
 
         # We can speed up preprocessing by processing days of data in parallel:
-        parallel_preprocess(day_groups, data_source, config)
+        parallel_preprocess(day_groups, dataset, config)
     else:  # Process the data sequentially
         profile = Profiler()
         for datetimes in day_groups.values():
-            preprocess(datetimes, data_source, config, profile)
+            preprocess(datetimes, dataset, config, profile)
         logger.info(f"Preprocessing complete. {profile.summary()}")
 
 
@@ -200,9 +145,7 @@ def move_negative_moisture(cwv: xr.DataArray) -> tuple[xr.DataArray, float]:
     return fixed, moved
 
 
-def integrate_layers(
-    input_data: xr.Dataset, input_data_attrs: dict, config: Config
-) -> xr.Dataset:
+def integrate_layers(input_data: xr.Dataset, config: Config) -> xr.Dataset:
     """Integrate the input data for one time vertically into layers.
 
     Without `layer_boundaries` in the config, there are two layers, split at
@@ -305,25 +248,23 @@ def integrate_layers(
     )
     add_bounds(ds)
 
-    ds.attrs.update(input_data_attrs)
+    ds.attrs.update(input_data.attrs)
     return ds
 
 
-def on_the_fly(
-    config: Config, data_source: Literal["ERA5", "CMIP", "ARCO"] = "ERA5"
-) -> ForcingData:
+def on_the_fly(config: Config, dataset: str = "era5") -> ForcingData:
     """Return the forcing data, integrated from the raw data when it is needed.
 
     This gives the same as preprocessing first and reading the files (io.from_disk),
     without the files: integrate_layers already rounds to float32, as in the files.
 
-        sim = Simulation(on_the_fly(config, "ERA5"), config)
+        sim = Simulation(on_the_fly(config, "era5"), config)
     """
     bbox = tracking_domain(config)
+    raw = raw_data(dataset, config.filename_template, config)
 
     def at(t: CfDateTime) -> xr.Dataset:
-        input_data, attrs = get_input_data(t, config, data_source)
-        ds = integrate_layers(input_data.load(), attrs, config)
+        ds = integrate_layers(raw(t), config)
         return forcing_variables(ds.isel(time=0, drop=True), bbox)
 
     return at
@@ -331,7 +272,7 @@ def on_the_fly(
 
 def preprocess(
     datetimes: xr.CFTimeIndex,
-    data_source: Literal["ERA5", "CMIP", "ARCO"],
+    dataset: str,
     config: Config,
     profile: Profiler,
 ):
@@ -339,18 +280,18 @@ def preprocess(
 
     Args:
         datetimes: Which datetimes have to be extracted.
-        data_source: The name of the data source ("ERA5", "CMIP" or "ARCO")
+        dataset: the name of the dataset, a key of datasets.DATASETS
         config: The WAM2layers configuration
         profile: measures the time and memory of reading, calculating and writing
     """
+    raw = raw_data(dataset, config.filename_template, config)
     for i, datetime in enumerate(datetimes):
         is_new_day = i == 0
         logger.info(datetime)
         with profile("reading"):
-            input_data, attrs = get_input_data(datetime, config, data_source)
-            input_data.load()
+            input_data = raw(datetime)
         with profile("calculating"):
-            ds = integrate_layers(input_data, attrs, config).load()
+            ds = integrate_layers(input_data, config).load()
             source = f"the preprocessed data for {datetime}"
             check_input(ds.isel(time=0), source, config.strict_input_checks)
             if config.layer_boundaries is None:
@@ -392,7 +333,7 @@ def group_timestamps_by_day(daterange: xr.CFTimeIndex) -> dict[int, xr.CFTimeInd
 
 
 def parallel_preprocess(
-    day_groups: dict[int, xr.CFTimeIndex], data_source: str, config: Config
+    day_groups: dict[int, xr.CFTimeIndex], dataset: str, config: Config
 ):
     """Preprocess WAM2layers with parallel processes.
 
@@ -404,7 +345,7 @@ def parallel_preprocess(
     up preprocessing significantly.
     """
     pool = Pool(config.parallel_processes)
-    args = product(day_groups.values(), (data_source,), (config,), (Profiler(),))
+    args = product(day_groups.values(), (dataset,), (config,), (Profiler(),))
     pool.starmap(preprocess, args)
 
 

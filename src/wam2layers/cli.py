@@ -160,7 +160,7 @@ def era5(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing ERA5 data.")
-    prep_experiment(config_file, data_source="ERA5")
+    prep_experiment(config_file, dataset="era5")
 
 
 @preproc_cli.command()
@@ -195,7 +195,7 @@ def cmip(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing CMIP data.")
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, dataset="cmip6")
 
 
 @preproc_cli.command()
@@ -216,7 +216,7 @@ def arco_era5(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing ARCO-ERA5 data.")
-    prep_experiment(config_file, data_source="ARCO")
+    prep_experiment(config_file, dataset="arco-era5")
 
 
 # Command line setup for visualization

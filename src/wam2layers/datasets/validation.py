@@ -1,17 +1,15 @@
-"""Preprocessing input data validation."""
+"""Check that a dataset module gives what integrate takes."""
 
 import numpy as np
 import xarray as xr
-
-from wam2layers.config import Config
 
 
 class ValidationError(Exception): ...
 
 
-def validate_input(data: xr.Dataset, config: Config) -> None:
+def validate_input(data: xr.Dataset, settings) -> None:
     validate_dims(data)
-    validate_vars(data, config)
+    validate_vars(data, settings)
     check_nans(
         data
     )  # note: needs to load all data in memory... move to pre-output writing
@@ -28,12 +26,12 @@ def validate_dims(data: xr.Dataset) -> None:
             raise ValidationError(msg)
 
 
-def validate_vars(data: xr.Dataset, config: Config) -> None:
+def validate_vars(data: xr.Dataset, settings) -> None:
     expected_level_vars = ["q", "u", "v"]
     expected_surface_vars = ["ps", "precip", "evap"]
-    if config.level_type == "pressure_levels":
+    if settings.level_type == "pressure_levels":
         expected_surface_vars.extend(["qs", "us", "vs"])
-    if config.level_type == "model_levels":
+    if settings.level_type == "model_levels":
         expected_level_vars.extend(["dp"])
 
     # Check if the variables are present

@@ -174,8 +174,9 @@ fluxes. For UKESM:
 
 ## The tiny run
 
-`cmip7/ukesm_adapter.py` replaces `cmip.get_input_data` from a script (no change to the
-package) and calls `shared.prep_experiment`; `cmip7/fetch.py` finds the files through
+`cmip7/ukesm_adapter.py` replaced `cmip.get_input_data` from a script (no change to the
+package) and called `shared.prep_experiment`; since round 5 it is the dataset module
+`wam2layers/datasets/ukesm.py` (`fetch` and `fix`); `cmip7/fetch.py` finds the files through
 STAC and reads a subset with byte ranges; `cmip7/config-ukesm.yaml` is the config.
 Member r3i1p1f1, 12-15 July 2021, tagging box [5, 49.5, 8, 51.5]:
 
