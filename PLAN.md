@@ -49,7 +49,7 @@ In the fork, only draft #26 (`trailblaze`) is open; it is not meant to be merged
 
 The branches were not made in this order, so expect small conflicts, for example in `CHANGELOG.md`.
 
-**Waiting for others:** the 4TU OPeNDAP server refuses connections. Peter could contact 4TU, also about the eight corrupt days in the 0.5° data (#515).
+**Waiting for others:** 4TU's OPeNDAP server works again (21 December), but the files of the Eiffel and Volta examples give 404, although their catalogs list them. Peter could contact 4TU about that, and about the eight corrupt days in the 0.5° data (#515).
 
 ## Trailblazing
 The branch `trailblaze` (draft #26 in the fork) tries out most of this plan. `trailblaze/FINDINGS.md` on that branch reports the first round; the sections below say what it changes. Continue there, after merging `develop` into it to get this plan:
@@ -57,21 +57,11 @@ The branch `trailblaze` (draft #26 in the fork) tries out most of this plan. `tr
 - Try every item far enough to know if it works, what it costs and what it looks like. Write down roadblocks, measurements and choices for Peter in `FINDINGS.md`.
 - A negative result is fine: say so and go on.
 
-The first two rounds are done; the second is reported at the top of `trailblaze/FINDINGS.md`, with a target structure and a list of 15 clean PRs. Don't rewrite the v3.x section below around that list yet: that waits until the target is clear, layers included.
+Four rounds are done; each is reported at the top of `trailblaze/FINDINGS.md` (newest first). Don't rewrite the v3.x section below around the list of clean PRs from round 2 yet: that waits until the target is clear.
+- Round 3: an n-layer core with a two-layer wrapper (two layers bit-identical), flux limiters as `advection_scheme`.
+- Round 4: negative ERA5 humidity moved down in preprocessing, the vertical flux limit shared between the two sides of a middle layer, layers from a moisture profile (ten are 4.7% from one layer per model level; two layers are 21% away), MPDATA, a CMIP7 feasibility study (`CMIP7.md`), 99 papers that use WAM2layers (`PAPERS.md`), and a first architecture proposal (`ARCHITECTURE.md`) with Peter's comments on it.
 
-**Third round: an n-layer core, with a two-layer wrapper**
-Goal: find out whether the solver can work with any number of layers, so that a two-layer and an n-layer command share everything except the output format. Peter: always a layer dimension internally, no `fx_lower` and so on; but it is a big step away from the original code, so it is not yet decided that we want it upstream.
-- Core: every array with layers is [L, M, N], and L is never written in the code. fz lives on the L-1 interfaces between layers, like the face fluxes horizontally.
-- `calculate_fz`: a cumulative sum of the residuals from the bottom layer up, distributing the closure error over the layers by their moisture, as now.
-- Vertical transport: an upwind flux and dispersion per interface, then the difference along the layer axis, with zero flux at the surface and at the top.
-- Limit on fz: per interface, from the two adjacent layers.
-- Excess moisture in `move`: pushed up through the column, then down. Find the simplest rule that keeps moisture conserved.
-- First check: with two layers, the results are identical to today, in a separate commit.
-- Internally, `State` and the output always have a `layer` dimension. Only the two-layer wrapper (files, output, plots) turns it into the names used now (`_lower`, `_upper`), so the current CLI and file formats stay as they are.
-- Preprocessing: integrate into layers between a list of boundaries (fractions of surface pressure), on the fly from the raw Eiffel model levels.
-- A trailblaze command, or script, for n layers that writes the layer dimension.
-- Experiment: Eiffel with 2, 3, 5 and 10 layers. How far does `e_track` move from two layers, does it converge, what does it cost, how often does the limit on fz act, and what to do with `kvf` for thin layers?
-- Write down in `FINDINGS.md`: how much code changes, whether the core became simpler, and whether an n-layer option is worth a PR, or should stay a branch.
+**Fifth round, next:** the architecture refactor, with the control centre in parallel in an agent. The plan is `trailblaze/NEXT.md`: start there.
 
 **Done when** we can describe the target: the structure of the code, which of these ideas we keep, and a list of clean PRs to get there. Then rewrite this plan around that list.
 
@@ -106,7 +96,7 @@ Goal: find out whether the solver can work with any number of layers, so that a 
 - The Eiffel example runs from start to finish with a local copy of the data.
 - The to-dos below are done on `trailblaze`, except for the download.
 - To do: the documented build command fails with 57 warnings, mostly about links to other packages; `wam2layers==3.2.2` can't be installed on the Python 3.13 we recommend; the CMIP section talks about ARCO-ERA5; the section on tests is outdated; the release template contains two templates.
-- To do: `wam2layers download` fails, because the 4TU OPeNDAP server refuses connections from both of us. Contact 4TU, or look for a plain HTTP download. Then also run the Volta example.
+- To do: `wam2layers download` fails: the 4TU server answers again, but every file of the Eiffel and Volta examples gives 404. Contact 4TU, or look for a plain HTTP download. Then also run the Volta example.
 
 **Vertical flux fix** (#539): in `develop`, and waiting for review upstream as #542
 - For the Eiffel example, total `e_track` increases by 1.9%, with nearly the same pattern. Propose a release once it is merged.
@@ -161,7 +151,7 @@ Goal: find out whether the solver can work with any number of layers, so that a 
 **Reliable OPeNDAP** (#506)
 - Read each day once instead of every hour twice. On a local server: 12 requests instead of 400, and 5 s instead of 36 s.
 - If a response is cut off, the netCDF library can return random numbers without an error. We check for impossible values and try again, but can't notice everything. So recommend downloading first; then fix the cropping there (#513).
-- Must be tested on a live server before it goes upstream. 4TU's OPeNDAP server still refused connections on 20 December, although their website works. Another public server can show the general behaviour.
+- Tested on the live 4TU server on 21 December (on `trailblaze`): three days of the global 0.5° data over the Eiffel domain in 68 s, no retries, sensible results.
 
 **One simulation object** (#361, #260)
 - Works on `trailblaze`: one `step` for both directions, and a small class with `sim.step()` and `sim.run()`. Same results, about 580 fewer lines. The percentages after a restart are right, and a docs page steps through a simulation. Peter likes both the class and the `step` function in `core.py`.
