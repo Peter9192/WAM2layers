@@ -1,0 +1,30 @@
+# INSPIRE case: Pakistan, 10-24 August 2022 (Benedict et al., 2026, doi:10.1175/BAMS-D-25-0057.1).
+# As the WAM2layers run in the INSPIRE archive (doi:10.4121/0fb9c4e7-5596-4fec-9390-6da856bc3ba5),
+# with the sink box instead of its mask file: they select the same cells.
+# See "Examples from the literature" in the documentation.
+
+# Data: hourly ERA5 on model levels, the whole globe
+filename_template: ./ERA5/{year}/{month:02}/ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
+preprocessed_data_folder: ./preprocessed_data
+output_folder: ./output_inspire_pakistan
+level_type: model_levels
+levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
+input_frequency: "1h"
+preprocess_start_date: "2022-07-01T00:00"
+preprocess_end_date: "2022-08-25T00:00"
+
+# Tracking: 35 days back from the start of the event
+tracking_direction: backward
+tracking_domain: null
+periodic_boundary: true
+tracking_start_date: "2022-07-06T00:00"
+tracking_end_date: "2022-08-25T00:00"
+timestep: 360
+kvf: 3
+output_frequency: "1D"
+restart: false
+
+# Tagging: the INSPIRE sink box, [west, south, east, north]
+tagging_region: [67, 24, 71, 30]
+tagging_start_date: "2022-08-10T00:00"
+tagging_end_date: "2022-08-25T00:00"

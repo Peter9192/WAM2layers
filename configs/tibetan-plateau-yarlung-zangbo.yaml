@@ -1,0 +1,29 @@
+# Tibetan Plateau, Yarlung Zangbo basin, July 2022 (Li et al., 2024, doi:10.5194/acp-24-10741-2024).
+# Li et al. used 40W-140E, 30S-80N; the 0.5 degree data on 4TU stop at 75N. The basin
+# outline is in their supplement. See "Examples from the literature" in the documentation.
+
+# Data
+filename_template: ./ERA5/{year}/{month:02}/ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
+preprocessed_data_folder: ./preprocessed_data
+level_type: model_levels
+levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
+input_frequency: "1h"
+output_folder: ./output_yarlung_zangbo
+preprocess_start_date: "2022-06-01T00:00"
+preprocess_end_date: "2022-08-01T00:00"
+
+# Tracking
+tracking_direction: backward
+tracking_domain: [-40, -30, 140, 75]
+periodic_boundary: false
+tracking_start_date: "2022-06-01T00:00"
+tracking_end_date: "2022-08-01T00:00"
+timestep: 600
+kvf: 3
+output_frequency: "1D"
+restart: false
+
+# Tagging
+tagging_region: ./yarlung_zangbo.shp
+tagging_start_date: "2022-07-01T00:00"
+tagging_end_date: "2022-08-01T00:00"

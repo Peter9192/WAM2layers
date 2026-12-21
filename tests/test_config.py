@@ -170,3 +170,17 @@ def test_no_folders_when_loading(tmp_path):
     settings |= {"preprocessed_data_folder": str(tmp_path / "input")}
     Config(**settings)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("config_file", sorted(Path("configs").glob("*.yaml")))
+def test_example_configs(tmp_path, config_file):
+    """The configs in the configs folder load, also the ones linked from the docs.
+
+    A tagging region in a file that the user provides is replaced by the test shapefile.
+    """
+    settings = yaml.safe_load(config_file.read_text())
+    region = settings["tagging_region"]
+    if isinstance(region, str) and not Path(region).exists():
+        settings["tagging_region"] = "tests/test_data/shape/Rhine.shp"
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(settings))
+    Config.from_yaml(tmp_path / "config.yaml")
