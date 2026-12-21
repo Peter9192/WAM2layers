@@ -1,3 +1,123 @@
+# Findings of the third round: more layers, and other schemes, 21 December 2026
+
+All on branch `trailblaze`. Nothing upstream was read or changed. All tests pass (183).
+With two layers, all results are bit for bit the same as before this round (six test
+cases and Eiffel), unless an option below is set.
+
+## In short
+1. **The core works with any number of layers**, and it did not get more complicated.
+   Every array with layers is [L, M, N] and L is never written in the code. The flux
+   between layers lives on the L - 1 interfaces; `calculate_fz` is a cumulative sum from
+   the bottom up. Only reading and writing know about `_lower` and `_upper`.
+2. **More than about three layers needs a different face flux.** Thin upper layers have
+   sharp contrasts in moisture, and the flux through a face is the average of the fluxes
+   in the two cells. A dry cell next to a moist one then loses more than it holds: with
+   ten layers the Courant number reached 770 (two layers: 1.2), and the run stalled on
+   hundreds of substeps. The average wind at the face times the moisture upwind brings
+   it back to 2.1. This changes results, so it is your call.
+3. **Other schemes are one setting**: `advection_scheme: upwind | minmod | van_leer | mc
+   | superbee`. Only the value of the tracked fraction at each face changes, so nothing
+   above `move` knows about it.
+4. **The scheme matters more than the timestep.** On Eiffel, 4 to 5% of `e_track` ends up
+   elsewhere with a limiter (the timestep: 0.2%), and the spread is 7% smaller.
+
+## 1. Layers
+- `core.py`: `surface` (rain and evaporation enter the bottom layer), `vertical_convergence`
+  (the change of each layer from the fluxes between them, with zero flux at the surface
+  and the top), a cumulative sum in `calculate_fz`, and a limit on fz per interface from
+  the two layers next to it. 105 lines changed, +23, mostly docstrings.
+- Excess tracked moisture now goes to all layers in the column that have room, in
+  proportion to their room; the rest is lost. With two layers this is exactly the old
+  swap. No loop over layers, and simpler than pushing it up and then down.
+- `utils/layers.py` (45 lines): `from_two_layers` and `to_two_layers`. Files with two
+  layers are converted per input time when they are read, and back when output is
+  written, so the file formats and the CLI stay as they are. `Simulation.output` has a
+  `layer` dimension (`s_track_restart`, `p_track`). The input checks have one entry for
+  `s`, `fx` and `fy` instead of six, and run per input time.
+- Preprocessing: `layer_boundaries: [0.9, 0.6]` (fractions of the surface pressure, from
+  the bottom up) gives n + 1 layers and files with a `layer` dimension. Without it,
+  nothing changes.
+- First try: each level in the layer that holds its middle. Over mountains the levels
+  then jump between layers, because their pressure is not a fixed fraction of the
+  surface pressure, and thin layers were empty in some cells (s = 0: the run crashed).
+  Now each level is split over the layers by its pressure range, so the layers change
+  smoothly. With [0.8], two layers end up 0.6% elsewhere than with level 111.
+- Found on the way: the interpolated fields of every substep stayed in memory until the
+  next input hour; with many substeps, 5 GB. Fixed: only the last two times are kept.
+
+| Eiffel, 14 days | e_track | elsewhere | effective cells | calculating | fz limited |
+|---|---|---|---|---|---|
+| 2 layers, as now | | | 6509 | 16 s | 0% |
+| 2, `[0.8]` | -0.2% | 0.6% | 6498 | 16 s | 0% |
+| 3, `[0.9, 0.6]` | +0.7% | 3.1% | 6562 | 34 s | 0.01% of cells |
+| 5, `[0.95, 0.87, 0.73, 0.53]` | +4.0% | 9.6% | 6772 | 89 s | 0.01% |
+| 10 | stalled, see 2 above | | | | |
+
+- No convergence yet, and part of the change in 5 layers may be the face flux problem:
+  5 layers split some steps into more than 30.
+- Cost: mostly the extra substeps, not the layers themselves.
+- The limit on fz hardly acts, so `kvf` is not a problem for thin layers yet. With only
+  22 model levels in the Eiffel data, ten layers is about the most it can resolve.
+- Open: the face flux (point 2), and then the experiment again with 10 layers. Then
+  decide whether n layers is worth a PR, or stays a branch. The core changes are small
+  and keep two layers identical, so the core part could go upstream either way.
+
+## 2. Numerical schemes
+Your questions, in short:
+- **Upwind is the first member of the family.** It is Godunov's first-order scheme, and
+  van Leer's series extended it to second order with limited slopes. In flux-limiter
+  form, the face value is upwind + 1/2 phi(r) (1 - C) (downwind - upwind), where r
+  compares the slope upwind with the one downwind. phi = 0 is upwind, phi = 1 is
+  Lax-Wendroff, and minmod, van Leer, MC and superbee are TVD choices in between. In the
+  code they differ by one line.
+- **Upwind is first order**, with an error that acts as diffusion (u dx (1 - C) / 2).
+- **Fourth order without a limiter doesn't exist in a useful form**: Godunov's theorem
+  says that a linear scheme that makes no new extremes is at most first order. A higher
+  order without limiter oscillates, which gives negative or more than total tracked
+  moisture, and clipping turns that into gains and losses. Higher order is possible
+  with a limiter (PPM, WENO): wider stencils, the same place in the code.
+- **Conservation is never the problem**: in flux form, what leaves a cell enters the
+  next, whatever the order. Boundedness is.
+- **Suitable**: flux limiters (done), MPDATA (fits inside `horizontal_advection` too: an
+  upwind pass, antidiffusive face fluxes from that result, a second upwind pass; about 25
+  lines, not done yet). **Not suitable**: plain Lax-Wendroff (oscillates), semi-Lagrangian
+  (not conservative, different structure), pseudo-compressible methods (for solving the
+  flow itself; we get the flow from the data). Time and operator splitting are possible
+  inside `move`, but need the total moisture between the sub-steps, which the data
+  doesn't give; not worth it now.
+
+Round trip, 24 hours there and back (as in `test_round_trip`), added variance in cells²:
+
+| | upwind | minmod | van Leer | MC | superbee |
+|---|---|---|---|---|---|
+| smooth blob, wind east | 13.0 (theory 13.0) | 2.8 | 0.77 | 0.15 | -0.96 |
+| sharp blob, wind east | 13.0 | 4.7 | 2.8 | 2.1 | 1.5 |
+| sharp blob, diagonal | 9.7 | 3.7 | 2.4 | 1.9 | 1.6 |
+
+- All conserve mass and make no new peaks (gains below 1e-15). Superbee makes a smooth
+  blob narrower: it turns smooth slopes into steps, as it is known to do. MC looks like
+  the best all-round choice; van Leer is a safe one.
+- Cost: `move` takes twice as long (Eiffel: calculating 24 instead of 16 s, total 40
+  instead of 31 s). Fine for comparing against; with JAX it would matter less.
+- Eiffel, compared with upwind: van Leer 4.2%, MC 4.5% and superbee 5.1% of `e_track`
+  ends up elsewhere; total `e_track` +0.8 to 1.0%; effective cells 6043, 6014, 5951
+  (upwind 6509). Superbee gains 0.02%, the others 0.
+- New test: `test_limiters_spread_less`, for each limiter: mass, position, no new
+  extremes, and at most a third of the spread of upwind. It fails without the limiter,
+  and with the wrong sign in y.
+
+## 3. Rust
+My advice: drop it from the plan. JAX was as fast, runs `core.py` unchanged, and needs no
+second copy of the algorithm, nor packages for each platform. The one argument left is
+the GPU: JAX only uses NVIDIA GPUs (Apple's Metal plugin is experimental), while Rust with
+wgpu runs on any GPU and in a browser. That matters only for live animation on an
+ordinary laptop, and the plan already says not to write the solver again for the GUI.
+
+## 4. Also
+- The input checks accepted evaporation down to -0.001; all sources put dew in the
+  precipitation, so evaporation is never negative. Now it warns (your remark).
+- The colour bar of the forward figure says `p_track` (it said only the units).
+
 # Findings of the second round, 20 December 2026
 
 All on branch `trailblaze`, on top of the first round (below). Nothing upstream was read
