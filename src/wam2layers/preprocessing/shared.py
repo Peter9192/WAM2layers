@@ -178,6 +178,8 @@ def integrate_layers(
     Returns:
         Dataset with the states and the fluxes in each layer, rain and evaporation
     """
+    input_data = shift_longitude(input_data)
+    input_data = input_data.sortby("latitude", ascending=False)  # CMIP starts south
     surface_data = input_data.drop_dims("level")
     level_data = input_data.drop_vars(surface_data.data_vars)
 
@@ -224,16 +226,35 @@ def integrate_layers(
             for below, above in pairwise(edges)
         ]
 
-    def integrate(field):
-        return xr.concat([(field * w).sum("level") for w in weights], "layer")
+    def integrate(wind=1, side=lambda field: field):
+        """Sum the moisture, or the moisture flux, over the levels of each layer."""
+        layers = [(side(wind) * side(cw * w)).sum("level") for w in weights]
+        return xr.concat(layers, "layer")
+
+    u, v = level_data["u"], level_data["v"]
+    if config.face_fluxes:
+        # The wind and the moisture at the east and the south side of each cell, level
+        # by level. The last column and row get the first; that is only used if the
+        # grid is periodic.
+        def east(field):
+            return (field + field.roll(longitude=-1)) / 2
+
+        def south(field):
+            return (field + field.roll(latitude=-1)) / 2
+
+        fluxes = {"fx_east": integrate(u, east), "fy_south": integrate(v, south)}
+    else:
+        fluxes = {"fx": integrate(u), "fy": integrate(v)}
 
     # The states, and the eastward and northward moisture fluxes
     ds = (
         xr.Dataset(
             {
-                "fx": integrate(level_data["u"] * cw).assign_attrs(units="kg m-1 s-1"),
-                "fy": integrate(level_data["v"] * cw).assign_attrs(units="kg m-1 s-1"),
-                "s": integrate(cw).assign_attrs(units="kg m-2"),
+                name: flux.assign_attrs(units="kg m-1 s-1")
+                for name, flux in fluxes.items()
+            }
+            | {
+                "s": integrate().assign_attrs(units="kg m-2"),
                 "evap": surface_data["evap"],
                 "precip": surface_data["precip"],
             }
@@ -242,9 +263,6 @@ def integrate_layers(
         .astype("float32")
         .transpose("time", "layer", ...)
     )
-
-    ds = shift_longitude(ds)
-    ds = ds.sortby("latitude", ascending=False)  # CMIP data starts in the south
     add_bounds(ds)
 
     ds.attrs.update(input_data_attrs)

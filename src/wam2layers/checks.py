@@ -10,6 +10,8 @@ import logging
 import numpy as np
 import xarray as xr
 
+from wam2layers.utils.layers import with_layers
+
 logger = logging.getLogger(__name__)
 
 # The range of values that we expect, in the units of the preprocessed data
@@ -24,6 +26,7 @@ USUAL_RANGE = {
 
 def find_problems(ds: xr.Dataset) -> tuple[list[str], list[str]]:
     """Return what is wrong with the structure of the data, and what is unusual."""
+    ds = with_layers(ds)
     errors, unusual = [], []
     if missing := set(USUAL_RANGE) - set(ds):
         errors.append(f"missing variables: {', '.join(sorted(missing))}")

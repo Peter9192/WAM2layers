@@ -14,6 +14,8 @@ TWO_LAYER_NAMES = {
     "s": "s_{}",
     "fx": "fx_{}",
     "fy": "fy_{}",
+    "fx_east": "fx_east_{}",
+    "fy_south": "fy_south_{}",
     "s_track_restart": "s_track_{}_restart",
     "p_track": "p_track_{}",
 }
@@ -22,6 +24,16 @@ TWO_LAYER_NAMES = {
 def two_layer_names(name: str) -> list[str]:
     """Return the names of the lower and upper layer of a variable."""
     return [TWO_LAYER_NAMES[name].format(layer) for layer in LAYERS]
+
+
+# The fluxes through the sides of the cells, if preprocessing gave those (face_fluxes)
+AT_SIDES = {"fx_east": "fx", "fy_south": "fy"}
+
+
+def with_layers(ds: xr.Dataset) -> xr.Dataset:
+    """Return the data with a layer dimension, and with fx and fy also at the sides."""
+    ds = from_two_layers(ds)
+    return ds.rename({k: v for k, v in AT_SIDES.items() if k in ds})
 
 
 def from_two_layers(ds: xr.Dataset) -> xr.Dataset:

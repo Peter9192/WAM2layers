@@ -15,7 +15,12 @@ from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.tracking.core import Forcing, Grid, face_fluxes
 from wam2layers.utils.calendar import CfDateTime, round_cftime
 from wam2layers.utils.grid import get_grid_info
-from wam2layers.utils.layers import from_two_layers, to_two_layers, two_layer_names
+from wam2layers.utils.layers import (
+    AT_SIDES,
+    to_two_layers,
+    two_layer_names,
+    with_layers,
+)
 from wam2layers.utils.regions import region_mask
 
 logger = logging.getLogger(__name__)
@@ -59,7 +64,7 @@ def check_values(ds: xr.Dataset, filename: str) -> None:
     If a connection breaks while downloading, the netCDF library can return random
     values instead of an error.
     """
-    ds = from_two_layers(ds)
+    ds = with_layers(ds)
     total_moisture = ds.s.sum("layer")  # about 0.1 to 80 kg/m2
     valid = (total_moisture > 0.001) & (total_moisture < 1000)
     for name in ["fx", "fy"]:
@@ -80,7 +85,8 @@ def open_file(filename: str, bbox: str | None) -> xr.Dataset:
         cache=False,
         decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
     )
-    names = LAYERED + SURFACE + [n for name in LAYERED for n in two_layer_names(name)]
+    names = LAYERED + SURFACE + list(AT_SIDES)
+    names += [n for name in LAYERED + list(AT_SIDES) for n in two_layer_names(name)]
     ds = ds[[n for n in names if n in ds]]
     return ds if bbox is None else select_subdomain(ds, bbox)
 
@@ -138,7 +144,8 @@ class InputData:
             domain = self.config.tracking_domain
             self.day = load_day(filename, str(domain) if domain else None)
             self.filename = filename
-        ds = from_two_layers(self.day.sel(time=t).drop_vars("time"))
+        self.at_sides = "fx_east" in self.day or "fx_east_lower" in self.day
+        ds = with_layers(self.day.sel(time=t).drop_vars("time"))
         check_input(ds, f"{filename} at {t}", self.config.strict_input_checks)
         return ds
 
@@ -164,7 +171,7 @@ class InputData:
     def fields(self, ds: xr.Dataset) -> dict[str, np.ndarray]:
         """Return the fields at one input time, with the fluxes through the sides."""
         s, fx, fy = (ds[n].transpose("layer", ...).values for n in LAYERED)
-        fx, fy = face_fluxes(fx, fy, self.grid)
+        fx, fy = face_fluxes(fx, fy, self.grid, self.at_sides)
         return {"s": s, "fx": fx, "fy": fy} | {n: ds[n].values for n in SURFACE}
 
     def forcing(self, start: CfDateTime, end: CfDateTime) -> Forcing:

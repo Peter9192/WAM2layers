@@ -79,3 +79,21 @@ def test_dew_counts_as_rain(config_file, tmp_path):
     by_latitude = output.isel(time=0, longitude=0).sortby("latitude")
     np.testing.assert_allclose(by_latitude.evap, [3e-5, 0, 0])
     np.testing.assert_allclose(by_latitude.precip, [RAIN, RAIN, RAIN + 2e-5])
+
+
+def test_face_fluxes(config_file, tmp_path):
+    """With the same wind and humidity everywhere, the sides get the same fluxes."""
+    config = yaml.safe_load(config_file.read_text())
+    config["face_fluxes"] = True
+    config["preprocessed_data_folder"] = str(tmp_path / "at_sides")
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, data_source="CMIP")
+    output = xr.open_dataset(tmp_path / "at_sides/2000-01-01_fluxes_storages.nc")
+
+    assert "fx_lower" not in output
+    np.testing.assert_allclose(
+        output.fx_east_lower, WIND["ua"] * output.s_lower, rtol=1e-5
+    )
+    np.testing.assert_allclose(
+        output.fy_south_upper, WIND["va"] * output.s_upper, rtol=1e-5
+    )

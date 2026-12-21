@@ -26,7 +26,7 @@ class Grid(NamedTuple):
         return cls(area, dx, dy, open_east, open_south, boundary)
 
 
-def face_fluxes(fx, fy, grid: Grid):
+def face_fluxes(fx, fy, grid: Grid, at_sides=False):
     """Return the fluxes through the east and the south side of each grid cell, in kg/s.
 
     The flux through a side is the average of the two cells next to it. Nothing flows
@@ -40,18 +40,26 @@ def face_fluxes(fx, fy, grid: Grid):
     direction of time: tracking backward, the other cell loses the moisture (863). See
     trailblaze/FINDINGS.md, third round.
 
+    Preprocessing can also give the fluxes through the sides already (at_sides; see
+    the setting face_fluxes). Then they only need to be multiplied by the length of
+    the sides.
+
     Arguments:
         fx: eastward flux at the centre of the grid cells in kg/m/s, [..., M, N]
         fy: northward flux at the centre of the grid cells in kg/m/s, [..., M, N]
         grid: the size of the grid cells, and which sides are open
+        at_sides: whether fx and fy are already at the east and the south side
 
     Returns:
         fx: eastward flux through the east side of each cell, [..., M, N]
         fy: northward flux through the south side of each cell, [..., M, N]
     """
-    fx, fy = fx * grid.dy, fy * grid.dx
-    east = (fx + np.roll(fx, -1, axis=-1)) / 2
-    south = (fy + np.roll(fy, -1, axis=-2)) / 2
+    if at_sides:  # the south side is as long as the average of the two cells
+        east, south = fx * grid.dy, fy * (grid.dx + np.roll(grid.dx, -1, axis=-2)) / 2
+    else:
+        fx, fy = fx * grid.dy, fy * grid.dx
+        east = (fx + np.roll(fx, -1, axis=-1)) / 2
+        south = (fy + np.roll(fy, -1, axis=-2)) / 2
     return east * grid.open_east, south * grid.open_south
 
 

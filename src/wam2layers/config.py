@@ -527,6 +527,25 @@ class Config(BaseModel):
 
     """
 
+    face_fluxes: bool = False
+    """Calculate the fluxes through the sides of the grid cells when preprocessing.
+
+    The tracking needs the moisture flux through the east and the south side of each
+    grid cell. By default, the preprocessed data holds the flux in each cell, summed
+    over the levels of a layer, and the tracking takes the average of two neighbouring
+    cells. With this setting, preprocessing averages the wind and the moisture of two
+    neighbouring cells for each level first, and then sums over the levels. That keeps
+    how wind and moisture vary together with height. The files then hold `fx_east` and
+    `fy_south` instead of `fx` and `fy`. Experimental.
+
+    For example:
+
+    .. code-block:: yaml
+
+        face_fluxes: true
+
+    """
+
     level_layer_boundary: int = 111
     """Which level to use for the layer boundary.
 
