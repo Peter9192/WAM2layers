@@ -52,6 +52,10 @@ def fetch(time: CfDateTime, location: str, settings) -> xr.Dataset:
     day = type(time)(time.year, time.month, time.day, 12, calendar=time.calendar)
     for name in DAILY:
         native[name] = var(name)[name].sel(time=day, method="nearest").drop_vars("time")
+    # The winds are at the sides of the cells, and halfway between the levels of the
+    # humidity (C grid, Charney-Phillips): give their coordinates their own names
+    native["ua"] = native["ua"].rename(lon="lon_u", lev="lev_rho")
+    native["va"] = native["va"].rename(lat="lat_v", lev="lev_rho")
     return xr.Dataset(native).assign(
         orog=hus.orog, lev_bnds=hus.lev_bnds, b_bnds=hus.b_bnds
     )
@@ -68,10 +72,10 @@ def fix(native: xr.Dataset, settings) -> xr.Dataset:
     - Model levels counted from the top, as in ERA5.
     """
     q, T, ps = native["hus"], native["ta"], native["ps"]
-    u = native["ua"].interp(lon=q.lon, kwargs={"fill_value": "extrapolate"})
-    v = native["va"].interp(lat=q.lat)
-    u = u.interp(lev=q.lev, kwargs={"fill_value": "extrapolate"})
-    v = v.interp(lev=q.lev, kwargs={"fill_value": "extrapolate"})
+    to_q = {"kwargs": {"fill_value": "extrapolate"}}
+    u = native["ua"].interp(lon_u=q.lon, lev_rho=q.lev, **to_q)
+    v = native["va"].interp(lat_v=q.lat).interp(lev_rho=q.lev, **to_q)
+    u, v = u.drop_vars(["lon_u", "lev_rho"]), v.drop_vars(["lat_v", "lev_rho"])
 
     # heights of the level bounds: z = a + b * orog
     zb = native["lev_bnds"] + native["b_bnds"] * native["orog"]
