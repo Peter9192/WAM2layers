@@ -1,5 +1,7 @@
 # Module structure: a proposal (round 4, step 6)
 
+**Superseded by `ARCHITECTURE.md`**, after Peter's comments on this version.
+
 Written on 21 December 2026 for branch `trailblaze`. Nothing has moved yet: this is for
 discussion. Every move below is a rename with no change in behaviour.
 
