@@ -32,6 +32,15 @@ def face_fluxes(fx, fy, grid: Grid, at_sides=False):
     The flux through a side is the average of the two cells next to it. Nothing flows
     through the outer sides of the grid, except east-west if the grid is periodic.
 
+    At the edge: each array has one face per cell, also where there is no neighbour.
+    The east side of the last column and the south side of the last row are outer
+    faces, and are set to 0. The west side of the first column and the north side of
+    the first row are those same zeros, rolled around (see west_and_north). So of the
+    M x N values, M x (N-1) east-west and (M-1) x N north-south faces are interior, as
+    on any finite grid; on a periodic grid all M x N east-west faces are. Moisture
+    still leaves the domain: what reaches the cells at the edge is removed and counted
+    as losses (see move).
+
     Why the average: the preprocessed data only has the flux in each cell, integrated
     over a layer. Where a cell holds much less moisture than its neighbour, the average
     can take more out of it in one step than it holds. With two layers that hardly
@@ -178,6 +187,10 @@ def limited_advection(s, fx, fy, mass, dt, limiter) -> np.ndarray:
     the corner of a cell: a round blob in a diagonal wind became stretched across the
     wind. So s moves east-west first, and then north-south from the result
     (dimensional splitting).
+
+    Why this is not an option of horizontal_advection: with the correction set to 0,
+    this is split upwind, which differs slightly from the unsplit upwind there. Kept
+    apart, the default stays exactly as it was, and doesn't need mass and dt.
 
     Arguments:
         s: array of shape [..., M, N], with latitude decreasing along M
