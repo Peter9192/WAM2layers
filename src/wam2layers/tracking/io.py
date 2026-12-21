@@ -173,12 +173,13 @@ def restart_state(config: Config) -> np.ndarray:
 class Interpolation:
     """The forcing data, interpolated linearly to any time.
 
-    Only the two input times around the current time are kept in memory.
+    Only the last three input times that were used are kept in memory.
     """
 
     def __init__(self, forcing_data: ForcingData, t: CfDateTime, config: Config):
         self.forcing_data, self.config = forcing_data, config
         self.times, self.interpolated = {}, {}
+        t = round_cftime(t, config.input_frequency, "floor")
         first = self.read(t)
         self.coords = first.drop_vars("layer", errors="ignore").coords
         area, dy, dx = get_grid_info(first)
@@ -186,6 +187,7 @@ class Interpolation:
         self.grid = Grid.create(
             area[:, np.newaxis], dx, dy, shape, config.periodic_boundary
         )
+        self.times[t] = self.fields(first)
 
     def read(self, t: CfDateTime) -> xr.Dataset:
         """Read and check the data at one of the input times."""
@@ -198,12 +200,11 @@ class Interpolation:
         """Return these fields at time t; "s", "fx" and "fy" for both layers."""
         t0 = round_cftime(t, self.config.input_frequency, "floor")
         t1 = round_cftime(t, self.config.input_frequency, "ceil")
-        if not {t0, t1} <= self.times.keys():
-            self.times = {
-                t: self.times[t] if t in self.times else self.fields(self.read(t))
-                for t in (t0, t1)
-            }
-            self.interpolated = {}  # only for times between t0 and t1
+        for t_input in {t0, t1} - self.times.keys():
+            self.times[t_input] = self.fields(self.read(t_input))
+        # A step across an input time needs three: substeps looks at both ends
+        # before the step reads them again. Reading is costly on the fly.
+        self.times = dict(list(self.times.items())[-3:])
         weight = 0 if t0 == t1 else (t - t0) / (t1 - t0)
         before, after = self.times[t0], self.times[t1]
         if t not in self.interpolated:  # only the last few times are needed again
