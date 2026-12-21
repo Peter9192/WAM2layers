@@ -192,7 +192,7 @@ class Config(BaseModel):
 
     You can specify a bounding box of the form [west, south, east, north].
 
-    The bounding box should be inside -180, -80, 180, 80; if west > south, the
+    The bounding box should be inside -180, -80, 180, 80; if west > east, the
     coordinates will be rolled to retain a continous longitude.
 
     If it is set to `null`, then it will use full domain of preprocessed data.
