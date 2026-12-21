@@ -30,11 +30,11 @@ CASES = {
 
 def run(config_file):
     try:
-        from wam2layers.tracking.simulation import Simulation
+        from wam2layers.simulation import Simulation
 
         Simulation(Config.from_yaml(config_file)).run()
     except ImportError:
-        from wam2layers.tracking import backtrack, forwardtrack
+        from wam2layers.cli import backtrack, forwardtrack
 
         backward = Config.from_yaml(config_file).tracking_direction == "backward"
         (backtrack if backward else forwardtrack).run_experiment(config_file)

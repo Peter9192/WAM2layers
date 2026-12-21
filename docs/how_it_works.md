@@ -35,7 +35,19 @@ flowchart LR
 import sys
 
 sys.path.insert(0, ".")  # the docs folder, for callgraph.py
-from callgraph import show
+from callgraph import show, show_modules
+```
+
+## The modules
+
+Which module calls which. The packages are `datasets` (raw data: `fetch` and `fix` per
+dataset), `forcing` (making, keeping and reading forcing data), `model` (the numerics)
+and `conventions` (names, the two-layer format and the checks), with the workflows,
+the `Simulation`, the tagging region and the output at the top.
+
+```{code-cell} python3
+:tags: [remove-input]
+show_modules(skip=["calendar", "monitoring", "analysis", "cli", "download"])
 ```
 
 ## The forcing data
@@ -79,11 +91,12 @@ show("workflows:track", depth=3, skip=["profiling", "calendar", "__init__", "for
 
 ## One timestep
 
-All the numerics are in `step` in `tracking/core.py`, which uses only numpy. It limits
-the fluxes, computes the vertical flux from the balance, and moves the tracked moisture
-(`move`): horizontally with the chosen scheme, and between the layers.
+All the numerics are in `model/`, which uses only numpy. `step` limits the fluxes,
+computes the vertical flux from the balance (`model/vertical.py`), and moves the tracked
+moisture (`move`): horizontally with the chosen solver (`model/solvers/`, one module per
+scheme, picked from the table `SOLVERS`), and between the layers.
 
 ```{code-cell} python3
 :tags: [remove-input]
-show("tracking/core:step", depth=3, skip=["__init__"])
+show("model/step:step", depth=3, skip=["__init__"])
 ```

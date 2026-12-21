@@ -1,8 +1,11 @@
+"""How a run is going: time and memory per part (Profiler), and the totals (ProgressTracker)."""
+
 import logging
 import sys
 import time
 from collections import defaultdict
 from contextlib import contextmanager
+from functools import lru_cache
 
 import numpy as np
 import psutil
@@ -14,7 +17,7 @@ except ImportError:  # Windows
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.utils.grid import get_boundary
+from wam2layers.model.grid import get_boundary
 
 logger = logging.getLogger(__name__)
 
@@ -190,3 +193,11 @@ class ProgressTracker:
                 "    The next warning will only be raised when at least 10% more cells "
                 "are corrected, or the strongest correction factor is 10% stronger."
             )
+
+
+@lru_cache(10)
+def log_once(logger, msg: str):
+    """Keep track of 10 different messages and then warn again.
+
+    Adapted from: https://stackoverflow.com/a/66062313"""
+    logger.info(msg)

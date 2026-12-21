@@ -1,15 +1,9 @@
 import numpy as np
 import pytest
 
-from wam2layers.tracking.core import (
-    Forcing,
-    Grid,
-    State,
-    courant_number,
-    face_fluxes,
-    move,
-    step,
-)
+from wam2layers.model.grid import Grid, face_fluxes
+from wam2layers.model.state import Forcing, State
+from wam2layers.model.step import courant_number, move, step
 
 
 @pytest.mark.parametrize("n_layers", [2, 5])

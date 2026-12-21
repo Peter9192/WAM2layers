@@ -1,14 +1,10 @@
 import numpy as np
 import pytest
 
-from wam2layers.tracking.core import (
-    Grid,
-    face_fluxes,
-    horizontal_advection,
-    limited_advection,
-    mpdata_advection,
-    net_outflow,
-)
+from wam2layers.model.grid import Grid, face_fluxes, net_outflow
+from wam2layers.model.solvers.limiters import limited_advection
+from wam2layers.model.solvers.mpdata import mpdata_advection
+from wam2layers.model.solvers.upwind import horizontal_advection
 
 
 def test_advection():
@@ -90,3 +86,14 @@ def test_mpdata_nonoscillatory():
         highest[nonoscillatory] = s.max()
     assert highest[True] <= 1 + 1e-12
     assert highest[False] > 1.01
+
+
+def test_every_scheme_has_a_solver():
+    """The schemes in the config are the solvers in the table, and the other way round."""
+    from typing import get_args
+
+    from wam2layers.config import Config
+    from wam2layers.model.solvers import SOLVERS
+
+    schemes = get_args(Config.model_fields["advection_scheme"].annotation)
+    assert set(schemes) == set(SOLVERS)

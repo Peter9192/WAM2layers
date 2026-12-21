@@ -10,9 +10,10 @@ import logging
 import numpy as np
 import xarray as xr
 
-from wam2layers.utils.layers import with_layers
+from wam2layers.conventions.layers import with_layers
 
 logger = logging.getLogger(__name__)
+
 
 # The range of values that we expect, in the units of the preprocessed data
 USUAL_RANGE = {

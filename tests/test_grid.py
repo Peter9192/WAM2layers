@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.utils.grid import get_boundary, get_grid_info
+from wam2layers.model.grid import get_boundary, get_grid_info
 
 
 @pytest.mark.parametrize("dlat, dlon", [(1, 1), (1, 2), (2, 1)])

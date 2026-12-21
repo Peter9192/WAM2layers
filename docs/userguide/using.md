@@ -44,8 +44,8 @@ WAM2layers functionality and build your own scripts. For example:
 ```python
 from wam2layers import workflows
 from wam2layers.config import Config
-from wam2layers.tracking import io
-from wam2layers.tracking.simulation import Simulation
+from wam2layers.output import write_output
+from wam2layers.simulation import Simulation
 
 config = Config.from_yaml("path_to/example_data/floodcase_2021.yaml")
 sim = Simulation(workflows.forcing_data(config), config)
@@ -53,7 +53,7 @@ sim = Simulation(workflows.forcing_data(config), config)
 sim.step()  # a single timestep
 sim.output.s_track_restart.sum("layer").plot()  # look at the current state
 for time, output in sim.run():  # continue until the end
-    io.write_output(output, time, config)  # write the output to files
+    write_output(output, time, config)  # write the output to files
 ```
 
 `wam2layers.workflows.track(config)` does the same as `wam2layers track`.

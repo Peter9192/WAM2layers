@@ -7,7 +7,7 @@ import numpy as np
 import xarray as xr
 
 from wam2layers.config import ForcingSettings
-from wam2layers.utils.grid import add_bounds
+from wam2layers.conventions.bounds import add_bounds
 
 logger = logging.getLogger(__name__)
 

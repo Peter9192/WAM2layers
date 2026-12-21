@@ -9,17 +9,17 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.tracking.io import load_tagging_region, output_path
+from wam2layers.conventions.layers import from_two_layers
+from wam2layers.output import output_path
+from wam2layers.tagging import load_tagging_region
 from wam2layers.utils.calendar import round_cftime
-from wam2layers.utils.layers import from_two_layers
-
-logger = logging.getLogger(__name__)
-
 
 MISSING_CARTOPY_MSG = (
     "Cartopy is not available, plots may look different than expected.\n"
     "To install the optional visualization packages do `pip install wam2layers[viz]`."
 )
+
+logger = logging.getLogger(__name__)
 
 
 def package_available(package_name: str) -> bool:

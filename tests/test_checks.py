@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.checks import check_input, find_problems
-from wam2layers.utils.layers import from_two_layers
+from wam2layers.conventions.checks import check_input, find_problems
+from wam2layers.conventions.layers import from_two_layers
 
 INPUT_FILE = (
     "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"

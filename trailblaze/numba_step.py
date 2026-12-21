@@ -9,8 +9,9 @@ import time
 import numba
 import numpy as np
 
+from wam2layers import model as core
+from wam2layers import simulation
 from wam2layers.config import Config
-from wam2layers.tracking import core, simulation
 
 captured = {}
 

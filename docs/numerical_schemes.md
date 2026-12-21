@@ -43,7 +43,7 @@ from IPython.display import HTML
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import LinearSegmentedColormap
 
-from wam2layers.tracking import core
+from wam2layers import model as core
 
 CELL = 27.8  # size of the grid cells in km (0.25 degrees)
 TIMESTEP = 600  # s
@@ -318,7 +318,7 @@ In WAM2layers the transported quantity is the fraction of the moisture that is t
 carried along with all moisture. The invented flux is therefore a flux of moisture: in
 kg/s, like the real one, and it carries the tracked fraction of the cell it comes from.
 For other choices, such as the relative steepness used by MPDATA or the second
-iteration, see the docstrings in `tracking/core.py`.
+iteration, see the docstrings in `model/solvers/`.
 
 Unlike the limiters, MPDATA leaves faint tails far from the blob: where the moisture is
 almost zero, the second step can't take back all that the first one spread out.

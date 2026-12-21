@@ -9,7 +9,7 @@ from matplotlib.animation import FuncAnimation
 
 from wam2layers.analysis.visualization import plot_map
 from wam2layers.config import Config
-from wam2layers.tracking.simulation import Simulation
+from wam2layers.simulation import Simulation
 
 logger = logging.getLogger(__name__)
 

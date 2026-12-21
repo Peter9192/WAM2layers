@@ -1,11 +1,16 @@
 """Make a tagging region: which part of each grid cell is tagged."""
 
+import logging
 from pathlib import Path
 
 import geopandas
 import regionmask
 import shapely
 import xarray as xr
+
+from wam2layers.config import BoundingBox, Config
+
+logger = logging.getLogger(__name__)
 
 
 def region_mask(region, grid) -> xr.DataArray:
@@ -37,3 +42,39 @@ def region_mask(region, grid) -> xr.DataArray:
     return mask.drop_vars(set(mask.coords) - {"latitude", "longitude"}).rename(
         "tagging_region"
     )
+
+
+def load_tagging_region(config: Config, grid) -> xr.DataArray:
+    """Return a mask for the tagging region, on the same grid as the input data."""
+    region = config.tagging_region
+
+    if isinstance(region, BoundingBox):
+        lat, lon = grid["latitude"], grid["longitude"]
+        in_lat = (region.south <= lat) & (lat <= region.north)
+        if region.west > region.east:  # the region crosses the antimeridian
+            in_lon = (region.west <= lon) | (lon <= region.east)
+        else:
+            in_lon = (region.west <= lon) & (lon <= region.east)
+        return (in_lat & in_lon).astype(int)
+
+    if region.suffix == ".shp":
+        logger.info("Generating mask from shapefile...")
+        mask = region_mask(region, grid)
+        logger.info("Writing mask to debug folder.")
+        (config.output_data / "debug").mkdir(parents=True, exist_ok=True)
+        mask.to_dataset().to_netcdf(config.output_data / "debug/tagging_region.nc")
+        return mask
+
+    try:
+        return (
+            xr.open_dataarray(region)
+            .sortby(["latitude", "longitude"])
+            .sel(
+                latitude=grid["latitude"],
+                longitude=grid["longitude"],
+                method="nearest",
+                tolerance=0.001,
+            )
+        )
+    except KeyError as exc:
+        raise ValueError(f"{region} should have the same grid as the data") from exc

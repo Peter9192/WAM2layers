@@ -10,7 +10,7 @@ import sys
 import numpy as np
 import xarray as xr
 
-from wam2layers.preprocessing.era5 import get_edges
+from wam2layers.datasets.era5 import get_edges
 
 folder, levels = sys.argv[1], [int(x) for x in sys.argv[2].split(",")]
 q = xr.open_mfdataset(f"{folder}/ERA5_2021-07-*_ml_q.nc").q

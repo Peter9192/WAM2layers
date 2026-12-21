@@ -320,11 +320,17 @@ files/folders:
 ├── pyproject.toml     --> Package metadata and dependencies. Used to `pip install` the package.
 ├── src/wam2layers/    --> This folder contains the source code of the model
 │   ├── __init__.py    --> Needed for standard package structure
-│   ├── analysis/      --> Code related to analyzing the input/output files
 │   ├── cli.py         --> Code for the command line interface - entry point of WAM2layers
-│   ├── preprocessing/ --> Code for preprocessing of raw input data
-│   ├── tracking/      --> Actual moisture tracking code
-│   └── utils/         --> Utilities that can be used in other parts of the code
+│   ├── config.py      --> All settings, in sections: raw_data, forcing_data, the run
+│   ├── workflows.py   --> preprocess and track, as compositions of a few functions
+│   ├── simulation.py  --> Simulation: the time loop; gets forcing data, gives output
+│   ├── tagging.py, output.py --> the tagging region; writing the output
+│   ├── datasets/      --> Raw data: fetch and fix for each dataset (ERA5, CMIP6, ...)
+│   ├── forcing/       --> Forcing data: integrating into layers, stores, interpolation
+│   ├── model/         --> The numerics, numpy only: grid, state, step, solvers/
+│   ├── conventions/   --> Names and attributes, the two-layer format, checks
+│   ├── analysis/      --> Code related to analyzing the input/output files
+│   └── utils/         --> Calendars, and monitoring how a run goes
 ├── docs               --> Sphinx project to create beautiful documentation
 │   ├── _static        --> Place for e.g. images used in documentation
 │   ├── conf.py        --> Configuration of the Sphinx project
@@ -380,9 +386,9 @@ def track(config_file):
 
 The function `track` in `workflows.py` gets the forcing data (`forcing/store.py`), gives
 it to a `Simulation`, and writes the output that the simulation gives back. The class
-`Simulation` is defined in `tracking/simulation.py`. It doesn't read or write files
+`Simulation` is defined in `simulation.py`. It doesn't read or write files
 itself: it interpolates the forcing data in time and takes one step after another. The calculations themselves are in the function `step` in
-`tracking/core.py`. These are good places to start reading. The subcommand
+`model/step.py`. These are good places to start reading. The subcommand
 `visualize` is a group itself, with its own subcommands such as `wam2layers visualize
 output`.
 
@@ -490,7 +496,7 @@ directory. Avoid absolute paths because that breaks the portability of the
 example cases.
 
 Once uploaded, add the example case to the list in
-`src/wam2layers/example_cases.py`. All you need to add there is a descriptive
+`src/wam2layers/download.py`. All you need to add there is a descriptive
 key (i.e. name) for your dataset, as well as the DOI. Then, open a pull request
 to add the example case for other users as well.
 

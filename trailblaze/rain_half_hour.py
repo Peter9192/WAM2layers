@@ -11,8 +11,8 @@ import sys
 
 import numpy as np
 
+from wam2layers import simulation
 from wam2layers.config import Config
-from wam2layers.tracking import simulation
 from wam2layers.utils.calendar import round_cftime
 
 original = simulation.load_data

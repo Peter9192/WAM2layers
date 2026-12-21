@@ -12,9 +12,9 @@ from wam2layers.config import Config
 from wam2layers.datasets import raw_data
 from wam2layers.forcing import store
 from wam2layers.forcing.store import ForcingData
-from wam2layers.tracking import io
-from wam2layers.tracking.simulation import Simulation
-from wam2layers.utils.profiling import Profiler
+from wam2layers.output import restart_state, write_output
+from wam2layers.simulation import Simulation
+from wam2layers.utils.monitoring import Profiler
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +48,12 @@ def track(config: Config, forcing: ForcingData | None = None) -> None:
         config: the settings of the experiment
         forcing: by default, the forcing data as the config says
     """
-    s_track = io.restart_state(config) if config.restart else None
+    s_track = restart_state(config) if config.restart else None
     sim = Simulation(forcing or forcing_data(config), config, s_track=s_track)
     logger.info(f"Output will be written to {config.output_data.absolute()}.")
     for time, output in sim.run():
         with sim.profile("writing"):
-            io.write_output(output, time, config)
+            write_output(output, time, config)
 
 
 def days(config: Config) -> list:

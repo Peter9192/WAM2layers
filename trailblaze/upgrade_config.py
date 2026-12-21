@@ -66,7 +66,11 @@ def upgrade(text: str, dataset: str = "era5") -> str:
 
     def block(label, values):
         lines = [
-            f"{k}: " + yaml.safe_dump(v, default_flow_style=True, width=200).strip().removesuffix("...").strip()
+            f"{k}: "
+            + yaml.safe_dump(v, default_flow_style=True, width=200)
+            .strip()
+            .removesuffix("...")
+            .strip()
             for k, v in values.items()
         ]
         return f"{label}:\n" + "".join(f"  {line}\n" for line in lines)

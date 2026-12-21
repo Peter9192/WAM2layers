@@ -12,7 +12,7 @@ import numpy as np
 
 from wam2layers import workflows
 from wam2layers.config import Config
-from wam2layers.tracking.simulation import Simulation
+from wam2layers.simulation import Simulation
 
 # Settings that only change how the tracking is calculated. Changing them needs a
 # restart (the timestep is fixed when a Simulation starts), but nothing else: the

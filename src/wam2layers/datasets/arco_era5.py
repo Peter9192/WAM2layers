@@ -10,7 +10,7 @@ from functools import cache
 import xarray as xr
 
 from wam2layers import __version__
-from wam2layers.datasets.era5 import fix  # noqa: F401 (the same data as ERA5)
+from wam2layers.datasets.era5 import fix  # noqa: F401 (the same data as ERA5
 from wam2layers.utils.calendar import CfDateTime
 
 URL = "gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"

@@ -5,11 +5,11 @@ from functools import lru_cache
 from pathlib import Path
 
 import xarray as xr
+from wam2layers.preprocessing.shared import get_input_data
 
 from wam2layers.config import Config
-from wam2layers.preprocessing.shared import get_input_data, integrate_layers
-from wam2layers.tracking import io
-from wam2layers.tracking.simulation import Simulation
+from wam2layers.forcing.integrate import integrate_layers
+from wam2layers.simulation import Simulation
 
 config = Config.from_yaml("tests/test_data/config_rhine.yaml")
 

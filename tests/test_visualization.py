@@ -8,11 +8,7 @@ import xarray as xr
 import yaml
 
 from wam2layers import workflows
-from wam2layers.analysis.visualization import (
-    plot_input,
-    plot_output,
-    visualize_both,
-)
+from wam2layers.analysis.visualization import plot_input, plot_output, visualize_both
 from wam2layers.config import Config
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")

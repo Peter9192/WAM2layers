@@ -5,8 +5,9 @@ It reads the code with `ast` and doesn't run it. A call is recognised if it name
 function or class of the package: directly, through `self`, through an imported module
 (`era5.fetch`), by a method name that only one class has (`self.data.forcing`), or
 through a table of modules (`module = DATASETS[name]; module.fetch(...)`): then the
-call goes to each imported module that has a function of that name. Calls to other
-packages are left out.
+call goes to each imported module that has a function of that name. A call through a
+table of functions (`SOLVERS[scheme](...)`) goes to each function in the table. Calls
+to other packages are left out.
 """
 
 import ast
@@ -50,6 +51,25 @@ def index_package(root=PACKAGE):
             if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
                 defined[module].add(node.name)
 
+    # Tables of functions, such as SOLVERS = {"upwind": horizontal_advection, ...}:
+    # "module:NAME" -> the names of the functions in it (also through partial)
+    tables = {}
+    for module, tree in trees.items():
+        for node in tree.body:
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Dict)
+            ):
+                names = [
+                    n.id
+                    for value in node.value.values + node.value.keys
+                    if value is not None
+                    for n in ast.walk(value)
+                    if isinstance(n, ast.Name)
+                ]
+                tables[f"{module}:{node.targets[0].id}"] = (module, names)
+
     methods = defaultdict(list)  # method name -> keys
     for module, tree in trees.items():
         for node in tree.body:
@@ -67,6 +87,15 @@ def index_package(root=PACKAGE):
             if name in imports[module] and imports[module][name][0] == "name":
                 _, source, original = imports[module][name]
                 return [f"{source}:{original}"]
+        if isinstance(func, ast.Subscript) and isinstance(func.value, ast.Name):
+            table = func.value.id  # a call through a table of functions
+            key = f"{module}:{table}"
+            if table in imports[module] and imports[module][table][0] == "name":
+                _, source, original = imports[module][table]
+                key = f"{source}:{original}"
+            if key in tables:
+                where, names = tables[key]
+                return [k for n in names for k in resolve(where, None, ast.Name(n))]
         if isinstance(func, ast.Attribute):
             value, name = func.value, func.attr
             if isinstance(value, ast.Name) and value.id == "self" and cls:
@@ -158,4 +187,39 @@ def show(start, depth=4, skip=(), direction="LR"):
     from IPython.display import Markdown
 
     graph = mermaid(reachable(index_package(), start, depth, skip), direction)
+    return Markdown(f"```{{mermaid}}\n{graph}\n```")
+
+
+def module_edges(calls, skip=()):
+    """Return which module calls which, from the calls between their functions."""
+    edges = set()
+    for caller, callees in calls.items():
+        for callee in callees:
+            a, b = caller.split(":")[0], callee.split(":")[0]
+            if a != b and not any(s in a or s in b for s in skip):
+                edges.add((a, b))
+    return sorted(edges)
+
+
+def show_modules(skip=(), direction="LR"):
+    """Display which module calls which, with a box per package."""
+    from IPython.display import Markdown
+
+    edges = module_edges(index_package(), skip)
+    nodes = sorted({m for edge in edges for m in edge})
+    ids = {m: f"m{i}" for i, m in enumerate(nodes)}
+    packages = defaultdict(list)
+    for m in nodes:
+        packages[m.rsplit("/", 1)[0] if "/" in m else ""].append(m)
+    lines = [f"flowchart {direction}"]
+    for package, members in packages.items():
+        if package:
+            lines.append(f'  subgraph {package.replace("/", "_")}_pkg["{package}/"]')
+        for m in members:
+            name = m.rsplit("/", 1)[-1].replace("__init__", f"{package}/__init__")
+            lines.append(f'    {ids[m]}["{name}"]')
+        if package:
+            lines.append("  end")
+    lines += [f"  {ids[a]} --> {ids[b]}" for a, b in edges]
+    graph = "\n".join(lines)
     return Markdown(f"```{{mermaid}}\n{graph}\n```")

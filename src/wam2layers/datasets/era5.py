@@ -18,11 +18,11 @@ from wam2layers import __version__
 from wam2layers.datasets.utils import (
     accumulation_to_flux,
     calculate_humidity,
-    log_once,
     logger,
     midpoints,
 )
 from wam2layers.utils.calendar import CfDateTime
+from wam2layers.utils.monitoring import log_once
 
 ATTRS = {
     "title": "ERA5 data preprocessed for use in WAM2layers",

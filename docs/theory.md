@@ -49,7 +49,7 @@ The vertical flux between the layers is not an input: it is what closes the mois
 balance of each layer. Section 4.1 of the
 [v3 paper](https://doi.org/10.5194/gmd-18-4335-2025) derives it for two layers. Its
 equations 20, 21, 23 and 24 hold for any number of layers; only 22 and 25 are written
-for two. Here is the general case, as `calculate_fz` in `tracking/core.py` computes it.
+for two. Here is the general case, as `calculate_fz` in `model/vertical.py` computes it.
 
 Number the layers $k = 1, \dots, L$ from the bottom up (the paper counts from the top).
 $F_{k+1/2}$ is the flux through the top of layer $k$, in kg/s, positive downward, so

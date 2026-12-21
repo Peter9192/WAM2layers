@@ -9,8 +9,8 @@ import yaml
 
 from wam2layers import workflows
 from wam2layers.config import Config
-from wam2layers.tracking.core import Grid, face_fluxes, move
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.model.grid import Grid, face_fluxes, get_grid_info
+from wam2layers.model.step import move
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
 

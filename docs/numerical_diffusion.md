@@ -26,7 +26,7 @@ from IPython.display import HTML
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import LinearSegmentedColormap
 
-from wam2layers.tracking.core import horizontal_advection
+from wam2layers.model.solvers.upwind import horizontal_advection
 
 CELL = 27.8  # size of the grid cells in km (0.25 degrees)
 TIMESTEP = 600  # s

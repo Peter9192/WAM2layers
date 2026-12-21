@@ -28,8 +28,8 @@ warnings.filterwarnings("ignore")
 from wam2layers.analysis.visualization import plot_map
 from wam2layers.config import Config
 from wam2layers.forcing.store import open_store
-from wam2layers.tracking import io
-from wam2layers.tracking.simulation import Simulation
+from wam2layers.output import write_output
+from wam2layers.simulation import Simulation
 
 config = Config.from_yaml("tests/test_data/config_rhine.yaml")
 forcing_data = open_store("tests/test_data/verify_output/preprocessed_data", config)
@@ -80,7 +80,7 @@ time, for example to write it to files, as the [command line](using.md) does:
 
 ```python
 for time, output in sim.run():
-    io.write_output(output, time, config)
+    write_output(output, time, config)
 ```
 
 The simulation never changes its state in place. To go back to an earlier moment, keep
