@@ -54,3 +54,20 @@ def test_vertical_flux_is_limited():
         kvf=3,
     )
     np.testing.assert_allclose(fz * TIMESTEP, 5 / 4)
+
+
+def test_vertical_flux_between_three_layers():
+    """The flux through each interface is what the layers below it gained.
+
+    The top layer loses 3, the middle one gains 1 and the bottom one 2, so 2 passes the
+    lower interface and 3 the upper one. All layers hold the same moisture, so the
+    limit does not act.
+    """
+    uniform = np.ones((3, 3))
+    no_wind = np.zeros((3, 3, 3))  # three layers
+    s0 = np.array([10 * uniform, 10 * uniform, 10 * uniform])
+    s1 = np.array([12 * uniform, 11 * uniform, 7 * uniform])
+    fz = calculate_fz(
+        no_wind, no_wind, s0, s1, 0 * uniform, 0 * uniform, area=1, dt=1, kvf=1
+    )
+    np.testing.assert_allclose(fz[:, 1, 1], [2, 3])
