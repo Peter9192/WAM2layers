@@ -45,6 +45,7 @@ def test_unusual_values(ds, caplog):
     """All unusual values are reported in one message, without stopping."""
     ds["s"][0, 0, 0] = 120
     ds["precip"][0, 0] = -1
+    ds["evap"][0, 0] = -1e-4  # dew should be in precip, so evap is never negative
 
     with caplog.at_level(logging.WARNING):
         check_input(ds, "test")
@@ -52,4 +53,5 @@ def test_unusual_values(ds, caplog):
     assert len(caplog.records) == 1
     assert "s is 120 kg m-2, more than 100" in caplog.text
     assert "precip is -1 kg m-2 s-1, less than 0" in caplog.text
+    assert "evap is -0.0001 kg m-2 s-1, less than 0" in caplog.text
     assert not np.isnan(ds.s).any()

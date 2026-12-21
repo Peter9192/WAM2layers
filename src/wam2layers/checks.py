@@ -18,7 +18,7 @@ USUAL_RANGE = {
     "fx": (-3000, 3000),  # kg m-1 s-1 per layer; strong atmospheric rivers reach 1500
     "fy": (-3000, 3000),
     "precip": (0, 0.05),  # kg m-2 s-1; 0.05 is 180 mm per hour
-    "evap": (-0.001, 0.002),  # kg m-2 s-1; dew is negative; 0.002 is 7 mm per hour
+    "evap": (0, 0.002),  # kg m-2 s-1; dew counts as rain; 0.002 is 7 mm per hour
 }
 
 
