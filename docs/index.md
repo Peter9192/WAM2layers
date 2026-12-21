@@ -17,6 +17,8 @@ with configuration script that can be edited in your favorite editor.
   version of the code](https://doi.org/10.5281/zenodo.7010594)
 * Visit the [quickstart](./quickstart.md) page for a high-level overview of how
   to use wam2layers.
+* See [examples from the literature](./examples.md) for published studies and how to
+  set up similar cases.
 * For more information on how to use, browse this documentation.
 
 ```{toctree}
@@ -26,6 +28,7 @@ theory
 numerical_diffusion
 numerical_schemes
 quickstart
+examples
 userguide/index
 develop
 how_it_works
