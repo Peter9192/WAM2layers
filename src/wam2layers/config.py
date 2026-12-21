@@ -468,9 +468,9 @@ class Config(BaseModel):
 
     """
 
-    advection_scheme: Literal["upwind", "minmod", "van_leer", "mc", "superbee"] = (
-        "upwind"
-    )
+    advection_scheme: Literal[
+        "upwind", "minmod", "van_leer", "mc", "superbee", "mpdata"
+    ] = "upwind"
     """How the tracked moisture moves between grid cells.
 
     - upwind: what moves through the side of a cell is the flux times the fraction of
@@ -481,6 +481,9 @@ class Config(BaseModel):
       peaks and dips. Less smearing, for a little more computation. From cautious
       (minmod) to sharp (superbee, which steepens smooth slopes). Experimental: see
       the page on other numerical schemes.
+    - mpdata: repeat the upwind step with a flux that undoes most of its smearing.
+      Also second order where the tracked fraction is smooth, never negative, but it
+      can overshoot a little. Experimental, like the limiters.
 
     For example:
 

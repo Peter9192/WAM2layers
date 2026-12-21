@@ -108,14 +108,17 @@ def test_round_trip(wind):
     )
 
 
-@pytest.mark.parametrize("scheme", ["minmod", "van_leer", "mc", "superbee"])
+@pytest.mark.parametrize("scheme", ["minmod", "van_leer", "mc", "superbee", "mpdata"])
 def test_limiters_spread_less(scheme):
-    """With a flux limiter, a smooth blob comes back much less smeared out.
+    """With a flux limiter or MPDATA, a smooth blob comes back much less smeared out.
 
     It still conserves mass, and creates no new peaks: the tracked fraction stays
     between 0 and what it was at the start. In a diagonal wind it isn't stretched
     across the wind either, which happens if the corrections in x and y are applied at
     the same time (upwind: covariance -1.25 cells^2).
+
+    A tiny part reaches the edge of the grid, where it counts as losses (MPDATA: 1e-10
+    of the blob, upwind 1e-9), so the mass check adds those.
     """
     latitude, longitude = np.arange(30.0, -31, -1), np.arange(-30.0, 31)
     grid = xr.Dataset(coords={"latitude": latitude, "longitude": longitude})
@@ -131,24 +134,27 @@ def test_limiters_spread_less(scheme):
     x, y = np.meshgrid(longitude, latitude)
     s_track = 0.5 * s_total * np.exp(-(x**2 + y**2) / 18)
     start_mass, _, start_covariance = measure_blob(s_track, latitude, longitude, area)
+    lost = 0
     for direction in [1, -1]:
         for _ in range(48):
-            s_track, *_ = move(
+            s_track, _, losses, _ = move(
                 s_track,
                 fx=direction * fx,
                 fy=direction * fy,
                 fz=0 * uniform,
                 **constants,
             )
+            lost += (losses * area).sum()
 
     mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
     _, upwind_one_way = expected_movement((7, 7), 1800, cell_size=dy, n_steps=48)
     added = np.diag(covariance - start_covariance)
-    np.testing.assert_allclose(mass, start_mass, rtol=1e-10)
+    np.testing.assert_allclose(mass + lost, start_mass, rtol=1e-12)
     np.testing.assert_allclose(position, 0, atol=0.05)
     assert (added < 2 * np.diag(upwind_one_way) / 3).all()
     assert abs(covariance - start_covariance)[0, 1] < 0.05
     assert 0 <= (s_track / s_total).min() and (s_track / s_total).max() <= 0.5
+    assert lost < 1e-9 * start_mass
 
 
 def track(output_folder, **options):

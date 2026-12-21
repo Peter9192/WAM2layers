@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - A suggestion for the timestep in the warning about the stability correction
 - A page in the documentation about numerical diffusion, with a movie
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
+- The setting `advection_scheme: mpdata`, an experimental scheme (MPDATA) that smears out tracked moisture much less than upwind, see the page on other numerical schemes
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 
 ### Changed

@@ -5,6 +5,8 @@ from wam2layers.tracking.core import (
     Grid,
     face_fluxes,
     horizontal_advection,
+    limited_advection,
+    mpdata_advection,
     net_outflow,
 )
 
@@ -53,3 +55,38 @@ def test_outer_faces(periodic):
     assert np.count_nonzero(fy) == (M - 1) * N
     assert not fy[-1].any()  # the south side of the last row
     assert abs(net_outflow(fx, fy).sum()) < 1e-12
+
+
+@pytest.mark.parametrize("scheme", ["mpdata", "mc"])
+def test_uniform_fraction_stays_uniform(scheme):
+    """Where all moisture has the same tracked fraction, it keeps that fraction.
+
+    Also where the wind converges and the mass per cell differs: the corrections must
+    not mistake a change in mass for a change in the fraction.
+    """
+    rng = np.random.default_rng(1)
+    mass = rng.uniform(1, 2, (6, 7))
+    u, v = rng.uniform(-0.2, 0.2, (6, 7)), rng.uniform(-0.2, 0.2, (6, 7))
+    fx, fy = face_fluxes(u, v, Grid.create(1, 1, 1, (6, 7)))
+    s = np.full((6, 7), 0.3)
+    if scheme == "mpdata":
+        transport = mpdata_advection(s, fx, fy, mass, 1)
+    else:
+        transport = limited_advection(s, fx, fy, mass, 1, scheme)
+    new_mass = mass - net_outflow(fx, fy)
+    np.testing.assert_allclose((s * mass + transport) / new_mass, 0.3, rtol=1e-12)
+
+
+def test_mpdata_nonoscillatory():
+    """A block with sharp edges stays between 0 and 1; without the option it doesn't."""
+    start = np.array(3 * [(abs(np.arange(-40, 41)) <= 6).astype(float)])
+    u, v, mass = np.full(start.shape, 0.2), np.zeros(start.shape), np.ones(start.shape)
+    highest = {}
+    for nonoscillatory in [True, False]:
+        s = start
+        for _ in range(100):
+            s = s + mpdata_advection(s, u, v, mass, 1, True, nonoscillatory)
+        assert s.min() >= 0
+        highest[nonoscillatory] = s.max()
+    assert highest[True] <= 1 + 1e-12
+    assert highest[False] > 1.01
