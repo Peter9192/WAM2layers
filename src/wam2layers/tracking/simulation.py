@@ -107,7 +107,10 @@ class Simulation:
             with self.profile("calculating"):
                 dt, kvf = self.dt.total_seconds() / n, self.config.kvf
                 tagging = self.tagging_mask(self.time)
-                self.state = step(self.state, forcing, tagging, self.data.grid, dt, kvf)
+                scheme = self.config.advection_scheme
+                self.state = step(
+                    self.state, forcing, tagging, self.data.grid, dt, kvf, scheme
+                )
         self.time = end
 
     def substeps(self, start, end) -> int:

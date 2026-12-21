@@ -75,15 +75,53 @@ def upwind(fx, fy, s):
     return np.where(fx > 0, s, east), np.where(fy > 0, south, s)
 
 
-def horizontal_advection(s, fx, fy) -> np.ndarray:
-    """Return the net inflow of s into each grid cell, with the upwind scheme.
+def van_leer(a, b):
+    """Return the harmonic mean of two slopes, or 0 if their signs differ."""
+    ab = a * b
+    return np.where(ab > 0, 2 * ab / np.where(ab > 0, a + b, 1), 0)
 
-    Through each side flows the flux times s in the cell it comes from.
+
+def limited_correction(s, flux, mass, dt, axis):
+    """Return what a second-order scheme adds to the upwind value at each face.
+
+    Lax-Wendroff adds half the difference between the downwind and the upwind cell,
+    times 1 - C, the part that doesn't leave the upwind cell in this step. That makes
+    it second order, but it overshoots where s changes abruptly. The van Leer limiter
+    compares this difference with the one upwind, and reduces the correction where they
+    differ, down to 0 at a peak or a dip. So no new extremes appear (TVD).
+
+    Arguments:
+        s: the value in each cell, [..., M, N]
+        flux: the flux through the face to the next cell along this axis, in kg/s,
+            positive towards the next cell: east, or south
+        mass: the moisture in each cell, in kg
+        dt: timestep in seconds
+        axis: -1 for the faces to the east, -2 for the faces to the south
+    """
+    next_, previous, after_next = (np.roll(s, k, axis) for k in (-1, 1, -2))
+    forward = flux > 0
+    upwind = np.where(forward, s, next_)
+    downwind = np.where(forward, next_, s)
+    further_upwind = np.where(forward, previous, after_next)
+    courant = abs(flux) * dt / np.where(forward, mass, np.roll(mass, -1, axis))
+    slope = van_leer(upwind - further_upwind, downwind - upwind)
+    return 0.5 * np.maximum(1 - courant, 0) * slope
+
+
+def horizontal_advection(s, fx, fy, scheme="upwind", mass=None, dt=None) -> np.ndarray:
+    """Return the net inflow of s into each grid cell.
+
+    Through each side flows the flux times the value of s at that side. With the upwind
+    scheme, that is s in the cell it comes from. With "van_leer", a limited correction
+    is added, see limited_correction; this needs the mass and the timestep.
 
     Arguments:
         s: array of shape [..., M, N], with latitude decreasing along M
         fx: eastward flux through the east side of each cell, [..., M, N]
         fy: northward flux through the south side of each cell, [..., M, N]
+        scheme: "upwind" or "van_leer"
+        mass: the moisture in each cell in kg, [..., M, N]
+        dt: timestep in seconds
 
     Examples:
 
@@ -106,6 +144,9 @@ def horizontal_advection(s, fx, fy) -> np.ndarray:
                [0., 0., 0.]])
     """
     sx, sy = upwind(fx, fy, s)
+    if scheme == "van_leer":
+        sx = sx + limited_correction(s, fx, mass, dt, axis=-1)
+        sy = sy + limited_correction(s, -fy, mass, dt, axis=-2)
     return -net_outflow(fx * sx, fy * sy)
 
 
@@ -280,7 +321,9 @@ def courant_number(forcing: Forcing, grid: Grid, dt) -> np.ndarray:
     return outflow(fx, fy) * abs(dt) / (s_start * grid.area)
 
 
-def step(state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf) -> State:
+def step(
+    state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf, scheme="upwind"
+) -> State:
     """Move the tracked moisture one timestep forward, or backward if dt < 0.
 
     Arguments:
@@ -290,6 +333,7 @@ def step(state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf) -> State:
         grid: the size of the grid cells
         dt: timestep in seconds, negative to track backward
         kvf: net to gross vertical flux multiplication parameter
+        scheme: the scheme for horizontal transport, see horizontal_advection
 
     Returns:
         The state at the end of the step
@@ -315,7 +359,18 @@ def step(state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf) -> State:
 
     source = tagging * source
     s_track, tracked, losses, gains = move(
-        state.s_track, s_start, s_end, fx, fy, sign * fz, source, sink, grid, dt, kvf
+        state.s_track,
+        s_start,
+        s_end,
+        fx,
+        fy,
+        sign * fz,
+        source,
+        sink,
+        grid,
+        dt,
+        kvf,
+        scheme,
     )
     return State(
         s_track,
@@ -327,7 +382,9 @@ def step(state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf) -> State:
     )
 
 
-def move(s_track, s_start, s_end, fx, fy, fz, source, sink, grid, dt, kvf):
+def move(
+    s_track, s_start, s_end, fx, fy, fz, source, sink, grid, dt, kvf, scheme="upwind"
+):
     """Move the tracked moisture along with all fluxes, in the direction of tracking.
 
     The change in tracked moisture is the sum of horizontal transport, exchange
@@ -349,6 +406,7 @@ def move(s_track, s_start, s_end, fx, fy, fz, source, sink, grid, dt, kvf):
         grid: the size of the grid cells
         dt: timestep in seconds
         kvf: net to gross vertical flux multiplication parameter
+        scheme: the scheme for horizontal transport, see horizontal_advection
 
     Returns:
         s_track: tracked moisture at the end of the step, [L, M, N]
@@ -358,7 +416,8 @@ def move(s_track, s_start, s_end, fx, fy, fz, source, sink, grid, dt, kvf):
     """
     fraction = np.minimum(s_track / s_start, 1.0)
 
-    transport = horizontal_advection(fraction, fx, fy)
+    mass = s_start * grid.area
+    transport = horizontal_advection(fraction, fx, fy, scheme, mass, dt)
     below, above = fraction[:-1], fraction[1:]
     down = vertical_advection(fz, below, above) + vertical_dispersion(
         fz, below, above, kvf

@@ -108,6 +108,45 @@ def test_round_trip(wind):
     )
 
 
+def test_van_leer_spreads_less():
+    """With the van Leer scheme, a smooth blob comes back much less smeared out.
+
+    It still conserves mass, and creates no new peaks: the tracked fraction stays
+    between 0 and what it was at the start.
+    """
+    latitude, longitude = np.arange(30.0, -31, -1), np.arange(-30.0, 31)
+    grid = xr.Dataset(coords={"latitude": latitude, "longitude": longitude})
+    area, dy, dx = get_grid_info(grid)
+    area = area[:, np.newaxis]
+    uniform = np.ones((latitude.size, longitude.size))
+    s_total = np.array([20 * uniform, 10 * uniform])
+    grid = Grid.create(area, dx, dy, uniform.shape)
+    fx, fy = face_fluxes(s_total * 7, s_total * 7, grid)  # diagonal wind of 7 m/s
+    constants = dict(s_start=s_total, s_end=s_total, source=0, sink=0 * s_total)
+    constants |= dict(grid=grid, dt=1800, kvf=3, scheme="van_leer")
+
+    x, y = np.meshgrid(longitude, latitude)
+    s_track = 0.5 * s_total * np.exp(-(x**2 + y**2) / 18)
+    start_mass, _, start_covariance = measure_blob(s_track, latitude, longitude, area)
+    for direction in [1, -1]:
+        for _ in range(48):
+            s_track, *_ = move(
+                s_track,
+                fx=direction * fx,
+                fy=direction * fy,
+                fz=0 * uniform,
+                **constants,
+            )
+
+    mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
+    _, upwind_one_way = expected_movement((7, 7), 1800, cell_size=dy, n_steps=48)
+    added = np.diag(covariance - start_covariance)
+    np.testing.assert_allclose(mass, start_mass, rtol=1e-10)
+    np.testing.assert_allclose(position, 0, atol=0.05)
+    assert (added < 2 * np.diag(upwind_one_way) / 10).all()
+    assert 0 <= (s_track / s_total).min() and (s_track / s_total).max() <= 0.5
+
+
 def track(output_folder, **options):
     """Run the West Africa case with other options and return the total output."""
     config = yaml.safe_load(CONFIG_FILE.read_text())
