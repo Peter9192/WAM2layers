@@ -1,7 +1,13 @@
 import numpy as np
 import pytest
 
-from wam2layers.tracking.core import Forcing, Grid, courant_number, limit_fluxes
+from wam2layers.tracking.core import (
+    Forcing,
+    Grid,
+    courant_number,
+    face_fluxes,
+    limit_fluxes,
+)
 
 
 def test_no_wind():
@@ -36,9 +42,10 @@ def test_courant_number(periodic):
     """With the same wind everywhere, the Courant number is wind * dt / dx."""
     shape = (2, 5, 6)
     s, u = np.full(shape, 10.0), 4.0  # kg/m2, m/s
-    forcing = Forcing(s, s, fx=u * s, fy=0 * s, precip=0, evap=0)
     area, dx = np.full((5, 1), 2e6), np.full((5, 1), 1000)
     grid = Grid.create(area, dx, dy=2000, shape=shape[1:], periodic=periodic)
+    fx, fy = face_fluxes(u * s, 0 * s, grid)
+    forcing = Forcing(s, s, fx, fy, precip=0, evap=0)
 
     courant = courant_number(forcing, grid, dt=100)
 

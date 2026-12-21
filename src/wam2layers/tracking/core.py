@@ -319,8 +319,8 @@ class Forcing(NamedTuple):
 
     s0: np.ndarray  # total moisture at the earliest time, kg/m2, [L, M, N]
     s1: np.ndarray  # total moisture at the latest time, kg/m2, [L, M, N]
-    fx: np.ndarray  # eastward moisture flux, kg/m/s, [L, M, N]
-    fy: np.ndarray  # northward moisture flux, kg/m/s, [L, M, N]
+    fx: np.ndarray  # eastward flux through the east side of each cell, kg/s, [L, M, N]
+    fy: np.ndarray  # northward flux through the south side, kg/s, [L, M, N]
     precip: np.ndarray  # rain, kg/m2/s, [M, N]
     evap: np.ndarray  # evaporation, kg/m2/s, [M, N]
 
@@ -335,8 +335,9 @@ def courant_number(forcing: Forcing, grid: Grid, dt) -> np.ndarray:
         the Courant number of each grid cell, [L, M, N]
     """
     s_start, sign = (forcing.s1, -1) if dt < 0 else (forcing.s0, 1)
-    fx, fy = face_fluxes(sign * forcing.fx, sign * forcing.fy, grid)
-    return outflow(fx, fy) * abs(dt) / (s_start * grid.area)
+    return (
+        outflow(sign * forcing.fx, sign * forcing.fy) * abs(dt) / (s_start * grid.area)
+    )
 
 
 def step(
@@ -362,7 +363,7 @@ def step(
 
     # The fluxes through the sides of the grid cells, in the direction of tracking
     sign = -1 if backward else 1
-    fx, fy = face_fluxes(sign * fx, sign * fy, grid)
+    fx, fy = sign * fx, sign * fy
     fx, fy, correction = limit_fluxes(fx, fy, s_start, grid.area, dt)
 
     # The vertical flux follows from the change in time, always looking forward

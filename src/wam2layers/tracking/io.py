@@ -12,7 +12,7 @@ from wam2layers.checks import check_input
 from wam2layers.config import BoundingBox, Config
 from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.reference.variables import DATA_ATTRIBUTES
-from wam2layers.tracking.core import Forcing, Grid
+from wam2layers.tracking.core import Forcing, Grid, face_fluxes
 from wam2layers.utils.calendar import CfDateTime, round_cftime
 from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.layers import from_two_layers, to_two_layers, two_layer_names
@@ -161,10 +161,11 @@ class InputData:
             fields[n] = before[n] + weight * (after[n] - before[n])
         return [fields[n] for n in names]
 
-    @staticmethod
-    def fields(ds: xr.Dataset) -> dict[str, np.ndarray]:
-        layered = {n: ds[n].transpose("layer", ...).values for n in LAYERED}
-        return layered | {n: ds[n].values for n in SURFACE}
+    def fields(self, ds: xr.Dataset) -> dict[str, np.ndarray]:
+        """Return the fields at one input time, with the fluxes through the sides."""
+        s, fx, fy = (ds[n].transpose("layer", ...).values for n in LAYERED)
+        fx, fy = face_fluxes(fx, fy, self.grid)
+        return {"s": s, "fx": fx, "fy": fy} | {n: ds[n].values for n in SURFACE}
 
     def forcing(self, start: CfDateTime, end: CfDateTime) -> Forcing:
         """Return the atmosphere during a timestep, forward or backward in time."""
