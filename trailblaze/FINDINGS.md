@@ -1,3 +1,73 @@
+# Findings of the fifth round: the big refactor, forcing data as code, a config form, 21 December 2026
+
+All on branch `trailblaze`, pushed after each step. Nothing upstream was read or
+changed. All tests pass (221), and the results are the same as before: the regression
+data is unchanged. The docs build without warnings. Design: `REVIEW_NEXT.md`; what is
+next: `NEXT.md`.
+
+## In short
+1. **Step 3, `fetch` and `fix` per dataset** (566c531): `wam2layers/datasets/` has
+   `era5`, `arco_era5` (its own `fetch`, ERA5's `fix`), `cmip6` and `ukesm`. UKESM is
+   the test of the design, and it fits: the round 4 adapter script became a module of
+   two functions, with exactly the same result (30.9% of the tagged rain traced to
+   evaporation, 65.4% still in the air). One thing the design had to learn: `fetch`
+   gives the variables on their own grids, so staggered winds get their own coordinate
+   names (`lon_u`, `lev_rho`), or xarray aligns them with the humidity and makes NaNs.
+   Things that need several times (3-hourly CMIP fluxes to 6-hourly, the daily rain of
+   UKESM) are in `fetch`; what the numbers mean is in `fix`.
+2. **Step 4, stores and the new config** (981722e): the config has `raw_data`,
+   `forcing_data` (source, store, overwrite, the forcing period, the layers) and
+   `output_data`. Forcing data is composed from four small functions in
+   `forcing/store.py`: `integrated`, `open_store`, `save`, `crop`. A store keeps the
+   settings that made it in its attributes; another config is an error that names the
+   differences (a warning with `strict_input_checks: false`). `save` writes whole days
+   under a temporary name, so tracking with a store fills it as it goes, and a second
+   run needs no raw data. `wam2layers preprocess config.yaml` is one command;
+   `download-from-config` went (a store URL as source and a local store do the same).
+   **A v3 config still loads**, with a warning: the example data on 4TU comes with a v3
+   config, so the quickstart would otherwise break. That is also the start of a path
+   from v3 to v4. `trailblaze/upgrade_config.py` rewrites files and keeps comments; all
+   configs in the repository are converted.
+3. **Step 6, module moves and `solvers/`** (b7dc86d): `datasets/`, `forcing/`
+   (integrate, store, interpolation), `model/` (grid, state, step, vertical,
+   `solvers/` with `SOLVERS`), `conventions/`, and `simulation.py`, `tagging.py`,
+   `output.py`, `workflows.py` at the top. `move` no longer has an `if` on scheme
+   names. The modules form layers without cycles: see the new module graph at the top
+   of "How the code fits together". `docs/callgraph.py` now follows calls through
+   tables (`DATASETS`, `SOLVERS`), so the graphs show the plugin structure.
+4. **Forcing data as code** (`docs/userguide/forcing.md`): fetch, fix, integrate (two
+   and four layers), forcing data as a function of time, a store, and the error for a
+   store made with other settings. The page asserts what it explains (dp sums to the
+   surface pressure, the layers hold all water vapour), so the build fails when that
+   stops being true.
+5. **A config form in the docs** (`docs/userguide/config_form.md`): about 250 lines of
+   JavaScript, no libraries, drawn from `Config.model_json_schema()` that the page
+   puts in at build time, so it follows the config without any step to remember. Help
+   texts are the field docstrings (pydantic's `use_attribute_docstrings`), with a
+   "more" link to the reference. Tried in Chromium: it flags wrong values per field,
+   and WAM2layers reads the YAML it writes. Writing it found two bugs: the schema let
+   dates without a time through (now a test checks that schema and config agree), and
+   the docstring of `tracking_end_date` said "Start date". I chose this over
+   react-jsonschema-form and JSON Forms: those need React and a bundle, and handle our
+   types (a path or a bounding box, `"all"` or a list of levels) with clumsy
+   drop-downs. Checks across settings (date order) are not in the schema; Pyodide
+   could run the real `Config` in the browser, at about 10 MB.
+6. **Structurizr** (your suggestion): `trailblaze/architecture.dsl` describes the new
+   structure as a C4 model (context, containers, components), to paste into
+   structurizr.com/dsl. Not validated: I wasn't allowed to pull the Structurizr Docker
+   image. The call graphs show the structure from the code; this is the place for
+   what code doesn't show (external systems, stores, front ends).
+
+## Knowingly broken or left out
+- `trailblaze/on_the_fly.py` and `latitude_order.py` used functions that are gone
+  (they were broken before this round too).
+- The preprocessing domain: the forcing period is in the config, a forcing domain is
+  not; a store always gets the whole domain of the raw data (or of the source store).
+- Copying a store from 4TU now goes through OPeNDAP, with retries; the old
+  `download-from-config` used plain HTTP, which was more stable.
+- `CLAUDE.md` (on `develop`) still describes the v3 layout.
+- Zarr (step 5) not started, as planned.
+
 # Findings of the fourth round: clean input, more schemes, architecture, 21 December 2026
 
 All on branch `trailblaze`, pushed after each commit. Nothing upstream was read or

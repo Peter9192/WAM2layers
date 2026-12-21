@@ -1,4 +1,27 @@
-# Next: the big refactor, fast
+# Next: Peter's review of the new structure, then Zarr
+
+Saved on 21 December 2026, after round 5 (see the top of `FINDINGS.md`). Steps 3, 4
+and 6 of `REVIEW_NEXT.md` are done, with the forcing data page and the config form.
+
+1. **Peter reviews the structure**: the module graph and call graphs on "How the code
+   fits together" (build the docs, or the Read the Docs preview of PR #26),
+   `trailblaze/architecture.dsl` in the Structurizr playground, and the config form
+   ("Write a config file" in the user guide). Read his commit comments first
+   (`gh api repos/Peter9192/WAM2layers/comments`).
+2. **Open questions** in `REVIEW_NEXT.md`: 1 (`source: raw_data` as a keyword) and 4
+   (the exact limit per side on the vertical flux).
+3. **Step 5, Zarr**: the experiment with sharding and region writes, then Zarr for
+   stores and output. `forcing/store.py` is the one place that reads and writes
+   stores, and `output.py` the output.
+4. **Smaller things left from this round**: a forcing domain for `preprocess` (a store
+   now always gets the whole domain); copying a store from 4TU over plain HTTP again;
+   the config form could load an existing file, and check across settings; validate
+   `architecture.dsl` (Structurizr CLI, needs Peter's OK for Docker); update the
+   architecture section of `CLAUDE.md` once the structure is settled.
+5. **BMI** (`REVIEW_NEXT.md`): a thin `Wam2layersBmi` around `Simulation`, after the
+   data side is done.
+
+## Earlier: the big refactor, fast (done in round 5)
 
 Saved on 21 December 2026. Peter's instructions, in his words where possible:
 
