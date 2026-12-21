@@ -13,6 +13,11 @@ takes in Peter's answers. Questions for Peter are at the end.
 - **Breaking the config and the CLI is fine** on `trailblaze`. Later we work towards it
   from `main`: non-breaking changes in a last v3 release, then the breaking ones for v4.
 - **Stores document themselves**, so that a simulation can be reconstructed from them.
+  A store that doesn't match the config is an error.
+- **Zarr for both** the forcing store and the output.
+- **One store, many runs.** A forcing store can be made once (say, all of ERA5) and
+  used by many runs with other domains, periods and tagging regions. See "One store,
+  many runs" below.
 - **`fetch` and `fix`**: ARCO-ERA5 is the same data as ERA5 from the CDS, stored
   differently. So both use the same ERA5 `fix`; only `fetch` differs.
 - **The vertical flux**: derivation for N layers checked against section 4.1 of the v3
@@ -110,6 +115,31 @@ one date range (preprocessing covers the tracking dates). `download-preprocessed
 - **The output** already keeps the whole config (`WAM2Layers_config`). With a
   `Config.from_output(path)` you can run it again, or continue it.
 
+## One store, many runs
+
+Peter's caveat: preprocessing can be reused across cases, e.g. the whole ERA5 archive,
+then many runs with other tracking domains and periods. That means:
+
+- **The config splits in two parts**: what makes the forcing data (`raw_data`, the layer
+  settings, `input_frequency`) and what a run does with it (tracking domain, dates,
+  tagging, timestep, scheme, output). Only the first part is stored with the forcing
+  data and compared when a run opens the store. A run may use any part of a store in
+  space and time; a run that asks for times or a region the store doesn't have is an
+  error that says what the store does have.
+- **Preprocessing has its own domain and period**, which default to the run's but can
+  be larger. No more second date range in the run's config: `wam2layers preprocess`
+  takes them from the forcing part.
+- **Chunks are tiles, not whole maps.** A run over Europe should not read global maps.
+  Chunks of one time and, say, 128 by 128 cells, with Zarr sharding so that a day is
+  still one file, let a regional run read only the tiles it needs.
+- **Many runs at once, one writer.** Readers never get in each other's way. To fill a
+  store from several runs at once, the time axis of the whole store is created in
+  advance; each run then writes only whole chunks of its own times, and never changes
+  the metadata. That is safe in Zarr. Extending a store to new years is a separate,
+  explicit step (`wam2layers preprocess` with a later end date).
+- **The location of the raw data is recorded but not compared**: data that moved to
+  another disk is still the same data.
+
 ## Formats: Zarr, and maybe STAC
 
 What has become common practice for cloud-optimised data, and what I'd take from it:
@@ -120,9 +150,10 @@ What has become common practice for cloud-optimised data, and what I'd take from
   sharding is for (many chunks in one file), and time decreasing when tracking backward
   goes away if the time axis is created in advance (all output times are known) and
   each output is written into its place (`to_zarr(region=...)`).
-- **Chunks of one time** (whole maps): the model reads and writes one time at a time.
-  Analyses of time series at one point would prefer other chunks; leave that to
-  rechunking afterwards.
+- **Chunks of one time**: the model reads and writes one time at a time. For forcing
+  stores, tiles in space as well (above); the output of a run is small enough for
+  whole maps. Analyses of time series at one point would prefer other chunks; leave
+  that to rechunking afterwards.
 - **CF conventions** for names, units and coordinates, as now, so any tool can read it.
 - **STAC** only for sharing: a small JSON item next to a store (its region, period,
   dataset and settings, with the datacube extension) makes it findable in a catalog,
@@ -167,7 +198,6 @@ Two things I found on the way:
 ## Questions for Peter
 
 1. `source: raw_data` as an explicit keyword next to a folder or URL: clear enough?
-2. A store whose attributes don't match the config: an error (my proposal), or make it
-   again without asking?
-3. Zarr for the forcing store too, or only for the output?
+2. Answered: an error.
+3. Answered: Zarr for both.
 4. The exact limit per side on the vertical flux: try it, knowing it changes results?
