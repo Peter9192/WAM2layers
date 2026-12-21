@@ -71,7 +71,7 @@ class ProgressTracker:
         """Keep track of tagged and tracked moisture."""
         self.tagged, self.tracked = {
             "backward": (["tagged_precip"], ["e_track"]),
-            "forward": (["tagged_evap"], ["p_track_lower", "p_track_upper"]),
+            "forward": (["tagged_evap"], ["p_track"]),
         }[direction]
         self.periodic_x = periodic_x
         self.totals = {"tagged": self.in_atmosphere(output)}  # 0, unless we restart
@@ -85,7 +85,7 @@ class ProgressTracker:
         return (field * np.cos(np.deg2rad(field.latitude))).sum().item()
 
     def in_atmosphere(self, output):
-        return self.total(output.s_track_lower_restart + output.s_track_upper_restart)
+        return self.total(output.s_track_restart)
 
     def report(self, t, output):
         """Add the output since the previous report to the totals, and print them."""
@@ -136,7 +136,7 @@ class ProgressTracker:
         2. At least 10% more of the grid is corrected compared to the last warning
         3. Previous strongest correction factor is exceeded by 10%
         """
-        correction_factor = correction_factor.min(axis=0)  # of both layers
+        correction_factor = correction_factor.min(axis=0)  # of all layers
         corrected_percent = (correction_factor < 1).mean() * 100
         strongest_correction = correction_factor.min()
 

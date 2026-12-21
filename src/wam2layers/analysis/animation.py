@@ -36,7 +36,7 @@ def animate(config: Config, path, every="1h", fps=10):
         frames.append(sim.state.s_track.sum(axis=0).astype("float32"))
         times.append(sim.time)
 
-    field = sim.output.s_track_lower_restart.copy(data=frames[0])
+    field = sim.output.s_track_restart[0].copy(data=frames[0])
     field.attrs = {"long_name": "tracked moisture", "units": "mm"}
     vmax = np.quantile(np.array(frames), 0.999) or 1
     ax = plot_map(field, sim.tagging_region, vmin=0, vmax=vmax)

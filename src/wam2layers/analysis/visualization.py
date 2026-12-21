@@ -16,6 +16,7 @@ from wam2layers.tracking.io import (
     output_path,
 )
 from wam2layers.utils.calendar import round_cftime
+from wam2layers.utils.layers import from_two_layers
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ def plot_map(field: xr.DataArray, region: xr.DataArray, ax=None, title="", **kwa
 
     For example, the tracked moisture in a running simulation:
 
-        plot_map(sim.output.s_track_lower_restart, sim.tagging_region)
+        plot_map(sim.output.s_track_restart.sum("layer"), sim.tagging_region)
 
     Args:
         field: what to plot, with dimensions latitude and longitude
@@ -129,7 +130,7 @@ def total_output(config: Config) -> xr.DataArray:
     ds = open_files(output_files)
     if config.tracking_direction == "backward":
         return ds.e_track.sum("time").compute()
-    return (ds.p_track_lower + ds.p_track_upper).sum("time").compute()
+    return from_two_layers(ds).p_track.sum(["time", "layer"]).compute()
 
 
 def plot_input(config: Config, ax=None):

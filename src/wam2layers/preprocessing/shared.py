@@ -21,6 +21,7 @@ from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
+from wam2layers.utils.layers import to_two_layers
 from wam2layers.utils.profiling import Profiler
 
 
@@ -134,13 +135,17 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
         logger.info(f"Preprocessing complete. {profile.summary()}")
 
 
-def integrate_two_layers(
+def integrate_layers(
     input_data: xr.Dataset, input_data_attrs: dict, config: Config
 ) -> xr.Dataset:
-    """Integrate the input data for one time vertically into two layers.
+    """Integrate the input data for one time vertically into layers.
+
+    Without `layer_boundaries` in the config, there are two layers, split at
+    `level_layer_boundary` or at the pressure given by `pressure_boundary_factor` and
+    `pressure_boundary_offset`.
 
     Returns:
-        Dataset with the states, the fluxes, rain and evaporation
+        Dataset with the states and the fluxes in each layer, rain and evaporation
     """
     surface_data = input_data.drop_dims("level")
     level_data = input_data.drop_vars(surface_data.data_vars)
@@ -168,54 +173,45 @@ def integrate_two_layers(
     else:  # Fluxes will be calculated based on the column water vapour
         cw = cwv
 
-    # Integrate fluxes and states to upper and lower layer
-    if config.level_type == "model_levels":
-        lower_layer = dp["level"] > config.level_layer_boundary
-        upper_layer = ~lower_layer
+    # The layer of each level, counted from the bottom up
+    if config.layer_boundaries is not None:
+        if config.level_type == "model_levels":
+            p = dp.cumsum("level") - dp / 2  # the levels run from the top down
+        else:
+            p = level_data["p"]
+        layer = sum(p < b * surface_data["ps"] for b in config.layer_boundaries)
+    elif config.level_type == "model_levels":
+        layer = dp["level"] <= config.level_layer_boundary
+    else:
+        layer = level_data["p"] < pb.broadcast_like(level_data["p"])
+    n_layers = (
+        2 if config.layer_boundaries is None else len(config.layer_boundaries) + 1
+    )
 
-    if config.level_type == "pressure_levels":
-        upper_layer = level_data["p"] < pb.broadcast_like(level_data["p"])
-        lower_layer = ~upper_layer
+    def integrate(field):
+        layers = [field.where(layer == k).sum("level") for k in range(n_layers)]
+        return xr.concat(layers, "layer")
 
-    # Vertically integrate state over two layers
-    s_lower = cw.where(lower_layer).sum(dim="level")
-    s_upper = cw.where(upper_layer).sum(dim="level")
-
-    # Determine the fluxes
-    fx = level_data["u"] * cw  # eastward atmospheric moisture flux (kg m-1 s-1)
-    fy = level_data["v"] * cw  # northward atmospheric moisture flux (kg m-1 s-1)
-
-    # Vertically integrate fluxes over two layers
-    fx_lower = fx.where(lower_layer).sum(dim="level")  # kg m-1 s-1
-    fy_lower = fy.where(lower_layer).sum(dim="level")  # kg m-1 s-1
-    fx_upper = fx.where(upper_layer).sum(dim="level")  # kg m-1 s-1
-    fy_upper = fy.where(upper_layer).sum(dim="level")  # kg m-1 s-1
-
-    # Combine everything into one dataset
+    # The states, and the eastward and northward moisture fluxes
     ds = (
         xr.Dataset(
             {
-                "fx_upper": fx_upper.assign_attrs(units="kg m-1 s-1"),
-                "fy_upper": fy_upper.assign_attrs(units="kg m-1 s-1"),
-                "fx_lower": fx_lower.assign_attrs(units="kg m-1 s-1"),
-                "fy_lower": fy_lower.assign_attrs(units="kg m-1 s-1"),
-                "s_upper": s_upper.assign_attrs(units="kg m-2"),
-                "s_lower": s_lower.assign_attrs(units="kg m-2"),
+                "fx": integrate(level_data["u"] * cw).assign_attrs(units="kg m-1 s-1"),
+                "fy": integrate(level_data["v"] * cw).assign_attrs(units="kg m-1 s-1"),
+                "s": integrate(cw).assign_attrs(units="kg m-2"),
                 "evap": surface_data["evap"],
                 "precip": surface_data["precip"],
             }
         )
         .expand_dims("time")
         .astype("float32")
+        .transpose("time", "layer", ...)
     )
 
     ds = shift_longitude(ds)
     ds = ds.sortby("latitude", ascending=False)  # CMIP data starts in the south
     add_bounds(ds)
 
-    # Add attributes
-    for var in PREPROCESSED_DATA_ATTRIBUTES:
-        ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
     ds.attrs.update(input_data_attrs)
     return ds
 
@@ -241,9 +237,13 @@ def preprocess(
             input_data, attrs = get_input_data(datetime, config, data_source)
             input_data.load()
         with profile("calculating"):
-            ds = integrate_two_layers(input_data, attrs, config).load()
+            ds = integrate_layers(input_data, attrs, config).load()
             source = f"the preprocessed data for {datetime}"
-            check_input(ds, source, config.strict_input_checks)
+            check_input(ds.isel(time=0), source, config.strict_input_checks)
+            if config.layer_boundaries is None:
+                ds = to_two_layers(ds)
+            for var in set(PREPROCESSED_DATA_ATTRIBUTES) & set(ds.variables):
+                ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
 
         # Save preprocessed data
         filename = f"{datetime.strftime('%Y-%m-%d')}_fluxes_storages.nc"

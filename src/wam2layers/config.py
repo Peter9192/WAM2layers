@@ -487,6 +487,24 @@ class Config(BaseModel):
         strict_input_checks: false
     """
 
+    layer_boundaries: list[float] | None = None
+    """The boundaries between the layers, as a fraction of the surface pressure.
+
+    From the bottom up, so the values decrease. A level belongs to the layer that
+    contains the pressure at its middle. With n boundaries there are n + 1 layers,
+    and the preprocessed data and the output have a `layer` dimension. Without this
+    setting, there are two layers, split at `level_layer_boundary` or at the pressure
+    set by `pressure_boundary_factor` and `pressure_boundary_offset`, and the files
+    name the layers, as in `s_lower` and `s_upper`.
+
+    For example, five layers:
+
+    .. code-block:: yaml
+
+        layer_boundaries: [0.9, 0.8, 0.65, 0.45]
+
+    """
+
     level_layer_boundary: int = 111
     """Which level to use for the layer boundary.
 

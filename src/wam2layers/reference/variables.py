@@ -38,6 +38,22 @@ DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
             "evaporation. p_track = p_track_lower + p_track_upper"
         ),
     },
+    "s_track_restart": {
+        "long_name": "tracked atmospheric moisture storage state in each layer",
+        "units": "kg m-2",
+        "description": (
+            "tracked atmospheric moisture storage state in each layer exactly at the "
+            "output time (initial condition, i.e., 'restart' for next timestep)"
+        ),
+    },
+    "p_track": {
+        "long_name": "tracked precipitation from each layer",
+        "units": "kg m-2 accumulated per output time step",
+        "description": (
+            "surface precipitation from each layer that originates from tagged "
+            "evaporation"
+        ),
+    },
     "tagged_evap": {
         "long_name": "tagged evaporation ",
         "units": "kg m-2 accumulated per output time step",
@@ -137,6 +153,30 @@ PREPROCESSED_DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
         "units": "kg m-2",
         "description": (
             "Vertical integral of moisture in the lower atmospheric layer. "
+            "Instantaneous parameter (i.e. valid at time coordinate)."
+        ),
+    },
+    "fx": {
+        "long_name": "eastward moisture flux in each layer",
+        "units": "kg m-1 s-1",
+        "description": (
+            "Vertical integral of eastward moisture flux in each atmospheric layer. "
+            "Instantaneous parameter (i.e. valid at time coordinate)."
+        ),
+    },
+    "fy": {
+        "long_name": "northward moisture flux in each layer",
+        "units": "kg m-1 s-1",
+        "description": (
+            "Vertical integral of northward moisture flux in each atmospheric layer. "
+            "Instantaneous parameter (i.e. valid at time coordinate)."
+        ),
+    },
+    "s": {
+        "long_name": "total moisture in each layer",
+        "units": "kg m-2",
+        "description": (
+            "Vertical integral of moisture in each atmospheric layer. "
             "Instantaneous parameter (i.e. valid at time coordinate)."
         ),
     },

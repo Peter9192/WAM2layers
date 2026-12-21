@@ -17,6 +17,7 @@ from wam2layers.tracking.io import (
     write_output,
 )
 from wam2layers.utils.calendar import round_cftime
+from wam2layers.utils.layers import from_two_layers
 from wam2layers.utils.profiling import Profiler, ProgressTracker
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ class Simulation:
 
         sim = Simulation(Config.from_yaml("config.yaml"))
         sim.step()  # a single timestep
-        sim.output.s_track_lower_restart.plot()  # look at the current state
+        sim.output.s_track_restart.sum("layer").plot()  # look at the current state
         sim.run()  # continue until the end
 
     Attributes:
@@ -56,9 +57,8 @@ class Simulation:
         s_track = 0 * s_track
         if config.restart:
             previous = xr.open_dataset(output_path(self.time, config)).isel(time=0)
-            s_track = np.stack(
-                [previous.s_track_lower_restart, previous.s_track_upper_restart]
-            )
+            previous = from_two_layers(previous)
+            s_track = previous.s_track_restart.transpose("layer", ...).values
         self.state = State.start(s_track)
 
         self.tagging_region = load_tagging_region(config, self.data.coords)
@@ -141,21 +141,15 @@ class Simulation:
     def output(self) -> xr.Dataset:
         """The state, with the names and coordinates of the output files."""
         s_track, tracked, tagged, losses, gains, _ = self.state
-        fields = {
-            "s_track_upper_restart": s_track[1],
-            "s_track_lower_restart": s_track[0],
-        }
-        if self.backward:
-            fields |= {"e_track": tracked[0], "tagged_precip": tagged}
-        else:
-            fields |= {"p_track_upper": tracked[1], "p_track_lower": tracked[0]}
-            fields |= {"tagged_evap": tagged}
-        fields |= {"losses": losses, "gains": gains}
         dims = ("latitude", "longitude")
-        return xr.Dataset(
-            {name: (dims, field) for name, field in fields.items()},
-            coords=self.data.coords,
-        )
+        layers = ("layer", *dims)
+        fields = {"s_track_restart": (layers, s_track)}
+        if self.backward:
+            fields |= {"e_track": (dims, tracked[0]), "tagged_precip": (dims, tagged)}
+        else:
+            fields |= {"p_track": (layers, tracked), "tagged_evap": (dims, tagged)}
+        fields |= {"losses": (dims, losses), "gains": (dims, gains)}
+        return xr.Dataset(fields, coords=self.data.coords)
 
     def write(self):
         """Write the output to a file, and start again with new totals."""

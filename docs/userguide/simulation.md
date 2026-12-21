@@ -40,7 +40,7 @@ Tracking backward starts at the end. Nothing has been tagged yet. Take a single 
 ```{code-cell} python
 sim.step()
 print(sim.time)
-plot_map(sim.output.s_track_lower_restart, sim.tagging_region);
+plot_map(sim.output.s_track_restart.sum("layer"), sim.tagging_region);
 ```
 
 Rain in the region is now tagged, and added to the tracked moisture in the atmosphere. In
@@ -48,7 +48,7 @@ each step, the model
 
 1. loads the total moisture before and after the step, and the fluxes in between;
 2. limits the fluxes, so that a grid cell can't lose more water than it has;
-3. calculates how much moisture is exchanged between the two layers;
+3. calculates how much moisture is exchanged between the layers;
 4. moves the tracked moisture along with all these fluxes, adds newly tagged moisture, and
    removes what leaves the atmosphere.
 
@@ -58,7 +58,7 @@ After a few more hours, the tracked moisture has moved against the wind:
 for _ in range(60):  # 10 hours
     sim.step()
 print(sim.time)
-plot_map(sim.output.s_track_lower_restart, sim.tagging_region);
+plot_map(sim.output.s_track_restart.sum("layer"), sim.tagging_region);
 ```
 
 Some of it has already reached the place where it evaporated. This is the result that we

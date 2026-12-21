@@ -14,12 +14,9 @@ logger = logging.getLogger(__name__)
 
 # The range of values that we expect, in the units of the preprocessed data
 USUAL_RANGE = {
-    "s_lower": (0, 100),  # kg m-2; the wettest columns hold about 80
-    "s_upper": (0, 100),
-    "fx_lower": (-3000, 3000),  # kg m-1 s-1; strong atmospheric rivers reach 1500
-    "fx_upper": (-3000, 3000),
-    "fy_lower": (-3000, 3000),
-    "fy_upper": (-3000, 3000),
+    "s": (0, 100),  # kg m-2 per layer; the wettest columns hold about 80
+    "fx": (-3000, 3000),  # kg m-1 s-1 per layer; strong atmospheric rivers reach 1500
+    "fy": (-3000, 3000),
     "precip": (0, 0.05),  # kg m-2 s-1; 0.05 is 180 mm per hour
     "evap": (-0.001, 0.002),  # kg m-2 s-1; dew is negative; 0.002 is 7 mm per hour
 }

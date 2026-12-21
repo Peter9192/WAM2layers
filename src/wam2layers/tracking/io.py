@@ -15,12 +15,12 @@ from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.tracking.core import Forcing, Grid
 from wam2layers.utils.calendar import CfDateTime, round_cftime
 from wam2layers.utils.grid import get_grid_info
+from wam2layers.utils.layers import from_two_layers, to_two_layers, two_layer_names
 from wam2layers.utils.regions import region_mask
 
 logger = logging.getLogger(__name__)
 
-FLUXES = ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"]
-STATES = ["s_upper", "s_lower"]
+LAYERED, SURFACE = ["s", "fx", "fy"], ["precip", "evap"]
 
 
 def input_path(date: CfDateTime, input_dir: Path):
@@ -59,10 +59,11 @@ def check_values(ds: xr.Dataset, filename: str) -> None:
     If a connection breaks while downloading, the netCDF library can return random
     values instead of an error.
     """
-    total_moisture = ds.s_upper + ds.s_lower  # about 0.1 to 80 kg/m2
+    ds = from_two_layers(ds)
+    total_moisture = ds.s.sum("layer")  # about 0.1 to 80 kg/m2
     valid = (total_moisture > 0.001) & (total_moisture < 1000)
-    for name in ["fx_upper", "fx_lower", "fy_upper", "fy_lower"]:
-        valid &= abs(ds[name]) < 1e5  # kg/m/s, strong transport is about 1e3
+    for name in ["fx", "fy"]:
+        valid &= (abs(ds[name]) < 1e5).all("layer")  # kg/m/s, strong is about 1e3
     for name in ["precip", "evap"]:
         valid &= abs(ds[name]) < 1  # kg/m2/s, that is 3600 mm per hour
     time = ds.indexes["time"]  # these are only numbers if the attributes got lost
@@ -79,7 +80,8 @@ def open_file(filename: str, bbox: str | None) -> xr.Dataset:
         cache=False,
         decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
     )
-    ds = ds[FLUXES + STATES]
+    names = LAYERED + SURFACE + [n for name in LAYERED for n in two_layer_names(name)]
+    ds = ds[[n for n in names if n in ds]]
     return ds if bbox is None else select_subdomain(ds, bbox)
 
 
@@ -122,7 +124,7 @@ class InputData:
         first = self.read(
             config.tracking_end_date if backward else config.tracking_start_date
         )
-        self.coords = first.coords
+        self.coords = first.drop_vars("layer", errors="ignore").coords
         area, dy, dx = get_grid_info(first)
         shape = (first.sizes["latitude"], first.sizes["longitude"])
         self.grid = Grid.create(
@@ -136,8 +138,9 @@ class InputData:
             domain = self.config.tracking_domain
             self.day = load_day(filename, str(domain) if domain else None)
             self.filename = filename
-            check_input(self.day, filename, self.config.strict_input_checks)
-        return self.day.sel(time=t).drop_vars("time")
+        ds = from_two_layers(self.day.sel(time=t).drop_vars("time"))
+        check_input(ds, f"{filename} at {t}", self.config.strict_input_checks)
+        return ds
 
     def at(self, t: CfDateTime, *names: str) -> list[np.ndarray]:
         """Return these fields at time t; "s", "fx" and "fy" for both layers."""
@@ -158,9 +161,8 @@ class InputData:
 
     @staticmethod
     def fields(ds: xr.Dataset) -> dict[str, np.ndarray]:
-        names = ["s", "fx", "fy"]
-        layers = {n: np.stack([ds[f"{n}_lower"], ds[f"{n}_upper"]]) for n in names}
-        return layers | {n: ds[n].values for n in ["precip", "evap"]}
+        layered = {n: ds[n].transpose("layer", ...).values for n in LAYERED}
+        return layered | {n: ds[n].values for n in SURFACE}
 
     def forcing(self, start: CfDateTime, end: CfDateTime) -> Forcing:
         """Return the atmosphere during a timestep, forward or backward in time."""
@@ -251,6 +253,8 @@ def write_output(
     config: Config,
 ) -> None:
     # TODO: add back (and cleanup) coordinates and units
+    if config.layer_boundaries is None:
+        output = to_two_layers(output)
     path = output_path(t, config)
     config.output_folder.mkdir(parents=True, exist_ok=True)
     logger.info(f"{t} - Writing output to file {path}")
