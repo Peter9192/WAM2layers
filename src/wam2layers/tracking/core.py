@@ -109,6 +109,20 @@ def horizontal_advection(s, fx, fy) -> np.ndarray:
     return -net_outflow(fx * sx, fy * sy)
 
 
+def surface(field, like):
+    """Return a field of the surface, [M, N], as the bottom layer of an [L, M, N] array."""
+    return np.concatenate([field[np.newaxis], 0 * like[1:]])
+
+
+def vertical_convergence(fz):
+    """Return the net inflow of each layer, from the downward fluxes between them.
+
+    Nothing passes the surface and the top, so the L - 1 fluxes between the layers
+    give the change of L layers.
+    """
+    return np.diff(np.pad(fz, [(1, 1)] + [(0, 0)] * (fz.ndim - 1)), axis=0)
+
+
 def vertical_advection(fv, s_lower, s_upper):
     """Calculate 1d upwind advection of vertical flux.
 
@@ -160,14 +174,16 @@ def calculate_fz(fx, fy, s0, s1, precip, evap, area, dt, kvf):
     changes that do not follow from horizontal transport, rain and evaporation. What
     still remains is distributed proportionally to the moisture in each layer.
 
-    The first dimension of the states and horizontal fluxes is the layer: lower, upper.
+    The first dimension of the states and horizontal fluxes is the layer, from the
+    bottom up. The flux between two layers is what the layers below it gain, so it is
+    the sum of their residuals.
 
     Arguments:
-        fx: eastward flux through the east side of each cell in kg/s, [2, M, N]; see
+        fx: eastward flux through the east side of each cell in kg/s, [L, M, N]; see
             face_fluxes
-        fy: northward flux through the south side of each cell in kg/s, [2, M, N]
-        s0: moisture in kg/m2 at the start, always looking forward in time, [2, M, N]
-        s1: moisture in kg/m2 at the end, [2, M, N]
+        fy: northward flux through the south side of each cell in kg/s, [L, M, N]
+        s0: moisture in kg/m2 at the start, always looking forward in time, [L, M, N]
+        s1: moisture in kg/m2 at the end, [L, M, N]
         precip: rain in kg/m2/s, [M, N]
         evap: evaporation in kg/m2/s, [M, N]
         area: area of the grid cells in m2, [M, 1]
@@ -176,7 +192,7 @@ def calculate_fz(fx, fy, s0, s1, precip, evap, area, dt, kvf):
             the net and gross fluxes are equal.
 
     Returns:
-        fz: vertical flux in kg/m2/s, positive downward, [M, N]
+        fz: vertical flux between the layers in kg/m2/s, positive downward, [L-1, M, N]
 
     Examples:
 
@@ -192,39 +208,41 @@ def calculate_fz(fx, fy, s0, s1, precip, evap, area, dt, kvf):
         ...     no_flux, no_flux, s0, s1, zeros, zeros, area=1, dt=1, kvf=0
         ... )
         >>> print(fz.round(3))
-        [[1.467 1.467 1.467]
-         [1.467 1.467 1.467]
-         [1.467 1.467 1.467]]
+        [[[1.467 1.467 1.467]
+          [1.467 1.467 1.467]
+          [1.467 1.467 1.467]]]
 
     """
     s_mean = (s0 + s1) / 2
     rain = precip * s_mean / s_mean.sum(axis=0)
-    evaporation = np.stack([evap, 0 * evap])
+    evaporation = surface(evap, s0)
 
     # Evaluate all terms in the moisture balance except the unknown fz and the error
     residual = s1 - s0 + dt * (net_outflow(fx, fy) / area + rain - evaporation)
 
     # Compute fz such that the error is proportional to the moisture in each layer
-    fz = residual[0] - s1[0] / s1.sum(axis=0) * residual.sum(axis=0)
+    error = s1 / s1.sum(axis=0) * residual.sum(axis=0)
+    fz = np.cumsum(residual - error, axis=0)[:-1]
 
-    # During a timestep the gross vertical flux can at most empty the smallest layer
+    # During a timestep the gross vertical flux can at most empty the smaller of the
+    # two layers next to it
     # TODO why is this not 'just' the upstream bucket?
-    limit = s_mean.min(axis=0) / (kvf + 1)
+    limit = np.minimum(s_mean[:-1], s_mean[1:]) / (kvf + 1)
     return np.clip(fz, -limit, limit) / dt
 
 
 class State(NamedTuple):
     """The tracked moisture now, and what happened to it since the last output.
 
-    The first dimension of the 3D fields is the layer: lower, then upper.
+    The first dimension of the 3D fields is the layer, from the bottom up.
     """
 
-    s_track: np.ndarray  # tracked moisture in the atmosphere, kg/m2, [2, M, N]
-    tracked: np.ndarray  # tracked moisture that left the atmosphere, kg/m2, [2, M, N]
+    s_track: np.ndarray  # tracked moisture in the atmosphere, kg/m2, [L, M, N]
+    tracked: np.ndarray  # tracked moisture that left the atmosphere, kg/m2, [L, M, N]
     tagged: np.ndarray  # newly tagged moisture, kg/m2, [M, N]
     losses: np.ndarray  # crossed the boundary or didn't fit in the column, [M, N]
     gains: np.ndarray  # added to prevent negative values, kg/m2, [M, N]
-    correction: np.ndarray  # strongest reduction of the fluxes, 1 is none, [2, M, N]
+    correction: np.ndarray  # strongest reduction of the fluxes, 1 is none, [L, M, N]
 
     @classmethod
     def start(cls, s_track):
@@ -240,10 +258,10 @@ class Forcing(NamedTuple):
     fields are at the middle of the timestep.
     """
 
-    s0: np.ndarray  # total moisture at the earliest time, kg/m2, [2, M, N]
-    s1: np.ndarray  # total moisture at the latest time, kg/m2, [2, M, N]
-    fx: np.ndarray  # eastward moisture flux, kg/m/s, [2, M, N]
-    fy: np.ndarray  # northward moisture flux, kg/m/s, [2, M, N]
+    s0: np.ndarray  # total moisture at the earliest time, kg/m2, [L, M, N]
+    s1: np.ndarray  # total moisture at the latest time, kg/m2, [L, M, N]
+    fx: np.ndarray  # eastward moisture flux, kg/m/s, [L, M, N]
+    fy: np.ndarray  # northward moisture flux, kg/m/s, [L, M, N]
     precip: np.ndarray  # rain, kg/m2/s, [M, N]
     evap: np.ndarray  # evaporation, kg/m2/s, [M, N]
 
@@ -255,7 +273,7 @@ def courant_number(forcing: Forcing, grid: Grid, dt) -> np.ndarray:
     through each side, divided by what the cell holds at the start.
 
     Returns:
-        the Courant number of each grid cell, [2, M, N]
+        the Courant number of each grid cell, [L, M, N]
     """
     s_start, sign = (forcing.s1, -1) if dt < 0 else (forcing.s0, 1)
     fx, fy = face_fluxes(sign * forcing.fx, sign * forcing.fy, grid)
@@ -288,9 +306,9 @@ def step(state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf) -> State:
     # The vertical flux follows from the change in time, always looking forward
     fz = calculate_fz(sign * fx, sign * fy, s0, s1, precip, evap, grid.area, dt, kvf)
 
-    # Rain comes from both layers, and all moisture evaporates into the lower layer
+    # Rain comes from all layers, and all moisture evaporates into the bottom layer
     precip = precip * s_start / s_start.sum(axis=0)
-    evap = np.stack([evap, 0 * evap])
+    evap = surface(evap, s_start)
 
     # Backward in time, rain and evaporation trade places
     source, sink = (precip, evap) if backward else (evap, precip)
@@ -317,32 +335,35 @@ def move(s_track, s_start, s_end, fx, fy, fz, source, sink, grid, dt, kvf):
     atmosphere (sink). Transport and sink are proportional to the fraction of the
     moisture that is tracked.
 
-    The first dimension of most arguments is the layer: lower, then upper.
+    The first dimension of most arguments is the layer, from the bottom up.
 
     Arguments:
-        s_track: tracked moisture at the start of the step, [2, M, N]
-        s_start: total moisture at the start of the step, [2, M, N]
-        s_end: total moisture at the end of the step, [2, M, N]
+        s_track: tracked moisture at the start of the step, [L, M, N]
+        s_start: total moisture at the start of the step, [L, M, N]
+        s_end: total moisture at the end of the step, [L, M, N]
         fx: eastward flux through the sides of each cell in kg/s, see face_fluxes
         fy: northward flux through the sides of each cell in kg/s
-        fz: downward flux between the layers, [M, N]
-        source: moisture added to the tracked moisture, per second, [2, M, N]
-        sink: all moisture leaving the atmosphere, per second, [2, M, N]
+        fz: downward flux between the layers, [L-1, M, N]
+        source: moisture added to the tracked moisture, per second, [L, M, N]
+        sink: all moisture leaving the atmosphere, per second, [L, M, N]
         grid: the size of the grid cells
         dt: timestep in seconds
         kvf: net to gross vertical flux multiplication parameter
 
     Returns:
-        s_track: tracked moisture at the end of the step, [2, M, N]
-        tracked: tracked moisture that left the atmosphere, [2, M, N]
+        s_track: tracked moisture at the end of the step, [L, M, N]
+        tracked: tracked moisture that left the atmosphere, [L, M, N]
         losses: moisture that crossed the boundary or didn't fit in the column, [M, N]
         gains: moisture added to prevent negative values, [M, N]
     """
     fraction = np.minimum(s_track / s_start, 1.0)
 
     transport = horizontal_advection(fraction, fx, fy)
-    down = vertical_advection(fz, *fraction) + vertical_dispersion(fz, *fraction, kvf)
-    exchange = np.stack([down, -down])
+    below, above = fraction[:-1], fraction[1:]
+    down = vertical_advection(fz, below, above) + vertical_dispersion(
+        fz, below, above, kvf
+    )
+    exchange = vertical_convergence(down)
     tracked = dt * sink * fraction
     s_track = s_track + dt * (transport / grid.area + exchange + source) - tracked
 
@@ -351,16 +372,18 @@ def move(s_track, s_start, s_end, fx, fy, fz, source, sink, grid, dt, kvf):
     s_track = np.where(grid.boundary, 0, s_track)
 
     # There can't be more tracked moisture than total moisture. Move the excess to the
-    # other layer.
+    # layers in the same column that have room, in proportion to their room, and
+    # remove what doesn't fit.
     excess = np.maximum(s_track - s_end, 0)
-    s_track = s_track - excess + excess[::-1]
+    room = np.maximum(s_end - s_track, 0)
+    total_excess, total_room = excess.sum(axis=0), room.sum(axis=0)
+    moved = np.minimum(total_excess, total_room)
+    filled = moved / np.where(total_room > 0, total_room, 1)
+    s_track = s_track - excess + room * filled
+    losses += total_excess - moved
 
     # Set negative values to zero
     gains = np.maximum(-s_track, 0).sum(axis=0)
     s_track = np.maximum(s_track, 0)
-
-    # Remove what still doesn't fit
-    losses += np.maximum(s_track - s_end, 0).sum(axis=0)
-    s_track = np.minimum(s_track, s_end)
 
     return s_track, tracked, losses, gains
