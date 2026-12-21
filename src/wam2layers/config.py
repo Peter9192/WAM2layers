@@ -554,8 +554,8 @@ class Config(BaseModel):
         `A` is the `pressure_boundary_factor`,
         and `B` is the `pressure_boundary_offset`.
 
-    Any pressure levels above this point will end up in the upper layer.
-    The others in the lower layer.
+    The air above this point is in the upper layer, the rest in the lower layer. A
+    level that crosses the boundary is split between the layers.
 
     Defaults together with pressure_boundary_offset to layer number 111 (ERA5).
     The pressure at this boundary can be found in
@@ -578,8 +578,8 @@ class Config(BaseModel):
         `A` is the `pressure_boundary_factor`,
         and `B` is the `pressure_boundary_offset`.
 
-    Any pressure levels above this point will end up in the upper layer.
-    The others in the lower layer
+    The air above this point is in the upper layer, the rest in the lower layer. A
+    level that crosses the boundary is split between the layers.
 
     Defaults together with pressure_boundary_factor to layer number 111 (ERA5).
     The pressure at this boundary can be found in

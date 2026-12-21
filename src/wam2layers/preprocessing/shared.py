@@ -13,11 +13,6 @@ from wam2layers.checks import check_input
 from wam2layers.config import Config
 from wam2layers.preprocessing import arco, cmip, era5, logger
 from wam2layers.preprocessing.input_validation import validate_input
-from wam2layers.preprocessing.pressure_levels import (
-    extend_pressurelevels,
-    interp_dp_midpoints,
-    mask_below_surface_data,
-)
 from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
@@ -136,6 +131,41 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
         logger.info(f"Preprocessing complete. {profile.summary()}")
 
 
+def slabs(level_data: xr.Dataset, surface_data: xr.Dataset) -> xr.Dataset:
+    """Return q, u and v in each slab of air, and the pressure at its top and bottom.
+
+    Model levels give the pressure difference over each level (dp), from the top down.
+    A pressure level stands for the air between the midpoints to the levels above and
+    below it. Levels below the surface get no thickness. The air between the lowest
+    level and the surface is split halfway, and the lower half gets the values at the
+    surface (qs, us, vs). Above the highest level, the humidity decreases to 0 at the
+    top of the atmosphere; that adds as much as half the air up to that level, so the
+    highest level reaches halfway up.
+    """
+    if "dp" in level_data:
+        bottom = level_data["dp"].cumsum("level")
+        return level_data.assign(top=bottom - level_data["dp"], bottom=bottom)
+
+    ps = surface_data["ps"]
+    levels = level_data.sortby("level")  # in Pa, from the top down
+    p = levels["level"]
+    below = np.minimum(p.shift(level=-1).fillna(np.inf), ps)  # next level, or surface
+    bottom = (p + below) / 2
+    top = bottom.shift(level=1).fillna(p[0] / 2)
+    above = p < ps
+    surface = xr.Dataset(
+        {
+            "q": surface_data["qs"],
+            "u": surface_data["us"],
+            "v": surface_data["vs"],
+            "top": bottom.where(above).max("level"),
+            "bottom": ps,
+        }
+    ).expand_dims(level=[np.inf])
+    levels = levels.assign(top=top.where(above, ps), bottom=bottom.where(above, ps))
+    return xr.concat([levels, surface], "level")
+
+
 def integrate_layers(
     input_data: xr.Dataset, input_data_attrs: dict, config: Config
 ) -> xr.Dataset:
@@ -151,12 +181,10 @@ def integrate_layers(
     surface_data = input_data.drop_dims("level")
     level_data = input_data.drop_vars(surface_data.data_vars)
 
-    if config.level_type == "pressure_levels":
-        level_data, pb = extend_pressurelevels(level_data, surface_data, config)
-        level_data, dp = interp_dp_midpoints(level_data)
-        level_data = mask_below_surface_data(level_data, surface_data["ps"])
-    else:
-        dp = level_data["dp"]
+    ps = surface_data["ps"]
+    level_data = slabs(level_data, surface_data)
+    top, bottom = level_data["top"], level_data["bottom"]
+    dp = level_data.get("dp", bottom - top)  # model levels give it, without rounding
 
     # Calculate column water vapour
     g = 9.80665  # gravitational acceleration [m/s2]
@@ -175,24 +203,26 @@ def integrate_layers(
         cw = cwv
 
     # Which part of each level belongs to each layer, from the bottom up
-    if config.layer_boundaries is not None:
+    if config.layer_boundaries is None and config.level_type == "model_levels":
+        upper = dp["level"] <= config.level_layer_boundary
+        weights = [~upper, upper]
+    else:
         # The part of the pressure range of the level that is in the layer, so that the
         # layers change smoothly with the surface pressure
-        if config.level_type == "model_levels":
-            p = dp.cumsum("level") - dp / 2  # the levels run from the top down
+        if config.layer_boundaries is None:
+            factor, offset = (
+                config.pressure_boundary_factor,
+                config.pressure_boundary_offset,
+            )
+            boundaries = [factor * ps + offset]
         else:
-            p = level_data["p"]
-        edges = [b * surface_data["ps"] for b in [1, *config.layer_boundaries, 0]]
+            boundaries = [b * ps for b in config.layer_boundaries]
+        edges = [ps, *boundaries, 0 * ps]
         weights = [
-            (np.minimum(p + dp / 2, bottom) - np.maximum(p - dp / 2, top)).clip(0) / dp
-            for bottom, top in pairwise(edges)
+            (np.minimum(bottom, below) - np.maximum(top, above)).clip(0)
+            / dp.where(dp > 0, 1)
+            for below, above in pairwise(edges)
         ]
-    else:
-        if config.level_type == "model_levels":
-            upper = dp["level"] <= config.level_layer_boundary
-        else:
-            upper = level_data["p"] < pb.broadcast_like(level_data["p"])
-        weights = [~upper, upper]
 
     def integrate(field):
         return xr.concat([(field * w).sum("level") for w in weights], "layer")

@@ -7,66 +7,6 @@ import pandas as pd
 import xarray as xr
 
 
-def interpolate(x, xp, fp, axis, descending=False) -> np.ndarray:
-    """Linearly interpolate along an axis of an N-dimensional array.
-
-    This function interpolates one slice at a time, i.e. if xp and fp are 4d
-    arrays, x should be a 3d array and the function will return a 3d array.
-
-    It is assumed that the input array is monotonic along the axis.
-
-    Args:
-        x: The coordinate to which you want to interpolate your data to.
-        xp: The coordinates of the original data.
-        fp: The original data.
-        axis: The axis which should be interpolated over.
-        descending: If the coordinates are in descending order (defaults to False)
-    """
-    # Cast input to numpy arrays
-    x = np.asarray(x)
-    xp = np.asarray(xp)
-    fp = np.asarray(fp)
-
-    # Move interpolation axis to first position for easier indexing
-    xp = np.moveaxis(xp, axis, 0)
-    fp = np.moveaxis(fp, axis, 0)
-
-    # Handle descending axis
-    if descending:
-        xp = np.flip(xp, axis=0)
-        fp = np.flip(fp, axis=0)
-        assert np.diff(xp, axis=0).min() >= 0, (
-            "with descending=False, xp must be monotonically decreasing"
-        )
-    else:
-        assert np.diff(xp, axis=0).min() >= 0, (
-            "with descending=True, xp must be monotonically increasing"
-        )
-
-    # Check for out of bounds values
-    if np.any(x < xp[0, ...]):
-        raise ValueError("one or more x are below the lowest value of xp")
-    if np.any(x > xp[-1, ...]):
-        raise ValueError("one or more x are above the highest value of xp")
-
-    # Find indices such that xp[lower] < x < xp[upper]
-    upper = np.sum(x > xp, axis=0)
-    lower = upper - 1
-
-    # This will allow numpy advanced indexing to take an (N-1)D slice of an ND array
-    upper = (upper, *np.meshgrid(*[range(n) for n in x.shape], indexing="ij"))
-    lower = (lower, *np.meshgrid(*[range(n) for n in x.shape], indexing="ij"))
-
-    fy = fp[lower] + (fp[upper] - fp[lower]) * (x - xp[lower]) / (xp[upper] - xp[lower])
-    return fy
-
-
-def sortby_ndarray(array, other, axis):
-    """Sort array along axis by the values in another array."""
-    idx = np.argsort(other, axis=axis)
-    return np.take_along_axis(array, idx, axis=axis)
-
-
 def calculate_humidity(dewpoint, pressure):
     """
     Calculate the specific humidity from (surface) pressure and
