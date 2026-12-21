@@ -113,7 +113,9 @@ def test_limiters_spread_less(scheme):
     """With a flux limiter, a smooth blob comes back much less smeared out.
 
     It still conserves mass, and creates no new peaks: the tracked fraction stays
-    between 0 and what it was at the start.
+    between 0 and what it was at the start. In a diagonal wind it isn't stretched
+    across the wind either, which happens if the corrections in x and y are applied at
+    the same time (upwind: covariance -1.25 cells^2).
     """
     latitude, longitude = np.arange(30.0, -31, -1), np.arange(-30.0, 31)
     grid = xr.Dataset(coords={"latitude": latitude, "longitude": longitude})
@@ -145,6 +147,7 @@ def test_limiters_spread_less(scheme):
     np.testing.assert_allclose(mass, start_mass, rtol=1e-10)
     np.testing.assert_allclose(position, 0, atol=0.05)
     assert (added < 2 * np.diag(upwind_one_way) / 3).all()
+    assert abs(covariance - start_covariance)[0, 1] < 0.05
     assert 0 <= (s_track / s_total).min() and (s_track / s_total).max() <= 0.5
 
 

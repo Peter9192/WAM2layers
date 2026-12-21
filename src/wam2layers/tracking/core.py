@@ -141,6 +141,12 @@ def horizontal_advection(s, fx, fy, scheme="upwind", mass=None, dt=None) -> np.n
     scheme, that is s in the cell it comes from. The other schemes add a limited
     correction, see limited_correction; this needs the mass and the timestep.
 
+    The corrections work along one direction at a time. Applied at the same time, they
+    miss the part of the transport that goes diagonally, through the corner of a cell:
+    a round blob in a diagonal wind became stretched across the wind. So these schemes
+    move s east-west first, and then north-south from the result (dimensional
+    splitting). Upwind does both at once, as it always did.
+
     Arguments:
         s: array of shape [..., M, N], with latitude decreasing along M
         fx: eastward flux through the east side of each cell, [..., M, N]
@@ -170,10 +176,20 @@ def horizontal_advection(s, fx, fy, scheme="upwind", mass=None, dt=None) -> np.n
                [0., 0., 0.]])
     """
     sx, sy = upwind(fx, fy, s)
-    if scheme != "upwind":
-        sx = sx + limited_correction(s, fx, mass, dt, -1, scheme)
-        sy = sy + limited_correction(s, -fy, mass, dt, -2, scheme)
-    return -net_outflow(fx * sx, fy * sy)
+    if scheme == "upwind":
+        return -net_outflow(fx * sx, fy * sy)
+
+    # East-west: the tracked moisture, and all moisture, after this part of the step
+    sx = sx + limited_correction(s, fx, mass, dt, -1, scheme)
+    tracked = s * mass - dt * net_outflow(fx * sx, 0 * fy)
+    mass_x = mass - dt * net_outflow(fx, 0 * fy)
+    s_x = tracked / np.where(mass_x > 0, mass_x, 1)
+
+    # North-south, from there
+    _, sy = upwind(fx, fy, s_x)
+    sy = sy + limited_correction(s_x, -fy, mass_x, dt, -2, scheme)
+    tracked = tracked - dt * net_outflow(0 * fx, fy * sy)
+    return (tracked - s * mass) / dt
 
 
 def surface(field, like):
