@@ -6,6 +6,7 @@ from multiprocessing.pool import Pool
 from pathlib import Path
 from typing import Literal
 
+import numpy as np
 import xarray as xr
 
 from wam2layers.checks import check_input
@@ -173,24 +174,28 @@ def integrate_layers(
     else:  # Fluxes will be calculated based on the column water vapour
         cw = cwv
 
-    # The layer of each level, counted from the bottom up
+    # Which part of each level belongs to each layer, from the bottom up
     if config.layer_boundaries is not None:
+        # The part of the pressure range of the level that is in the layer, so that the
+        # layers change smoothly with the surface pressure
         if config.level_type == "model_levels":
             p = dp.cumsum("level") - dp / 2  # the levels run from the top down
         else:
             p = level_data["p"]
-        layer = sum(p < b * surface_data["ps"] for b in config.layer_boundaries)
-    elif config.level_type == "model_levels":
-        layer = dp["level"] <= config.level_layer_boundary
+        edges = [b * surface_data["ps"] for b in [1, *config.layer_boundaries, 0]]
+        weights = [
+            (np.minimum(p + dp / 2, bottom) - np.maximum(p - dp / 2, top)).clip(0) / dp
+            for bottom, top in zip(edges[:-1], edges[1:])
+        ]
     else:
-        layer = level_data["p"] < pb.broadcast_like(level_data["p"])
-    n_layers = (
-        2 if config.layer_boundaries is None else len(config.layer_boundaries) + 1
-    )
+        if config.level_type == "model_levels":
+            upper = dp["level"] <= config.level_layer_boundary
+        else:
+            upper = level_data["p"] < pb.broadcast_like(level_data["p"])
+        weights = [~upper, upper]
 
     def integrate(field):
-        layers = [field.where(layer == k).sum("level") for k in range(n_layers)]
-        return xr.concat(layers, "layer")
+        return xr.concat([(field * w).sum("level") for w in weights], "layer")
 
     # The states, and the eastward and northward moisture fluxes
     ds = (
