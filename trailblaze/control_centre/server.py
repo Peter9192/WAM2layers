@@ -220,6 +220,8 @@ def serve(app: App, port: int):
                     self.send(200, "application/json", json.dumps(result).encode())
                 else:
                     self.send(404, "text/plain", b"not found")
+            except ConnectionError:  # the browser no longer wants it, e.g. a reload
+                pass
             except Exception as error:  # show it on the page, and keep serving
                 logger.exception(f"{self.path} failed")
                 self.send(
