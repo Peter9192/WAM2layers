@@ -20,7 +20,7 @@ that decides how much tracked moisture moves from one grid cell to the next in e
 timestep. With the setting `advection_scheme` you can choose another rule:
 
 ```yaml
-advection_scheme: mc  # or upwind (the default), minmod, van_leer, superbee
+advection_scheme: mc  # or upwind (the default), minmod, van_leer, superbee, mpdata
 ```
 
 This page explains, without much mathematics, what these schemes do differently, and
@@ -28,7 +28,7 @@ shows what that means for a blob of moisture.
 
 ## The effect on a blob of moisture
 
-The movie repeats the experiment from the page about numerical diffusion with four of
+The movie repeats the experiment from the page about numerical diffusion with each of
 the schemes: a blob of moisture moves with a diagonal wind of 10 m/s for one day, on a
 grid of 0.25° with timesteps of 600 seconds, and then back again for one day. In a
 perfect model it would keep its shape, and end exactly as it started. The dashed circle
@@ -50,7 +50,7 @@ TIMESTEP = 600  # s
 N_STEPS = 144  # one day
 C = 10 * TIMESTEP / (CELL * 1000) / np.sqrt(2)  # diagonal wind of 10 m/s
 START_VARIANCE = 3**2  # in grid cells
-SHOWN = ["upwind", "van_leer", "mc", "superbee"]
+SHOWN = ["upwind", "minmod", "van_leer", "mc", "superbee", "mpdata"]
 
 x = np.arange(-24, 52)
 y = np.arange(44, -25, -1)  # like latitude, from north to south
@@ -60,6 +60,9 @@ def advect(s, u, v, scheme):
     """The change of s in one step; mass 1 per cell, so u and v are Courant numbers."""
     if scheme == "upwind":
         return core.horizontal_advection(s, u, v)
+    if scheme.startswith("mpdata"):
+        nonoscillatory = scheme == "mpdata"  # mpdata_plain: without this option
+        return core.mpdata_advection(s, u, v, np.ones(s.shape), 1, True, nonoscillatory)
     return core.limited_advection(s, u, v, np.ones(s.shape), 1, scheme)
 
 
@@ -77,7 +80,7 @@ def simulate(scheme):
 blues = LinearSegmentedColormap.from_list(
     "blues", [(0, "#ffffff"), (0.2, "#84b9f3"), (1, "#0e3d7e")]
 )
-fig, axes = plt.subplots(2, 2, figsize=(9, 8.4), layout="constrained")
+fig, axes = plt.subplots(2, 3, figsize=(12, 7.4), layout="constrained")
 angle = np.linspace(0, 2 * np.pi, 100)
 results, images, circles = [], [], []
 for ax, scheme in zip(axes.flat, SHOWN):
@@ -117,8 +120,9 @@ HTML(movie.to_jshtml(default_mode="loop"))
 ```
 
 Upwind spreads the blob out in all directions. The other schemes keep it much more
-together, from van Leer to superbee, which keeps the edge sharpest. Superbee also
-squares the blob off a little: it turns smooth slopes into steps.
+together, from minmod to superbee, which keeps the edge sharpest. Superbee also
+squares the blob off a little: it turns smooth slopes into steps. MPDATA keeps the
+peak about as high as van Leer, but the blob gets as wide as with minmod.
 
 ### Smooth and sharp shapes
 
@@ -130,8 +134,8 @@ there and back again: a smooth bump, and a block with sharp edges.
 
 C = 0.2  # Courant number: the part of a grid cell that the wind crosses in one step
 N_STEPS = 144  # one day of steps of 600 s, with 10 m/s on a grid of 0.25 degrees
-SCHEMES = ["upwind", "minmod", "van_leer", "mc", "superbee"]
-COLOURS = ["#0e3d7e", "#2a9d8f", "#e9c46a", "#e76f51", "#9b2226"]
+SCHEMES = ["upwind", "minmod", "van_leer", "mc", "superbee", "mpdata"]
+COLOURS = ["#0e3d7e", "#2a9d8f", "#e9c46a", "#e76f51", "#9b2226", "#7b2cbf"]
 
 # Lax-Wendroff is the correction without a limiter. It is not a setting, because it
 # oscillates, but it shows why the limiters are there.
@@ -199,11 +203,14 @@ that no wiggles appear. The table gives the numbers:
 
 import pandas as pd
 
+for title, start in shapes.items():
+    results[title, "mpdata_plain"] = round_trip(start, "mpdata_plain")
 rows = {"start": {title: start for title, start in shapes.items()}}
 rows |= {
     name: {title: results[title, scheme] for title in shapes}
     for name, scheme in [("Lax-Wendroff (not a setting)", "lax_wendroff")]
     + [(scheme, scheme) for scheme in SCHEMES]
+    + [("mpdata, not non-oscillatory (not a setting)", "mpdata_plain")]
 }
 pd.DataFrame(
     {
@@ -220,7 +227,9 @@ pd.DataFrame(
 ```
 
 All schemes keep exactly the amount of moisture they started with, in this experiment
-and in real ones.
+and in real ones. MPDATA keeps the peak of the smooth bump about as high as van Leer,
+but it spreads out more, because of the faint tails on both sides. Without its
+non-oscillatory option (see below), it overshoots at the sharp edges of the block.
 
 ## The effect in a real case
 
@@ -291,6 +300,29 @@ The limiters differ in how much correction they allow when the two slopes differ
   smooth slopes: in the figure, the smooth bump comes back a bit more like a block, and
   narrower than it started.
 
+### MPDATA: undo the smearing with a second upwind step
+
+MPDATA (Smolarkiewicz, 1984) takes another route. The smearing of upwind behaves like
+diffusion, and the size of that diffusion is known (see the
+[other page](./numerical_diffusion.md)). So after the upwind step, MPDATA does a second
+upwind step with an invented flux that runs against the diffusion: from low towards
+high values, as strong as the diffusion that the first step added. The result is
+second order where the moisture changes smoothly, like Lax-Wendroff.
+
+Because both steps are upwind, the result can never become negative, without a
+limiter. It can still overshoot, a little, at sharp edges: the block in the table above.
+The non-oscillatory option (Smolarkiewicz and Grabowski, 1990), which WAM2layers always
+uses, reduces the second step where it would create a new peak or dip, as a limiter does.
+
+In WAM2layers the transported quantity is the fraction of the moisture that is tracked,
+carried along with all moisture. The invented flux is therefore a flux of moisture: in
+kg/s, like the real one, and it carries the tracked fraction of the cell it comes from.
+For other choices, such as the relative steepness used by MPDATA or the second
+iteration, see the docstrings in `tracking/core.py`.
+
+Unlike the limiters, MPDATA leaves faint tails far from the blob: where the moisture is
+almost zero, the second step can't take back all that the first one spread out.
+
 ### One direction at a time
 
 The correction looks along one direction: east-west, or north-south. When we first
@@ -299,7 +331,8 @@ stretched across the wind. Part of the transport goes diagonally, through the co
 a cell, and neither correction sees it. So the schemes with a limiter now move the
 moisture east-west first, and then north-south, starting from the result of the first
 part. This is called *dimensional splitting*, and it takes the diagonal transport into
-account. Upwind still does both directions at once, as it always did.
+account. MPDATA does the same. Upwind still does both directions at once, as it always
+did.
 
 ## Costs and limitations
 
@@ -310,6 +343,8 @@ account. Upwind still does both directions at once, as it always did.
 - In a test case of two weeks (the Eiffel example), 4 to 5% of the tracked evaporation
   ended up in another place than with upwind. That is more than the effect of the
   timestep, and shows that the numerical scheme is worth checking.
+- MPDATA costs about as much as a limiter: a little less without its non-oscillatory
+  option, which doubles its cost.
 - Tiny overshoots are still possible where the wind changes from cell to cell; the
   model corrects them, and reports them as gains and losses in the log. In our tests
   they were negligible.
@@ -361,6 +396,12 @@ with less of it makes the result depend less on the grid.
 
 References:
 
+- Smolarkiewicz, P. K.: A fully multidimensional positive definite advection transport
+  algorithm with small implicit diffusion, J. Comput. Phys., 54, 325–362,
+  https://doi.org/10.1016/0021-9991(84)90121-9, 1984.
+- Smolarkiewicz, P. K. and Grabowski, W. W.: The multidimensional positive definite
+  advection transport algorithm: nonoscillatory option, J. Comput. Phys., 86, 355–375,
+  https://doi.org/10.1016/0021-9991(90)90105-A, 1990.
 - Stohl, A., Forster, C., Frank, A., Seibert, P., and Wotawa, G.: Technical note: The
   Lagrangian particle dispersion model FLEXPART version 6.2, Atmos. Chem. Phys., 5,
   2461–2474, https://doi.org/10.5194/acp-5-2461-2005, 2005.
