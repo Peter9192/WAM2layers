@@ -121,6 +121,22 @@ in the configuration file:
 calendar: standard  # or, for example, 'noleap'
 ```
 
+### Negative humidity
+
+Reanalyses and climate models sometimes have slightly negative specific humidity, a side
+effect of their own numerics. In ERA5 it is rare and mostly in the upper troposphere: in
+the Eiffel example, 0.02% of the cells at model level 80. Summed into two thick layers,
+it cancels out. With thin layers (see `layer_boundaries`), a layer can hold negative
+moisture, and the tracking then creates moisture from nothing: it shows up as large
+gains in the log.
+
+So the built-in preprocessing removes negative humidity before it sums the levels into
+layers. In each column, going from the top down, a level with negative moisture is set
+to 0, and the deficit is taken from the level below. The column total stays the same.
+How much was moved is written to the log at the debug level. When you preprocess data
+yourself, do the same, or use thick layers. The tracking warns about negative moisture
+in the preprocessed data, with the number of cells in each layer.
+
 ## Preprocessing other datasets
 
 If you want to use another dataset, you need to make sure that it follows the

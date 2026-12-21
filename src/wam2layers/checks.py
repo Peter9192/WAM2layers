@@ -48,7 +48,12 @@ def find_problems(ds: xr.Dataset) -> tuple[list[str], list[str]]:
             errors.append(f"{name} has {n_missing} missing values")
         units = ds[name].attrs.get("units", "")
         if (smallest := np.nanmin(values)) < low:
-            unusual.append(f"{name} is {smallest:.3g} {units}, less than {low}")
+            where = ""
+            if "layer" in ds[name].dims:  # thin layers are the first to go negative
+                below = (ds[name] < low).sum([d for d in ds[name].dims if d != "layer"])
+                where = " (cells per layer, from the bottom up: "
+                where += ", ".join(str(int(n)) for n in below.values) + ")"
+            unusual.append(f"{name} is {smallest:.3g} {units}, less than {low}{where}")
         if (largest := np.nanmax(values)) > high:
             unusual.append(f"{name} is {largest:.3g} {units}, more than {high}")
     return errors, unusual

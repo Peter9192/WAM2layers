@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 - A grid cell without any wind made most of the output invalid (NaN)
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
 - For CMIP data, tracked moisture moved north instead of south and vice versa. Please preprocess your data again
+- Negative humidity in the input could create tracked moisture from nothing when the layers are thin. Preprocessing now moves it to the level below, keeping the column total, and the tracking handles layers without moisture
 - For CMIP data, dew was subtracted from precipitation instead of added
 - The area of grid cells was wrong if they have a different size in latitude and longitude. This changes the results for such grids
 - Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` could be in the wrong place on regional grids, and got a value below 1 when combining several regions

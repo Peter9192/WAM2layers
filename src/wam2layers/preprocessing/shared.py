@@ -166,6 +166,39 @@ def slabs(level_data: xr.Dataset, surface_data: xr.Dataset) -> xr.Dataset:
     return xr.concat([levels, surface], "level")
 
 
+def move_negative_moisture(cwv: xr.DataArray) -> tuple[xr.DataArray, float]:
+    """Move negative moisture in each column to the level below, keeping the total.
+
+    Why: ERA5 has slightly negative humidity in a few places, mostly in the upper
+    troposphere (in the Eiffel example, 0.02% of the cells at model level 80). Summed
+    into two thick layers that cancels out, but with thin layers a layer can hold
+    negative moisture. The tracking takes the tracked part of the moisture in a cell
+    as tracked / total moisture; with a total that is negative or close to 0, that
+    part becomes huge, and moving it creates moisture from nothing (with one layer per
+    model level, 4% of the tracked moisture in four days; 0.2% after this fix).
+
+    Going from the top down, a level with negative moisture is set to 0, and the
+    deficit is taken from the level below. Whatever is left at the bottom is set to 0;
+    that is the only part that changes the column total.
+
+    Arguments:
+        cwv: moisture in each level in kg/m2, with the levels from the top down
+
+    Returns:
+        the moisture without negative values, and the total moved in kg/m2
+    """
+    values = cwv.transpose("level", ...).values.copy()
+    moved = 0.0
+    for k in range(len(values) - 1):
+        deficit = np.minimum(values[k], 0)
+        values[k] -= deficit
+        values[k + 1] += deficit
+        moved -= deficit.sum()
+    values[-1] = np.maximum(values[-1], 0)
+    fixed = cwv.transpose("level", ...).copy(data=values).transpose(*cwv.dims)
+    return fixed, moved
+
+
 def integrate_layers(
     input_data: xr.Dataset, input_data_attrs: dict, config: Config
 ) -> xr.Dataset:
@@ -191,6 +224,12 @@ def integrate_layers(
     # Calculate column water vapour
     g = 9.80665  # gravitational acceleration [m/s2]
     cwv = level_data["q"] * dp / g  # (kg/m2)
+    cwv, moved = move_negative_moisture(cwv)
+    if moved > 0:
+        logger.debug(
+            f"Moved {moved:.3g} kg m-2 of negative humidity to the level below, "
+            f"summed over the grid ({moved / float(cwv.sum()):.2g} of all moisture)."
+        )
 
     if "tcw" in surface_data:
         # Calculate column water instead of column water vapour

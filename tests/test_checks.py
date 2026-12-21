@@ -55,3 +55,12 @@ def test_unusual_values(ds, caplog):
     assert "precip is -1 kg m-2 s-1, less than 0" in caplog.text
     assert "evap is -0.0001 kg m-2 s-1, less than 0" in caplog.text
     assert not np.isnan(ds.s).any()
+
+
+def test_negative_moisture_per_layer(ds):
+    """Negative moisture is reported with the number of cells in each layer."""
+    ds["s"][1, :2, :3] = -0.01
+    _, unusual = find_problems(ds)
+    assert unusual == [
+        "s is -0.01 kg m-2, less than 0 (cells per layer, from the bottom up: 0, 6)"
+    ]
