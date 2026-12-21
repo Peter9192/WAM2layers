@@ -91,11 +91,44 @@ def upwind(fx, fy, s):
     return np.where(fx > 0, s, east), np.where(fy > 0, south, s)
 
 
+def horizontal_advection(s, fx, fy) -> np.ndarray:
+    """Return the net inflow of s into each grid cell, with the upwind scheme.
+
+    Through each side flows the flux times s in the cell it comes from.
+
+    Arguments:
+        s: array of shape [..., M, N], with latitude decreasing along M
+        fx: eastward flux through the east side of each cell, [..., M, N]
+        fy: northward flux through the south side of each cell, [..., M, N]
+
+    Examples:
+
+        Half of s moves east and half moves north:
+
+        >>> s = np.zeros((3, 3))
+        >>> s[1, 1] = 1
+        >>> fx, fy = np.zeros((3, 3)), np.zeros((3, 3))
+        >>> fx[1, 1], fy[0, 1] = 0.5, 0.5
+        >>> horizontal_advection(s, fx, fy) + 0  # + 0 turns -0 into 0
+        array([[ 0. ,  0.5,  0. ],
+               [ 0. , -1. ,  0.5],
+               [ 0. ,  0. ,  0. ]])
+
+        Backward, the fluxes change sign, and nothing moves:
+
+        >>> horizontal_advection(s, -fx, -fy) + 0
+        array([[0., 0., 0.],
+               [0., 0., 0.],
+               [0., 0., 0.]])
+    """
+    sx, sy = upwind(fx, fy, s)
+    return -net_outflow(fx * sx, fy * sy)
+
+
 # How much of the Lax-Wendroff correction to use, from the ratio r of the upwind and
 # the downwind difference. All are 0 at a peak or a dip (r <= 0), and 1 where s changes
-# linearly (r = 1). Upwind uses none of it.
+# linearly (r = 1). Used by limited_advection.
 LIMITERS = {
-    "upwind": lambda r: 0 * r,
     "minmod": lambda r: np.clip(r, 0, 1),
     "van_leer": lambda r: (r + abs(r)) / (1 + abs(r)),
     "mc": lambda r: np.maximum(0, np.minimum(np.minimum(2 * r, (1 + r) / 2), 2)),
@@ -134,60 +167,36 @@ def limited_correction(s, flux, mass, dt, axis, limiter):
     return 0.5 * np.maximum(1 - courant, 0) * LIMITERS[limiter](r) * difference
 
 
-def horizontal_advection(s, fx, fy, scheme="upwind", mass=None, dt=None) -> np.ndarray:
-    """Return the net inflow of s into each grid cell.
+def limited_advection(s, fx, fy, mass, dt, limiter) -> np.ndarray:
+    """Return the net inflow of s into each grid cell, with a flux limiter.
 
-    Through each side flows the flux times the value of s at that side. With the upwind
-    scheme, that is s in the cell it comes from. The other schemes add a limited
-    correction, see limited_correction; this needs the mass and the timestep.
+    Like upwind (see horizontal_advection), but the value of s at each side of a cell
+    gets a limited second-order correction, see limited_correction.
 
-    The corrections work along one direction at a time. Applied at the same time, they
-    miss the part of the transport that goes diagonally, through the corner of a cell:
-    a round blob in a diagonal wind became stretched across the wind. So these schemes
-    move s east-west first, and then north-south from the result (dimensional
-    splitting). Upwind does both at once, as it always did.
+    The correction works along one direction at a time. Applied at the same time in
+    both directions, it misses the part of the transport that goes diagonally, through
+    the corner of a cell: a round blob in a diagonal wind became stretched across the
+    wind. So s moves east-west first, and then north-south from the result
+    (dimensional splitting).
 
     Arguments:
         s: array of shape [..., M, N], with latitude decreasing along M
         fx: eastward flux through the east side of each cell, [..., M, N]
         fy: northward flux through the south side of each cell, [..., M, N]
-        scheme: one of LIMITERS
         mass: the moisture in each cell in kg, [..., M, N]
         dt: timestep in seconds
-
-    Examples:
-
-        Half of s moves east and half moves north:
-
-        >>> s = np.zeros((3, 3))
-        >>> s[1, 1] = 1
-        >>> fx, fy = np.zeros((3, 3)), np.zeros((3, 3))
-        >>> fx[1, 1], fy[0, 1] = 0.5, 0.5
-        >>> horizontal_advection(s, fx, fy) + 0  # + 0 turns -0 into 0
-        array([[ 0. ,  0.5,  0. ],
-               [ 0. , -1. ,  0.5],
-               [ 0. ,  0. ,  0. ]])
-
-        Backward, the fluxes change sign, and nothing moves:
-
-        >>> horizontal_advection(s, -fx, -fy) + 0
-        array([[0., 0., 0.],
-               [0., 0., 0.],
-               [0., 0., 0.]])
+        limiter: one of LIMITERS
     """
-    sx, sy = upwind(fx, fy, s)
-    if scheme == "upwind":
-        return -net_outflow(fx * sx, fy * sy)
-
     # East-west: the tracked moisture, and all moisture, after this part of the step
-    sx = sx + limited_correction(s, fx, mass, dt, -1, scheme)
+    sx, _ = upwind(fx, fy, s)
+    sx = sx + limited_correction(s, fx, mass, dt, -1, limiter)
     tracked = s * mass - dt * net_outflow(fx * sx, 0 * fy)
     mass_x = mass - dt * net_outflow(fx, 0 * fy)
     s_x = tracked / np.where(mass_x > 0, mass_x, 1)
 
     # North-south, from there
     _, sy = upwind(fx, fy, s_x)
-    sy = sy + limited_correction(s_x, -fy, mass_x, dt, -2, scheme)
+    sy = sy + limited_correction(s_x, -fy, mass_x, dt, -2, limiter)
     tracked = tracked - dt * net_outflow(0 * fx, fy * sy)
     return (tracked - s * mass) / dt
 
@@ -376,7 +385,7 @@ def step(
         grid: the size of the grid cells
         dt: timestep in seconds, negative to track backward
         kvf: net to gross vertical flux multiplication parameter
-        scheme: the scheme for horizontal transport, see horizontal_advection
+        scheme: "upwind" (horizontal_advection) or one of LIMITERS (limited_advection)
 
     Returns:
         The state at the end of the step
@@ -449,7 +458,7 @@ def move(
         grid: the size of the grid cells
         dt: timestep in seconds
         kvf: net to gross vertical flux multiplication parameter
-        scheme: the scheme for horizontal transport, see horizontal_advection
+        scheme: "upwind" (horizontal_advection) or one of LIMITERS (limited_advection)
 
     Returns:
         s_track: tracked moisture at the end of the step, [L, M, N]
@@ -459,8 +468,11 @@ def move(
     """
     fraction = np.minimum(s_track / s_start, 1.0)
 
-    mass = s_start * grid.area
-    transport = horizontal_advection(fraction, fx, fy, scheme, mass, dt)
+    if scheme == "upwind":
+        transport = horizontal_advection(fraction, fx, fy)
+    else:
+        mass = s_start * grid.area
+        transport = limited_advection(fraction, fx, fy, mass, dt, scheme)
     below, above = fraction[:-1], fraction[1:]
     down = vertical_advection(fz, below, above) + vertical_dispersion(
         fz, below, above, kvf
