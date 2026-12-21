@@ -24,6 +24,7 @@ with configuration script that can be edited in your favorite editor.
 self
 theory
 numerical_diffusion
+numerical_schemes
 quickstart
 userguide/index
 develop

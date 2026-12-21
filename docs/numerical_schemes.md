@@ -1,0 +1,202 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+---
+
+# Other numerical schemes
+
+```{warning}
+The schemes on this page are **experimental**. They have not been used in published
+studies with WAM2layers yet, and they may change or disappear in a later version. The
+default, `upwind`, is the scheme that all results so far were made with. For now, use the
+other schemes to check how sensitive your results are to the numerical scheme, not as a
+replacement.
+```
+
+The page about [numerical diffusion](./numerical_diffusion.md) shows that WAM2layers
+smears out tracked moisture as it moves. That comes from the numerical scheme: the rule
+that decides how much tracked moisture moves from one grid cell to the next in each
+timestep. With the setting `advection_scheme` you can choose another rule:
+
+```yaml
+advection_scheme: mc  # or upwind (the default), minmod, van_leer, superbee
+```
+
+This page explains, without much mathematics, what these schemes do differently, and
+shows what that means for a blob of moisture.
+
+## The effect
+
+We move a blob of moisture with a constant wind for one day, and then back again for one
+day, as on the page about numerical diffusion. In a perfect model, it would end exactly
+as it started. We try two shapes: a smooth bump, and a block with sharp edges. The wind
+blows along the grid, so we only need to look at one row of grid cells.
+
+```{code-cell} python3
+:tags: [remove-input]
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+from wam2layers.tracking import core
+
+C = 0.2  # Courant number: the part of a grid cell that the wind crosses in one step
+N_STEPS = 144  # one day of steps of 600 s, with 10 m/s on a grid of 0.25 degrees
+SCHEMES = ["upwind", "minmod", "van_leer", "mc", "superbee"]
+COLOURS = ["#0e3d7e", "#2a9d8f", "#e9c46a", "#e76f51", "#9b2226"]
+
+# Lax-Wendroff is the correction without a limiter. It is not a setting, because it
+# oscillates, but it shows why the limiters are there.
+core.LIMITERS["lax_wendroff"] = lambda r: 1 + 0 * r
+
+x = np.arange(-40, 41)
+shapes = {
+    "Smooth bump": np.exp(-(x**2) / (2 * 4**2)),
+    "Block with sharp edges": (abs(x) <= 6).astype(float),
+}
+
+
+def round_trip(start, scheme):
+    """Move a row of moisture one day with the wind, and one day back."""
+    s = np.array([start, start, start])  # three rows, to have a grid in y
+    u, v, mass = np.full(s.shape, C), np.zeros(s.shape), np.ones(s.shape)
+    for direction in [1] * N_STEPS + [-1] * N_STEPS:
+        s = s + core.horizontal_advection(s, direction * u, v, scheme, mass, dt=1)
+    return s[1]
+
+
+def spread(s):
+    """The standard deviation of the position, in grid cells."""
+    return np.sqrt(np.average(x**2, weights=np.maximum(s, 0)))
+
+
+fig, axes = plt.subplots(2, 2, figsize=(10, 6.5), sharex=True, layout="constrained")
+results = {}
+for column, (title, start) in enumerate(shapes.items()):
+    for row, schemes in enumerate([["lax_wendroff", "upwind"], SCHEMES]):
+        ax = axes[row, column]
+        ax.fill_between(x, start, color="#dddddd", label="Start (and perfect result)")
+        for scheme in schemes:
+            result = round_trip(start, scheme)
+            results[title, scheme] = result
+            colour = (
+                "#888888" if scheme == "lax_wendroff" else COLOURS[SCHEMES.index(scheme)]
+            )
+            style = ":" if scheme == "lax_wendroff" else "-"
+            label = "Lax-Wendroff (no limiter)" if scheme == "lax_wendroff" else scheme
+            ax.plot(x, result, style, color=colour, lw=2, label=label)
+        ax.axhline(0, color="black", lw=0.5)
+        ax.set(xlim=(-25, 25), ylim=(-0.25, 1.15))
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0, column].set_title(title)
+    axes[1, column].set_xlabel("Position (grid cells)")
+for row in range(2):
+    axes[row, 0].set_ylabel("Tracked moisture")
+    axes[row, 0].legend(frameon=False, fontsize=9, loc="upper left")
+plt.show()
+```
+
+The top row shows the two simplest schemes. **Upwind** (blue) keeps the right total
+amount and never makes negative values, but it smears the blob out a lot. **Lax-Wendroff**
+(dotted) keeps the smooth bump in shape much better, but around the sharp edges it
+creates wiggles: values above the start and below zero. Negative tracked moisture is
+impossible, so the model would have to correct it.
+
+The bottom row shows the schemes with a *flux limiter*. They are as sharp as Lax-Wendroff
+where the moisture changes smoothly, and fall back to upwind near peaks and edges, so
+that no wiggles appear. The table gives the numbers:
+
+```{code-cell} python3
+:tags: [remove-input]
+
+import pandas as pd
+
+rows = {"start": {title: start for title, start in shapes.items()}}
+rows |= {
+    name: {title: results[title, scheme] for title in shapes}
+    for name, scheme in [("Lax-Wendroff (not a setting)", "lax_wendroff")]
+    + [(scheme, scheme) for scheme in SCHEMES]
+}
+pd.DataFrame(
+    {
+        (title, quantity): [f(row[title]) for row in rows.values()]
+        for title in shapes
+        for quantity, f in [
+            ("highest value", lambda s: f"{s.max():.2f}"),
+            ("lowest value", lambda s: f"{s.min():.2f}"),
+            ("spread (grid cells)", lambda s: f"{spread(s):.1f}"),
+        ]
+    },
+    index=list(rows),
+)
+```
+
+All schemes keep exactly the amount of moisture they started with, in this experiment
+and in real ones.
+
+## How do the schemes work?
+
+### Upwind: take the value from where the wind comes from
+
+The model only knows how much tracked moisture each grid cell holds, not where in the
+cell it is. In each timestep, the wind carries a part $C$ of the cell into its neighbour
+($C$ is the Courant number, 0.2 here). Upwind assumes that the moisture is spread evenly
+over the cell, so it moves a part $C$ of the tracked moisture. That rule is simple and
+robust: you can never move more than there is, so values never become negative.
+
+The price is that any moisture that enters a cell is immediately mixed over the whole
+cell. Some of it can then leave on the other side in the next step, before it could have
+got there. This is the numerical diffusion from the [other page](./numerical_diffusion.md).
+In the terminology of numerical methods, upwind is *first order*: if you make the grid
+cells half as large, the error becomes about half as large.
+
+### Lax-Wendroff: assume a slope within the cell
+
+A better guess is that the moisture inside a cell is not even, but increases or
+decreases towards the neighbours, along a straight line between them. If there is more
+moisture on the downwind side of the cell, more than an even share crosses the side.
+Lax-Wendroff adds this correction to the upwind amount. It is *second order*: half the
+grid cell size gives about a quarter of the error.
+
+The problem is at sharp edges and peaks. There, a straight line between neighbours is a
+poor guess, and the correction moves too much or too little. That makes the wiggles in
+the figure. This is not a matter of a better formula: a mathematical theorem (from
+Godunov, 1959) says that a scheme that never creates new peaks or dips, and treats all
+values in the same way, can only be first order. Any scheme that does better than upwind
+has to adapt to the shape of the moisture field.
+
+### Flux limiters: use the slope only where it is safe
+
+A flux limiter looks at each side of a cell, and compares the slope ahead (towards the
+downwind cell) with the slope behind (from the cell further upwind). If they are about
+the same, the moisture changes smoothly, and the full Lax-Wendroff correction is used. If
+they differ a lot, or have opposite signs (at a peak or a dip), the correction is reduced,
+down to zero, so the scheme falls back to upwind there. Schemes like this are called
+*TVD* (total variation diminishing): they never create new peaks or dips.
+
+The limiters differ in how much correction they allow when the two slopes differ:
+
+- **minmod** is the most cautious: it always takes the smaller of the two slopes. It
+  smears out less than upwind, but more than the others.
+- **van_leer** takes a smooth average of the two slopes. A good, safe choice.
+- **mc** (monotonized central) allows more correction, and keeps smooth shapes best. A
+  good choice for most cases.
+- **superbee** allows the most. It keeps sharp edges sharpest, but it also steepens
+  smooth slopes: in the figure, the smooth bump comes back a bit more like a block, and
+  narrower than it started.
+
+## Costs and limitations
+
+- The calculation of the transport takes about twice as long as with upwind. For the
+  Eiffel example, the whole run took about 30% longer.
+- In a test case of two weeks (the Eiffel example), 4 to 5% of the tracked evaporation
+  ended up in another place than with upwind. That is more than the effect of the
+  timestep, and shows that the numerical scheme is worth checking.
+- The limiters work dimension by dimension: east-west and north-south separately. With a
+  diagonal wind, tiny overshoots are possible; the model corrects them, and reports them
+  as gains and losses in the log. In our tests they were negligible.
+- Only the horizontal transport changes. The exchange between the layers still uses the
+  upwind scheme.
+- Smearing out also happens physically, through differences in wind that the grid does
+  not resolve. Less numerical diffusion is not automatically a more realistic result.

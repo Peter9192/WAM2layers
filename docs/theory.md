@@ -40,7 +40,8 @@ layer). The evaporation term is used for the lower layer only, while the
 precipitation contribution is distributed across the two layers.
 
 Solving these equations on a grid also smears out the moisture a little. The page about
-[numerical diffusion](./numerical_diffusion.md) shows how much.
+[numerical diffusion](./numerical_diffusion.md) shows how much, and the page about
+[other numerical schemes](./numerical_schemes.md) shows how to reduce it (experimental).
 
 ## Sensitivity analysis time and vertical resolution
 In WAM2layers (and in most other moisture tracking mdodels) several settings are

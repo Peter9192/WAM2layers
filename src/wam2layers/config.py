@@ -479,7 +479,8 @@ class Config(BaseModel):
     - minmod, van_leer, mc, superbee: add a correction that makes the scheme second
       order where the tracked fraction is smooth, with a flux limiter that avoids new
       peaks and dips. Less smearing, for a little more computation. From cautious
-      (minmod) to sharp (superbee, which steepens smooth slopes). Experimental.
+      (minmod) to sharp (superbee, which steepens smooth slopes). Experimental: see
+      the page on other numerical schemes.
 
     For example:
 
