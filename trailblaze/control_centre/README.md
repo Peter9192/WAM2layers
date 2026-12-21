@@ -46,3 +46,40 @@ The images are placed in Web Mercator, so their rows are spread out in latitude 
 match. A longitude axis that crosses the antimeridian is not handled yet.
 
 Tests: `uv run pytest trailblaze/control_centre`.
+
+## Speed
+
+Measured in headless Chromium for Eiffel (155 000 pixels, three fields shown), per
+frame: one step on the server 18 ms, fetching the fields 9 ms, scaling them (a sort)
+12 ms, colouring the pixels 18 ms, encoding them as PNG 14 ms, and MapLibre decoding
+and drawing them the rest. Play with one step at a time gives about 7 frames per
+second. So with one step per frame the browser takes most of the time, and with 20
+steps per frame the simulation does (20 x 18 ms).
+
+What would help, in order of cost:
+1. Colour on the GPU: give MapLibre the float32 values as a texture (a custom WebGL
+   layer) and colour them in a shader, with the scale as a uniform. That removes the
+   sort, the colouring, the PNG and the decoding.
+2. Let the server take the next step while the browser draws (or push frames over a
+   WebSocket), instead of one request after another.
+3. JAX as a backend: 2.4 times faster steps for Eiffel on the CPU (round 2).
+4. The whole step in the browser (WebGPU compute shaders): a second copy of the
+   algorithm, so only if the others are not enough, e.g. for live global runs.
+
+## Ideas for later
+
+From Peter's first try (21 December 2026):
+- Change the tracking domain on the map: draw a box, or pick SREX/IPCC regions; the
+  same for the tagging region.
+- A form for the whole config, generated from its JSON schema
+  (`Config.model_json_schema()` already works), and then run it. And a list of
+  prepared cases to start from (see the examples page in the docs), as in
+  [class-web](https://github.com/classmodel/class-web).
+- Play in the other direction as a live simulation: tracking can't run backward from a
+  state (it diffuses, and moisture leaves), so this means a forward and a backward
+  experiment from the same tagging, side by side or one after the other.
+- Show how often timesteps were split, next to the timestep; and offer
+  `fixed_timestep`.
+- Speak the BMI protocol to the backend (see `trailblaze/REVIEW_NEXT.md`), so that
+  [bmi-controller](https://github.com/BSchilperoort/bmi-controller) works too.
+- A 3D view of the layers (three.js), wind arrows, domains across the antimeridian.

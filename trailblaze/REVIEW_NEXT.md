@@ -165,6 +165,54 @@ What has become common practice for cloud-optimised data, and what I'd take from
 I haven't tried sharding and region writes with our data yet: that is a short
 experiment before deciding.
 
+## Assume the experiments come in
+
+The trailblaze folder holds experiments (JAX, Rust, Numba, Zarr output, the control
+centre, on the fly). The architecture should assume that some of them become part of
+the package:
+
+- **Backends**: `core.py` uses numpy only, on whole arrays, without assigning into
+  them, and `State` and `Forcing` are NamedTuples, which JAX takes as they are. Then a
+  backend is a choice of array module (`numpy` or `jax.numpy`), not a second copy of
+  the algorithm. This already broke once without anyone noticing: the vertical flux
+  limit of round 4 assigned into an array (fixed in 37c683f). So a test that runs
+  `step` with JAX belongs in CI, as an optional extra like `viz`.
+- **Solvers** (upwind, limiters, MPDATA) in `solvers/`, as planned.
+- **Zarr** for stores and output, as decided.
+- **The control centre and other front ends** use `Simulation` only through one
+  interface. That interface could be BMI, see next.
+- **Rust and Numba** stay experiments: JAX does the same without a second copy of the
+  algorithm (round 2).
+
+## BMI
+
+The `Control` class of the control centre (step, step back, reset, fields, totals)
+looks a lot like the [Basic Model Interface](https://github.com/csdms/bmi): `initialize`
+from a config file, `update`, `update_until`, `get_value`, `get_current_time`, grids,
+`finalize`. With BMI as the interface of WAM2layers:
+
+- A thin class `Wam2layersBmi(bmipy.Bmi)` around `Simulation`, maybe 150 lines. Its
+  variables are the state and the forcing fields; its grids the lat/lon grid
+  (`uniform_rectilinear`), with layers as a third dimension.
+- [Remote BMI](https://github.com/eWaterCycle/remotebmi) then serves it over HTTP, and
+  [bmi-controller](https://github.com/BSchilperoort/bmi-controller) works as it is.
+  WAM2layers could also be coupled to other models, e.g. in eWaterCycle.
+- The control centre would speak Remote BMI for stepping and fields, and keep a few
+  endpoints of its own for what BMI doesn't have (coastlines, the tagging outline,
+  snapshots).
+
+Things that don't fit BMI as easily:
+- **Stepping back** is not in BMI. It would stay in the controller: snapshots of
+  `(time, state)`, as now.
+- **Time goes down when tracking backward.** BMI doesn't forbid it, but clients may
+  assume that time increases (`update_until`, plots). To check with bmi-controller.
+- **Dependencies**: `bmipy` needs numpy, click, jinja2 and black (for its code
+  generator), and `remotebmi` needs connexion and uvicorn. Both as an optional extra.
+
+My advice: yes, as the one interface for front ends, after the data side is done. A
+first check is cheap: the BMI class with `remotebmi`, and bmi-controller on the Eiffel
+case.
+
 ## The vertical flux with N layers
 
 Written out in `docs/theory.md` ("The vertical flux with any number of layers"), and
