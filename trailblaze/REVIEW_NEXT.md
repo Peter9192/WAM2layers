@@ -1,217 +1,173 @@
-# Round 5: a review of the plan, and a proposal
+# Round 5: a review of the plan, and a proposal (second version)
 
-21 December 2026. Before starting on `NEXT.md`, Peter asked for a critical review of
-it: does the plan make sense, or is another design or order better? Nothing is coded
-yet. Questions for Peter are at the end.
+21 December 2026. The first version (commit fa2ab13) reviewed `NEXT.md`. This version
+takes in Peter's answers. Questions for Peter are at the end.
 
-## In short
+## Decided
 
-The direction is right: three formats, small `fetch` and `fix` functions per dataset,
-`Simulation` getting its data from outside, and call graphs before code. The "layer
-source" joint of `ARCHITECTURE.md` survives, with your names. But the plan has gaps
-that would cost us time once coding starts:
+- **"Forcing data"** for what the model is driven with (the preprocessed format, now
+  "layers" or "input data"). `core.Forcing` (the atmosphere during one timestep) keeps
+  its name: one step of forcing data.
+- **`Simulation` gets its forcing data from outside** and gives its output back. Done:
+  commit 3466d18 (no change in results).
+- **Breaking the config and the CLI is fine** on `trailblaze`. Later we work towards it
+  from `main`: non-breaking changes in a last v3 release, then the breaking ones for v4.
+- **Stores document themselves**, so that a simulation can be reconstructed from them.
+- **`fetch` and `fix`**: ARCO-ERA5 is the same data as ERA5 from the CDS, stored
+  differently. So both use the same ERA5 `fix`; only `fetch` differs.
+- **The vertical flux**: derivation for N layers checked against section 4.1 of the v3
+  paper, see below.
+- **CMIP7 and the literature scan** run in parallel (in agents), and so does the
+  control centre, on the new `Simulation`.
 
-1. **Track B can't start in parallel.** B2 needs the new `Simulation` interface, but
-   that only comes in A6, after you have reviewed A1 to A5. (`NEXT.md` says "step A3",
-   which is the integrator; a leftover from an older numbering.) Fix: change
-   `Simulation` first. It doesn't depend on the data model.
-2. **`RawData` is not one format.** ERA5 files, ARCO, CMIP6 and UKESM all differ; what
-   they share only exists after `fix`. So `RawData.from_disk` / `from_url` has nothing
-   generic to do. For raw data, the location is an argument of `fetch`.
-3. **`fetch` means two things.** In `cmip7/fetch.py` it downloads a subset to disk; in
-   A2 it gives data at a time to the integrator; and `ARCHITECTURE.md` used
-   `wam2layers fetch` for shared preprocessed data. It needs one meaning.
-4. **Layers from a moisture profile need a pass over the data first.** The boundaries
-   come from a mean profile over the whole period (`round4/setup.sh`). On the fly, they
-   must be known before the first step, so suggesting them is a separate step.
-5. **Naming a store after origin and settings** is the complexity you were afraid of.
-   Simpler: you name the folder, the files say what made them, and reading checks it.
-6. **Face fluxes from a C-grid help less than it seems.** UKESM gives the winds at the
-   faces, but the moisture is still at the centres and the winds are on other levels
-   (rho vs theta). So only the horizontal averaging of the wind is saved. Worth a place
-   in the contract now, but code it with a real UKESM reader, not in the refactor.
-7. **The round is too big.** Architecture, control centre, the vertical flux maths, an
-   examples page with a literature scan, and CMIP7 research. And the check of
-   `calculate_fz` needs your N-layer derivation, which isn't in the repo.
+## Data flow
 
-Details, the design I propose instead, and an order follow.
-
-## What holds up
-
-- **Three formats, with origin and location kept apart.** Yes. Origin (ERA5, UKESM) is
-  metadata. Location (MARS, ARCO, ESGF, 4TU, a USB stick) is a path or a URL.
-  Representation (CDS netCDF vs ARCO Zarr) decides which `fetch` you need.
-- **Two functions per dataset, no class hierarchy.** Yes, and the current code shows
-  why the split is in the right place: `arco.py` repeats the ERA5 conversions
-  (accumulations to fluxes, dew to precipitation, hPa to Pa, `qs` from the dew point).
-  With `fetch` for where and how the data is stored, and `fix` for what the numbers
-  mean, ARCO is `fetch_arco` + the ERA5 `fix`. In your terms: `fetch` is about
-  location and representation, `fix` about origin.
-- **On the fly, with storing as an option.** Yes. It already gave the same result to
-  within rounding (`on_the_fly.py`).
-- **`Simulation` gives its output back.** Yes, and its signature is free to change:
-  `Simulation` only exists on `trailblaze`, upstream still has `run_experiment`.
-
-## Details of the gaps
-
-**The GUI and `Simulation`.** `State` is already an immutable `NamedTuple`, and `step`
-returns a new one. So a snapshot is just `(time, state)`, stepping back is going back
-in a list, and B2 needs almost nothing from the backend. What it does need is
-`Simulation` without reading and writing inside. That is one small step, so do it first,
-and start the agent on it.
-
-**Remote raw data on the fly can be slow.** ESGF byte ranges read a global field per
-time (`CMIP7.md`: 4 minutes for three weeks of Eiffel). Tracking back reads each time
-once, so it is not worse than preprocessing, but a second run pays again. Keeping a
-cropped raw subset, as `cmip7/fetch.py` does, is the dataset's own business (a cache
-inside its `fetch`), not something the architecture needs to offer.
-
-**Storing while tracking back.** The days come in reverse order, and the files must have
-increasing times (`check_values`). So storing collects a whole day in memory and writes
-it once complete. Small, but easy to get wrong.
-
-**On the fly equal to preprocess-then-track, exactly.** Preprocessed files are float32.
-If the integrator always rounds to float32, both paths give the same numbers, and the
-test can use `assert_equal` instead of a tolerance.
-
-**The call graphs (A5).** A skeleton with stubs, only to generate a graph, is work we
-throw away. I drew the graph by hand below, with the code that each workflow would
-take. Once the code exists, `docs/how_it_works.md` makes the real ones.
-
-**Names.** `io.InputData` (reads and interpolates) clashes with your `InputData` (the
-layered format). The current class becomes the interpolation, see below. And "input
-data" is a bit vague next to raw input files (`input_frequency`, `filename_template`);
-"layered data" would say what it is. Your call, I use your names here.
-
-## The design I propose
-
-The joint is a function: give it a time, get the layers back (`t -> xr.Dataset`).
-Everything on the left makes such a function; `Simulation` takes one.
-
-```python
-# a dataset: one module, two functions (wam2layers/datasets/era5.py)
-def fetch(time, location, settings) -> xr.Dataset: ...  # its own names, one time
-# fix gives the column contract, which input_validation.py checks now
-def fix(native, settings) -> xr.Dataset: ...
-
-
-template = "./ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc"
-raw = raw_data("era5", template, config)
-layers = integrate(raw, config)  # t -> layers, the layer settings from the config
-layers = input_data.from_disk("./prep")  # t -> layers, daily files
-layers = input_data.from_url(url)  # t -> layers, with retries and checks
-layers = input_data.stored(layers, "./prep")  # passes them on, and writes each day
-
-sim = Simulation(layers, config)  # interpolation in time stays inside
-for output in sim.run():  # one dataset per output time
-    output_data.to_disk(output, config)
-```
-
-`raw_data` is the only place that knows the datasets: a dict from the name in the
-config to the module, then `check_columns(fix(fetch(t)))`. The five workflows:
-
-| | workflow | code |
-|---|---|---|
-| 1 | preprocess, then track | `input_data.to_disk(integrate(raw), folder, dates)`, then `Simulation(input_data.from_disk(folder))` |
-| 2 | on the fly | `Simulation(integrate(raw))`; with `--store-intermediate-data`, `Simulation(stored(integrate(raw), folder))` |
-| 3 | remote raw | as 1 or 2, with `raw_data("arco-era5", ...)` or a URL as location |
-| 4 | shared, stored | `Simulation(stored(input_data.from_url(url), folder))`, next time `from_disk(folder)` |
-| 5 | shared, streamed | `Simulation(input_data.from_url(url))` |
-
-And UKESM: a module with the `fetch` of `cmip7/fetch.py` (per time instead of a
-download) and the `fix` of `ukesm_adapter.py` (`dp` from hybrid heights, winds, daily
-fluxes). No monkeypatching.
+Only data, no simulation steps. A **store** is one kind of thing, whoever made it: a
+folder or a URL with forcing data, which says in its attributes how it was made. So
+reading one doesn't care whether we made it here, or someone shared it.
 
 ```mermaid
 flowchart LR
-    subgraph ds[a dataset module]
+    raw[(raw data: files, ARCO, ESGF)] --> fetch
+    subgraph dataset[a dataset module]
         fetch --> fix
     end
-    fix --> check[check_columns]
-    check --> integrate --> stored
-    from_disk --> interp
-    from_url --> interp
-    integrate --> interp
-    stored --> interp
-    interp[interpolate in time, face fluxes] --> step[Simulation.step] --> core[core.step]
-    run[Simulation.run] --> step
-    run --> to_disk[output_data.to_disk]
+    fix --> integrate
+    integrate --> forcing{{forcing data}}
+    store[(forcing store: folder or URL)] --> open --> forcing
+    forcing -. "if store is set" .-> save --> store
+    forcing --> sim[Simulation]
+    sim --> output[(output store)]
 ```
 
-**Storing.** No read-through cache (`Kept` in `ARCHITECTURE.md`): it can mix files from
-different settings, and half-written days. Instead the folder is named by the user,
-the files keep the dataset, location, layer settings and version in their attributes,
-and `from_disk` compares them with the config: a warning, or an error you can switch
-off.
+In code, everything on the left is a function of time that gives a dataset:
 
-**Face fluxes.** The contract allows the winds at the east and south faces
-(`u_east`, `v_south`); `integrate` then multiplies them with the moisture averaged to
-the faces, and skips averaging the wind. Coded together with the UKESM reader.
+```python
+# a dataset module (wam2layers/datasets/era5.py): fetch and fix
+def fetch(time, location, settings) -> xr.Dataset: ...  # where and how it is stored
+def fix(native, settings) -> xr.Dataset: ...  # what the numbers mean
 
-**Layer boundaries from a moisture profile.** A separate function and command that reads
-raw data for a sample of times and prints `layer_boundaries` for the config.
 
-**Config and CLI.**
+# ARCO-ERA5 (datasets/arco_era5.py) has its own fetch, and imports fix from era5
+
+forcing_data = integrate(raw_data("era5", template, config), config)  # on the fly
+forcing_data = open_store("./forcing/eiffel")  # a folder, or a URL
+forcing_data = save(forcing_data, "./forcing/eiffel")  # passes it on, keeps a copy
+
+sim = Simulation(forcing_data, config)
+```
+
+`save` keeps each day it passes on, and gives a day from the store instead if it is
+there already (unless `overwrite`). That is the cache that worried me in the first
+version; it is safe if the store documents itself (below), and if each day is written
+to a temporary file that is renamed when complete, so a store never has half days.
+Tracking backward collects a day before writing it.
+
+## The config and the CLI
+
+Two settings for the forcing data, as you suggested, plus an explicit source, so that
+nothing depends on whether a path is given:
 
 ```yaml
 raw_data:
-  dataset: era5        # era5, arco-era5, cmip6, ukesm: which fetch and fix
-  location: ./ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc  # or a URL
-input_data: ./preprocessed  # folder or URL; leave out to integrate on the fly
+  dataset: era5          # era5, arco-era5, cmip6, ukesm: which fetch and fix
+  location: ./ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
+
+forcing_data:
+  source: raw_data       # or the folder or URL of a forcing store
+  store: ./forcing/eiffel  # optional: keep a copy here, and use it next time
+  overwrite: false       # make the copy again, even where it exists
+
+output_data: ./output/eiffel
 ```
 
 ```
-wam2layers preprocess config.yaml   # raw_data -> input_data (a folder)
-wam2layers track config.yaml        # input_data if given, otherwise raw_data on the fly
-wam2layers track config.yaml --store-intermediate-data ./layers
-wam2layers download example-input-eiffel  # example cases, as now
+wam2layers preprocess config.yaml   # fill the store, without tracking
+wam2layers track config.yaml        # track; uses the store where it has the data
+wam2layers download example-input-eiffel
 ```
 
-`preprocessed_data_folder`, `filename_template` and `preprocess era5` keep working, with
-a deprecation warning, so the change can go upstream later. `download-preprocessed`
-goes: it is workflow 4.
+The five workflows from your comment then need no other settings:
 
-## Alternatives I considered
+| | workflow | `source` | `store` |
+|---|---|---|---|
+| 1 | preprocess, then track | `raw_data` | a folder; `preprocess`, then `track` |
+| 2 | on the fly | `raw_data` | none |
+| 3 | remote raw data | `raw_data`, with a URL or ARCO as `location` | either |
+| 4 | shared, kept | the URL of a store | a folder |
+| 5 | shared, streamed | the URL of a store | none |
 
-- **A lazy xarray dataset as the joint** (`open_mfdataset`, and dask for on the fly).
-  Nice for notebooks, but on the fly would need a dask graph over several lazy sources,
-  which is slow and hard to debug. The model reads one time at a time, often
-  backward; a function of time fits that exactly.
-- **Classes for the formats** (`InputData.from_disk` as a classmethod). Possible, but
-  each class would only hold one method that gives a function. Plain functions in a
-  module `input_data` read the same way: `input_data.from_disk(folder)`.
-- **The minimum**: only `Simulation(layers, config)` and `integrate` as a function,
-  and the readers as they are. That gives workflows 1, 2 and 5, and the GUI. The
-  `fetch`/`fix` split costs moving code in four readers. I'd still do it, because it
-  removes the ARCO duplicate and makes UKESM a plugin, but the order below puts the
-  minimum first, so we can stop there.
+One config serves preprocessing and tracking: no editing the config between them, and
+one date range (preprocessing covers the tracking dates). `download-preprocessed` goes.
+
+## Self-documenting stores
+
+- **A forcing store** keeps in its attributes: the `raw_data` and layer settings (number
+  of layers, boundaries, `face_fluxes`), the version of WAM2layers, and where the raw
+  data came from (`source` and `history`, as now). Opening it checks these against the
+  config: a mismatch is an error, which `overwrite: true` resolves by making it again,
+  and which you can turn into a warning (as other checks that users may overrule).
+- **The output** already keeps the whole config (`WAM2Layers_config`). With a
+  `Config.from_output(path)` you can run it again, or continue it.
+
+## Formats: Zarr, and maybe STAC
+
+What has become common practice for cloud-optimised data, and what I'd take from it:
+
+- **Zarr v3, one store per run**, for the forcing store and the output, instead of a
+  netCDF file per day. It can be read while the model runs (round 2). The two problems
+  we found then have answers: many small files (106 instead of 4) are what Zarr v3
+  sharding is for (many chunks in one file), and time decreasing when tracking backward
+  goes away if the time axis is created in advance (all output times are known) and
+  each output is written into its place (`to_zarr(region=...)`).
+- **Chunks of one time** (whole maps): the model reads and writes one time at a time.
+  Analyses of time series at one point would prefer other chunks; leave that to
+  rechunking afterwards.
+- **CF conventions** for names, units and coordinates, as now, so any tool can read it.
+- **STAC** only for sharing: a small JSON item next to a store (its region, period,
+  dataset and settings, with the datacube extension) makes it findable in a catalog,
+  e.g. on 4TU or Zenodo. Not needed to run the model, so later.
+- **netCDF stays readable**: the published preprocessed data on 4TU (OPeNDAP) is daily
+  netCDF, so `open_store` reads both.
+
+I haven't tried sharding and region writes with our data yet: that is a short
+experiment before deciding.
+
+## The vertical flux with N layers
+
+Written out in `docs/theory.md` ("The vertical flux with any number of layers"), and
+checked: equations 20, 21, 23 and 24 of the paper, with the layers from the bottom up,
+give the flux through the top of layer m as the sum over the layers below it of the
+residual minus the error. With two layers that is equation 25. `calculate_fz` is exactly
+that (a cumulative sum); a check with four random layers closes the balance, with
+errors in proportion to the moisture at the end of the step, as in the code.
+
+Two things I found on the way:
+- The equations leave open which moisture divides the rain and the error. The code
+  uses the moisture halfway for the rain (the rain is taken halfway), and at the end for
+  the error (equation 20 has the error at t + 1). Both as in v3; now written down.
+- **The limit is stricter than needed**: it divides by 1 + kvf for both layers, but the
+  layer the net flux goes to only loses kvf |F| dt (mixing). An exact limit per side
+  would allow 4/3 more there (kvf = 3), but it changes results. This also answers the
+  TODO in the code ("why not just the upstream bucket?"): because mixing also takes
+  from the other layer. The TODO now points to the docs.
 
 ## Order
 
-1. You review this.
-2. `Simulation(layers, config)`: reading and writing go out, `run` gives output back,
-   snapshots for stepping back. No change in results. Then the agent starts on B1 to
-   B3, on this interface.
-3. `input_data.from_disk` and `from_url` apart (now one `load_day`), interpolation
-   separate from reading.
-4. `integrate` on the fly, tested against preprocess-then-track with `assert_equal`.
-5. `fetch` and `fix` for ERA5, ARCO and CMIP6, with UKESM as the test of the design.
-6. `stored` and `to_disk`; `preprocess` becomes a loop; config keys and CLI as above.
-7. Module moves, `solvers/`. After each step, the generated call graphs show the result.
-8. Later, with a real UKESM reader: winds at the faces.
-
-From the other items, I'd keep the examples page in an agent alongside, and move the
-CMIP7 research and the scan for often-studied events to the next round.
+1. Done: `Simulation(forcing_data, config)`, `run` gives the output back,
+   `workflows.track` does the reading and writing.
+2. `integrate` on the fly, tested against preprocess-then-track with `assert_equal`
+   (both rounded to float32).
+3. `fetch` and `fix` for ERA5, ARCO-ERA5 and CMIP6; UKESM as the test of the design.
+4. `open_store` and `save`, the self-documenting attributes, the new config and CLI.
+5. The Zarr experiment (sharding, region writes); then Zarr for stores and output.
+6. Module moves, `solvers/`; regenerate the call graphs after each step.
+7. Later, with a real UKESM reader: winds at the faces.
 
 ## Questions for Peter
 
-1. Is the line between `fetch` (where and how it is stored) and `fix` (what the
-   numbers mean) where you want it?
-2. "Input data" or "layered data" for the preprocessed format?
-3. Can I change `Simulation` (step 2) before you have seen the call graphs of the data
-   side? It is independent of them, and unblocks the GUI.
-4. Where is your N-layer derivation of the vertical flux? Without it I can only write
-   down the maths of the code, for you to compare.
-5. Is this refactor meant to go upstream eventually? Then I keep the old config keys
-   and CLI working (as above); otherwise it can be simpler.
-6. Agree to move the CMIP7 research and the literature scan to the next round?
+1. `source: raw_data` as an explicit keyword next to a folder or URL: clear enough?
+2. A store whose attributes don't match the config: an error (my proposal), or make it
+   again without asking?
+3. Zarr for the forcing store too, or only for the output?
+4. The exact limit per side on the vertical flux: try it, knowing it changes results?
