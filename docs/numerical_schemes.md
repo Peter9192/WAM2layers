@@ -231,10 +231,11 @@ mc, and the difference.
 ![Tracked evaporation for the Eiffel example with upwind and mc, and the
 difference](_static/schemes_eiffel.png)
 
-The patterns look alike, and the totals differ by about 1%. The difference map shows
-how: with mc, more of the evaporation lies along the main paths of transport, to the
-south and south-west, and less in a wide area around them and near the region itself.
-Upwind smears the sources out over a larger area. Over the whole domain, 4 to 5% of the
+The patterns look alike, and the totals differ by about 1%. Both show the typical comma
+shape: from the region, the sources first extend towards the east, and then curve
+towards the south-west, over France to Spain. The difference map shows how the schemes
+differ: with mc, more of the evaporation lies along this path, and less in a wide area
+around it and near the region itself. Upwind smears the sources out over a larger area. Over the whole domain, 4 to 5% of the
 tracked evaporation ends up in another place. This figure is not made when the
 documentation is built, because the input data is too large; the script is in the
 repository (`trailblaze/schemes_eiffel.py`).
@@ -302,8 +303,10 @@ account. Upwind still does both directions at once, as it always did.
 
 ## Costs and limitations
 
-- The calculation of the transport takes about twice as long as with upwind. For the
-  Eiffel example, the whole run took about 30% longer.
+- All limiters cost about the same: the calculation of the transport takes about twice
+  as long as with upwind. For the Eiffel example, the whole run took 35 s with upwind,
+  and 45 to 48 s with a limiter (minmod 45, van_leer 45, mc 46, superbee 48), so 30 to
+  40% longer.
 - In a test case of two weeks (the Eiffel example), 4 to 5% of the tracked evaporation
   ended up in another place than with upwind. That is more than the effect of the
   timestep, and shows that the numerical scheme is worth checking.
@@ -312,5 +315,56 @@ account. Upwind still does both directions at once, as it always did.
   they were negligible.
 - Only the horizontal transport changes. The exchange between the layers still uses the
   upwind scheme.
-- Smearing out also happens physically, through differences in wind that the grid does
-  not resolve. Less numerical diffusion is not automatically a more realistic result.
+- Only advection is modelled, see below.
+
+## Numerical and physical diffusion
+
+WAM2layers assumes that all relevant transport is advection: the moisture moves with the
+wind on the grid. In the real atmosphere, moisture is also mixed by motions that the grid
+does not resolve: turbulence, and mesoscale motions such as convection and gravity waves.
+Is that physical diffusion large compared with the numerical diffusion of the scheme?
+
+A rule of thumb compares the two diffusion coefficients. Upwind behaves like diffusion
+with a coefficient of about $u \Delta x / 2$ (see the
+[other page](./numerical_diffusion.md)). For a wind of 10 m/s:
+
+| grid | numerical diffusion (m²/s) | ratio to 50 m²/s | spread after one day |
+|---|---|---|---|
+| 1° (111 km) | 600 000 | 10 000 | 300 km |
+| 0.25° (28 km) | 140 000 | 3 000 | 150 km |
+| 0.1° (11 km) | 60 000 | 1 000 | 100 km |
+| 3 km | 15 000 | 300 | 50 km |
+| 1 km | 5 000 | 100 | 30 km |
+
+The spread is one standard deviation, $\sqrt{2 D t}$, and slightly overestimated because
+it leaves out the factor $1 - C$. For the physical part, the Lagrangian model FLEXPART uses
+a horizontal diffusivity of 50 m²/s for turbulence in the free troposphere (Stohl et al.,
+2005, section 4.4), which spreads moisture by about 3 km in a day. It adds the effect of
+unresolved mesoscale motions separately, scaled with how much the wind varies between
+grid points (section 4.5), so that part becomes smaller as the grid becomes finer.
+
+So at the resolutions WAM2layers is used at, numerical diffusion is much larger than
+turbulent diffusion, by a factor of 100 or more even at 1 km. The limiters reduce it, but
+it stays the largest source of horizontal mixing. Turbulent mixing in the horizontal
+would only matter at grid sizes of tens of metres.
+
+Mixing that is not resolved does matter in other ways. Mesoscale motions, in particular
+convection, spread moisture more than turbulence does, and a coarse grid misses them;
+numerical diffusion then partly stands in for them, by accident rather than by design.
+At higher resolution, the grid resolves more of these motions, but the two-layer
+assumptions (well-mixed layers, a vertical flux that closes the balance) and hourly input
+become the weaker points. Li et al. (2024) compared WAM2layers with FLEXPART over the
+Tibetan Plateau, and recommend input with a high resolution in time rather than in space.
+
+So less numerical diffusion is not automatically a more realistic result, but a scheme
+with less of it makes the result depend less on the grid.
+
+References:
+
+- Stohl, A., Forster, C., Frank, A., Seibert, P., and Wotawa, G.: Technical note: The
+  Lagrangian particle dispersion model FLEXPART version 6.2, Atmos. Chem. Phys., 5,
+  2461–2474, https://doi.org/10.5194/acp-5-2461-2005, 2005.
+- Li, Y., Wang, C., Tang, Q., Yao, S., Sun, B., Peng, H., and Xiao, S.: Unraveling the
+  discrepancies between Eulerian and Lagrangian moisture tracking models in monsoon- and
+  westerly-dominated basins of the Tibetan Plateau, Atmos. Chem. Phys., 24, 10741–10758,
+  https://doi.org/10.5194/acp-24-10741-2024, 2024.
