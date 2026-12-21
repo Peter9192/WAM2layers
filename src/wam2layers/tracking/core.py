@@ -75,18 +75,26 @@ def upwind(fx, fy, s):
     return np.where(fx > 0, s, east), np.where(fy > 0, south, s)
 
 
-def van_leer(a, b):
-    """Return the harmonic mean of two slopes, or 0 if their signs differ."""
-    ab = a * b
-    return np.where(ab > 0, 2 * ab / np.where(ab > 0, a + b, 1), 0)
+# How much of the Lax-Wendroff correction to use, from the ratio r of the upwind and
+# the downwind difference. All are 0 at a peak or a dip (r <= 0), and 1 where s changes
+# linearly (r = 1). Upwind uses none of it.
+LIMITERS = {
+    "upwind": lambda r: 0 * r,
+    "minmod": lambda r: np.clip(r, 0, 1),
+    "van_leer": lambda r: (r + abs(r)) / (1 + abs(r)),
+    "mc": lambda r: np.maximum(0, np.minimum(np.minimum(2 * r, (1 + r) / 2), 2)),
+    "superbee": lambda r: np.maximum(
+        0, np.maximum(np.minimum(2 * r, 1), np.minimum(r, 2))
+    ),
+}
 
 
-def limited_correction(s, flux, mass, dt, axis):
+def limited_correction(s, flux, mass, dt, axis, limiter):
     """Return what a second-order scheme adds to the upwind value at each face.
 
     Lax-Wendroff adds half the difference between the downwind and the upwind cell,
     times 1 - C, the part that doesn't leave the upwind cell in this step. That makes
-    it second order, but it overshoots where s changes abruptly. The van Leer limiter
+    it second order, but it overshoots where s changes abruptly. A flux limiter
     compares this difference with the one upwind, and reduces the correction where they
     differ, down to 0 at a peak or a dip. So no new extremes appear (TVD).
 
@@ -97,6 +105,7 @@ def limited_correction(s, flux, mass, dt, axis):
         mass: the moisture in each cell, in kg
         dt: timestep in seconds
         axis: -1 for the faces to the east, -2 for the faces to the south
+        limiter: one of LIMITERS
     """
     next_, previous, after_next = (np.roll(s, k, axis) for k in (-1, 1, -2))
     forward = flux > 0
@@ -104,22 +113,23 @@ def limited_correction(s, flux, mass, dt, axis):
     downwind = np.where(forward, next_, s)
     further_upwind = np.where(forward, previous, after_next)
     courant = abs(flux) * dt / np.where(forward, mass, np.roll(mass, -1, axis))
-    slope = van_leer(upwind - further_upwind, downwind - upwind)
-    return 0.5 * np.maximum(1 - courant, 0) * slope
+    difference = downwind - upwind
+    r = (upwind - further_upwind) / np.where(difference == 0, 1, difference)
+    return 0.5 * np.maximum(1 - courant, 0) * LIMITERS[limiter](r) * difference
 
 
 def horizontal_advection(s, fx, fy, scheme="upwind", mass=None, dt=None) -> np.ndarray:
     """Return the net inflow of s into each grid cell.
 
     Through each side flows the flux times the value of s at that side. With the upwind
-    scheme, that is s in the cell it comes from. With "van_leer", a limited correction
-    is added, see limited_correction; this needs the mass and the timestep.
+    scheme, that is s in the cell it comes from. The other schemes add a limited
+    correction, see limited_correction; this needs the mass and the timestep.
 
     Arguments:
         s: array of shape [..., M, N], with latitude decreasing along M
         fx: eastward flux through the east side of each cell, [..., M, N]
         fy: northward flux through the south side of each cell, [..., M, N]
-        scheme: "upwind" or "van_leer"
+        scheme: one of LIMITERS
         mass: the moisture in each cell in kg, [..., M, N]
         dt: timestep in seconds
 
@@ -144,9 +154,9 @@ def horizontal_advection(s, fx, fy, scheme="upwind", mass=None, dt=None) -> np.n
                [0., 0., 0.]])
     """
     sx, sy = upwind(fx, fy, s)
-    if scheme == "van_leer":
-        sx = sx + limited_correction(s, fx, mass, dt, axis=-1)
-        sy = sy + limited_correction(s, -fy, mass, dt, axis=-2)
+    if scheme != "upwind":
+        sx = sx + limited_correction(s, fx, mass, dt, -1, scheme)
+        sy = sy + limited_correction(s, -fy, mass, dt, -2, scheme)
     return -net_outflow(fx * sx, fy * sy)
 
 

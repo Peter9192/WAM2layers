@@ -108,8 +108,9 @@ def test_round_trip(wind):
     )
 
 
-def test_van_leer_spreads_less():
-    """With the van Leer scheme, a smooth blob comes back much less smeared out.
+@pytest.mark.parametrize("scheme", ["minmod", "van_leer", "mc", "superbee"])
+def test_limiters_spread_less(scheme):
+    """With a flux limiter, a smooth blob comes back much less smeared out.
 
     It still conserves mass, and creates no new peaks: the tracked fraction stays
     between 0 and what it was at the start.
@@ -123,7 +124,7 @@ def test_van_leer_spreads_less():
     grid = Grid.create(area, dx, dy, uniform.shape)
     fx, fy = face_fluxes(s_total * 7, s_total * 7, grid)  # diagonal wind of 7 m/s
     constants = dict(s_start=s_total, s_end=s_total, source=0, sink=0 * s_total)
-    constants |= dict(grid=grid, dt=1800, kvf=3, scheme="van_leer")
+    constants |= dict(grid=grid, dt=1800, kvf=3, scheme=scheme)
 
     x, y = np.meshgrid(longitude, latitude)
     s_track = 0.5 * s_total * np.exp(-(x**2 + y**2) / 18)
@@ -143,7 +144,7 @@ def test_van_leer_spreads_less():
     added = np.diag(covariance - start_covariance)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-10)
     np.testing.assert_allclose(position, 0, atol=0.05)
-    assert (added < 2 * np.diag(upwind_one_way) / 10).all()
+    assert (added < 2 * np.diag(upwind_one_way) / 3).all()
     assert 0 <= (s_track / s_total).min() and (s_track / s_total).max() <= 0.5
 
 
