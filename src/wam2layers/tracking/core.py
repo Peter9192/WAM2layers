@@ -445,7 +445,8 @@ def calculate_fz(fx, fy, s0, s1, precip, evap, area, dt, kvf):
     # two layers next to it. A layer between two others can lose moisture through both
     # sides at once, so it offers each side half of what it holds; without that, thin
     # layers with more than two layers went negative (trailblaze/FINDINGS.md, round 4).
-    # TODO why is this not 'just' the upstream bucket?
+    # Not only the layer the net flux comes from: mixing (kvf) also takes from the
+    # other one. See "The limit on the vertical flux" in docs/theory.md.
     sides = np.full((len(s_mean), 1, 1), 2)
     sides[[0, -1]] = 1
     share = s_mean / sides
