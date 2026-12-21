@@ -91,14 +91,12 @@ Everything on the left makes such a function; `Simulation` takes one.
 ```python
 # a dataset: one module, two functions (wam2layers/datasets/era5.py)
 def fetch(time, location, settings) -> xr.Dataset: ...  # its own names, one time
-def fix(
-    native, settings
-) -> xr.Dataset: ...  # the column contract (now input_validation)
+# fix gives the column contract, which input_validation.py checks now
+def fix(native, settings) -> xr.Dataset: ...
 
 
-raw = raw_data(
-    "era5", "./ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc", config
-)
+template = "./ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc"
+raw = raw_data("era5", template, config)
 layers = integrate(raw, config)  # t -> layers, the layer settings from the config
 layers = input_data.from_disk("./prep")  # t -> layers, daily files
 layers = input_data.from_url(url)  # t -> layers, with retries and checks
