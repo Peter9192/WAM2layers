@@ -8,6 +8,7 @@ import xarray as xr
 import yaml
 
 from wam2layers.config import Config
+from wam2layers.tracking import simulation
 from wam2layers.tracking.simulation import Simulation
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
@@ -121,3 +122,13 @@ def test_fixed_timestep(tmp_path, caplog):
     assert "Use a shorter timestep" in caplog.text
     assert "Timesteps were split" not in caplog.text
     assert not np.allclose(fixed, split, rtol=1e-3)
+
+
+def test_max_substeps(tmp_path, monkeypatch, caplog):
+    """Beyond the maximum number of parts, the fluxes are reduced instead."""
+    fixed = track(tmp_path / "fixed", timestep=3600, fixed_timestep=True)
+    monkeypatch.setattr(simulation, "MAX_SUBSTEPS", 1)
+    capped = track(tmp_path / "capped", timestep=3600)
+
+    assert "timesteps needed more than 1 parts" in caplog.text
+    np.testing.assert_allclose(capped, fixed, rtol=1e-5, atol=1e-20)

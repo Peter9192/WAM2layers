@@ -22,6 +22,11 @@ from wam2layers.utils.profiling import Profiler, ProgressTracker
 
 logger = logging.getLogger(__name__)
 
+# Splitting a timestep in more parts costs too much time, and is a sign of a cell that
+# holds little moisture with a large flux through it, e.g. in a thin, dry layer. There,
+# the fluxes are reduced instead, as near the poles (see limit_fluxes).
+MAX_SUBSTEPS = 10
+
 
 class Simulation:
     """A moisture tracking experiment.
@@ -48,6 +53,7 @@ class Simulation:
             self.time, self.end = config.tracking_start_date, config.tracking_end_date
         self.profile = Profiler()
         self.substeps_used = Counter()
+        self.capped = 0  # steps that needed more than MAX_SUBSTEPS
         self.dt = pd.Timedelta(seconds=config.timestep) * (-1 if self.backward else 1)
         self.data = InputData(config)
 
@@ -68,6 +74,12 @@ class Simulation:
             config.tracking_direction,
             config.periodic_boundary,
         )
+        if abs(self.data.coords["latitude"]).max() > 80:
+            logger.warning(
+                "The domain reaches beyond 80 degrees latitude. The grid cells there "
+                "are so narrow that timesteps are not split for them: where moisture "
+                "would move further than one grid cell, the fluxes are reduced instead."
+            )
         logger.info(f"Output will be written to {config.output_folder.absolute()}.")
 
     def run(self):
@@ -80,6 +92,12 @@ class Simulation:
         if split := {n: count for n, count in self.substeps_used.items() if n > 1}:
             parts = ", ".join(f"{count} in {n}" for n, count in sorted(split.items()))
             logger.info(f"Timesteps were split because of strong wind: {parts}.")
+        if self.capped:
+            logger.warning(
+                f"{self.capped} timesteps needed more than {MAX_SUBSTEPS} parts. They "
+                f"were split in {MAX_SUBSTEPS}, and the fluxes were reduced where "
+                "moisture would still move further than one grid cell."
+            )
         logger.info(f"Experiment complete. {self.profile.summary()}")
 
     @property
@@ -95,10 +113,13 @@ class Simulation:
         Where the wind is so strong that moisture would move further than one grid
         cell, the timestep is split into smaller steps, unless the timestep is fixed.
         Near the poles, the grid cells are so narrow that this would take too many
-        steps; there, the fluxes are reduced instead (see limit_fluxes).
+        steps; there, and beyond MAX_SUBSTEPS, the fluxes are reduced instead (see
+        limit_fluxes).
         """
         start, end = self.time, self.time + self.dt
         n = 1 if self.config.fixed_timestep else self.substeps(start, end)
+        self.capped += n > MAX_SUBSTEPS
+        n = min(n, MAX_SUBSTEPS)
         self.substeps_used[n] += 1
         for i in range(n):
             self.time = start + (self.dt * i / n).round("1us")
