@@ -1,5 +1,8 @@
 # Round 5 plan: architecture refactor and control centre in parallel
 
+**Under review:** `REVIEW_NEXT.md` proposes changes to this plan. Wait for Peter's answers
+before starting.
+
 Saved on 21 December 2026, after round 4 (see FINDINGS.md, section 4, and Peter's
 comments on its commits). Nothing started yet. Everything is on branch `trailblaze`
 (draft PR #26). The control centre (round 4, step 5) was not started in round 4.
