@@ -1,7 +1,15 @@
 import numpy as np
 import pytest
 
-from wam2layers.tracking.core import Grid, face_fluxes, move
+from wam2layers.tracking.core import (
+    Forcing,
+    Grid,
+    State,
+    courant_number,
+    face_fluxes,
+    move,
+    step,
+)
 
 
 @pytest.mark.parametrize("n_layers", [2, 5])
@@ -100,3 +108,27 @@ def test_excess_moves_to_layers_with_room():
     np.testing.assert_allclose(new_s_track[:, 2, 2], [10, 10, 10])
     np.testing.assert_allclose(losses, 0)
     np.testing.assert_allclose(gains, 0)
+
+
+def test_empty_layer():
+    """A layer without moisture in some cells gives finite results and no gains.
+
+    One layer per model level can be empty where the humidity was negative (see
+    move_negative_moisture). Its tracked part is 0, its Courant number 0, and the fluxes
+    out of it are stopped.
+    """
+    random = np.random.default_rng(seed=2)
+    shape = (3, 6, 7)
+    s0, s1 = random.uniform(5, 15, size=(2, *shape))
+    s0[1, 2:4, 2:4] = s1[1, 2:4, 2:4] = 0
+    grid = Grid.create(area=1e8, dx=1e4, dy=1e4, shape=shape[1:])
+    fx, fy = face_fluxes(*random.uniform(-1, 1, size=(2, *shape)), grid)
+    forcing = Forcing(s0, s1, fx, fy, np.zeros(shape[1:]), np.zeros(shape[1:]))
+    tagging = np.ones(shape[1:])
+
+    for dt in (600, -600):
+        assert np.isfinite(courant_number(forcing, grid, dt)).all()
+        state = step(State.start(0.5 * s0), forcing, tagging, grid, dt, kvf=3)
+        for field in state:
+            assert np.isfinite(field).all()
+        assert state.gains.max() < 1e-12

@@ -375,8 +375,11 @@ def limit_fluxes(fx, fy, s, area, dt):
         fx, fy: the reduced fluxes
         factor: the factor by which the fluxes out of each cell are reduced; 1 is none
     """
-    available = s * area
-    factor = available / np.maximum(outflow(fx, fy) * dt, available)
+    available = np.maximum(s, 0) * area
+    needed = outflow(fx, fy) * dt
+    factor = np.where(
+        needed > available, available / np.where(needed > 0, needed, 1), 1
+    )
     factor_x, factor_y = upwind(fx, fy, factor)
     return fx * factor_x, fy * factor_y, factor
 
@@ -490,9 +493,10 @@ def courant_number(forcing: Forcing, grid: Grid, dt) -> np.ndarray:
         the Courant number of each grid cell, [L, M, N]
     """
     s_start, sign = (forcing.s1, -1) if dt < 0 else (forcing.s0, 1)
-    return (
-        outflow(sign * forcing.fx, sign * forcing.fy) * abs(dt) / (s_start * grid.area)
-    )
+    mass = s_start * grid.area
+    leaving = outflow(sign * forcing.fx, sign * forcing.fy) * abs(dt)
+    # An empty cell has nothing to move; limit_fluxes stops what would leave it
+    return leaving / np.where(mass > 0, mass, np.inf)
 
 
 def step(
@@ -590,7 +594,8 @@ def move(
         losses: moisture that crossed the boundary or didn't fit in the column, [M, N]
         gains: moisture added to prevent negative values, [M, N]
     """
-    fraction = np.minimum(s_track / s_start, 1.0)
+    # The tracked part of the moisture; an empty layer has nothing tracked
+    fraction = np.minimum(s_track / np.where(s_start > 0, s_start, np.inf), 1.0)
 
     mass = s_start * grid.area
     if scheme == "upwind":
