@@ -51,9 +51,11 @@ We searched the literature in December 2026. The list of studies is in the
 
 ## Walkthroughs
 
-Each walkthrough describes a case, how to set it up, and what was published. The
-configuration files are a starting point. They only contain options that exist in
-WAM2layers; see the [configuration](userguide/config.md) page for what each option
+Each walkthrough describes a case, shows where the moisture came from, summarises what
+was published, and links to a configuration file to start from. The configuration
+files are also in the
+[configs folder](https://github.com/WAM2layers/WAM2layers/tree/main/configs) of the
+repository. See the [configuration](userguide/config.md) page for what each option
 does. Adapt the paths and check the dates before you run them.
 
 Most cases use ERA5 on model levels, as in the [Eiffel example](example-data). There
@@ -71,104 +73,87 @@ mask from a shapefile or from the IPCC regions, see [tagging regions](userguide/
 
 ### Extreme events
 
-#### INSPIRE: Pakistan 2022, eastern Australia 2022 and Scotland 2023
+The first three cases come from INSPIRE, which compared 14 moisture tracking methods
+for three extreme precipitation events
+([Benedict et al., 2026](https://doi.org/10.1175/BAMS-D-25-0057.1)). All groups used
+ERA5 and the same sink regions. For all three events, most moisture came from the
+ocean, and the methods agreed on the patterns but not on the amounts. Compared with the
+other methods, WAM2layers gave the most spread-out sources, with more moisture from far
+away. The authors relate this to how the methods treat evaporation: WAM2layers and
+several others use the evaporation from ERA5 directly.
 
-**The case.** INSPIRE compared 14 moisture tracking methods for three extreme
-precipitation events ([Benedict et al., 2026](https://doi.org/10.1175/BAMS-D-25-0057.1)):
-
-- Pakistan, 10–24 August 2022: monsoon rain of almost 300 mm in 15 days, which caused
-  severe floods.
-- Eastern Australia, 22–28 February 2022: persistent convective rain, with easterly
-  flow from the Coral Sea.
-- Scotland, 6–8 October 2023: an atmospheric river with a quasi-stationary front.
-
-All groups used ERA5 and the same sink regions: boxes on the ERA5 grid. The results
-were summed over IPCC reference regions. The outputs of all methods, the sink masks,
-and the WAM2layers configuration files and logs are on
-[4TU](https://doi.org/10.4121/0fb9c4e7-5596-4fec-9390-6da856bc3ba5). The scripts for
-the analysis and figures are on [Zenodo](https://doi.org/10.5281/zenodo.17242977).
-
-**How to reproduce it.** The WAM2layers runs used hourly ERA5 at 0.25° on 22 model
-levels, for the whole globe, with a timestep of 6 minutes. Tracking went back 35 days
-before the start of the event. This is the configuration for Pakistan, based on the one
-in the 4TU archive:
-
-```yaml
-# Data: hourly ERA5 on model levels, the whole globe
-filename_template: ./ERA5/{year}/{month:02}/ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
-preprocessed_data_folder: ./preprocessed_data
-output_folder: ./output_pakistan
-level_type: model_levels
-levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
-input_frequency: "1h"
-preprocess_start_date: "2022-07-01T00:00"
-preprocess_end_date: "2022-08-25T00:00"
-
-# Tracking
-tracking_direction: backward
-tracking_domain: null  # the whole domain of the preprocessed data
-periodic_boundary: true
-tracking_start_date: "2022-07-06T00:00"  # 35 days before the event
-tracking_end_date: "2022-08-25T00:00"
-timestep: 360
-kvf: 3
-output_frequency: "1D"
-restart: false
-
-# Tagging: the INSPIRE sink region
-tagging_region: [67, 24, 71, 30]
-tagging_start_date: "2022-08-10T00:00"
-tagging_end_date: "2022-08-25T00:00"
-```
-
-For the other two cases, change these options:
-
-| | Australia | Scotland |
-|---|---|---|
-| `tagging_region` | `[149, -32, 158, -22]` | `[-8, 52, -1, 60]` |
-| `tagging_start_date` | `"2022-02-22T00:00"` | `"2023-10-06T00:00"` |
-| `tagging_end_date` | `"2022-03-01T00:00"` | `"2023-10-09T00:00"` |
-| `tracking_start_date` | `"2022-01-18T00:00"` | `"2023-09-01T00:00"` |
-| `tracking_end_date` | `"2022-03-01T00:00"` | `"2023-10-09T00:00"` |
-| `preprocess_start_date` | `"2022-01-01T00:00"` | `"2023-09-01T00:00"` |
-| `preprocess_end_date` | `"2022-03-01T00:00"` | `"2023-10-09T00:00"` |
-
-The boxes are the cell centres of the INSPIRE masks. The tagging region includes the
-cells on its edges, so the box gives the same cells as the mask. A global run at 0.25°
-takes a while: the Pakistan run in the archive took about 50 minutes on the authors'
-computer. To try the setup
+The WAM2layers runs used hourly ERA5 at 0.25° on 22 model levels, for the whole globe,
+with a timestep of 6 minutes, and tracked back 35 days from the start of each event.
+The outputs of all methods, the sink masks, and the WAM2layers configuration files and
+logs are on [4TU](https://doi.org/10.4121/0fb9c4e7-5596-4fec-9390-6da856bc3ba5). The
+maps below are made from that output, with
+{download}`a script <examples/inspire_maps.py>`
+that reads only what it needs from the archive. A global run at 0.25° takes a while:
+the Pakistan run took about 50 minutes on the authors' computer. To try the setup
 first, use the 0.5° data with `download-from-config`.
 
-**Published results.** For all three events, most moisture came from the ocean. For
-Pakistan, the main source was the Indian Ocean, with moisture carried across the
-equator by the Somali jet. There were also sources in Pakistan itself and south of the
-Himalayas. For Australia, most moisture came from the Coral Sea and the Pacific. For
-Scotland, the main sources were between the Canary Islands and the Azores.
+#### Pakistan, August 2022
 
-The methods agreed on the patterns, but not on the amounts. For Pakistan, the
-recycling ratio (the part of the rain that evaporated in the sink region itself) ranged
-from 2% to 20% between methods. The methods agreed best for Australia and least for
-Scotland. Compared with the other methods, WAM2layers gave the most spread-out sources,
-with more moisture from far away and from outside the IPCC regions. In a principal
-component analysis, WAM2layers grouped with 2LDRM, UTrack, BTrIMS and HAMSTER. The
-authors relate this to how the methods treat evaporation: these methods use the
-evaporation from ERA5 directly, or correct towards it.
+**The case.** From 10 to 24 August 2022, monsoon rain of almost 300 mm in 15 days fell
+over southern Pakistan, and caused severe floods.
 
-WAM2layers tagged 239.6, 133.2 and 24.9 mm of precipitation (area-weighted sums) for
-Pakistan, Australia and Scotland, and found sources for 233.9, 130.9 and 23.8 mm. The
-log of the Pakistan run shows that after 35 days, 97.6% of the tagged moisture was
-traced to evaporation, 2.0% was still in the atmosphere, and 0.4% had crossed the
-domain boundary.
+```{figure} examples/inspire_pakistan.png
+:alt: Map of the moisture sources of the rain in Pakistan, August 2022
 
-**Other studies of the same events.** Yuan et al.
-([2023](https://doi.org/10.1016/j.accre.2023.11.016)) compared the Pakistan floods of
-2022 and 2010 with a moisture tracking model. They found more moisture from the
-southern Indian Ocean and the northern Indian continent in 2022. For 2010, Martius et
-al. ([2013](https://doi.org/10.1002/qj.2082)) found with trajectories that 60–90% of
-the moisture was taken up from land along the monsoon pathway. For eastern Australia,
-Holgate et al. ([2020](https://doi.org/10.1175/JCLI-D-19-0926.1)) give a climatology of
-moisture sources and recycling from Lagrangian back trajectories. The weather of the
-Scotland event is described by Graham et al. ([2023](https://doi.org/10.1002/wea.4501)).
+Where the rain in the red box evaporated, summed over the 35 days of tracking.
+```
+
+**Where the moisture came from.** The main source was the Indian Ocean, with moisture
+carried across the equator by the Somali jet, and the Arabian Sea. There were also
+sources in Pakistan itself and south of the Himalayas. WAM2layers found the sources of
+98% of the rain; the rest was still in the atmosphere after 35 days, or had left the
+domain. Between the INSPIRE methods, the part of the rain that evaporated in the sink
+region itself ranged from 2% to 20%. Yuan et al.
+([2023](https://doi.org/10.1016/j.accre.2023.11.016)) compared these floods with those
+of 2010, and found more moisture from the southern Indian Ocean and the northern Indian
+continent in 2022. For 2010, Martius et al. ([2013](https://doi.org/10.1002/qj.2082))
+found with trajectories that 60–90% of the moisture was taken up from land along the
+monsoon pathway.
+
+**Configuration:** {download}`inspire-pakistan.yaml <../configs/inspire-pakistan.yaml>`.
+
+#### Eastern Australia, February 2022
+
+**The case.** From 22 to 28 February 2022, persistent convective rain fell over eastern
+Australia, with easterly flow from the Coral Sea.
+
+```{figure} examples/inspire_australia.png
+:alt: Map of the moisture sources of the rain in eastern Australia, February 2022
+
+Where the rain in the red box evaporated, summed over the 35 days of tracking.
+```
+
+**Where the moisture came from.** Most moisture came from the Coral Sea and the
+Pacific. WAM2layers found the sources of 98% of the rain. Of the three events, the
+INSPIRE methods agreed best on this one. Holgate et
+al. ([2020](https://doi.org/10.1175/JCLI-D-19-0926.1)) give a climatology of moisture
+sources and recycling for Australia from Lagrangian back trajectories, to compare with.
+
+**Configuration:** {download}`inspire-australia.yaml <../configs/inspire-australia.yaml>`.
+
+#### Scotland, October 2023
+
+**The case.** From 6 to 8 October 2023, an atmospheric river with a quasi-stationary
+front brought heavy rain to Scotland. Graham et al.
+([2023](https://doi.org/10.1002/wea.4501)) describe the weather of the event.
+
+```{figure} examples/inspire_scotland.png
+:alt: Map of the moisture sources of the rain in Scotland, October 2023
+
+Where the rain in the red box evaporated, summed over the 35 days of tracking.
+```
+
+**Where the moisture came from.** The main sources were over the Atlantic, between the
+Canary Islands and the Azores, and some of it evaporated near Scotland itself.
+WAM2layers found the sources of 96% of the rain. Of the three events, the INSPIRE
+methods agreed least on this one.
+
+**Configuration:** {download}`inspire-scotland.yaml <../configs/inspire-scotland.yaml>`.
 
 #### Western Europe, July 2021
 
@@ -185,48 +170,34 @@ real comparison, use a larger domain. Fohrmann et al.
 with WAM2layers v3 on ICON simulations, regridded to 0.15°. They used a domain from
 80°W to 60°E and 25°N to 65°N, and tracked back to 1 July. The North Atlantic and
 central Europe were the largest sources. Their output is on
-[Zenodo](https://doi.org/10.5281/zenodo.19818501).
-
-**Other studies of the same event.** Insua-Costa et al.
-([2022](https://doi.org/10.1088/1748-9326/ac6f6b)) used tracers in WRF. They found that
-more than half of the water came from vegetation, and that North American forests
+[Zenodo](https://doi.org/10.5281/zenodo.19818501). With other methods, Insua-Costa et
+al. ([2022](https://doi.org/10.1088/1748-9326/ac6f6b)) used tracers in WRF. They found
+that more than half of the water came from vegetation, and that North American forests
 supplied more than the nearby seas. Staal and Koren
 ([2023](https://doi.org/10.1088/1748-9326/acc260)) replied that the contribution of
 North American land was below average for the time of year, and that the unusual part
 of the moisture came mainly from European land.
 
+**Configuration:** the example case, `wam2layers download example-input-eiffel`.
+
 #### Storm Daniel, September 2023
 
 **The case.** Storm Daniel brought more than 700 mm of rain in 18 hours to Greece, and
-then became a tropical-like cyclone that hit Libya. Argüeso et al.
+then became a tropical-like cyclone that hit Libya.
+
+**Published results.** Argüeso et al.
 ([2024](https://doi.org/10.1038/s41612-024-00872-2)) studied the role of the warm
-Mediterranean with WRF, and tracked the moisture with WAM2layers v3.0.0 on ERA5.
+Mediterranean with WRF, and tracked the moisture with WAM2layers v3.0.0 on ERA5, in two
+backward runs, one for each phase. For Greece, 84% of the rain was traced back to its
+sources; 36% came from the sea within the domain of their WRF runs, and 56% from all
+oceans. For Libya, 91% was traced; 59% came from the sea within the WRF domain, and 74%
+from all oceans. Flaounas et al. ([2025](https://doi.org/10.5194/wcd-6-1515-2025))
+describe the dynamics and impacts of the storm.
 
-**How to reproduce it.** Make two backward runs, one for each phase. The paper's focus
-regions are 37–41°N, 20–25°E (Greece) and 30–34°N, 20–25°E (Libya); the tagging regions
-of the tracking are drawn in their Fig. 5. Change these options in the Pakistan
-configuration above:
-
-```yaml
-output_folder: ./output_daniel_greece
-preprocess_start_date: "2023-08-22T00:00"
-preprocess_end_date: "2023-09-12T00:00"
-tracking_start_date: "2023-08-22T00:00"
-tracking_end_date: "2023-09-09T00:00"
-tagging_region: [20, 37, 25, 41]
-tagging_start_date: "2023-09-03T00:00"
-tagging_end_date: "2023-09-09T00:00"
-```
-
-For Libya, use `tagging_region: [20, 30, 25, 34]`, tag from 7 to 12 September, and set
-`tracking_end_date: "2023-09-12T00:00"`.
-
-**Published results.** For Greece, 84% of the rain was traced back to its sources;
-36% came from the sea within the domain of their WRF runs, and 56% from all oceans. For
-Libya, 91% was traced; 59% came from the sea within the WRF domain, and 74% from all
-oceans. Flaounas et al.
-([2025](https://doi.org/10.5194/wcd-6-1515-2025)) describe the dynamics and impacts
-of the storm.
+**Configuration:** {download}`storm-daniel-greece.yaml <../configs/storm-daniel-greece.yaml>`
+and {download}`storm-daniel-libya.yaml <../configs/storm-daniel-libya.yaml>`. The
+boxes are the paper's focus regions; the tagging regions of their tracking are only
+drawn in their Fig. 5.
 
 ### Climatologies
 
@@ -237,46 +208,34 @@ itself, and much of the Amazon's evaporation rains out downwind, for example ove
 La Plata basin. This makes the region sensitive to deforestation. It is one of the most
 studied regions in moisture tracking. The Congo rainforest makes a good partner case.
 
-**How to reproduce it.** Two runs answer two questions. A backward run tags the rain
-over the Amazon: how much of it evaporated over the Amazon (precipitation recycling)?
-A forward run tags the evaporation: how much of it rains out over the Amazon again
-(evaporation recycling)? This configuration uses the 0.5° data and a basin shapefile
-that you provide:
+**Published results.** Bakels et al. ([2026](https://doi.org/10.1029/2025WR043039))
+analysed 1980–2023. On average, 21% of the rain in the Amazon rainforest and 24% in the
+Congo rainforest came from the rainforest itself. Of the rainforest evaporation, 41%
+(Amazon) and 32% (Congo) rained out over the rainforest again. In the dry season,
+the first number goes up a little and the second goes down. Zemp et al.
+([2014](https://doi.org/10.5194/acp-14-13337-2014)) used WAM-2layers to build a network
+of moisture flows between all cells in South America. In the wet season, 18–23% of the
+rain over the La Plata basin came directly from the Amazon, and 24–29% when moisture
+that rained and evaporated again on the way is included. AguaTrack-ARCO-SA ([Hung et
+al., 2026](https://doi.org/10.5194/essd-2026-547), preprint) gives the sources of the
+rain on every land cell in South America for 1990–2019, made with WAM2layers v3 on
+ERA5 at 0.25°. With other methods, Drumond et al.
+([2014](https://doi.org/10.5194/hess-18-2577-2014)) used FLEXPART for 1979–2012; the
+tropical Atlantic was the main source for the Amazon. Dominguez et al.
+([2022](https://doi.org/10.1029/2021JD035259)) used tracers in WRF, and note that
+earlier estimates put the recycling in the Amazon at 25–35%. For the Congo, Dyer et al.
+([2017](https://doi.org/10.1002/2016JD026240)) found a recycling ratio of about 25%
+with tracers in CESM. Numbers from different studies depend on how the region is drawn,
+and on the period.
 
-```yaml
-preprocessed_data_folder: ./preprocessed_data
-output_folder: ./output_amazon_backward
-tracking_direction: backward
-
-# Preprocessing: not used with the 0.5° data, but these options cannot be left out
-filename_template: ./ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
-preprocess_start_date: "2018-12-01T00:00"
-preprocess_end_date: "2020-01-01T00:00"
-level_type: model_levels
-levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
-
-# Tracking
-tracking_domain: null
-periodic_boundary: true
-tracking_start_date: "2018-12-01T00:00"  # one month before tagging starts
-tracking_end_date: "2020-01-01T00:00"
-input_frequency: "1h"
-timestep: 600
-kvf: 3
-output_frequency: "1D"
-restart: false
-
-# Tagging: all rain over the Amazon basin in 2019
-tagging_region: ./amazon_basin.shp
-tagging_start_date: "2019-01-01T00:00"
-tagging_end_date: "2020-01-01T00:00"
-```
-
-For the forward run, set `tracking_direction: forward`, and track from the start of
-tagging until a month after its end (`tracking_start_date: "2019-01-01T00:00"`,
-`tracking_end_date: "2020-02-01T00:00"`). A year of global data is a large download,
-so you may want to try a month first. Then compute the recycling ratio from the
-output. The tagging region must be on the same grid as the output; see
+**Configuration:** two runs answer two questions. A backward run tags the rain over the
+Amazon: how much of it evaporated over the Amazon (precipitation recycling)? A forward
+run tags the evaporation: how much of it rains out over the Amazon again (evaporation
+recycling)? {download}`amazon-backward.yaml <../configs/amazon-backward.yaml>` and
+{download}`amazon-forward.yaml <../configs/amazon-forward.yaml>` use the 0.5° data and
+a basin shapefile that you provide. A year of global data is a large download, so you
+may want to try a month first. Then compute the recycling ratio from the output. The
+tagging region must be on the same grid as the output; see
 [tagging regions](userguide/regions.md) for how to make it.
 
 ```python
@@ -296,28 +255,6 @@ print("precipitation recycling ratio:", float((tracked * mask).sum() / tagged.su
 # tagged = ds.tagged_evap.sum("time") * area
 ```
 
-**Published results.** Bakels et al. ([2026](https://doi.org/10.1029/2025WR043039))
-analysed 1980–2023. On average, 21% of the rain in the Amazon rainforest and 24% in the
-Congo rainforest came from the rainforest itself. Of the rainforest evaporation, 41%
-(Amazon) and 32% (Congo) rained out over the rainforest again. In the dry season,
-the first number goes up a little and the second goes down. Zemp et al.
-([2014](https://doi.org/10.5194/acp-14-13337-2014)) used WAM-2layers to build a network
-of moisture flows between all cells in South America. In the wet season, 18–23% of the
-rain over the La Plata basin came directly from the Amazon, and 24–29% when moisture
-that rained and evaporated again on the way is included. AguaTrack-ARCO-SA ([Hung et
-al., 2026](https://doi.org/10.5194/essd-2026-547), preprint) gives the sources of the
-rain on every land cell in South America for 1990–2019, made with WAM2layers v3 on
-ERA5 at 0.25°.
-
-**Other studies of the same region.** Drumond et al.
-([2014](https://doi.org/10.5194/hess-18-2577-2014)) used FLEXPART for 1979–2012; the
-tropical Atlantic was the main source for the Amazon. Dominguez et al.
-([2022](https://doi.org/10.1029/2021JD035259)) used tracers in WRF, and note that
-earlier estimates put the recycling in the Amazon at 25–35%. For the Congo, Dyer et al.
-([2017](https://doi.org/10.1002/2016JD026240)) found a recycling ratio of about 25%
-with tracers in CESM. Numbers from different studies depend on how the region is drawn,
-and on the period.
-
 ### Moisture recycling
 
 #### Tibetan Plateau
@@ -328,24 +265,6 @@ itself. Li et al. ([2024](https://doi.org/10.5194/acp-24-10741-2024)) compared
 WAM2layers with FLEXPART-WaterSip for July 2022 in two basins: the Yarlung Zangbo basin
 (monsoon) and the upper Tarim basin (westerlies).
 
-**How to reproduce it.** Tag the rain in July 2022 and track back to 1 June. Li et al.
-used a domain from 40°W to 140°E and 30°S to 80°N, and ERA5 at 1° and 3 hours, with
-tests at 0.25° and 1 hour. The outlines of the basins are in their supplement. Change
-these options in the Amazon configuration above:
-
-```yaml
-output_folder: ./output_yarlung_zangbo
-preprocess_start_date: "2022-06-01T00:00"
-preprocess_end_date: "2022-08-01T00:00"
-tracking_domain: [-40, -30, 140, 75]  # Li et al. went to 80°N; the 0.5° data stop at 75°N
-periodic_boundary: false  # the domain does not go around the globe
-tracking_start_date: "2022-06-01T00:00"
-tracking_end_date: "2022-08-01T00:00"
-tagging_region: ./yarlung_zangbo.shp
-tagging_start_date: "2022-07-01T00:00"
-tagging_end_date: "2022-08-01T00:00"
-```
-
 **Published results.** Both models found local recycling and the monsoon regions as
 the main sources for the Yarlung Zangbo basin, and local recycling and the westerlies
 for the upper Tarim basin. With 1° and 3-hourly data, WAM2layers attributed 32% of the
@@ -354,18 +273,22 @@ For the upper Tarim basin this was 28% against 72%. With 0.25° and hourly data,
 WAM2layers numbers went up to 51% and 44%, closer to FLEXPART. The authors recommend
 high-resolution forcing data, and a fine time resolution in particular. The study used
 v3.0.0-beta.5, so a rerun with the current version also shows how later changes affect
-the result. Their output is on [Zenodo](https://doi.org/10.5281/zenodo.12780143).
+the result. Their output is on [Zenodo](https://doi.org/10.5281/zenodo.12780143). Other
+studies: Zhang et al. ([2017](https://doi.org/10.1175/JCLI-D-15-0842.1)) used a
+modified WAM and found that about 18% of the rain in their target region came from
+inside it. Zhang et al. ([2019](https://doi.org/10.1175/JHM-D-18-0094.1)) found that
+the westerlies supply 38.9% of the moisture for the northern plateau, and the monsoon
+regions 51.4% for the southern plateau. With an atmospheric budget of a high-resolution
+analysis, Curio et al. ([2015](https://doi.org/10.5194/esd-6-109-2015)) estimated that
+63% of the moisture for precipitation comes from recycling on the plateau. These
+numbers are not directly comparable, because the regions and definitions differ. A
+recycling ratio grows with the size of the region.
 
-**Other studies of the same region.** Zhang et al.
-([2017](https://doi.org/10.1175/JCLI-D-15-0842.1)) used a modified WAM and found that
-about 18% of the rain in their target region came from inside it. Zhang et al.
-([2019](https://doi.org/10.1175/JHM-D-18-0094.1)) found that the westerlies supply 38.9%
-of the moisture for the northern plateau, and the monsoon regions 51.4% for the southern
-plateau. With an atmospheric budget of a high-resolution analysis, Curio et al.
-([2015](https://doi.org/10.5194/esd-6-109-2015)) estimated that 63% of the moisture for
-precipitation comes from recycling on the plateau. These numbers are not directly
-comparable, because the regions and definitions differ. A recycling ratio grows with
-the size of the region.
+**Configuration:**
+{download}`tibetan-plateau-yarlung-zangbo.yaml <../configs/tibetan-plateau-yarlung-zangbo.yaml>`.
+Li et al. used a domain from 40°W to 140°E and 30°S to 80°N, and ERA5 at 1° and 3
+hours, with tests at 0.25° and 1 hour; the 0.5° data stop at 75°N. The outlines of the
+basins are in their supplement.
 
 (examples-appendix)=
 ## Appendix: published studies that use WAM2layers
