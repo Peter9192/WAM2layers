@@ -12,9 +12,9 @@ tiny = (q < 1e-6).sum([d for d in q.dims if d != lev]) / n
 mass_neg = q.where(q < 0, 0).sum([d for d in q.dims if d != lev])
 mass_all = abs(q).sum([d for d in q.dims if d != lev])
 print(f"{lev:>6} {'q<0':>8} {'q<1e-6':>8} {'neg/|q|':>8} {'min':>10}")
-for l in q[lev].values:
+for level in q[lev].values:
     print(
-        f"{l:6.0f} {float(neg.sel({lev: l})):8.2%} {float(tiny.sel({lev: l})):8.2%} "
-        f"{float(-mass_neg.sel({lev: l}) / mass_all.sel({lev: l})):8.2%} {float(q.sel({lev: l}).min()):10.2e}"
+        f"{level:6.0f} {float(neg.sel({lev: level})):8.2%} {float(tiny.sel({lev: level})):8.2%} "
+        f"{float(-mass_neg.sel({lev: level}) / mass_all.sel({lev: level})):8.2%} {float(q.sel({lev: level}).min()):10.2e}"
     )
 print("total negative fraction of cells:", float((q < 0).mean()))

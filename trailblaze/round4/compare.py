@@ -42,8 +42,8 @@ print(
 )
 print("|---|---|---|---|---|---|---|")
 for name, e in runs.items():
-    g, l, c = from_log(Path(sys.argv[2]).parent / name)
+    gains, losses, calc = from_log(Path(sys.argv[2]).parent / name)
     vs_ref = f"{elsewhere(e, ref):.1%}" if ref is not None else "-"
     print(
-        f"| {name} | {float(e.sum() / two.sum()) - 1:+.1%} | {elsewhere(e, two):.1%} | {vs_ref} | {g}% | {l}% | {c} s |"
+        f"| {name} | {float(e.sum() / two.sum()) - 1:+.1%} | {elsewhere(e, two):.1%} | {vs_ref} | {gains}% | {losses}% | {calc} s |"
     )

@@ -22,8 +22,8 @@ print(
     f"{'level':>5} {'dry':>7} {'isolated':>8} {'ps<900':>7} {'ps all<900':>10} {'median life (h)':>15} {'q median':>9}"
 )
 mountain_all = float((ps < 90000).mean())
-for l in q[lev].values:
-    ql = q.sel({lev: l}).values  # time, lat, lon
+for level in q[lev].values:
+    ql = q.sel({lev: level}).values  # time, lat, lon
     dry = np.zeros(ql.shape, bool)
     for t in range(ql.shape[0]):
         neigh = ndimage.generic_filter(ql[t], np.median, footprint=foot, mode="nearest")
@@ -46,5 +46,5 @@ for l in q[lev].values:
         edges = np.diff(np.concatenate([[0], series, [0]]))
         runs += list(np.nonzero(edges == -1)[0] - np.nonzero(edges == 1)[0])
     print(
-        f"{l:5.0f} {n:7d} {isolated:8.0%} {mountain:7.0%} {mountain_all:10.0%} {np.median(runs):15.0f} {np.median(ql[dry]):9.1e}"
+        f"{level:5.0f} {n:7d} {isolated:8.0%} {mountain:7.0%} {mountain_all:10.0%} {np.median(runs):15.0f} {np.median(ql[dry]):9.1e}"
     )
