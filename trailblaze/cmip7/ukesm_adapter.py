@@ -6,23 +6,32 @@ Replaces wam2layers.preprocessing.cmip.get_input_data with a reader that
 - uses daily-mean pr and hfls for every 6-hourly time of that day.
 Usage: python -I ukesm_adapter.py <data_dir> <config.yaml>
 """
+
 import sys
 from functools import cache
-import numpy as np, xarray as xr
+
+import numpy as np
+import xarray as xr
+
 from wam2layers.preprocessing import cmip, shared
 
 data_dir, config_file = sys.argv[1], sys.argv[2]
 G, RD, LV = 9.80665, 287.05, 2.45e6
 CODER = xr.coders.CFDatetimeCoder(use_cftime=True)
 
+
 @cache
 def load(name):
     return xr.open_dataset(f"{data_dir}/{name}.nc", decode_times=CODER)
 
+
 def get_input_data(t, config):
-    hus = load("hus_tpt-al-hxy-u"); ta = load("ta_tpt-al-hxy-u")
-    ua = load("ua_tpt-al-hxy-u"); va = load("va_tpt-al-hxy-u")
-    q = hus.hus.sel(time=t); T = ta.ta.sel(time=t)
+    hus = load("hus_tpt-al-hxy-u")
+    ta = load("ta_tpt-al-hxy-u")
+    ua = load("ua_tpt-al-hxy-u")
+    va = load("va_tpt-al-hxy-u")
+    q = hus.hus.sel(time=t)
+    T = ta.ta.sel(time=t)
     ps = load("ps_tpt-u-hxy-u").ps.sel(time=t)
     grid = dict(lat=hus.lat, lon=hus.lon)
     # winds: horizontally to cell centres, vertically from rho to theta levels (by 'a' height)
@@ -31,15 +40,23 @@ def get_input_data(t, config):
     u = u.interp(lev=hus.lev, kwargs={"fill_value": "extrapolate"})
     v = v.interp(lev=hus.lev, kwargs={"fill_value": "extrapolate"})
     # heights of theta-layer bounds: z = a + b * orog
-    zb = hus.lev_bnds + hus.b_bnds * hus.orog              # (lev, bnds, lat, lon)
-    dz = (zb.isel(bnds=1) - zb.isel(bnds=0))               # thickness of each theta layer
+    zb = hus.lev_bnds + hus.b_bnds * hus.orog  # (lev, bnds, lat, lon)
+    dz = zb.isel(bnds=1) - zb.isel(bnds=0)  # thickness of each theta layer
     tv = T * (1 + 0.608 * q)
     # pressure at the layer bounds, from the surface up (hypsometric equation)
     logp = np.log(ps) - (G * dz / (RD * tv)).cumsum("lev")
     ptop = np.exp(logp)
-    pbot = xr.concat([ps.expand_dims(lev=[hus.lev[0].item()]), ptop.isel(lev=slice(None, -1)).assign_coords(lev=hus.lev[1:])], "lev")
+    pbot = xr.concat(
+        [
+            ps.expand_dims(lev=[hus.lev[0].item()]),
+            ptop.isel(lev=slice(None, -1)).assign_coords(lev=hus.lev[1:]),
+        ],
+        "lev",
+    )
     dp = pbot - ptop
-    ds = xr.Dataset({"q": q, "u": u, "v": v, "dp": dp}).drop_vars(["time", "b", "orog", "lev_bnds", "b_bnds"], errors="ignore")
+    ds = xr.Dataset({"q": q, "u": u, "v": v, "dp": dp}).drop_vars(
+        ["time", "b", "orog", "lev_bnds", "b_bnds"], errors="ignore"
+    )
     # model levels counting down to the surface: 1 = top
     n = ds.sizes["lev"]
     ds = ds.isel(lev=slice(None, None, -1)).assign_coords(lev=np.arange(1, n + 1))
@@ -50,8 +67,11 @@ def get_input_data(t, config):
     ds["precip"] = (np.maximum(pr, 0) - np.minimum(ev, 0)).drop_vars("time")
     ds["evap"] = np.maximum(ev, 0).drop_vars("time")
     ds = ds.rename(lat="latitude", lon="longitude", lev="level")
-    ds = ds.drop_vars([c for c in ds.coords if c not in ("latitude", "longitude", "level")])
+    ds = ds.drop_vars(
+        [c for c in ds.coords if c not in ("latitude", "longitude", "level")]
+    )
     return ds.assign_coords(time=t).transpose("level", "latitude", "longitude")
+
 
 cmip.get_input_data = get_input_data
 if __name__ == "__main__":
