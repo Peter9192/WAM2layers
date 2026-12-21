@@ -126,6 +126,39 @@ ordinary laptop, and the plan already says not to write the solver again for the
   precipitation, so evaporation is never negative. Now it warns (your remark).
 - The colour bar of the forward figure says `p_track` (it said only the units).
 
+## 5. After your questions: cap, face fluxes, more layers
+- **Cap on substeps** (`MAX_SUBSTEPS = 10`, 1ba65e2): beyond that, the flux limit takes
+  over, and the log tells how often. A warning beyond 80° latitude. With the cap, ten
+  layers finish in 7 minutes (two layers: 30 s); 575 of the 2520 timesteps needed more
+  than 10 parts.
+- **Face fluxes from preprocessing** (`face_fluxes: true`, 8902569): wind and moisture are
+  averaged to the sides per model level, and then summed over the levels of a layer. The
+  files hold `fx_east` and `fy_south`. With two layers the difference with the average of
+  the layer fluxes is 0.1% (largest 1%); Eiffel: `e_track` -0.1%, 0.2% elsewhere. With
+  ten layers it changes nothing either: the worst Courant numbers stay 775 forward and
+  432 backward. So it is cleaner, but it is not the cure.
+- **The cause is in the data, not in the face flux.** The worst cells (107 of 38841, all
+  over Europe) are single cells at 700-900 hPa where ERA5 has almost no humidity (q =
+  6e-8 at levels 95-100 above the Alps, 2e-4 just below), next to cells with 1000 times
+  more. A layer of 0.0001 kg m-2 then has to pass on the flux of its neighbours. More
+  layers means thinner layers, and more of these cells.
+- **Ten layers vs two** on Eiffel: `e_track` +8%, 16% elsewhere, gains 0.13%. Three
+  layers: +0.7%, 3%; five: +4%, 10%. The trend goes on, so the number of layers matters
+  more than the scheme (5%) and the timestep (0.2%).
+- **One layer per model level** (22 levels, 21 min): `e_track` +39%, but with gains of
+  36%, so not to be trusted. ERA5 has slightly negative humidity on some model levels
+  (layers down to -0.05 kg m-2); summed into wider layers, that cancels out. Tracking
+  per level would first need a fix for negative values in preprocessing (e.g. move them
+  to the level above, like the tracking does with excess moisture).
+- **Splitting by direction** (4078148): the limiters first applied both directions at
+  once, and a round blob in a diagonal wind came back stretched across the wind
+  (covariance -1.24 cells², as upwind). Now they move east-west first, then north-south.
+  Eiffel with mc: +1.0%, 4.8% elsewhere (before: +0.9%, 4.5%), 33 s instead of 24.
+- **Independent solvers** (1aef1cf, your comment on 88ecc66): `horizontal_advection` is
+  the original upwind code again; `limited_advection` holds the limiters.
+- **Docs page** (6945b7a): a 2D movie of the blob with four schemes, and Eiffel with
+  upwind and mc and the difference.
+
 # Findings of the second round, 20 December 2026
 
 All on branch `trailblaze`, on top of the first round (below). Nothing upstream was read
