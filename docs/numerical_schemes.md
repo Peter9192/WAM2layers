@@ -343,8 +343,10 @@ did.
 - In a test case of two weeks (the Eiffel example), 4 to 5% of the tracked evaporation
   ended up in another place than with upwind. That is more than the effect of the
   timestep, and shows that the numerical scheme is worth checking.
-- MPDATA costs about as much as a limiter: a little less without its non-oscillatory
-  option, which doubles its cost.
+- MPDATA costs more: for the Eiffel example, the calculation took 65 s, against 43 s
+  with mc and 22 s with upwind (measured together, on a slower run than the one
+  above). Its non-oscillatory option takes about half of that. MPDATA put 3.8% of the
+  tracked evaporation in another place than upwind, and 1.0% than mc.
 - Tiny overshoots are still possible where the wind changes from cell to cell; the
   model corrects them, and reports them as gains and losses in the log. In our tests
   they were negligible.
