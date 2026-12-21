@@ -1,3 +1,134 @@
+# Findings of the fourth round: clean input, more schemes, architecture, 21 December 2026
+
+All on branch `trailblaze`, pushed after each commit. Nothing upstream was read or
+changed. All tests pass (196). Two layers give the same results as before, except where
+noted. Plan: `trailblaze/NEXT.md`. Some work ran in parallel in agents (MPDATA, module
+review, CMIP7, literature); I checked their results before committing them.
+
+## In short
+1. **Your comments on PR #26 are done** (step 0): outer faces explained and tested
+   (`test_outer_faces`; it fails if the masks are removed), limiters stay a separate
+   function (with the reason in its docstring), costs per limiter (Eiffel: upwind 35 s,
+   limiters 45 to 48 s), the comma shape, and a section on numerical vs physical
+   diffusion. **Your assumption needs a nuance:** at the grid sizes we use, numerical
+   diffusion of upwind (about u dx / 2: 140 000 m2/s at 0.25 degrees, 5 000 m2/s at
+   1 km) is 100 to 10 000 times the turbulent diffusivity that FLEXPART uses in the free
+   troposphere (50 m2/s, Stohl et al. 2005). Turbulence only matters at tens of metres.
+   What does get worse at high resolution are the two-layer assumptions and hourly input
+   (Li et al. 2024 recommend resolution in time over space).
+2. **Negative humidity is fixed** (step 1). ERA5 has it in 0.001% of the cells, mostly
+   at model level 80. With one layer per model level it created 4.3% of the tracked
+   moisture in four days; moving it to the level below in preprocessing (column total
+   kept) brings that to 0.3%. Layers that end up exactly empty are now handled (0/0
+   gave NaN). The input check names the layers with negative moisture. Documented in
+   the preprocessing guide.
+3. **A second, bigger cause of gains, found on the way: the vertical flux limit.** With
+   ten layers that follow a moisture profile, 64% of the tracked moisture over two weeks
+   came from layers that went negative over the Pyrenees, the Alps and central Spain.
+   A diagnosis per term showed the vertical exchange took 1.2 times what the thin
+   middle layers held: the limit was per interface, but a middle layer loses through
+   both. Now it offers each side half (two layers unchanged). Gains: 0.04%.
+4. **Near-dry spots below 700 hPa look like artefacts, but are too rare to smooth**
+   (step 2): at most 0.015% of the cells per level, 40 to 60% of them single cells, up
+   to 13 times more often over mountains than elsewhere, and they last one hour. Real fronts
+   would be lines that last. My advice: no smoothing option. Your call.
+5. **Layers from a moisture profile** (step 3) are cheaper than even pressure splits
+   and converge much faster: ten of them are 4.7% away from one layer per model level
+   (even splits: 12%). **Two layers are 21% away**, so the number of layers matters
+   more than anything else we tried.
+6. **MPDATA** (step 4) is an option, `advection_scheme: mpdata`, with the literature
+   scan in the commit (PPM with the Lin-Rood split is the next candidate).
+7. **Architecture** (step 6): after your comments, a proposal around one joint, the
+   layer source, that handles all five ways to get data into a run:
+   `trailblaze/ARCHITECTURE.md`, with `solvers/` as you suggested. Call graphs made from
+   the code are on a new docs page (`docs/how_it_works.md`).
+8. **Also done, at your request:** a CMIP7 feasibility study (`CMIP7.md`: UKESM1-3-LL
+   has 6-hourly model levels to 2021, readable without login; go, but it is model
+   weather), and a list of 99 papers that use WAM2layers (`PAPERS.md`).
+9. **4TU:** OPeNDAP works again, and tracking straight from the global preprocessed data
+   works (3 days in 68 s, no retries). But `wam2layers download` still fails: the
+   catalog of the Eiffel and Volta examples lists 113 files that all give 404. That is
+   on the 4TU side.
+
+## Negative humidity and the vertical limit
+
+ERA5 model levels in the Eiffel example, 1 to 7 July:
+
+| level | q < 0 | q < 1e-6 | min |
+|---|---|---|---|
+| 80 | 0.02% | 0.08% | -1.6e-4 |
+| 90 | 0.00% | 0.06% | -2.0e-4 |
+| others | 0 | at most 0.04% | |
+
+With one layer per model level (22 layers), 11 to 15 July, gains after four days:
+
+| | gains |
+|---|---|
+| raw | 4.29% |
+| negative moved down, s floored at 1e-6 (diagnosis copy) | 0.17% |
+| the fix in preprocessing | 0.28% |
+
+Why so few cells do so much harm: the tracking moves the tracked fraction
+`s_track / s`. Where `s` is negative or almost 0, that fraction is huge, and moving it
+creates moisture. Setting negative values to exactly 0 crashed the run (Courant number
+0/0), hence the second commit: an empty layer has nothing tracked, a Courant number of
+0, and nothing leaves it.
+
+The vertical limit: with ten layers, per term, where tracked moisture went negative
+during one day (11 to 10 July), summed over cells, kg/m2:
+
+| layer | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|
+| tracked at the start | 53 | 182 | 298 | 271 | 165 |
+| horizontal transport | -5 | -19 | -35 | -32 | -22 |
+| vertical exchange | -57 | -221 | -360 | -345 | -175 |
+
+After the fix, nothing went negative in that day.
+
+## Layers from a typical moisture profile
+
+Boundaries where the mean moisture profile over the Eiffel domain and two weeks reaches
+k/n from the surface: three layers [0.907, 0.769], five [0.948, 0.886, 0.804, 0.682],
+ten [0.975, ..., 0.581]. So half the moisture is below 0.85 ps. Against even splits in
+pressure. Eiffel, 14 days, all with the fixes above, upwind. The runs went seven at
+once, so the times are rough. Scripts: `trailblaze/round4/` (`setup.sh` has the
+boundaries, `compare.py` makes the table, `diagnose_gains.py` the per-term table).
+
+| setup | e_track vs 2 layers | elsewhere vs 2 layers | elsewhere vs per level | gains | losses | calculating |
+|---|---|---|---|---|---|---|
+| 2 layers, as now | +0.0% | 0.0% | 20.8% | 0.00% | 0.00% | 40.9 s |
+| even3 | -1.8% | 5.4% | 24.6% | 0.00% | 0.00% | 125.4 s |
+| moist3 | +2.8% | 5.9% | 15.3% | 0.00% | 0.00% | 78.5 s |
+| even5 | +1.5% | 3.5% | 18.3% | 0.00% | 0.00% | 214.4 s |
+| moist5 | +6.7% | 11.8% | 10.0% | 0.00% | 0.00% | 147.8 s |
+| even10 | +6.9% | 10.8% | 11.9% | 0.00% | 0.00% | 764.0 s |
+| moist10 | +13.5% | 18.9% | 4.7% | 0.04% | 0.00% | 522.2 s |
+| one per model level (22) | +15.0% | 20.8% | 0.0% | 0.00% | 0.00% | 1634.5 s |
+
+- Moisture layers need fewer substeps: steps that needed more than 10 parts, three
+  layers 0 vs 6, five 5 vs 90, ten 414 vs 886. Even splits make dry upper layers with
+  strong wind. So they are cheaper (ten layers: 522 vs 764 s).
+- **Moisture layers converge much faster** towards one layer per model level: five of
+  them end up 10% elsewhere (even splits: 18%), ten 4.7% (even: 12%). Ten moisture
+  layers are 3 times cheaper than one per model level, and 5% away from it.
+- **Two layers, as now, put 21% of the tracked evaporation elsewhere** than one layer
+  per model level, and 15% less in total. The per-level run is not the truth (1406
+  timesteps needed more than 10 parts, so fluxes were reduced there), but it is the
+  finest we have. After both fixes it has no gains (before: 0.8%).
+- Not done: Courant numbers per layer as a map, and limiting how thin a layer may be.
+
+## Open questions for you
+1. Smoothing near-dry spots: I'd say no (point 4). Agree?
+2. The architecture proposal: is this the direction? Then steps 1 and 2 (reading apart
+   from interpolation, Simulation gets forcing and gives output) come first, and the
+   control centre (step 5 of this round, not started) builds on them.
+3. CMIP7: which target (a model extreme over the Eiffel region, a climatology, or a
+   model with 3-hourly rain)?
+4. The literature list: as a docs page, and which cases as new examples? The INSPIRE
+   cases (Pakistan 2022) and Fohrmann et al. 2026 (the same July 2021 event, with ICON)
+   look best.
+5. 4TU: can you ask them about the 404s in the example datasets?
+
 # Findings of the third round: more layers, and other schemes, 21 December 2026
 
 All on branch `trailblaze`. Nothing upstream was read or changed. All tests pass (183).
