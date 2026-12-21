@@ -447,8 +447,8 @@ def calculate_fz(fx, fy, s0, s1, precip, evap, area, dt, kvf):
     # layers with more than two layers went negative (trailblaze/FINDINGS.md, round 4).
     # Not only the layer the net flux comes from: mixing (kvf) also takes from the
     # other one. See "The limit on the vertical flux" in docs/theory.md.
-    sides = np.full((len(s_mean), 1, 1), 2)
-    sides[[0, -1]] = 1
+    layer = np.arange(len(s_mean))[:, np.newaxis, np.newaxis]
+    sides = np.where((layer == 0) | (layer == len(s_mean) - 1), 1, 2)
     share = s_mean / sides
     limit = np.minimum(share[:-1], share[1:]) / (kvf + 1)
     return np.clip(fz, -limit, limit) / dt
