@@ -1,4 +1,4 @@
-# Next: Peter's review of the new structure, then Zarr
+# Next: Peter reviews `STRUCTURE.md` (round 5 review: structure take two), then implement it
 
 Saved on 21 December 2026, after round 5 (see the top of `FINDINGS.md`). Steps 3, 4
 and 6 of `REVIEW_NEXT.md` are done, with the forcing data page and the config form.
