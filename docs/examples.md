@@ -87,7 +87,7 @@ with a timestep of 6 minutes, and tracked back 35 days from the start of each ev
 The outputs of all methods, the sink masks, and the WAM2layers configuration files and
 logs are on [4TU](https://doi.org/10.4121/0fb9c4e7-5596-4fec-9390-6da856bc3ba5). The
 maps below are made from that output, with
-{download}`a script <examples/inspire_maps.py>`
+{download}`a script <examples/source_maps.py>`
 that reads only what it needs from the archive. A global run at 0.25° takes a while:
 the Pakistan run took about 50 minutes on the authors' computer. To try the setup
 first, use the 0.5° data with `download-from-config`.
@@ -161,6 +161,13 @@ methods agreed least on this one.
 catchments. This is the [backward example](example-data) that comes with WAM2layers,
 see the [quickstart](quickstart.md).
 
+```{figure} examples/july2021_icon_dream.png
+:alt: Map of the moisture sources of the rain in western Europe, July 2021
+
+Where the rain of 13–14 July in the red outline evaporated, tracked back to 1 July on
+the ICON-DREAM reanalysis, from the output of Fohrmann et al. (2026).
+```
+
 **Published results.** With the example setup, the sources were mostly over Germany
 and France, with a large part from the Atlantic and a small part from the Mediterranean
 ([Kalverla et al., 2025](https://doi.org/10.5194/gmd-18-4335-2025)). The example uses a
@@ -169,8 +176,11 @@ real comparison, use a larger domain. Fohrmann et al.
 ([2026](https://doi.org/10.5194/egusphere-2026-2424), preprint) tracked the same event
 with WAM2layers v3 on ICON simulations, regridded to 0.15°. They used a domain from
 80°W to 60°E and 25°N to 65°N, and tracked back to 1 July. The North Atlantic and
-central Europe were the largest sources. Their output is on
-[Zenodo](https://doi.org/10.5281/zenodo.19818501). With other methods, Insua-Costa et
+central Europe were the largest sources. Of the rain, 60% was traced back to its
+sources; 25% was still in the atmosphere on 1 July, and 14% had come in across the
+boundary of the domain. Their output is on
+[Zenodo](https://doi.org/10.5281/zenodo.19818501); the map above is made from the
+tracking on ICON-DREAM. With other methods, Insua-Costa et
 al. ([2022](https://doi.org/10.1088/1748-9326/ac6f6b)) used tracers in WRF. They found
 that more than half of the water came from vegetation, and that North American forests
 supplied more than the nearby seas. Staal and Koren
@@ -264,6 +274,13 @@ and from the westerlies in the north, and a large part from evaporation on the p
 itself. Li et al. ([2024](https://doi.org/10.5194/acp-24-10741-2024)) compared
 WAM2layers with FLEXPART-WaterSip for July 2022 in two basins: the Yarlung Zangbo basin
 (monsoon) and the upper Tarim basin (westerlies).
+
+```{figure} examples/tibetan_plateau.png
+:alt: Maps of the moisture sources of the rain in two basins on the Tibetan Plateau, July 2022
+
+Where the rain of July 2022 in each basin evaporated, according to WAM2layers with
+ERA5 at 0.25° and hourly, on a 1° grid, from the output of Li et al. (2024).
+```
 
 **Published results.** Both models found local recycling and the monsoon regions as
 the main sources for the Yarlung Zangbo basin, and local recycling and the westerlies
