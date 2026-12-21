@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
-- `Simulation`, to run the model step by step in Python, and a page in the documentation about it. It replaces `run_experiment` in `backtrack.py` and `forwardtrack.py`
+- `Simulation`, to run the model step by step in Python, and a page in the documentation about it. It replaces `run_experiment` in `backtrack.py` and `forwardtrack.py`. It gets the forcing data from outside (`io.from_disk`, `io.from_url` or any function of time), and gives its output back; `workflows.track` does what `wam2layers track` does
 - A warning for unknown settings in the config file, such as typos
 - A suggestion for the timestep in the warning about the stability correction
 - A page in the documentation about numerical diffusion, with a movie

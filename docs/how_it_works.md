@@ -37,14 +37,15 @@ show("preprocessing/shared:prep_experiment", depth=3, skip=["profiling", "calend
 
 ## Tracking
 
-`wam2layers track config.yaml` creates a `Simulation` and calls `run`. That takes one
-`step` after another, and writes the output at each output time. A step reads the
-forcing for that time (`InputData`, which interpolates between the input times), and
-splits the timestep where the wind is strong (`substeps`).
+`wam2layers track config.yaml` calls `track`. That gets the forcing data, gives it to
+a `Simulation`, and writes the output that `run` gives back at each output time. `run`
+takes one `step` after another. A step gets the forcing for that time (`Interpolation`,
+which interpolates between the input times), and splits the timestep where the wind is
+strong (`substeps`).
 
 ```{code-cell} python3
 :tags: [remove-input]
-show("tracking/simulation:Simulation.run", depth=3, skip=["profiling", "calendar", "__init__"])
+show("workflows:track", depth=3, skip=["profiling", "calendar", "__init__"])
 ```
 
 ## One timestep

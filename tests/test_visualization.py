@@ -7,13 +7,13 @@ import pytest
 import xarray as xr
 import yaml
 
+from wam2layers import workflows
 from wam2layers.analysis.visualization import (
     plot_input,
     plot_output,
     visualize_both,
 )
 from wam2layers.config import Config
-from wam2layers.tracking.simulation import Simulation
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -43,7 +43,7 @@ def test_input_figure(config_file):
 
 def test_shorter_output_periods(config_file):
     """The output figure and the time bounds should be right for incomplete periods."""
-    Simulation(Config.from_yaml(config_file)).run()
+    workflows.track(Config.from_yaml(config_file))
     files = sorted((config_file.parent / "output").glob("*.nc"))
     output = xr.open_mfdataset(files, combine="nested", concat_dim="time")
 

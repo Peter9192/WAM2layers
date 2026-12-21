@@ -16,14 +16,13 @@ from pathlib import Path
 
 import click
 
-from wam2layers import __version__
+from wam2layers import __version__, workflows
 from wam2layers.analysis import visualization
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
 from wam2layers.preprocessing.shared import prep_experiment
-from wam2layers.tracking.simulation import Simulation
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +105,7 @@ def track(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info(f"Starting {config.tracking_direction} tracking experiment.")
-    Simulation(config).run()
+    workflows.track(config)
 
 
 @cli.command(hidden=True)

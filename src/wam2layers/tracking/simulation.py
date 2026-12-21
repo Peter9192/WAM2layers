@@ -10,14 +10,8 @@ import xarray as xr
 
 from wam2layers.config import Config
 from wam2layers.tracking.core import Forcing, State, courant_number, step
-from wam2layers.tracking.io import (
-    InputData,
-    load_tagging_region,
-    output_path,
-    write_output,
-)
+from wam2layers.tracking.io import ForcingData, Interpolation, load_tagging_region
 from wam2layers.utils.calendar import round_cftime
-from wam2layers.utils.layers import from_two_layers
 from wam2layers.utils.profiling import Profiler, ProgressTracker
 
 logger = logging.getLogger(__name__)
@@ -29,22 +23,41 @@ MAX_SUBSTEPS = 10
 
 
 class Simulation:
-    """A moisture tracking experiment.
+    """A moisture tracking experiment, driven by forcing data.
 
-    For example:
+    The simulation doesn't read or write files itself: it gets the forcing data as a
+    function of time, and gives its output back. For example:
 
-        sim = Simulation(Config.from_yaml("config.yaml"))
+        config = Config.from_yaml("config.yaml")
+        sim = Simulation(io.forcing_data(config), config)
         sim.step()  # a single timestep
         sim.output.s_track_restart.sum("layer").plot()  # look at the current state
-        sim.run()  # continue until the end
+        for time, output in sim.run():  # continue until the end
+            io.write_output(output, time, config)
+
+    The state never changes in place, so `saved = sim.time, sim.state` keeps a
+    snapshot, and `sim.time, sim.state = saved` goes back to it.
+
+    Arguments:
+        forcing_data: gives the forcing data at each input time, with a layer
+            dimension, such as io.from_disk or io.from_url
+        config: the settings of the experiment
+        tagging_region: which part of each grid cell is tagged, from 0 to 1; by
+            default from the config
+        s_track: the tracked moisture at the start, [L, M, N]; by default none
 
     Attributes:
-        config: the settings of the experiment
         time: the current time; it decreases when tracking backward
         state: the tracked moisture now, and the totals since the last output
     """
 
-    def __init__(self, config: Config):
+    def __init__(
+        self,
+        forcing_data: ForcingData,
+        config: Config,
+        tagging_region: xr.DataArray | None = None,
+        s_track: np.ndarray | None = None,
+    ):
         self.config = config
         self.backward = config.tracking_direction == "backward"
         if self.backward:
@@ -55,19 +68,14 @@ class Simulation:
         self.substeps_used = Counter()
         self.capped = 0  # steps that needed more than MAX_SUBSTEPS
         self.dt = pd.Timedelta(seconds=config.timestep) * (-1 if self.backward else 1)
-        self.data = InputData(config)
-
-        # Start without tracked moisture, or with what was left at the end of a
-        # previous run
-        [s_track] = self.data.at(self.time, "s")
-        s_track = 0 * s_track
-        if config.restart:
-            previous = xr.open_dataset(output_path(self.time, config)).isel(time=0)
-            previous = from_two_layers(previous)
-            s_track = previous.s_track_restart.transpose("layer", ...).values
+        self.data = Interpolation(forcing_data, self.time, config)
+        if s_track is None:
+            s_track = 0 * self.data.at(self.time, "s")[0]
         self.state = State.start(s_track)
 
-        self.tagging_region = load_tagging_region(config, self.data.coords)
+        if tagging_region is None:
+            tagging_region = load_tagging_region(config, self.data.coords)
+        self.tagging_region = tagging_region
         self.progress = ProgressTracker(
             self.output,
             self.profile,
@@ -80,15 +88,20 @@ class Simulation:
                 "are so narrow that timesteps are not split for them: where moisture "
                 "would move further than one grid cell, the fluxes are reduced instead."
             )
-        logger.info(f"Output will be written to {config.output_folder.absolute()}.")
 
     def run(self):
-        """Continue until the end of the experiment, and write output along the way."""
+        """Continue until the end, and give the output at each output time.
+
+        This is a generator: nothing happens until you loop over it.
+
+        Yields:
+            the time, and the output since the previous output time
+        """
         while not self.finished:
             self.step()
             output_time = round_cftime(self.time, self.config.output_frequency, "floor")
             if self.time == output_time or self.finished:
-                self.write()
+                yield self.time, self.take_output()
         if split := {n: count for n, count in self.substeps_used.items() if n > 1}:
             parts = ", ".join(f"{count} in {n}" for n, count in sorted(split.items()))
             logger.info(f"Timesteps were split because of strong wind: {parts}.")
@@ -175,13 +188,12 @@ class Simulation:
         fields |= {"losses": (dims, losses), "gains": (dims, gains)}
         return xr.Dataset(fields, coords=self.data.coords)
 
-    def write(self):
-        """Write the output to a file, and start again with new totals."""
+    def take_output(self) -> xr.Dataset:
+        """Return the output, report on it, and start again with new totals."""
         output = self.output
         self.progress.track_stability_correction(
             self.state.correction, output, self.config, self.time
         )
         self.progress.report(self.time, output)
-        with self.profile("writing"):
-            write_output(output, self.time, self.config)
         self.state = State.start(self.state.s_track)
+        return output

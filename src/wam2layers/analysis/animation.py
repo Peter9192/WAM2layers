@@ -9,6 +9,7 @@ from matplotlib.animation import FuncAnimation
 
 from wam2layers.analysis.visualization import plot_map
 from wam2layers.config import Config
+from wam2layers.tracking.io import forcing_data
 from wam2layers.tracking.simulation import Simulation
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ def animate(config: Config, path, every="1h", fps=10):
         every: the time between the frames of the movie
         fps: the number of frames per second
     """
-    sim = Simulation(config)
+    sim = Simulation(forcing_data(config), config)
     steps = max(1, round(pd.Timedelta(every) / abs(sim.dt)))
     frames, times = [], []
     while not sim.finished:

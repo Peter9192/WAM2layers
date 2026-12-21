@@ -10,7 +10,7 @@ import xarray as xr
 
 from wam2layers.config import Config
 from wam2layers.tracking.io import (
-    InputData,
+    forcing_data,
     input_path,
     load_tagging_region,
     output_path,
@@ -95,7 +95,9 @@ def open_files(files) -> xr.Dataset:
 
 
 def get_region(config: Config) -> xr.DataArray:
-    return load_tagging_region(config, InputData(config).coords)
+    t = round_cftime(config.tracking_start_date, config.input_frequency, "floor")
+    first = forcing_data(config)(t)
+    return load_tagging_region(config, first.drop_vars("layer", errors="ignore").coords)
 
 
 def total_input(config: Config) -> xr.DataArray:

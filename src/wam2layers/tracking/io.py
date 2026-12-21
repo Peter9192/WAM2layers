@@ -1,6 +1,7 @@
 import datetime as pydt
 import logging
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ from wam2layers.utils.calendar import CfDateTime, round_cftime
 from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.layers import (
     AT_SIDES,
+    from_two_layers,
     to_two_layers,
     two_layer_names,
     with_layers,
@@ -91,11 +93,8 @@ def open_file(filename: str, bbox: str | None) -> xr.Dataset:
     return ds if bbox is None else select_subdomain(ds, bbox)
 
 
-def load_day(filename: str, bbox: str | None) -> xr.Dataset:
-    """Open a local file, or download all data for this day if it is on a server."""
-    if not filename.startswith("http"):
-        return open_file(filename, bbox)
-
+def download_day(filename: str, bbox: str | None) -> xr.Dataset:
+    """Download all data for one day from a server, and try again if it fails."""
     max_retries = 8  # ~ 4 minutes maximum
     for n in range(max_retries + 1):
         try:
@@ -116,20 +115,62 @@ def load_day(filename: str, bbox: str | None) -> xr.Dataset:
             time.sleep(delay)
 
 
-class InputData:
-    """The preprocessed data, interpolated linearly to any time.
+ForcingData = Callable[[CfDateTime], xr.Dataset]
+
+
+def daily_files(location: str, open_day) -> ForcingData:
+    """Return the forcing data at any input time, from one file per day.
+
+    Only the day of the last time asked for is kept in memory.
+    """
+    current = {}
+
+    def at(t: CfDateTime) -> xr.Dataset:
+        filename = input_path(t, location)
+        if filename not in current:
+            current.clear()
+            current[filename] = open_day(filename)
+        return from_two_layers(current[filename].sel(time=t).drop_vars("time"))
+
+    return at
+
+
+def from_disk(folder, bbox: str | None = None) -> ForcingData:
+    """Read the forcing data from daily files in a folder."""
+    return daily_files(folder, lambda filename: open_file(filename, bbox))
+
+
+def from_url(url: str, bbox: str | None = None) -> ForcingData:
+    """Download the forcing data a day at a time, e.g. with OPeNDAP."""
+    return daily_files(url, lambda filename: download_day(filename, bbox))
+
+
+def forcing_data(config: Config) -> ForcingData:
+    """Return the forcing data in the preprocessed data folder, on disk or a server."""
+    location = str(config.preprocessed_data_folder)
+    bbox = str(config.tracking_domain) if config.tracking_domain else None
+    read = from_url if location.startswith("http") else from_disk
+    return read(location, bbox)
+
+
+def restart_state(config: Config) -> np.ndarray:
+    """Return the tracked moisture at the end of a previous run, [L, M, N]."""
+    backward = config.tracking_direction == "backward"
+    start = config.tracking_end_date if backward else config.tracking_start_date
+    previous = xr.open_dataset(output_path(start, config)).isel(time=0)
+    return from_two_layers(previous).s_track_restart.transpose("layer", ...).values
+
+
+class Interpolation:
+    """The forcing data, interpolated linearly to any time.
 
     Only the two input times around the current time are kept in memory.
     """
 
-    def __init__(self, config: Config):
-        self.config = config
-        self.filename, self.day = None, None
+    def __init__(self, forcing_data: ForcingData, t: CfDateTime, config: Config):
+        self.forcing_data, self.config = forcing_data, config
         self.times, self.interpolated = {}, {}
-        backward = config.tracking_direction == "backward"
-        first = self.read(
-            config.tracking_end_date if backward else config.tracking_start_date
-        )
+        first = self.read(t)
         self.coords = first.drop_vars("layer", errors="ignore").coords
         area, dy, dx = get_grid_info(first)
         shape = (first.sizes["latitude"], first.sizes["longitude"])
@@ -138,16 +179,11 @@ class InputData:
         )
 
     def read(self, t: CfDateTime) -> xr.Dataset:
-        """Read the data at one of the input times."""
-        filename = input_path(t, self.config.preprocessed_data_folder)
-        if filename != self.filename:
-            domain = self.config.tracking_domain
-            self.day = load_day(filename, str(domain) if domain else None)
-            self.filename = filename
-        self.at_sides = "fx_east" in self.day or "fx_east_lower" in self.day
-        ds = with_layers(self.day.sel(time=t).drop_vars("time"))
-        check_input(ds, f"{filename} at {t}", self.config.strict_input_checks)
-        return ds
+        """Read and check the data at one of the input times."""
+        ds = self.forcing_data(t)
+        check_input(ds, f"the forcing data at {t}", self.config.strict_input_checks)
+        self.at_sides = "fx_east" in ds
+        return ds.rename({k: v for k, v in AT_SIDES.items() if k in ds})
 
     def at(self, t: CfDateTime, *names: str) -> list[np.ndarray]:
         """Return these fields at time t; "s", "fx" and "fy" for both layers."""

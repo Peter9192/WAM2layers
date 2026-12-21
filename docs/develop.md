@@ -375,11 +375,13 @@ simplified version of the subcommand `track`:
 def track(config_file):
     """Run WAM2layers tracking experiment."""
     config = Config.from_yaml(config_file)
-    Simulation(config).run()
+    workflows.track(config)
 ```
 
-The class `Simulation` is defined in `tracking/simulation.py`. It loads the data for each
-timestep and writes the output. The calculations themselves are in the function `step` in
+The function `track` in `workflows.py` gets the forcing data (`tracking/io.py`), gives
+it to a `Simulation`, and writes the output that the simulation gives back. The class
+`Simulation` is defined in `tracking/simulation.py`. It doesn't read or write files
+itself: it interpolates the forcing data in time and takes one step after another. The calculations themselves are in the function `step` in
 `tracking/core.py`. These are good places to start reading. The subcommands
 `preprocess` and `visualize` are groups themselves, with their own subcommands such
 as `wam2layers preprocess era5`.

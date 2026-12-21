@@ -27,13 +27,18 @@ warnings.filterwarnings("ignore")
 ```{code-cell} python
 from wam2layers.analysis.visualization import plot_map
 from wam2layers.config import Config
+from wam2layers.tracking import io
 from wam2layers.tracking.simulation import Simulation
 
 config = Config.from_yaml("tests/test_data/config_rhine.yaml")
-config.preprocessed_data_folder = "tests/test_data/verify_output/preprocessed_data"
-sim = Simulation(config)
+forcing_data = io.from_disk("tests/test_data/verify_output/preprocessed_data")
+sim = Simulation(forcing_data, config)
 sim.time
 ```
+
+The simulation is driven by forcing data: the moisture and the fluxes in each layer,
+rain and evaporation. Here it comes from the files of the preprocessing, but it can
+come from anywhere that gives a dataset for a time: `forcing_data(time)`.
 
 Tracking backward starts at the end. Nothing has been tagged yet. Take a single step:
 
@@ -68,5 +73,13 @@ are usually interested in:
 plot_map(sim.output.e_track, sim.tagging_region);
 ```
 
-To continue until the end, and write the output to files, use `sim.run()`. This is also
-what the [command line](using.md) does.
+To continue until the end, loop over `sim.run()`. It gives the output at each output
+time, for example to write it to files, as the [command line](using.md) does:
+
+```python
+for time, output in sim.run():
+    io.write_output(output, time, config)
+```
+
+The simulation never changes its state in place. To go back to an earlier moment, keep
+`saved = sim.time, sim.state`, and later set `sim.time, sim.state = saved`.

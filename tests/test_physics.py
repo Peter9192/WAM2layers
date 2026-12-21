@@ -7,9 +7,9 @@ import pytest
 import xarray as xr
 import yaml
 
+from wam2layers import workflows
 from wam2layers.config import Config
 from wam2layers.tracking.core import Grid, face_fluxes, move
-from wam2layers.tracking.simulation import Simulation
 from wam2layers.utils.grid import get_grid_info
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
@@ -166,7 +166,7 @@ def track(output_folder, **options):
 
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
-    Simulation(Config.from_yaml(config_file)).run()
+    workflows.track(Config.from_yaml(config_file))
     output = xr.open_mfdataset(
         str(output_folder / "*.nc"),
         data_vars="minimal",

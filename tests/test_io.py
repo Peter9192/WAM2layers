@@ -29,7 +29,7 @@ def test_download_again_if_data_is_damaged(damage, monkeypatch):
     monkeypatch.setattr(io, "open_file", lambda *args: next(downloads))
     monkeypatch.setattr(io.time, "sleep", lambda seconds: None)
 
-    result = io.load_day("https://example.com/data.nc", bbox=None)
+    result = io.download_day("https://example.com/data.nc", bbox=None)
 
     assert result.equals(good_file)
     assert next(downloads, None) is None  # it did try twice

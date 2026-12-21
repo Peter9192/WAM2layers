@@ -7,6 +7,7 @@ import pytest
 import xarray as xr
 import yaml
 
+from wam2layers import workflows
 from wam2layers.config import Config
 from wam2layers.tracking import simulation
 from wam2layers.tracking.simulation import Simulation
@@ -26,7 +27,7 @@ def track(output_folder: Path, **options) -> xr.DataArray:
 
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
-    Simulation(Config.from_yaml(config_file)).run()
+    workflows.track(Config.from_yaml(config_file))
     return xr.open_mfdataset(
         str(output_folder / "backtrack_*.nc"),
         data_vars="minimal",
