@@ -132,10 +132,11 @@ then many runs with other tracking domains and periods. That means:
 - **Chunks are tiles, not whole maps.** A run over Europe should not read global maps.
   Chunks of one time and, say, 128 by 128 cells, with Zarr sharding so that a day is
   still one file, let a regional run read only the tiles it needs.
-- **Many runs at once, one writer.** Readers never get in each other's way. To fill a
-  store from several runs at once, the time axis of the whole store is created in
-  advance; each run then writes only whole chunks of its own times, and never changes
-  the metadata. That is safe in Zarr. Extending a store to new years is a separate,
+- **Many runs at once.** Readers never get in each other's way. To fill a store from
+  several runs at once, the time axis of the whole store is created in advance; each
+  run then writes whole days, and never changes the metadata. A day must be a whole
+  shard: a shard is rewritten as a whole, so two runs writing parts of the same shard
+  would overwrite each other. With that, it is safe in Zarr (not tried yet). Extending a store to new years is a separate,
   explicit step (`wam2layers preprocess` with a later end date).
 - **The location of the raw data is recorded but not compared**: data that moved to
   another disk is still the same data.
