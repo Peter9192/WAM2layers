@@ -26,20 +26,107 @@ advection_scheme: mc  # or upwind (the default), minmod, van_leer, superbee
 This page explains, without much mathematics, what these schemes do differently, and
 shows what that means for a blob of moisture.
 
-## The effect
+## The effect on a blob of moisture
 
-We move a blob of moisture with a constant wind for one day, and then back again for one
-day, as on the page about numerical diffusion. In a perfect model, it would end exactly
-as it started. We try two shapes: a smooth bump, and a block with sharp edges. The wind
-blows along the grid, so we only need to look at one row of grid cells.
+The movie repeats the experiment from the page about numerical diffusion with four of
+the schemes: a blob of moisture moves with a diagonal wind of 10 m/s for one day, on a
+grid of 0.25° with timesteps of 600 seconds, and then back again for one day. In a
+perfect model it would keep its shape, and end exactly as it started. The dashed circle
+shows where the blob would be in that case.
 
 ```{code-cell} python3
 :tags: [remove-input]
 
 import matplotlib.pyplot as plt
 import numpy as np
+from IPython.display import HTML
+from matplotlib.animation import FuncAnimation
+from matplotlib.colors import LinearSegmentedColormap
 
 from wam2layers.tracking import core
+
+CELL = 27.8  # size of the grid cells in km (0.25 degrees)
+TIMESTEP = 600  # s
+N_STEPS = 144  # one day
+C = 10 * TIMESTEP / (CELL * 1000) / np.sqrt(2)  # diagonal wind of 10 m/s
+START_VARIANCE = 3**2  # in grid cells
+SHOWN = ["upwind", "van_leer", "mc", "superbee"]
+
+x = np.arange(-24, 52)
+y = np.arange(44, -25, -1)  # like latitude, from north to south
+
+
+def advect(s, u, v, scheme):
+    """The change of s in one step; mass 1 per cell, so u and v are Courant numbers."""
+    if scheme == "upwind":
+        return core.horizontal_advection(s, u, v)
+    return core.limited_advection(s, u, v, np.ones(s.shape), 1, scheme)
+
+
+def simulate(scheme):
+    """Track a blob forward and then backward, and return all steps."""
+    s = np.exp(-(x**2 + y[:, None] ** 2) / (2 * START_VARIANCE))
+    u = v = np.full(s.shape, C)  # through the east and the south side of each cell
+    steps = [s]
+    for direction in [1] * N_STEPS + [-1] * N_STEPS:
+        s = s + advect(s, direction * u, direction * v, scheme)
+        steps.append(s)
+    return steps
+
+
+blues = LinearSegmentedColormap.from_list(
+    "blues", [(0, "#ffffff"), (0.2, "#84b9f3"), (1, "#0e3d7e")]
+)
+fig, axes = plt.subplots(2, 2, figsize=(9, 8.4), layout="constrained")
+angle = np.linspace(0, 2 * np.pi, 100)
+results, images, circles = [], [], []
+for ax, scheme in zip(axes.flat, SHOWN):
+    results.append(simulate(scheme))
+    images.append(
+        ax.pcolormesh(x * CELL, y * CELL, results[-1][0], cmap=blues, vmin=0, vmax=1)
+    )
+    circles += ax.plot([], [], "--", color="#666666", lw=1.5)
+    ax.set(title=scheme, aspect="equal")
+    ax.spines[["top", "right"]].set_visible(False)
+for ax in axes[1]:
+    ax.set_xlabel("Distance (km)")
+for ax in axes[:, 0]:
+    ax.set_ylabel("Distance (km)")
+fig.colorbar(images[0], ax=axes, label="Tracked moisture (start = 1)", shrink=0.6)
+
+
+def draw(step):
+    position = min(step, 2 * N_STEPS - step) * C  # forward, and then back again
+    radius = 2 * np.sqrt(START_VARIANCE)
+    for image, circle, result in zip(images, circles, results):
+        image.set_array(result[step])
+        circle.set_data(
+            (position + radius * np.cos(angle)) * CELL,
+            (position + radius * np.sin(angle)) * CELL,
+        )
+    direction = "Forward" if step <= N_STEPS else "Backward"
+    fig.suptitle(f"{direction} tracking, after {step * TIMESTEP / 3600:.0f} hours")
+
+
+draw(0)
+fig.canvas.draw()
+fig.set_layout_engine("none")  # keep everything in place during the movie
+movie = FuncAnimation(fig, draw, frames=range(0, 2 * N_STEPS + 1, 6), interval=150)
+plt.close(fig)
+HTML(movie.to_jshtml(default_mode="loop"))
+```
+
+Upwind spreads the blob out in all directions. The other schemes keep it much more
+together, from van Leer to superbee, which keeps the edge sharpest. Superbee also
+squares the blob off a little: it turns smooth slopes into steps.
+
+### Smooth and sharp shapes
+
+To see the differences more precisely, we move two shapes along one row of grid cells,
+there and back again: a smooth bump, and a block with sharp edges.
+
+```{code-cell} python3
+:tags: [remove-input]
 
 C = 0.2  # Courant number: the part of a grid cell that the wind crosses in one step
 N_STEPS = 144  # one day of steps of 600 s, with 10 m/s on a grid of 0.25 degrees
@@ -60,9 +147,9 @@ shapes = {
 def round_trip(start, scheme):
     """Move a row of moisture one day with the wind, and one day back."""
     s = np.array([start, start, start])  # three rows, to have a grid in y
-    u, v, mass = np.full(s.shape, C), np.zeros(s.shape), np.ones(s.shape)
+    u, v = np.full(s.shape, C), np.zeros(s.shape)
     for direction in [1] * N_STEPS + [-1] * N_STEPS:
-        s = s + core.horizontal_advection(s, direction * u, v, scheme, mass, dt=1)
+        s = s + advect(s, direction * u, v, scheme)
     return s[1]
 
 
@@ -135,6 +222,23 @@ pd.DataFrame(
 All schemes keep exactly the amount of moisture they started with, in this experiment
 and in real ones.
 
+## The effect in a real case
+
+The Eiffel example (see the quickstart) tracks rain in the region of the Eiffel floods
+of July 2021 back for two weeks. The maps show where it evaporated, with upwind and with
+mc, and the difference.
+
+![Tracked evaporation for the Eiffel example with upwind and mc, and the
+difference](_static/schemes_eiffel.png)
+
+The patterns look alike, and the totals differ by about 1%. The difference map shows
+how: with mc, more of the evaporation lies along the main paths of transport, to the
+south and south-west, and less in a wide area around them and near the region itself.
+Upwind smears the sources out over a larger area. Over the whole domain, 4 to 5% of the
+tracked evaporation ends up in another place. This figure is not made when the
+documentation is built, because the input data is too large; the script is in the
+repository (`trailblaze/schemes_eiffel.py`).
+
 ## How do the schemes work?
 
 ### Upwind: take the value from where the wind comes from
@@ -186,6 +290,16 @@ The limiters differ in how much correction they allow when the two slopes differ
   smooth slopes: in the figure, the smooth bump comes back a bit more like a block, and
   narrower than it started.
 
+### One direction at a time
+
+The correction looks along one direction: east-west, or north-south. When we first
+applied both corrections at the same time, a round blob in a diagonal wind came back
+stretched across the wind. Part of the transport goes diagonally, through the corner of
+a cell, and neither correction sees it. So the schemes with a limiter now move the
+moisture east-west first, and then north-south, starting from the result of the first
+part. This is called *dimensional splitting*, and it takes the diagonal transport into
+account. Upwind still does both directions at once, as it always did.
+
 ## Costs and limitations
 
 - The calculation of the transport takes about twice as long as with upwind. For the
@@ -193,9 +307,9 @@ The limiters differ in how much correction they allow when the two slopes differ
 - In a test case of two weeks (the Eiffel example), 4 to 5% of the tracked evaporation
   ended up in another place than with upwind. That is more than the effect of the
   timestep, and shows that the numerical scheme is worth checking.
-- The limiters work dimension by dimension: east-west and north-south separately. With a
-  diagonal wind, tiny overshoots are possible; the model corrects them, and reports them
-  as gains and losses in the log. In our tests they were negligible.
+- Tiny overshoots are still possible where the wind changes from cell to cell; the
+  model corrects them, and reports them as gains and losses in the log. In our tests
+  they were negligible.
 - Only the horizontal transport changes. The exchange between the layers still uses the
   upwind scheme.
 - Smearing out also happens physically, through differences in wind that the grid does
