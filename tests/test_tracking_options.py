@@ -9,6 +9,7 @@ import yaml
 
 from wam2layers import workflows
 from wam2layers.config import Config
+from wam2layers.preprocessing.shared import on_the_fly, prep_experiment
 from wam2layers.tracking import simulation
 from wam2layers.tracking.simulation import Simulation
 
@@ -133,3 +134,25 @@ def test_max_substeps(tmp_path, monkeypatch, caplog):
 
     assert "timesteps needed more than 1 parts" in caplog.text
     np.testing.assert_allclose(capped, fixed, rtol=1e-5, atol=1e-20)
+
+
+@pytest.mark.parametrize("domain", [None, [0, 50, 10, 55]])
+def test_on_the_fly(tmp_path, monkeypatch, domain):
+    """Integrating the layers when needed gives exactly the same as preprocessing."""
+    config = yaml.safe_load(CONFIG_FILE.read_text())
+    config["preprocessed_data_folder"] = str(tmp_path / "preprocessed")
+    (tmp_path / "preprocess.yaml").write_text(yaml.safe_dump(config))
+    prep_experiment(tmp_path / "preprocess.yaml", "ERA5")
+
+    options = {"tracking_domain": domain}
+    preprocessed = {"preprocessed_data_folder": str(tmp_path / "preprocessed")}
+    expected = track(tmp_path / "files", **options | preprocessed)
+
+    # Without preprocessed files, so that the run can only use the raw data
+    empty = {"preprocessed_data_folder": str(tmp_path / "empty")}
+    forcing = lambda config: on_the_fly(config, "ERA5")
+    monkeypatch.setattr(workflows.io, "forcing_data", forcing)
+    result = track(tmp_path / "on_the_fly", **options | empty)
+
+    assert expected.sum() > 0
+    np.testing.assert_array_equal(result, expected)

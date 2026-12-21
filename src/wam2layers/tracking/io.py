@@ -79,6 +79,14 @@ def check_values(ds: xr.Dataset, filename: str) -> None:
         raise OSError(f"Invalid values in {filename}. The file or download is damaged.")
 
 
+def forcing_variables(ds: xr.Dataset, bbox: str | None) -> xr.Dataset:
+    """Keep only the variables that the tracking uses, in the tracking domain."""
+    names = LAYERED + SURFACE + list(AT_SIDES)
+    names += [n for name in LAYERED + list(AT_SIDES) for n in two_layer_names(name)]
+    ds = ds[[n for n in names if n in ds]]
+    return ds if bbox is None else select_subdomain(ds, bbox)
+
+
 def open_file(filename: str, bbox: str | None) -> xr.Dataset:
     """Open a file with preprocessed data for one day."""
     ds = xr.open_dataset(
@@ -87,10 +95,7 @@ def open_file(filename: str, bbox: str | None) -> xr.Dataset:
         cache=False,
         decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
     )
-    names = LAYERED + SURFACE + list(AT_SIDES)
-    names += [n for name in LAYERED + list(AT_SIDES) for n in two_layer_names(name)]
-    ds = ds[[n for n in names if n in ds]]
-    return ds if bbox is None else select_subdomain(ds, bbox)
+    return forcing_variables(ds, bbox)
 
 
 def download_day(filename: str, bbox: str | None) -> xr.Dataset:
@@ -145,12 +150,16 @@ def from_url(url: str, bbox: str | None = None) -> ForcingData:
     return daily_files(url, lambda filename: download_day(filename, bbox))
 
 
+def tracking_domain(config: Config) -> str | None:
+    """Return the tracking domain as the bounding box that select_subdomain takes."""
+    return str(config.tracking_domain) if config.tracking_domain else None
+
+
 def forcing_data(config: Config) -> ForcingData:
     """Return the forcing data in the preprocessed data folder, on disk or a server."""
     location = str(config.preprocessed_data_folder)
-    bbox = str(config.tracking_domain) if config.tracking_domain else None
     read = from_url if location.startswith("http") else from_disk
-    return read(location, bbox)
+    return read(location, tracking_domain(config))
 
 
 def restart_state(config: Config) -> np.ndarray:

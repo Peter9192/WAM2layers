@@ -16,6 +16,7 @@ from wam2layers.preprocessing.input_validation import validate_input
 from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
+from wam2layers.tracking.io import ForcingData, forcing_variables, tracking_domain
 from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
 from wam2layers.utils.layers import to_two_layers
 from wam2layers.utils.profiling import Profiler
@@ -306,6 +307,26 @@ def integrate_layers(
 
     ds.attrs.update(input_data_attrs)
     return ds
+
+
+def on_the_fly(
+    config: Config, data_source: Literal["ERA5", "CMIP", "ARCO"] = "ERA5"
+) -> ForcingData:
+    """Return the forcing data, integrated from the raw data when it is needed.
+
+    This gives the same as preprocessing first and reading the files (io.from_disk),
+    without the files: integrate_layers already rounds to float32, as in the files.
+
+        sim = Simulation(on_the_fly(config, "ERA5"), config)
+    """
+    bbox = tracking_domain(config)
+
+    def at(t: CfDateTime) -> xr.Dataset:
+        input_data, attrs = get_input_data(t, config, data_source)
+        ds = integrate_layers(input_data.load(), attrs, config)
+        return forcing_variables(ds.isel(time=0, drop=True), bbox)
+
+    return at
 
 
 def preprocess(
