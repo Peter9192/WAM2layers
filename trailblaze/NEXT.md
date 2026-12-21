@@ -1,7 +1,37 @@
-# Round 5 plan: architecture refactor and control centre in parallel
+# Next: the big refactor, fast
 
-**Under review:** `REVIEW_NEXT.md` proposes changes to this plan. Wait for Peter's answers
-before starting.
+Saved on 21 December 2026. Peter's instructions, in his words where possible:
+
+- **Start the big refactor now, and go fast.** "I want that in fast now, because I want
+  to reassess the call graphs in the docs and the overall code structure." We're still
+  trailblazing: try things out, even if stuff breaks. Version control lets us roll
+  back, and anything worth keeping gets redone properly from `main` later.
+- The design is `REVIEW_NEXT.md` (Peter answered its questions 2 and 3; 1 and 4 are
+  still open, don't wait for them). Steps 1 and 2 of its order are done
+  (`Simulation(forcing_data, config)`, `workflows.track`, integration on the fly).
+  Continue with 3 (`fetch`/`fix` per dataset: ERA5, ARCO-ERA5, CMIP6, UKESM as the
+  test), 4 (`open_store`/`save`, self-documenting stores, new config and CLI) and 6
+  (module moves, `solvers/`). Breaking the config and CLI is allowed. Leave 5 (Zarr)
+  until the structure stands, unless it simplifies things.
+- Regenerate the call graphs in the docs after each step, so Peter can judge the
+  structure. Keep the tests passing, or mark what is knowingly broken.
+- **Documentation as code, and the other way around.** `docs/userguide/simulation.md`
+  explains the model by stepping a `Simulation`. Do the same for the forcing data: a
+  page that builds forcing data step by step (fetch, fix, integrate, a look at the
+  layers), so the code and its explanation are the same thing.
+- **A web form for config files, in the docs.** Peter really likes this: validators,
+  help messages, links to the longer explanations elsewhere in the docs. It must
+  regenerate automatically when the config changes. `Config.model_json_schema()`
+  already works; for the classmodel, jsonschema2ts and similar were not ideal. Look
+  for what exists around pydantic now (JSON Schema form renderers such as
+  react-jsonschema-form or JSON Forms, a Sphinx extension, or a small custom page fed
+  by the schema at docs build time). Do this after the new config of step 4, so the
+  form shows the new config. A quick prototype is fine; check it with Peter.
+- The control centre ideas stay in `control_centre/README.md` ("Ideas for later").
+
+## Earlier: round 5 plan (largely superseded by REVIEW_NEXT.md)
+
+### Round 5 plan: architecture refactor and control centre in parallel
 
 Saved on 21 December 2026, after round 4 (see FINDINGS.md, section 4, and Peter's
 comments on its commits). Nothing started yet. Everything is on branch `trailblaze`

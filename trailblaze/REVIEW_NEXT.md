@@ -236,7 +236,7 @@ Two things I found on the way:
 
 1. Done: `Simulation(forcing_data, config)`, `run` gives the output back,
    `workflows.track` does the reading and writing.
-2. `integrate` on the fly, tested against preprocess-then-track with `assert_equal`
+2. Done: `integrate` on the fly, tested against preprocess-then-track with `assert_equal`
    (both rounded to float32).
 3. `fetch` and `fix` for ERA5, ARCO-ERA5 and CMIP6; UKESM as the test of the design.
 4. `open_store` and `save`, the self-documenting attributes, the new config and CLI.
