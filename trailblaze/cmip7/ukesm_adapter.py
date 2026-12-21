@@ -33,7 +33,6 @@ def get_input_data(t, config):
     q = hus.hus.sel(time=t)
     T = ta.ta.sel(time=t)
     ps = load("ps_tpt-u-hxy-u").ps.sel(time=t)
-    grid = dict(lat=hus.lat, lon=hus.lon)
     # winds: horizontally to cell centres, vertically from rho to theta levels (by 'a' height)
     u = ua.ua.sel(time=t).interp(lon=hus.lon, kwargs={"fill_value": "extrapolate"})
     v = va.va.sel(time=t).interp(lat=hus.lat)
