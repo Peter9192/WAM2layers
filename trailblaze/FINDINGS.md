@@ -59,7 +59,7 @@ next: `NEXT.md`.
    what code doesn't show (external systems, stores, front ends).
 
 ## Knowingly broken or left out
-- `trailblaze/on_the_fly.py` and `latitude_order.py` used functions that are gone
+- `trailblaze/latitude_order.py` uses functions that are gone; `on_the_fly.py` was removed (`test_on_the_fly` replaces it)
   (they were broken before this round too).
 - The preprocessing domain: the forcing period is in the config, a forcing domain is
   not; a store always gets the whole domain of the raw data (or of the source store).
