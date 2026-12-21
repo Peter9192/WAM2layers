@@ -75,9 +75,16 @@ From Peter's first try (21 December 2026):
   (`Config.model_json_schema()` already works), and then run it. And a list of
   prepared cases to start from (see the examples page in the docs), as in
   [class-web](https://github.com/classmodel/class-web).
-- Play in the other direction as a live simulation: tracking can't run backward from a
-  state (it diffuses, and moisture leaves), so this means a forward and a backward
-  experiment from the same tagging, side by side or one after the other.
+- Play in the other direction as a live simulation. `State` and `step` already work in
+  both directions (dt < 0 tracks backward). What can't be computed is undoing a step:
+  that would undo the smearing of the upwind scheme, which amplifies rounding errors
+  (`trailblaze/reverse_step.py`: after 20 steps there and back, errors of 4e5 on a blob
+  of height 1), and what left at the boundaries or was clipped is gone. Stepping with
+  the opposite wind is not an undo either: it smears the moisture out a second time,
+  and it is another question (rain is a sink everywhere, not only in the tagged
+  region). So play back stays a replay of the history, and a live run in the other
+  direction is a second experiment, e.g. forward from the sources that backtracking
+  found.
 - Show how often timesteps were split, next to the timestep; and offer
   `fixed_timestep`.
 - Speak the BMI protocol to the backend (see `trailblaze/REVIEW_NEXT.md`), so that
