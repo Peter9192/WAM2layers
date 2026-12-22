@@ -39,13 +39,18 @@ def index_package(root=PACKAGE):
                     # a module (from wam2layers.preprocessing import era5) or a name
                     if (root / f"{target}.py").exists():
                         imports[module][alias.asname or alias.name] = ("module", target)
+                    elif (root / target / "__init__.py").exists():  # a package
+                        imports[module][alias.asname or alias.name] = (
+                            "module",
+                            f"{target}/__init__",
+                        )
                     else:  # a name, maybe from the __init__ of a package
-                        source = source.replace(".", "/")
-                        if (root / source / "__init__.py").exists():
-                            source = f"{source}/__init__"
+                        where = source.replace(".", "/")
+                        if (root / where / "__init__.py").exists():
+                            where = f"{where}/__init__"
                         imports[module][alias.asname or alias.name] = (
                             "name",
-                            source,
+                            where,
                             alias.name,
                         )
             if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
@@ -104,11 +109,28 @@ def index_package(root=PACKAGE):
             if isinstance(value, ast.Name) and value.id in imports[module]:
                 kind, *target = imports[module][value.id]
                 if kind == "module":
+                    # a name that the __init__ of a package imports from elsewhere
+                    reexport = imports[target[0]].get(name)
+                    if name not in defined[target[0]] and reexport:
+                        return [f"{reexport[1]}:{reexport[2]}"]
                     return [f"{target[0]}:{name}"]
                 return [f"{target[0]}:{target[1]}.{name}"]  # a classmethod
             if len(methods[name]) == 1 and not name.startswith("__"):
                 return methods[name]
-            if isinstance(value, ast.Name):  # maybe a module from a table
+            # a method that several classes have: the one whose class is named like
+            # the variable or attribute (atmosphere.at, self.forcing.during)
+            receiver = value.id if isinstance(value, ast.Name) else None
+            if isinstance(value, ast.Attribute):
+                receiver = value.attr
+            if receiver:
+                like = [
+                    k
+                    for k in methods[name]
+                    if k.split(":")[1].split(".")[0].lower().startswith(receiver)
+                ]
+                if len(like) == 1:
+                    return like
+                # maybe a module from a table (module = DATASETS[name])
                 modules = [t[1] for t in imports[module].values() if t[0] == "module"]
                 return [f"{m}:{name}" for m in modules if name in defined[m]]
         return []
@@ -140,6 +162,13 @@ def index_package(root=PACKAGE):
             k for func in collect(module, cls, node) for k in resolve(module, cls, func)
         ]
         calls[key] = list(dict.fromkeys(k for k in found if k in calls and k != key))
+
+    # A class and its __init__ are one box: calling the class runs __init__
+    for key in [k for k in calls if k.endswith(".__init__")]:
+        cls_key = key.removesuffix(".__init__")
+        calls[cls_key] = calls.pop(key)
+        for callees in calls.values():
+            callees[:] = dict.fromkeys(cls_key if c == key else c for c in callees)
     return calls
 
 
@@ -170,10 +199,8 @@ def mermaid(edges, direction="LR"):
         by_module[module].append(key)
     lines = [f"flowchart {direction}"]
     for module, keys in by_module.items():
-        label = (
-            module.removesuffix("/__init__").removesuffix("__init__") or "wam2layers"
-        )
-        lines.append(f'  subgraph {module.replace("/", "_")}["{label}.py"]')
+        label = f"{module}.py" if module != "__init__" else "wam2layers/__init__.py"
+        lines.append(f'  subgraph {module.replace("/", "_")}["{label}"]')
         for key in keys:
             name = key.split(":")[1].replace(".__init__", "")
             lines.append(f'    {ids[key]}["{name}"]')
@@ -221,5 +248,25 @@ def show_modules(skip=(), direction="LR"):
         if package:
             lines.append("  end")
     lines += [f"  {ids[a]} --> {ids[b]}" for a, b in edges]
+    graph = "\n".join(lines)
+    return Markdown(f"```{{mermaid}}\n{graph}\n```")
+
+
+def show_packages(skip=(), direction="LR"):
+    """Display which package calls which: one box per package or top-level module."""
+    from IPython.display import Markdown
+
+    def package(module):
+        return module.split("/")[0]
+
+    edges = sorted(
+        {
+            (package(a), package(b))
+            for a, b in module_edges(index_package(), skip)
+            if package(a) != package(b)
+        }
+    )
+    lines = [f"flowchart {direction}"]
+    lines += [f"  {a}[{a}] --> {b}[{b}]" for a, b in edges]
     graph = "\n".join(lines)
     return Markdown(f"```{{mermaid}}\n{graph}\n```")

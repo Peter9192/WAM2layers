@@ -42,21 +42,24 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
-from wam2layers import workflows
+from wam2layers import forcing, track
 from wam2layers.config import Config
-from wam2layers.output import write_output
-from wam2layers.track.simulation import Simulation
 
 config = Config.from_yaml("path_to/example_data/floodcase_2021.yaml")
-sim = Simulation(workflows.forcing_data(config), config)
+data = forcing.from_config(config)  # the forcing data, as the config says
 
+sim = track.Simulation(data, config)
 sim.step()  # a single timestep
 sim.output.s_track_restart.sum("layer").plot()  # look at the current state
-for time, output in sim.run():  # continue until the end
-    write_output(output, time, config)  # write the output to files
+
+output = track.track(data, config)  # a whole run, made as it is asked for
+output.save(config.output_data)  # write the output to files
 ```
 
-`wam2layers.workflows.track(config)` does the same as `wam2layers track`.
+`track.run(config)` does the same as `wam2layers track`, and `forcing.preprocess(config)`
+the same as `wam2layers preprocess`. The page [](../how_it_works.md) shows how the
+three kinds of data (atmosphere, forcing and output data) and these functions fit
+together.
 
 You can also import specific functions. However, you should be conscious that
 the code was not designed to be used in this way, so it might not be the most

@@ -117,8 +117,10 @@ def from_config(config: Config) -> ForcingData:
     bbox = str(config.tracking_domain) if config.tracking_domain else None
     store = config.forcing_data.store
     if store:
-        return source(config).save(store, config).crop(bbox)
-    return source(config, bbox).crop(bbox)
+        forcing = source(config).save(store, config)
+    else:
+        forcing = source(config, bbox)
+    return forcing.crop(bbox)
 
 
 def days(config: Config) -> list:
@@ -140,7 +142,8 @@ def days(config: Config) -> list:
 def fill_day(config: Config, t) -> None:
     """Make the forcing data of the day of t, and keep it in the store."""
     logger.info(f"Preprocessing {t:%Y-%m-%d}")
-    source(config).save(config.forcing_data.store, config).at(t)
+    forcing = source(config).save(config.forcing_data.store, config)
+    forcing.at(t)
 
 
 def preprocess(config: Config) -> None:

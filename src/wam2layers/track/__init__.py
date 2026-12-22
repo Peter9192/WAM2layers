@@ -43,4 +43,5 @@ def run(config: Config, forcing: ForcingData | None = None) -> OutputData:
     """Track moisture as the config says, and write the output to output_data."""
     s_track = output_data.restart_state(config) if config.restart else None
     forcing = forcing or forcing_data.from_config(config)
-    return track(forcing, config, s_track).save(config.output_data)
+    output = track(forcing, config, s_track)
+    return output.save(config.output_data)

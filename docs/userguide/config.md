@@ -19,7 +19,7 @@ The config has three parts: `raw_data` (what the forcing data is made from),
 `forcing_data` (where it comes from, where it is kept, and its layers) and the settings
 of the run itself, at the top level.
 
-<!-- This generates automatic documentation based on docstrings in src/wam2layers/config.py -->
+<!-- This generates automatic documentation based on docstrings in src/wam2layers/config/ -->
 ```{eval-rst}
 .. autoclass:: wam2layers.config.Config
     :members:
