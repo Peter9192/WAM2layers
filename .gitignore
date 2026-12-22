@@ -157,3 +157,8 @@ cython_debug/
 
 # WSL
 .identifier
+
+# Output of examples and scripts
+/output*/
+/forcing_data*/
+/raw*/
