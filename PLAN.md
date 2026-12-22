@@ -57,13 +57,15 @@ The branch `trailblaze` (draft #26 in the fork) tries out most of this plan. `tr
 - Try every item far enough to know if it works, what it costs and what it looks like. Write down roadblocks, measurements and choices for Peter in `FINDINGS.md`.
 - A negative result is fine: say so and go on.
 
-Five rounds are done; each is reported at the top of `trailblaze/FINDINGS.md` (newest first). Don't rewrite the v3.x section below around the list of clean PRs from round 2 yet: that waits until the target is clear.
+Six rounds are done; each is reported at the top of `trailblaze/FINDINGS.md` (newest first). Don't rewrite the v3.x section below around the list of clean PRs from round 2 yet: that waits until the target is clear.
 - Round 3: an n-layer core with a two-layer wrapper (two layers bit-identical), flux limiters as `advection_scheme`.
 - Round 4: negative ERA5 humidity moved down in preprocessing, the vertical flux limit shared between the two sides of a middle layer, layers from a moisture profile (ten are 4.7% from one layer per model level; two layers are 21% away), MPDATA, a CMIP7 feasibility study (`CMIP7.md`), 99 papers that use WAM2layers (`PAPERS.md`), and a first architecture proposal (`ARCHITECTURE.md`) with Peter's comments on it.
 
 - Round 5: the control centre (a live simulation in the browser), then the big refactor: `fetch` and `fix` per dataset (ERA5, ARCO-ERA5, CMIP6, UKESM), self-documenting forcing stores and a config in sections (`raw_data`, `forcing_data`, the run; v3 configs still load), modules by subject (`datasets/`, `forcing/`, `model/` with `solvers/`, `conventions/`), a docs page that builds forcing data as code, and a config form in the docs drawn from the JSON schema. Results unchanged.
 
-**Next:** Peter reviews the new structure (module graph, call graphs, `trailblaze/architecture.dsl` for Structurizr, the config form), then Zarr. The plan is `trailblaze/NEXT.md`: start there.
+- Round 6: after Peter's review, three kinds of data (`AtmosphereData`, `ForcingData`, `OutputData`) as classes made by functions (`open_folder`, `open_url`, `download`, ...), datasets give levels and preprocessing only makes layers, one `step`, caps named after what they cap, and "How the code fits together" built around that picture (`trailblaze/STRUCTURE.md`).
+
+**Next:** Peter reviews round 6, then Zarr. The plan is `trailblaze/NEXT.md`: start there.
 
 **Done when** we can describe the target: the structure of the code, which of these ideas we keep, and a list of clean PRs to get there. Then rewrite this plan around that list.
 
