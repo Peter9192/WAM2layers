@@ -101,6 +101,51 @@ def test_era5_pressure_levels(tmp_path):
     )
 
 
+def test_cmip6(tmp_path):
+    """The same humidity and wind everywhere, with some dew, in a calendar without leap days."""
+    import cmip6
+
+    def write(name, value, start, step, n, levels=()):
+        coords = {
+            "time": xr.date_range(start, periods=n, freq=step, calendar="noleap", use_cftime=True),
+            "plev": list(levels),
+            "lat": [-30.0, 0.0, 30.0],
+            "lon": [0.0, 90.0, 180.0, 270.0],
+        }
+        if not levels:
+            del coords["plev"]
+        data = xr.DataArray(value, coords, list(coords), name=name)
+        data.to_netcdf(tmp_path / f"{name}_test.nc")
+
+    for name, surface_name, value in [
+        ("hus", "huss", 0.01),
+        ("ua", "uas", 10.0),
+        ("va", "vas", 5.0),
+    ]:
+        levels = [1e5, 85e3, 5e4, 25e3] if name == "hus" else [85e3, 5e4, 25e3]
+        write(name, value, "2000-02-28T06", "6h", 8, levels)
+        write(surface_name, value, "2000-02-28T06", "6h", 8)
+    write("ps", 98e3, "2000-02-28T06", "6h", 8)
+    write("pr", 1e-5, "2000-02-28T01:30", "3h", 16)
+    write("hfls", -2.45e6 * 2e-5, "2000-02-28T01:30", "3h", 16)
+
+    cmip6.make_forcing("2000-02-28", "2000-03-01", str(tmp_path), str(tmp_path / "forcing"))
+    forcing = xr.open_mfdataset(str(tmp_path / "forcing/*.nc"))
+    assert forcing.time.dt.strftime("%m-%d %H").values.tolist()[2:5] == [
+        "02-28 18",
+        "03-01 00",
+        "03-01 06",
+    ]
+    assert forcing.longitude.values.tolist() == [-180, -90, 0, 90]
+    assert forcing.latitude.values.tolist() == [30, 0, -30]
+    # From the top to the first level, the humidity increases linearly from zero
+    water = 0.01 * (98e3 - 25e3 / 2) / 9.80665
+    np.testing.assert_allclose(forcing.s_upper + forcing.s_lower, water, rtol=1e-5)
+    np.testing.assert_allclose(forcing.fx_lower / forcing.s_lower, 10, rtol=1e-5)
+    np.testing.assert_allclose(forcing.precip, 3e-5, rtol=1e-5)
+    assert (forcing.evap == 0).all()
+
+
 def test_scripts_for_pressure_levels_share_the_same_code():
     """The scripts are independent, but a correction in one is needed in all of them."""
     import inspect

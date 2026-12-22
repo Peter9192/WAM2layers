@@ -1,3 +1,6 @@
+# /// script
+# dependencies = ["pandas"]
+# ///
 """Download forcing for WAM2layers that is ready to use, made from ERA5 for 1941 to 2024.
 
     python forcing/preprocessed_era5.py 2021-07-01 2021-07-15 forcing_data

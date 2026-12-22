@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["xarray", "dask", "netcdf4", "pandas", "cdsapi"]
+# dependencies = ["xarray", "netcdf4", "pandas", "cdsapi"]
 # ///
 """Make forcing for WAM2layers from ERA5 on model levels.
 
@@ -15,12 +15,9 @@ Downloading needs an account: https://cds.climate.copernicus.eu/how-to-api
 import sys
 from pathlib import Path
 
-import dask
 import numpy as np
 import pandas as pd
 import xarray as xr
-
-WORKERS = 4  # hours to convert at the same time. Use less if you run out of memory.
 
 # Settings for the download
 AREA = [60, -50, 30, 30]  # north, west, south, east
@@ -41,12 +38,14 @@ SURFACE_VARIABLES = {
 
 
 def make_forcing(first_day, last_day, raw_folder, forcing_folder):
-    dask.config.set(num_workers=WORKERS)
     for day in pd.date_range(first_day, last_day):
         print(day.date(), flush=True)
         raw, output = Path(day.strftime(raw_folder)), Path(day.strftime(forcing_folder))
         output.mkdir(parents=True, exist_ok=True)
-        forcing = two_layers(open_or_download(day, raw))
+        era5 = open_or_download(day, raw)
+        # One hour at a time, because the entire globe doesn't fit in memory
+        hours = range(era5.sizes["time"])
+        forcing = xr.concat([two_layers(era5.isel(time=[i]).load()) for i in hours], "time")
         forcing.to_netcdf(
             output / f"{day:%Y-%m-%d}_fluxes_storages.nc",
             unlimited_dims="time",  # stores each time separately, which is faster to read
@@ -101,7 +100,7 @@ def open_or_download(day, folder):
         file = folder / f"ERA5_{day:%Y-%m-%d}_{name}.nc"
         if not file.exists():
             download(day, name, file)
-        data = xr.open_dataset(file, chunks={"time": 1, "valid_time": 1})
+        data = xr.open_dataset(file)
         # Names of dimensions in files from before and after the CDS changed in 2024
         new_names = {"valid_time": "time", "model_level": "level"}
         data = data.rename({k: v for k, v in new_names.items() if k in data.dims})

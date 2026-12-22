@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["xarray", "dask", "netcdf4", "pandas", "cdsapi"]
+# dependencies = ["xarray", "netcdf4", "pandas", "cdsapi"]
 # ///
 """Make forcing for WAM2layers from ERA5 on pressure levels.
 
@@ -16,12 +16,9 @@ For a global domain, arco_era5.py does the same without an account.
 import sys
 from pathlib import Path
 
-import dask
 import numpy as np
 import pandas as pd
 import xarray as xr
-
-WORKERS = 4  # pieces to convert at the same time. Use less if you run out of memory.
 
 # Settings for the download
 AREA = [60, -50, 30, 30]  # north, west, south, east
@@ -46,26 +43,19 @@ SURFACE_VARIABLES = {
 
 
 def make_forcing(first_day, last_day, raw_folder, forcing_folder):
-    dask.config.set(num_workers=WORKERS)
     for day in pd.date_range(first_day, last_day):
         print(day.date(), flush=True)
         raw, output = Path(day.strftime(raw_folder)), Path(day.strftime(forcing_folder))
         output.mkdir(parents=True, exist_ok=True)
         era5 = open_or_download(day, raw)
+        # One hour at a time, because the entire globe doesn't fit in memory
         hours = range(era5.sizes["time"])
-        forcing = xr.concat([convert_hour(era5.isel(time=[hour])) for hour in hours], "time")
+        forcing = xr.concat([convert(era5.isel(time=[i]).load()) for i in hours], "time")
         forcing.to_netcdf(
             output / f"{day:%Y-%m-%d}_fluxes_storages.nc",
             unlimited_dims="time",  # stores each time separately, which is faster to read
             encoding={name: {"zlib": True} for name in forcing.data_vars},
         )
-
-
-def convert_hour(era5):
-    """Convert one hour at a time, because an hour of the entire globe is large already."""
-    era5 = era5.chunk().load()  # reads all variables at the same time
-    # Without the small pieces, the intermediate results take several GB of memory
-    return convert(era5.chunk(latitude=100)).load()
 
 
 def convert(era5):
@@ -108,32 +98,34 @@ def two_layers(levels, surface):
 
     This function is the same in all scripts for data on pressure levels.
     """
-    levels = levels.sortby("p").drop_vars("level")
-
-    # Complete the column, from no water at the top of the atmosphere to the surface. Levels
-    # below the surface become the surface, so that there is no air between them.
-    top = levels.isel(level=0).assign(p=0.0, q=0.0)
-    levels = levels.where(levels.p < surface.p, surface)
-    column = xr.concat([top, levels, surface], "level", coords="minimal", compat="override")
-    above, below = column.isel(level=slice(None, -1)), column.isel(level=slice(1, None))
-    thickness = (below.p - above.p).where(below.p > above.p, 1)  # prevent division by zero
-
     # The boundary between the layers, about 810 hPa over the sea. This is level 111 of ERA5.
     boundary = 0.72878581 * surface.p + 7438.803223
+    layers = {"upper": (0, boundary), "lower": (boundary, surface.p)}
 
-    forcing = xr.Dataset()
-    for layer, p_top, p_bottom in [("upper", 0, boundary), ("lower", boundary, surface.p)]:
-        # The part of the air between each two levels that is in this layer
-        p_from, p_to = above.p.clip(p_top, p_bottom), below.p.clip(p_top, p_bottom)
-        # Humidity and wind in the middle of that part
-        weight = ((p_from + p_to) / 2 - above.p) / thickness
-        middle = above + weight * (below - above)
-        water = middle.q * (p_to - p_from) / 9.80665  # kg/m2
+    # Go down from the top of the atmosphere, where there is no water, to the surface, and add
+    # the water between each two levels. Levels below the surface become the surface, so that
+    # there is no air between them.
+    levels = levels.sortby("p")
+    levels = [levels.isel(level=i, drop=True) for i in range(levels.sizes["level"])]
+    forcing = dict.fromkeys(
+        ["s_upper", "fx_upper", "fy_upper", "s_lower", "fx_lower", "fy_lower"], 0
+    )
+    above = levels[0].assign(p=0.0, q=0.0)
+    for below in [*levels, surface]:
+        below = below.where(below.p < surface.p, surface)
+        thickness = (below.p - above.p).where(below.p > above.p, 1)  # prevent division by zero
+        for layer, (p_top, p_bottom) in layers.items():
+            # The part of this air that is in the layer, and the humidity and wind in its middle
+            p_from, p_to = above.p.clip(p_top, p_bottom), below.p.clip(p_top, p_bottom)
+            weight = ((p_from + p_to) / 2 - above.p) / thickness
+            middle = above + weight * (below - above)
+            water = middle.q * (p_to - p_from) / 9.80665  # kg/m2
 
-        forcing[f"s_{layer}"] = water.sum("level")
-        forcing[f"fx_{layer}"] = (water * middle.u).sum("level")
-        forcing[f"fy_{layer}"] = (water * middle.v).sum("level")
-    return forcing
+            forcing[f"s_{layer}"] += water
+            forcing[f"fx_{layer}"] += water * middle.u
+            forcing[f"fy_{layer}"] += water * middle.v
+        above = below
+    return xr.Dataset(forcing)
 
 
 def open_or_download(day, folder):
