@@ -3,14 +3,14 @@ import pytest
 
 from wam2layers.model.grid import Grid, face_fluxes
 from wam2layers.model.state import StepForcing
-from wam2layers.model.step import courant_number, limit_fluxes
+from wam2layers.model.step import cap_outflow, courant_number
 
 
 def test_no_wind():
     """Without wind, the fluxes should stay 0, and not become NaN."""
     fx, fy = np.zeros((3, 3)), np.zeros((3, 3))
     moisture = np.full((3, 3), 10)
-    fx, fy, factor = limit_fluxes(fx, fy, moisture, area=1, dt=600)
+    fx, fy, factor = cap_outflow(fx, fy, moisture, area=1, dt=600)
     np.testing.assert_array_equal(fx, 0)
     np.testing.assert_array_equal(fy, 0)
     np.testing.assert_array_equal(factor, 1)
@@ -26,7 +26,7 @@ def test_at_most_all_moisture_leaves():
     fx, fy = np.zeros((3, 3)), np.zeros((3, 3))
     fx[1, 0], fx[1, 1], fy[0, 1] = 4.0, 30.0, 20.0
     s = np.full((3, 3), 10.0)
-    fx, fy, factor = limit_fluxes(fx, fy, s, area=1, dt=1)
+    fx, fy, factor = cap_outflow(fx, fy, s, area=1, dt=1)
     np.testing.assert_allclose(fx[1], [4, 6, 0])
     np.testing.assert_allclose(fy[0, 1], 4)
     np.testing.assert_allclose(factor[1, 1], 1 / 5)

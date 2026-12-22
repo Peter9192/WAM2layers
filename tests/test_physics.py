@@ -9,7 +9,8 @@ import yaml
 
 from wam2layers.config import Config
 from wam2layers.model.grid import Grid, face_fluxes, get_grid_info
-from wam2layers.model.step import move
+from wam2layers.model.state import State, StepForcing
+from wam2layers.model.step import step
 from wam2layers.track import run as run_tracking
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
@@ -71,8 +72,8 @@ def test_round_trip(wind):
     s_total = np.array([20 * uniform, 10 * uniform])  # lower and upper layer
     grid = Grid.create(area, dx, dy, uniform.shape)
     fx, fy = face_fluxes(s_total * u, s_total * v, grid)
-    constants = dict(s_start=s_total, s_end=s_total, source=0, sink=0 * s_total)
-    constants |= dict(grid=grid, dt=timestep, kvf=3)
+    no_rain = np.zeros_like(uniform)
+    forcing = StepForcing(s_total, s_total, fx, fy, precip=no_rain, evap=no_rain)
 
     # Start with a round blob of tracked moisture in the middle of the grid
     x, y = np.meshgrid(longitude, latitude)
@@ -89,7 +90,7 @@ def test_round_trip(wind):
 
     # Forward: the blob has moved with the wind, and is smeared out
     for _ in range(n_steps):
-        s_track, *_ = move(s_track, fx=fx, fy=fy, fz=0 * uniform, **constants)
+        s_track = step(State.start(s_track), forcing, 0, grid, timestep, kvf=3).s_track
     mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position + displacement, atol=0.05)
@@ -99,7 +100,7 @@ def test_round_trip(wind):
 
     # Backward: the blob is back where it started, but smeared out twice
     for _ in range(n_steps):
-        s_track, *_ = move(s_track, fx=-fx, fy=-fy, fz=0 * uniform, **constants)
+        s_track = step(State.start(s_track), forcing, 0, grid, -timestep, kvf=3).s_track
     mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position, atol=0.05)
@@ -128,8 +129,8 @@ def test_limiters_spread_less(scheme):
     s_total = np.array([20 * uniform, 10 * uniform])
     grid = Grid.create(area, dx, dy, uniform.shape)
     fx, fy = face_fluxes(s_total * 7, s_total * 7, grid)  # diagonal wind of 7 m/s
-    constants = dict(s_start=s_total, s_end=s_total, source=0, sink=0 * s_total)
-    constants |= dict(grid=grid, dt=1800, kvf=3, scheme=scheme)
+    no_rain = np.zeros_like(uniform)
+    forcing = StepForcing(s_total, s_total, fx, fy, precip=no_rain, evap=no_rain)
 
     x, y = np.meshgrid(longitude, latitude)
     s_track = 0.5 * s_total * np.exp(-(x**2 + y**2) / 18)
@@ -137,14 +138,11 @@ def test_limiters_spread_less(scheme):
     lost = 0
     for direction in [1, -1]:
         for _ in range(48):
-            s_track, _, losses, _ = move(
-                s_track,
-                fx=direction * fx,
-                fy=direction * fy,
-                fz=0 * uniform,
-                **constants,
+            state = step(
+                State.start(s_track), forcing, 0, grid, direction * 1800, 3, scheme
             )
-            lost += (losses * area).sum()
+            s_track = state.s_track
+            lost += (state.losses * area).sum()
 
     mass, position, covariance = measure_blob(s_track, latitude, longitude, area)
     _, upwind_one_way = expected_movement((7, 7), 1800, cell_size=dy, n_steps=48)

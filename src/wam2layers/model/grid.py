@@ -101,12 +101,6 @@ def outflow(fx, fy):
     )
 
 
-def upwind(fx, fy, s):
-    """Return the value of s in the cell that the flux through each side comes from."""
-    east, south = np.roll(s, -1, axis=-1), np.roll(s, -1, axis=-2)
-    return np.where(fx > 0, s, east), np.where(fy > 0, south, s)
-
-
 def get_grid_info(ds):
     """Return grid cell area and lenght of the sides."""
     dg = 111089.56  # [m] length of 1 degree latitude

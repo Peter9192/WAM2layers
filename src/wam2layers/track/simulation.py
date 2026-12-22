@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 # Splitting a timestep in more parts costs too much time, and is a sign of a cell that
 # holds little moisture with a large flux through it, e.g. in a thin, dry layer. There,
-# the fluxes are reduced instead, as near the poles (see limit_fluxes).
+# the fluxes are reduced instead, as near the poles (see cap_outflow).
 MAX_SUBSTEPS = 10
 
 
@@ -133,7 +133,7 @@ class Simulation:
         cell, the timestep is split into smaller steps, unless the timestep is fixed.
         Near the poles, the grid cells are so narrow that this would take too many
         steps; there, and beyond MAX_SUBSTEPS, the fluxes are reduced instead (see
-        limit_fluxes).
+        cap_outflow).
         """
         start, end = self.time, self.time + self.dt
         n = 1 if self.config.fixed_timestep else self.substeps(start, end)

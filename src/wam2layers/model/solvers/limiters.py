@@ -2,7 +2,8 @@
 
 import numpy as np
 
-from wam2layers.model.grid import net_outflow, upwind
+from wam2layers.model.grid import net_outflow
+from wam2layers.model.solvers.upwind import upwind_values
 
 # How much of the Lax-Wendroff correction to use, from the ratio r of the upwind and
 # the downwind difference. All are 0 at a peak or a dip (r <= 0), and 1 where s changes
@@ -71,14 +72,14 @@ def limited_advection(s, fx, fy, mass, dt, limiter) -> np.ndarray:
         limiter: one of LIMITERS
     """
     # East-west: the tracked moisture, and all moisture, after this part of the step
-    sx, _ = upwind(fx, fy, s)
+    sx, _ = upwind_values(fx, fy, s)
     sx = sx + limited_correction(s, fx, mass, dt, -1, limiter)
     tracked = s * mass - dt * net_outflow(fx * sx, 0 * fy)
     mass_x = mass - dt * net_outflow(fx, 0 * fy)
     s_x = tracked / np.where(mass_x > 0, mass_x, 1)
 
     # North-south, from there
-    _, sy = upwind(fx, fy, s_x)
+    _, sy = upwind_values(fx, fy, s_x)
     sy = sy + limited_correction(s_x, -fy, mass_x, dt, -2, limiter)
     tracked = tracked - dt * net_outflow(0 * fx, fy * sy)
     return (tracked - s * mass) / dt

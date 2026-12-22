@@ -95,14 +95,21 @@ def calculate_fz(fx, fy, s0, s1, precip, evap, area, dt, kvf):
     error = s1 / s1.sum(axis=0) * residual.sum(axis=0)
     fz = np.cumsum(residual - error, axis=0)[:-1]
 
-    # During a timestep the gross vertical flux can at most empty the smaller of the
-    # two layers next to it. A layer between two others can lose moisture through both
-    # sides at once, so it offers each side half of what it holds; without that, thin
-    # layers with more than two layers went negative (trailblaze/FINDINGS.md, round 4).
-    # Not only the layer the net flux comes from: mixing (kvf) also takes from the
-    # other one. See "The limit on the vertical flux" in docs/theory.md.
+    return cap_vertical_flux(fz, s_mean, kvf) / dt
+
+
+def cap_vertical_flux(fz, s_mean, kvf):
+    """Cap the vertical flux, in kg/m2 per step, at what the layers next to it hold.
+
+    During a timestep the gross vertical flux can at most empty the smaller of the
+    two layers next to it. A layer between two others can lose moisture through both
+    sides at once, so it offers each side half of what it holds; without that, thin
+    layers with more than two layers went negative (trailblaze/FINDINGS.md, round 4).
+    Not only the layer the net flux comes from: mixing (kvf) also takes from the
+    other one. See "The limit on the vertical flux" in docs/theory.md.
+    """
     layer = np.arange(len(s_mean))[:, np.newaxis, np.newaxis]
     sides = np.where((layer == 0) | (layer == len(s_mean) - 1), 1, 2)
     share = s_mean / sides
     limit = np.minimum(share[:-1], share[1:]) / (kvf + 1)
-    return np.clip(fz, -limit, limit) / dt
+    return np.clip(fz, -limit, limit)
