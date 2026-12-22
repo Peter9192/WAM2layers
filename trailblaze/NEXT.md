@@ -1,4 +1,10 @@
-# Next: Peter reviews round 6 (three kinds of data), then Zarr
+# Next: wrap up the trailblazing (see `WRAPUP.md`)
+
+Peter decided on 22 December 2026 to stop trailblazing after round 6. The next
+session follows `WRAPUP.md`: a new `PLAN.md` from `main` (v3.x, then v4), and this
+page rewritten as the closing page.
+
+# Before: Peter reviews round 6 (three kinds of data), then Zarr
 
 Round 6 (22 December 2026) implemented `STRUCTURE.md`; see the top of `FINDINGS.md`.
 Start with "How the code fits together" in the docs, and `STRUCTURE.md` for the
