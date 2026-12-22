@@ -276,6 +276,7 @@ def test_regions():
     "change, message",
     [
         ({"direction": "sideways"}, "direction"),
+        ({"tagging_period": ("2100-01-01", "2100-01-02")}, "tagging period"),
         ({"region": xr.DataArray([[1.0]], {"latitude": [0.0], "longitude": [100.0]})}, "region"),
     ],
 )

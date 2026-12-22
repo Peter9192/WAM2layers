@@ -79,6 +79,8 @@ def track(
     region = align(region, forcing)
     clock = make_clock(forcing, timestep)
     tagging = clock.isin(clock.sel(time=slice(*tagging_period))).values
+    if not tagging.any():
+        raise ValueError("the tagging period has no time steps in common with the forcing")
     is_output_time = (clock == clock.dt.floor(output_frequency)).values
     forcing_at = interpolator(forcing)
 
@@ -195,8 +197,8 @@ def vertical_flux(to_east, to_south, precip, evap, s_first, s_last, area, timest
     surface = np.stack([np.zeros_like(evap), evap]) - precip * s_mean / s_mean.sum(axis=0)
 
     # TODO: `surface` is per m2 already, so it should not be divided by the area. As it is,
-    # precipitation and evaporation hardly count here. Kept to get the same results as v3;
-    # see REPORT.md for the effect.
+    # precipitation and evaporation hardly count here. Kept to get the same results as v3.
+    # Correcting it gives 2% more tracked evaporation for the flood in the Eifel.
     inflow = (convergence(to_east, 2) + convergence(to_south, 1) + surface) / area
     missing = (s_last - s_first) - inflow * timestep
     error = missing.sum(axis=0) * s_last / s_last.sum(axis=0)
