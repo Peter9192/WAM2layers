@@ -12,7 +12,7 @@ in `examples/eiffel.py`.
 
 ## The idea
 
-The whole model is **one file** of 376 lines, `wam2layers.py`, that you read from top to bottom:
+The whole model is **one file** of 379 lines, `wam2layers.py`, that you read from top to bottom:
 the experiment, the physics, the grid and time, the output. Around it:
 
 - **An experiment is a short Python script**, not a config file for a command line program. A
@@ -106,7 +106,7 @@ Code without empty lines, comments and docstrings (between brackets: all lines).
 
 | | `main` | here |
 |-|-|-|
-| Model, with config and command line | 1810 (2568) | 228 (376) |
+| Model, with config and command line | 1810 (2568) | 230 (379) |
 | Preprocessing and downloading | 1137 (1886) | 372 (592) |
 | Figures and regions | 626 (990) | 68 (123), in examples |
 | Tests | 642 (865) | 219 (292) |
