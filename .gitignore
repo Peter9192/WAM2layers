@@ -161,5 +161,5 @@ cython_debug/
 # Output of examples and scripts
 /output*/
 /forcing_data*/
-/raw*/
+/raw*
 /uv.lock

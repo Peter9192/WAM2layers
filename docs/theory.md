@@ -7,7 +7,7 @@ provide a brief summary of the main principle.
 Considering the schematic illustration below, forward- and backward tracking can
 be formulated respectively as:
 
-```{math}
+```math
 \begin{align}
 s_{t+1}=s_t & + F_{we,w}\ast s_{t,w} - F_{we,e}\ast s_t + F_{ew,e}\ast s_{t,e} - F_{ew,w}\ast s_t \\
             & + F_{ns,n}\ast s_{t,n} - F_{ns,s}\ast s_t + F_{sn,s}\ast s_{t,s} - F_{sn,n}\ast s_t \\
@@ -16,7 +16,7 @@ s_{t+1}=s_t & + F_{we,w}\ast s_{t,w} - F_{we,e}\ast s_t + F_{ew,e}\ast s_{t,e} -
 \end{align}
 ```
 
-```{math}
+```math
 \begin{align}
 s_{t-1}=s_t & + F_{we,e}\ast s_{t,e} - F_{we,w}\ast s_t + F_{ew,w}\ast s_{t,w} - F_{ew,e}\ast s_t \\
             & + F_{ns,s}\ast s_{t,s} - F_{ns,n}\ast s_t + F_{sn,n}\ast s_{t,n} - F_{sn,s}\ast s_t \\
@@ -44,7 +44,7 @@ In WAM2layers (and in most other moisture tracking mdodels) several settings are
 optional regarding resolutions in time and space. 
 We recommend to at least critically think about these settings
 in the light of your research question rather than just applying the default 
-values from the config file. A recommended sensitivity study is [this
+values. A recommended sensitivity study is [this
 thesis](http://resolver.tudelft.nl/uuid:b6b356f1-d182-4877-b228-32541574a159),
 for which the underlying data can be found 
 [here](https://doi.org/10.4121/8491b1ea-9964-4db6-9c64-93382945eb24).

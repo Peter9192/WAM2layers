@@ -13,7 +13,6 @@ requires-python = ">=3.11"
 dependencies = ["dask", "netcdf4", "numpy", "pandas", "xarray"]
 
 [project.urls]
-Documentation = "https://wam2layers.readthedocs.io/en/latest"
 "Source code" = "https://github.com/WAM2layers/WAM2layers"
 
 [dependency-groups]

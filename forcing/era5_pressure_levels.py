@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-WORKERS = 4  # hours to convert at the same time. Use less if you run out of memory.
+WORKERS = 4  # pieces to convert at the same time. Use less if you run out of memory.
 
 # Settings for the download
 AREA = [60, -50, 30, 30]  # north, west, south, east
@@ -51,12 +51,21 @@ def make_forcing(first_day, last_day, raw_folder, forcing_folder):
         print(day.date(), flush=True)
         raw, output = Path(day.strftime(raw_folder)), Path(day.strftime(forcing_folder))
         output.mkdir(parents=True, exist_ok=True)
-        forcing = convert(open_or_download(day, raw))
+        era5 = open_or_download(day, raw)
+        hours = range(era5.sizes["time"])
+        forcing = xr.concat([convert_hour(era5.isel(time=[hour])) for hour in hours], "time")
         forcing.to_netcdf(
             output / f"{day:%Y-%m-%d}_fluxes_storages.nc",
             unlimited_dims="time",  # stores each time separately, which is faster to read
             encoding={name: {"zlib": True} for name in forcing.data_vars},
         )
+
+
+def convert_hour(era5):
+    """Convert one hour at a time, because an hour of the entire globe is large already."""
+    era5 = era5.chunk().load()  # reads all variables at the same time
+    # Without the small pieces, the intermediate results take several GB of memory
+    return convert(era5.chunk(latitude=100)).load()
 
 
 def convert(era5):
@@ -133,7 +142,7 @@ def open_or_download(day, folder):
         file = folder / f"ERA5_{day:%Y-%m-%d}_{name}.nc"
         if not file.exists():
             download(day, name, file)
-        data = xr.open_dataset(file, chunks={"time": 1, "valid_time": 1})
+        data = xr.open_dataset(file)
         # Names of dimensions in files from before and after the CDS changed in 2024
         new_names = {"valid_time": "time", "pressure_level": "level"}
         data = data.rename({k: v for k, v in new_names.items() if k in data.dims})

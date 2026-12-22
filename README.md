@@ -2,7 +2,6 @@
 # WAM2layers
 
 [![DOI](https://zenodo.org/badge/471007521.svg)](https://zenodo.org/badge/latestdoi/471007521)
-[![Documentation Status](https://readthedocs.org/projects/wam2layers/badge/?version=latest)](https://wam2layers.readthedocs.io/en/latest/?badge=latest)
 [![PyPI](https://img.shields.io/pypi/v/wam2layers)](https://pypi.org/project/wam2layers/)
 
 WAM2layers is an atmospheric moisture tracking model. It can be used to determine where
@@ -18,34 +17,78 @@ content and fluxes in the tracking domain move forward in time (left panel).
 Midway through, the animation reverses and the moisture from the "tagging region" 
 is tracked backward in time (right panel).
 
-## How does it work
+## Try it
 
-The simplest experiment with WAM2layers could look like this
+With [uv](https://docs.astral.sh/uv/getting-started/installation/), in a copy of this repository:
 
 ```sh
-pip install wam2layers[viz]
-wam2layers download example-input-eiffel
-cd example-input-eiffel
-wam2layers preprocess era5 config-eiffel.yaml
-wam2layers track config-eiffel.yaml
-wam2layers visualize output config-eiffel.yaml
+uv run examples/rhine.py
 ```
 
-See the [documentation](https://wam2layers.readthedocs.io/en/latest/) for a more detailed description. We also have a [video walkthrough](https://youtu.be/QudlILlZnOg)!
+This makes the forcing from a day of ERA5, tracks the rain around the Rhine back in time, and
+makes a figure. It takes a few seconds.
+
+## What is where
+
+| | |
+|-|-|
+| [`wam2layers.py`](wam2layers.py) | The model. Read it from top to bottom: first the experiment, then the physics. |
+| [`forcing/`](forcing) | One script per dataset to make the forcing. They don't depend on each other or on the model. |
+| [`examples/`](examples) | Experiments, and ways to make a region. |
+| [`docs/theory.md`](docs/theory.md) | The equations. |
+
+## Your own experiment
+
+**1. Make the forcing**, with one of these scripts. The top of each script explains how to use it.
+
+| Script | Dataset | You need |
+|-|-|-|
+| `preprocessed_era5.py` | ERA5 at 0.5 degrees, 1941 to 2024, ready to use | nothing |
+| `era5_model_levels.py` | ERA5 on model levels, any region and resolution | a [CDS account](https://cds.climate.copernicus.eu/how-to-api) |
+| `era5_pressure_levels.py` | ERA5 on pressure levels, any region and resolution | a CDS account |
+| `arco_era5.py` | ERA5 on pressure levels, global, from the Google cloud | a fast connection |
+| `cmip6.py` | CMIP6 climate models | the data from ESGF |
+
+`uv run forcing/<script>` also installs what the script needs. For another dataset, copy the script
+that is most like it. The result should have the variables in the table `FORCING` at the top of
+`wam2layers.py`, on a grid with decreasing latitude and longitudes from -180 to 180.
+
+**2. Write the experiment.** Copy [`examples/eiffel.py`](examples/eiffel.py) and change it. In short:
+
+```python
+import xarray as xr
+from wam2layers import save, track
+
+forcing = xr.open_mfdataset("forcing_data/*.nc")
+region = xr.open_dataarray("region.nc")
+
+for output in track(forcing, region, "backward", timestep=600):
+    save(output, "output")
+```
+
+- A shorter period or a smaller domain: select it from the forcing, for example
+  `forcing.sel(time=slice("2021-07-01", "2021-07-15"), longitude=slice(-80, 30))`.
+- Across the date line: first let the longitudes run from 0 to 360, with
+  `forcing.assign_coords(longitude=forcing.longitude % 360).sortby("longitude")`, and do the
+  same for the region.
+- A whole latitude circle: nothing to do. The model sees that the first and last longitude are
+  neighbours.
+- A region: a data array with the part of each cell that is tagged. See
+  [`examples/regions.py`](examples/regions.py) for a box, a shapefile and a region that moves.
+- Continue an earlier run: `restart=xr.open_dataset("output/tracked_2021-07-08T00-00.nc")`, and
+  select the rest of the period from the forcing.
+- All other options are explained in the function `track`.
+
+## Change the model
+
+Make your changes in `wam2layers.py`, and run the tests with `uv run pytest`. They compare the
+results with those of version 3, and with what must be true, such as a closed water balance.
 
 ## Finding help
 
-```mermaid
-graph TD
-    A[Question or idea?] --> B[Check existing resources:<br><a href='https://wam2layers.readthedocs.io'>Documentation</a>, <a href='https://github.com/WAM2layers/WAM2layers/discussions'>Discussion forum</a>, <a href='https://github.com/WAM2layers/WAM2layers/issues'>Open issues</a>]
-    B --> |Still unresolved?| C[<a href="https://github.com/WAM2layers/WAM2layers/discussions/new">Start a new discussion</a><br>Briefly introduce yourself and your use case and provide relevant context, e.g. config files]
-    C --> |Work needed?| D[Discussion is converted to issue]
-    D --> |Want to contribute?| E[See <a href='https://wam2layers.readthedocs.io/en/latest/develop.html'>Developer guide</a>]
-    D --> F[Wait for others to hopefully work on it]
-
-    class A startStep;
-    classDef startStep fill:#f9f,stroke:#333,stroke-width:4px,font-size:16px;
-```
+Look at the [discussions](https://github.com/WAM2layers/WAM2layers/discussions) and
+[issues](https://github.com/WAM2layers/WAM2layers/issues), or start a new discussion. Introduce
+yourself and your use case briefly, and include your script.
 
 # Other versions
 
