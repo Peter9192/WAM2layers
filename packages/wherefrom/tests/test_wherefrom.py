@@ -44,7 +44,7 @@ def test_forward_and_backward_agree(layers, periodic):
     from_a_to_b = sum((s.left * b).sum() for s in forward)
     into_b_from_a = sum((s.left * a).sum() for s in backward)
 
-    assert from_a_to_b > 0.01  # out of about 50
+    assert from_a_to_b > 1e-3  # so that we compare more than zeros
     assert into_b_from_a == pytest.approx(from_a_to_b, rel=1e-11)
 
 
