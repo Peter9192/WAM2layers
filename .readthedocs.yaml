@@ -15,6 +15,16 @@ build:
 python:
    install:
    - method: pip
+     path: packages/betweentimes
+   - method: pip
+     path: packages/growcdf
+   - method: pip
+     path: packages/lonbox
+   - method: pip
+     path: packages/partialcolumn
+   - method: pip
+     path: packages/wherefrom
+   - method: pip
      path: .
      extra_requirements:
        - docs
