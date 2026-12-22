@@ -78,7 +78,7 @@ Documentation = "https://wam2layers.readthedocs.io/en/latest"
 wam2layers = "wam2layers.cli:cli"
 
 [tool.setuptools.package-data]
-"wam2layers.datasets" = ["*.csv"]
+"wam2layers.atmosphere" = ["*.csv"]
 
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}
