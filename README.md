@@ -71,6 +71,8 @@ for output in track(forcing, region, "backward", timestep=600):
 - Across the date line: first let the longitudes run from 0 to 360, with
   `forcing.assign_coords(longitude=forcing.longitude % 360).sortby("longitude")`, and do the
   same for the region.
+- Without downloading: `open_mfdataset` also accepts OPeNDAP addresses, such as those of the
+  [ready-made ERA5 data](https://opendap.4tu.nl/thredds/catalog/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1/catalog.html).
 - A whole latitude circle: nothing to do. The model sees that the first and last longitude are
   neighbours.
 - A region: a data array with the part of each cell that is tagged. See

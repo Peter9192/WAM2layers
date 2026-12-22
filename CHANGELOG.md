@@ -14,7 +14,7 @@ All notable changes to this project will be documented in this file.
   if these are edges.
 - Cells without any wind no longer give missing values.
 - Forcing on pressure levels: the decimals of the pressure at the surface were cut off (ERA5 and
-  ARCO-ERA5), which changed the fluxes by up to 0.3% of the largest value.
+  ARCO-ERA5), which changed the fluxes by up to 0.6% of the largest value.
 - Forcing from CMIP: dew was subtracted from precipitation instead of added.
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 
