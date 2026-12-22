@@ -10,7 +10,7 @@ import sys
 import matplotlib.pyplot as plt
 import xarray as xr
 
-from wam2layers.analysis.visualization import get_projection, plot_map
+from wam2layers.analyse.visualization import get_projection, plot_map
 
 
 def total(folder):

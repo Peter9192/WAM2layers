@@ -5,7 +5,7 @@ import pstats
 import sys
 
 from wam2layers.config import Config
-from wam2layers.simulation import Simulation
+from wam2layers.track.simulation import Simulation
 
 sim = Simulation(Config.from_yaml(sys.argv[1]))
 sim.step()  # includes opening the files

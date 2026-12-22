@@ -12,9 +12,9 @@ from functools import partial
 from pathlib import Path
 
 from wam2layers import model as core
-from wam2layers import simulation
 from wam2layers.config import Config
 from wam2layers.model import grid as grid_module
+from wam2layers.track import simulation
 
 config_file, backend, output = sys.argv[1:4]
 config = Config.from_yaml(config_file)

@@ -30,7 +30,7 @@ CASES = {
 
 def run(config_file):
     try:
-        from wam2layers.simulation import Simulation
+        from wam2layers.track.simulation import Simulation
 
         Simulation(Config.from_yaml(config_file)).run()
     except ImportError:

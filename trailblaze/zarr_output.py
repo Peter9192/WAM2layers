@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from wam2layers import simulation
 from wam2layers.config import Config
+from wam2layers.track import simulation
 
 config = Config.from_yaml("tests/test_data/config_rhine.yaml")
 config.preprocessed_data_folder = "tests/test_data/verify_output/preprocessed_data"

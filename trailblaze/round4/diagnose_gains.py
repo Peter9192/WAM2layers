@@ -4,7 +4,7 @@ import numpy as np
 
 from wam2layers import model as core
 from wam2layers.config import Config
-from wam2layers.simulation import Simulation
+from wam2layers.track.simulation import Simulation
 
 config = Config.from_yaml("<scratch>/layers/moist10/config.yaml")
 config.output_folder = config.output_folder.parent.parent / "diag" / "out"

@@ -17,10 +17,10 @@ import sys
 import numpy as np
 from pyproj import Geod
 
-from wam2layers import simulation
 from wam2layers.config import Config
 from wam2layers.model.grid import get_grid_info
-from wam2layers.simulation import Simulation
+from wam2layers.track import simulation
+from wam2layers.track.simulation import Simulation
 
 original_step = simulation.step
 
