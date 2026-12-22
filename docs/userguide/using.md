@@ -43,6 +43,7 @@ WAM2layers functionality and build your own scripts. For example:
 
 ```python
 import wam2layers
+
 config_file = "path_to/example_data/floodcase_2021.yaml"
 wam2layers.tracking.backtrack.run_experiment(config_file)
 ```

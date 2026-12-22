@@ -8,88 +8,37 @@ description = "Atmospheric moisture tracking model"
 readme = "README.md"
 dynamic = ["version"]
 license = { text = "Apache 2.0" }
-classifiers = [
-    "License :: OSI Approved :: Apache Software License",
-    "Programming Language :: Python",
-    "Development Status :: 4 - Beta",
-    "Intended Audience :: Science/Research",
-    "Topic :: Scientific/Engineering :: Atmospheric Science",
-    "Topic :: Scientific/Engineering :: Hydrology",
-]
-keywords = [
-  "atmospheric rivers",
-  "hydrological cycle",
-  "meteorology",
-  "moisture recycling",
-  "moisture tracking",
-]
-requires-python = ">=3.11, <3.14"
-
-dependencies = [
-    "numpy",
-    "pyyaml",
-    "scipy",
-    "pandas",
-    "xarray",
-    "netcdf4",
-    "cftime",
-    "scipy",
-    "click",
-    "pydantic",
-    "dask",
-    "distributed",
-    "psutil",
-    "regionmask",
-    "matplotlib",
-    "cmocean",
-    "seaborn",
-    "threddsclient",
-    "pyshp",
-    "shapely",
-]
-
-[project.optional-dependencies]
-viz = [
-    "cartopy",
-]
-arco = [
-    "zarr",
-    "gcsfs",
-]
-dev = [
-    "black",
-    "cffconvert",
-    "isort",
-    "ipdb",
-    "pytest",
-    "pre-commit",
-    "flake8",
-    "mypy",
-    "wam2layers[viz]",  # So plotting tests won't fail
-]
-docs = [
-    "myst-nb",
-    "sphinx_rtd_theme",
-    "sphinx",
-    "myst-nb",
-]
-complete = ["wam2layers[viz,arco,dev,docs]"]
+keywords = ["atmospheric rivers", "hydrological cycle", "moisture recycling", "moisture tracking"]
+requires-python = ">=3.11"
+dependencies = ["dask", "netcdf4", "numpy", "pandas", "xarray"]
 
 [project.urls]
 Documentation = "https://wam2layers.readthedocs.io/en/latest"
 "Source code" = "https://github.com/WAM2layers/WAM2layers"
 
-[project.scripts]
-wam2layers = "wam2layers.cli:cli"
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+    # For the examples
+    "cartopy",
+    "geopandas",
+    "matplotlib",
+    "regionmask",
+]
 
-[tool.setuptools.package-data]
-"wam2layers.preprocessing" = ["*.csv"]
+[tool.setuptools]
+py-modules = ["wam2layers"]
 
 [tool.setuptools.dynamic]
-version = {attr = "wam2layers.__version__"}
+version = { attr = "wam2layers.__version__" }
 
-[tool.isort]
-profile = "black"
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
-[tool.mypy]
-ignore_missing_imports = true
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+per-file-ignores = { "examples/rhine.py" = ["E402"] }
