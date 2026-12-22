@@ -74,8 +74,8 @@ Largest difference in any output variable, relative to the largest value of that
 
 I broke the code on purpose in 23 places. The first time, the tests of WAM2layers didn't notice
 five of the breaks in the packages, including removing the limit on the vertical flux and not
-moving excess water to the other layer. The storm case was added for that. Now they miss two, which
-the tests of the packages do find.
+moving excess water to the other layer. The storm case was added for that. Now they miss one, a
+limit that the model never needs; the tests of `wherefrom` do find it.
 
 ## Speed and memory
 
@@ -161,6 +161,7 @@ inside `wam2layers` that don't import the rest, guarded by the same test.
 6. **Checks when appending** to netCDF, and `partialcolumn` and `lonbox` as modules: a day each.
 7. **Publish `wherefrom`**, once somebody outside the team wants to use it. Not before.
 
-**Not done or not tested:** CMIP and ARCO-ERA5 preprocessing, OPeNDAP input, parallel preprocessing
-and tagging regions that change in time all went through changed code, but weren't run. WAM2layers
-itself was only run with Python 3.12. The documentation wasn't built.
+**Not done or not tested:** CMIP and ARCO-ERA5 preprocessing, downloads and OPeNDAP input go through
+changed code, but weren't run. Parallel preprocessing and a tagging region that changes in time were
+only compared with `main` by hand, for the Rhine. WAM2layers itself was only run with Python 3.12.
+The documentation wasn't built.
