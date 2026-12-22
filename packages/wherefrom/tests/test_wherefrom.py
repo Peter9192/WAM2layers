@@ -6,9 +6,9 @@ from wherefrom import Flows, closed_stock, courant_number, infer_exchange, step,
 
 
 def random_system(layers=2, ny=6, nx=7, steps=25, periodic=False, open_edges=False, seed=1):
-    """Stocks and flows whose budget is closed, with an amount in every cell of about 25."""
+    """Stocks and flows whose budget is closed, with an amount in every cell of about 50."""
     rng = np.random.default_rng(seed)
-    stocks, flows = [rng.uniform(20, 30, (layers, ny, nx))], []
+    stocks, flows = [rng.uniform(40, 60, (layers, ny, nx))], []
     for _ in range(steps):
         x = rng.uniform(-1, 1, (layers, ny, nx + 1))
         y = rng.uniform(-1, 1, (layers, ny + 1, nx))
@@ -33,8 +33,12 @@ def random_system(layers=2, ny=6, nx=7, steps=25, periodic=False, open_edges=Fal
 @pytest.mark.parametrize("layers", [1, 2, 4])
 @pytest.mark.parametrize("periodic", [False, True])
 def test_forward_and_backward_agree(layers, periodic):
-    """What went from A to B is the same amount, whether you follow it forward or backward."""
+    """What went from A to B is the same amount, whether you follow it forward or backward.
+
+    This only holds as long as no cell loses more than it contains, so check that first.
+    """
     stocks, flows = random_system(layers, periodic=periodic)
+    assert max(courant_number(s, f, 1.0, 0.7).max() for s, f in zip(stocks, flows)) < 1
     a, b = np.zeros((2, *stocks[0].shape[1:]))
     a[1:3, 0:2] = 1
     b[2:5, 1:4] = 0.5
