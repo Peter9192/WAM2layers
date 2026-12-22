@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "growcdf"
+version = "0.1.0"
+description = "Append xarray datasets to a netCDF file, along an unlimited dimension"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["netcdf4", "numpy", "xarray"]
