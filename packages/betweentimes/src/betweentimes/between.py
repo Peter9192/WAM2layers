@@ -15,9 +15,8 @@ class Between:
         wind = Between(times, load)
         wind(t)
 
-    Only the fields around the last requested moment are in memory. While your model works with
-    these, the next one is loaded in the background. This works both forward and backward in
-    time. The best use is a loop that goes steadily in one direction.
+    Only the fields around the last requested moment are in memory. This works both forward and
+    backward in time. The best use is a loop that goes steadily in one direction.
 
     The result is meant for reading: numpy arrays in it can't be modified, because the same
     array can be needed again for the next moment. Use a copy if you want to change it.
@@ -28,7 +27,10 @@ class Between:
         load: function that returns the field at one of these times: a numpy array, an xarray
             object, or a dictionary with several of these. It must read the data, and not
             return something lazy.
-        ahead: how many fields to load in advance. With 0 there is no background thread.
+        ahead: how many fields to load in advance, in the background, while your model works with
+            the current ones. Useful if loading is slow. By default there is no background
+            thread, because not everything can be used in two threads at the same time. Most
+            versions of xarray and netCDF4 crash if you write a file while this reads another.
         method: "linear" to interpolate; "previous" or "next" to take the field before or after
             the requested moment, for example for totals over the period between two times.
     """
@@ -37,7 +39,7 @@ class Between:
         self,
         times: Sequence,
         load: Callable[[Any], Any],
-        ahead: int = 1,
+        ahead: int = 0,
         method: Literal["linear", "previous", "next"] = "linear",
     ):
         if np.asarray(times).dtype.kind == "M":

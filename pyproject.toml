@@ -35,7 +35,7 @@ dependencies = [
     "pyyaml",
     "scipy",
     "pandas",
-    "xarray",
+    "xarray>=2025.3",
     "netcdf4",
     "cftime",
     "scipy",

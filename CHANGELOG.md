@@ -4,8 +4,16 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- Five independent packages in `packages/`, on which the model is built
 
 ### Fixed
+- Restarting from the output of an earlier run
+- The output figure includes the last output file
+- Vertical flux at the first and last longitude with a periodic boundary
+- Missing values in cells without wind
+- Air pressure was cut off to whole pascals when preprocessing pressure levels
+- The tracking domain includes its western and eastern edge if it crosses the date line, as it did elsewhere
+- Gained water counted with the wrong sign in the closure of the log messages
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 
 ## Release v3.3.1 (2026-03-20)

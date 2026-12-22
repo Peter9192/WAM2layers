@@ -37,7 +37,7 @@ def test_interpolates_and_loads_everything_once(ahead, backward):
 
 def test_loads_the_next_field_in_the_background():
     load = Counted(delay=0.05)
-    with Between(range(8), load) as field:
+    with Between(range(8), load, ahead=1) as field:
         field(0.5)
         time.sleep(0.15)  # the model is busy
         start = time.perf_counter()
@@ -120,10 +120,11 @@ def files(tmp_path):
     return sorted(tmp_path.glob("*.nc"))
 
 
+@pytest.mark.parametrize("ahead", [0, 1])
 @pytest.mark.parametrize("backward", [False, True])
-def test_files(files, backward):
+def test_files(files, backward, ahead):
     moments = pd.date_range("2020-01-01", "2020-01-03 23:00", freq="20min")
-    with from_files(files, ["a"], prepare=lambda ds: ds.sel(x=[1, 3])) as field:
+    with from_files(files, ["a"], prepare=lambda ds: ds.sel(x=[1, 3]), ahead=ahead) as field:
         for t in moments[::-1] if backward else moments:
             hours = (t - moments[0]) / pd.Timedelta("1h")
             assert list(field(t)) == ["a"]

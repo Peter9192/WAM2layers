@@ -161,6 +161,10 @@ def test_fixed_dimension(path):
         growcdf.append(data("2020-01-02"), path)
 
 
+@pytest.mark.skipif(
+    tuple(map(int, xr.__version__.split(".")[:2])) < (2026, 12),
+    reason="older versions of xarray crash if you use two threads, also without growcdf",
+)
 def test_reading_in_another_thread(path, tmp_path):
     """Without a lock this crashes Python, instead of failing the test."""
     data(steps=200).to_netcdf(tmp_path / "input.nc")

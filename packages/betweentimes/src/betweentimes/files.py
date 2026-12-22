@@ -11,7 +11,7 @@ def from_files(
     variables: list[str] | None = None,
     prepare: Callable | None = None,
     time: str = "time",
-    ahead: int = 1,
+    ahead: int = 0,
     method: str = "linear",
     **options,
 ) -> Between:

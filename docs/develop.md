@@ -298,25 +298,35 @@ called `cli` in the folder `wa2layers`, find the file `cli.py`. This function,
 copied below, does nothing, but you will see that the docstring corresponds to
 what is shown on the command line when you call `wam2layers`. The `@click.group`
 decorator tells click that this function has subcommands, which are defined
-below it. For example, the subcommand `backtrack` points to `backtrack_cli`,
-which is an alias for the function called `cli` in
-`wam2layers/tracking/backtrack.py` imported at the top of the file:
+below it. For example, the subcommand `track`:
 
 ```py
-import click
-from wam2layers.tracking.backtrack import cli as backtrack_cli
-
 @click.group()
 def cli():
     """Command line interface to WAM2layers."""
-    pass
 
-cli.add_command(backtrack_cli, name="backtrack")
+@cli.command()
+@click.argument("config_file", type=click.Path(exists=True))
+def track(config_file):
+    """Run WAM2layers tracking experiment."""
+    run_experiment(config_file)
 ```
 
-If you look at that function, you will see that it prints a welcome message and
-then calls the function `run_experiment`. Note that it takes `config_file` an
-input argument.
+The function `run_experiment` is in `wam2layers/tracking/run.py`.
+
+### Packages that WAM2layers is built on
+
+The general parts of the model are five small packages in the folder `packages`:
+
+- `wherefrom` follows tagged water through the grid, forward or backward in time;
+- `betweentimes` interpolates the preprocessed data to the time step of the model;
+- `partialcolumn` integrates over the two layers;
+- `lonbox` selects regions, also across the date line;
+- `growcdf` adds each time step to a netCDF file.
+
+They know nothing about moisture tracking, and each has its own README, tests and example. `uv sync`
+installs all of them such that you can edit them. The script `demo.sh` tests each of them in an
+environment where nothing else is installed.
 
 ### Config file
 

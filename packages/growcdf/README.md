@@ -29,7 +29,11 @@ doesn't fit, before it changes the file:
 - steps that are in the file already, or that come before the end. With `existing="skip"` or
   `existing="replace"` you can start a job again that stopped halfway.
 
-While it writes, other threads can read netCDF files with xarray. `examples/iron_rod.py` is a
+`growcdf` uses the locks of xarray, so other threads can read netCDF files while it writes. This
+needs a recent version: it works with xarray 2026.12 and netCDF4 1.7.6, but with older versions
+that we tried, xarray crashes when it is used in two threads, also without `growcdf`.
+
+`examples/iron_rod.py` is a
 simulation that stops and continues.
 
 **Use something else** if you can choose the file format: `Dataset.to_zarr(append_dim="time")` can
