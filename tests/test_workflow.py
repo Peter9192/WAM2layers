@@ -200,6 +200,20 @@ def plot_difference(
     fig.savefig(fpath, dpi=200)
 
 
+def assert_all_variables_close(expected: xr.Dataset, output: xr.Dataset, message="") -> None:
+    """Differences must be small compared to the largest value of each variable."""
+    for name in expected.data_vars:
+        if "time" not in str(name):
+            scale = float(abs(expected[name]).max())
+            numpy.testing.assert_allclose(
+                output[name].values,
+                expected[name].values,
+                err_msg=f"{name}: {message}",
+                rtol=0,
+                atol=3e-5 * scale,
+            )
+
+
 def different_output_message(fig_path, output_path, expected_path):
     return (
         "Output results are different! Please verify your results. \n"
@@ -238,6 +252,7 @@ class TestPreprocess:
             rtol=RTOL,
             atol=ATOL,
         )
+        assert_all_variables_close(expected_output, output)
 
     def test_log_file(self, preprocessed_dir):
         log_files = [i for i in preprocessed_dir.glob("wam2layers_*.log")]
@@ -306,13 +321,8 @@ class TestBacktrack:
             diff_figure,
         )
 
-        numpy.testing.assert_allclose(
-            expected_output["e_track"].values,
-            output["e_track"].values,
-            err_msg=different_output_message(diff_figure, output_path, expected_path),
-            rtol=RTOL,
-            atol=ATOL,
-        )
+        message = different_output_message(diff_figure, output_path, expected_path)
+        assert_all_variables_close(expected_output, output, message)
 
     def test_time_coord(self, output_path: Path):
         expected_time = numpy.datetime64("2022-08-31T18:00:00")
@@ -363,15 +373,8 @@ class TestForwardtrack:
                 expected_output[var].isel(time=0), output[var].isel(time=0), diff_figure
             )
 
-            numpy.testing.assert_allclose(
-                expected_output[var].values,
-                output[var].values,
-                err_msg=different_output_message(
-                    diff_figure, output_path, expected_path
-                ),
-                rtol=RTOL,
-                atol=ATOL,
-            )
+        message = different_output_message(diff_figure, output_path, expected_path)
+        assert_all_variables_close(expected_output, output, message)
 
     def test_time_coord(self, output_path: Path):
         expected_time = numpy.datetime64("1979-07-01T23:00:00.00")
