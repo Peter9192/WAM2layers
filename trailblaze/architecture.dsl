@@ -1,5 +1,5 @@
 /*
- * WAM2layers after the refactor of round 5, as a C4 model for Structurizr.
+ * WAM2layers after the refactor of round 6 (three kinds of data), as a C4 model for Structurizr.
  * Paste into https://structurizr.com/dsl (or run structurizr-lite) to see the views.
  * The call graphs in docs/how_it_works.md show the same structure from the code; this
  * file is written by hand, for discussing the design.
@@ -43,24 +43,24 @@ workspace "WAM2layers" "Atmospheric moisture tracking, after the round 5 refacto
         controlCentre -> package "Steps a Simulation"
         docs -> package "Runs examples, draws call graphs, reads the config schema"
 
-        workflows -> config "Reads"
-        workflows -> datasets "raw_data(dataset, location, settings)"
-        workflows -> store "Composes the forcing data"
-        workflows -> simulation "Gives it the forcing data"
-        workflows -> output "Writes what run() gives back"
-        datasets -> era5Files "fetch"
-        datasets -> arco "fetch"
-        datasets -> esgf "fetch"
-        store -> integrate "integrated()"
-        store -> forcingStore "save() writes whole days; open_store() reads"
-        store -> opendap "open_store() streams or copies"
-        store -> conventions "Two-layer format, checks"
-        simulation -> interpolation "forcing(start, end)"
-        simulation -> model "step(state, forcing, ...)"
-        simulation -> tagging "Tagging mask"
-        interpolation -> model "Grid, Forcing"
-        output -> outputStore "Writes"
+        track -> forcing "Asks for the forcing during each step"
+        track -> model "step(state, forcing, ...)"
+        track -> output "Gives the output of a run"
+        forcing -> atmosphere "from_atmosphere: atmosphere.at(t), then to_layers"
+        forcing -> model "Grid, StepForcing"
+        forcing -> stores "Days in a folder or on a server"
+        output -> stores "Files in a folder or on a server"
+        atmosphere -> stores "download (4TU)"
+        atmosphere -> era5Files "fetch"
+        atmosphere -> arco "fetch"
+        atmosphere -> esgf "fetch"
+        stores -> forcingStore "Reads and writes whole days"
+        stores -> outputStore "Reads and writes output times"
+        stores -> opendap "Reads over OPeNDAP"
+        forcing -> conventions "Two-layer format, checks"
         output -> conventions "Attributes"
+        forcing -> config "Reads"
+        track -> config "Reads"
     }
 
     views {

@@ -1,3 +1,36 @@
+# Findings of the sixth round: three kinds of data, 22 December 2026
+
+All on branch `trailblaze`, pushed after each step. Nothing upstream was read or
+changed. All tests pass (225), the results are the same (regression data untouched),
+and the docs build without warnings. Design and decisions: `STRUCTURE.md`.
+
+1. **Three kinds of data, as classes made by functions** (numpy style):
+   `AtmosphereData`, `ForcingData`, `OutputData`, each made by `open_folder`,
+   `open_url`, `download` (and `from_config`, `from_atmosphere`, `track`). Each gives
+   its data with `at(time)`; `ForcingData.at` interpolates between input times, so
+   `Interpolation` is gone. `crop` and `save` return forcing data again. A store opens
+   without a config: it says how it was made.
+2. **Datasets give levels, preprocessing makes layers.** `fix` gives the pressure at
+   the top and bottom of each level; ERA5's negative humidity, the total column water
+   and the latitude and longitude order moved into the datasets. `forcing/layers.py`
+   (was `integrate_layers`, 120 lines) has no dataset left in it. Negative humidity is
+   now only moved for ERA5 (and ARCO-ERA5), as you suggested; CMIP6 and UKESM don't
+   need it in the tests, but nobody checked their data for it.
+3. **Top level**: `atmosphere/`, `forcing/`, `output/`, `track/`, `analyse/`,
+   `model/`, `stores.py`, `config/` and `cli/` (split per section and per command),
+   `conventions/`, `utils/`. `workflows.py`, `download.py`, `output.py`,
+   `simulation.py`, `tagging.py` are gone.
+4. **The model**: `step` and `move` are one function again; `limit_fluxes` is
+   `cap_outflow`, the cap in `calculate_fz` is `cap_vertical_flux`, the excess in a
+   column is `fit_in_column`. Flux limiters keep their name, in `solvers/`.
+5. **"How the code fits together"** starts with your picture, then a table of the
+   functions per kind of data, a graph of 8 packages (no cycles), and one small call
+   graph per operation. The call graph script had a bug that dropped imports after
+   the first name on an import line; fixed.
+
+Open: the config section is still `raw_data` (rename to `atmosphere_data` once the
+names are settled); `architecture.dsl` is updated but still not validated.
+
 # Findings of the fifth round: the big refactor, forcing data as code, a config form, 21 December 2026
 
 All on branch `trailblaze`, pushed after each step. Nothing upstream was read or

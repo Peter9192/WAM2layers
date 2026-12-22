@@ -1,4 +1,11 @@
-# Next: Peter reviews `STRUCTURE.md` (round 5 review: structure take two), then implement it
+# Next: Peter reviews round 6 (three kinds of data), then Zarr
+
+Round 6 (22 December 2026) implemented `STRUCTURE.md`; see the top of `FINDINGS.md`.
+Start with "How the code fits together" in the docs, and `STRUCTURE.md` for the
+decisions. Open: the names (`raw_data` in the config vs `AtmosphereData`), then Zarr
+(step 5 of `REVIEW_NEXT.md`). Everything below is from before round 6.
+
+# Before: Peter reviews `STRUCTURE.md`, then implement it
 
 Saved on 21 December 2026, after round 5 (see the top of `FINDINGS.md`). Steps 3, 4
 and 6 of `REVIEW_NEXT.md` are done, with the forcing data page and the config form.

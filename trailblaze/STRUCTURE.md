@@ -1,7 +1,25 @@
 # The structure, take two: three kinds of data, three operations
 
-A proposal after Peter's review of round 5 (21 December 2026). Nothing is moved yet:
-this is for discussion first.
+A proposal after Peter's review of round 5 (21 December 2026), **implemented on 22
+December** with Peter's answers:
+
+1. Classes, numpy style: the objects are classes with methods, but you make them with
+   functions (`forcing.open_folder`, `forcing.from_atmosphere`, ...), never directly.
+   Names: `AtmosphereData` (Peter's suggestion; not `SourceData`, because "source"
+   already means the evaporation source region, and `forcing_data.source`),
+   `ForcingData`, `OutputData`, without a `WAM2Layers` prefix: they live in
+   `wam2layers.` already. The step tuple is `StepForcing`. Open: the config section is
+   still called `raw_data`; rename it to `atmosphere_data` once the names are settled.
+2. Levels: in each dataset. `fix` gives the pressure at the top and bottom of each
+   level; `atmosphere/utils.py` has `pressure_level_edges` as a helper that ERA5 and
+   CMIP6 call (no shared contract beyond `checks.py`).
+3. `OutputData` has the same verbs now.
+4. `step` and `move` are one function; the tests are updated.
+5. The verbs are `open_folder`, `open_url`, `download(url, folder)` in each module.
+
+Differences from the text below: `model/` stays at the top level (forcing data uses
+its grid too, and under `track/` it made an import cycle); `ForcingData.at`
+interpolates, `during(start, end, grid)` gives a model step its numpy arrays.
 
 ## The picture
 
