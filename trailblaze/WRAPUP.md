@@ -1,5 +1,8 @@
 # Wrap-up of the trailblazing: instructions for the next session
 
+**On hold** (22 December 2026): first a second round, see `NEXT.md`. Use these instructions
+after that, with `COMPARISON.md` as an extra source.
+
 Written on 22 December 2026, after round 6. Trailblazing stops here. The next session
 turns what we learned into a plan that starts from `main`. It writes no new code.
 

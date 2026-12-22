@@ -1,3 +1,17 @@
+# Index
+
+The first round of trailblazing, newest step first. Where each theme ends up in the plan
+is decided after the second round (see `NEXT.md`).
+
+| Step | Themes |
+|---|---|
+| 6, 22 December | three kinds of data, packages without cycles |
+| 5, 21 December | `fetch` and `fix` per dataset, stores, new config, config form |
+| 4, 21 December | negative humidity, vertical flux limit, layers from a moisture profile, MPDATA, CMIP7 |
+| 3, 21 December | any number of layers, flux limiters, Rust or JAX |
+| 2, 20 December | `State`, `Forcing`, `Grid`, face fluxes, splitting the timestep, list of clean PRs |
+| 1, 20 December | bugs in v3 (CMIP, OPeNDAP, regions), rain half an hour off, speed |
+
 # Findings of the sixth round: three kinds of data, 22 December 2026
 
 All on branch `trailblaze`, pushed after each step. Nothing upstream was read or
