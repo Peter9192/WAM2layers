@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "betweentimes"
+version = "0.1.0"
+description = "Fields at any moment, from files with a field every now and then, for models that step through time"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["numpy", "pandas"]
+
+[project.optional-dependencies]
+files = ["netcdf4", "xarray"]
