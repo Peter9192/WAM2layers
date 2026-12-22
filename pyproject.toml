@@ -26,6 +26,11 @@ keywords = [
 requires-python = ">=3.11, <3.14"
 
 dependencies = [
+    "betweentimes",
+    "growcdf",
+    "lonbox",
+    "partialcolumn",
+    "wherefrom",
     "numpy",
     "pyyaml",
     "scipy",
@@ -93,3 +98,17 @@ profile = "black"
 
 [tool.mypy]
 ignore_missing_imports = true
+
+# The five packages are developed here, but don't know about WAM2layers.
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+betweentimes = { workspace = true }
+growcdf = { workspace = true }
+lonbox = { workspace = true }
+partialcolumn = { workspace = true }
+wherefrom = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

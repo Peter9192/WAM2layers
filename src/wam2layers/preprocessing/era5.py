@@ -1,6 +1,7 @@
 """Loading ERA5 data for preprocessing."""
 
 from datetime import datetime as pydt
+from datetime import timezone
 from functools import lru_cache
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from wam2layers.utils.calendar import CfDateTime
 PREPROCESS_ATTRS = {
     "title": "ERA5 data preprocessed for use in WAM2layers",
     "history": (
-        f"created on {pydt.utcnow():%Y-%m-%dT%H:%M:%SZ} "
+        f"created on {pydt.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} "
         f"using wam2layers version {__version__}."
     ),
     "source": (
@@ -73,7 +74,9 @@ def open_da(filepath) -> xr.DataArray:
     number of times the files need to be accessed, making the preprocessing slightly
     more efficient.
     """
-    da = xr.open_dataarray(filepath, use_cftime=True)
+    da = xr.open_dataarray(
+        filepath, decode_times=xr.coders.CFDatetimeCoder(use_cftime=True)
+    )
 
     # Rename new-cds to old cds netCDF4 names
     if "valid_time" in da.coords and "time" not in da.coords:

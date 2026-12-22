@@ -15,9 +15,9 @@ import subprocess
 from datetime import timedelta
 
 import xarray as xr
+from lonbox import select
 
-from wam2layers.config import Config
-from wam2layers.tracking.io import select_subdomain
+from wam2layers.config import BoundingBox, Config
 
 ENDPOINT_HTTP = "https://opendap.4tu.nl/thredds/fileServer/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
 ENDPOINT_DAP4 = "dap4://opendap.4tu.nl/thredds/dap4/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
@@ -27,7 +27,7 @@ def get_filename(date):
     return f"{date.strftime('%Y-%m-%d')}_fluxes_storages.nc"
 
 
-def download_http(date, output_dir, bbox: str | None = None):
+def download_http(date, output_dir, bbox: BoundingBox | None = None):
     """Download a file using curl.
 
     This downloads the entire domain, then crops the domain.
@@ -43,14 +43,14 @@ def download_http(date, output_dir, bbox: str | None = None):
         print("Cropping tracking domain...", end=" ", flush=True)
         with xr.open_dataset(output_file) as ds_full:
             # This automatically closes the file after reading the data
-            ds_cropped = select_subdomain(ds_full, bbox).load()
+            ds_cropped = select(ds_full, *bbox, relabel=False).load()
 
         # Overwrite the original output file
         ds_cropped.to_netcdf(output_file)
         print("Done")
 
 
-def download_dap4(date, output_dir, bbox: str | None = None):
+def download_dap4(date, output_dir, bbox: BoundingBox | None = None):
     """Download a file using opendap workaround.
 
     This can subset the domain on the server, resulting in smaller data
@@ -75,7 +75,7 @@ def download_dap4(date, output_dir, bbox: str | None = None):
             del ds.attrs[attr]
 
     if bbox:
-        ds = select_subdomain(ds, bbox)
+        ds = select(ds, *bbox, relabel=False)
 
     ds.to_netcdf(output_file)
 
@@ -106,10 +106,8 @@ def download_from_config(config_file: str, protocol="http", crop=True):
 
     # Get the tracking domain if needed
     if crop:
-        bbox = str(cfg.tracking_domain)
+        bbox = cfg.tracking_domain
         print(f"Tracking domain: {bbox}")
-        if bbox == "None":
-            bbox = None
     else:
         bbox = None
 

@@ -6,29 +6,33 @@ from multiprocessing.pool import Pool
 from pathlib import Path
 from typing import Literal, Union
 
+import growcdf
+import lonbox
+import numpy as np
 import xarray as xr
+from partialcolumn import Layers, Points
 
 from wam2layers.config import Config
 from wam2layers.preprocessing import arco, cmip, era5, logger
 from wam2layers.preprocessing.input_validation import validate_input
-from wam2layers.preprocessing.pressure_levels import (
-    extend_pressurelevels,
-    interp_dp_midpoints,
-    mask_below_surface_data,
-)
 from wam2layers.preprocessing.utils import add_bounds
-from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
 
 
+VARIABLES = "fx_upper fy_upper fx_lower fy_lower s_upper s_lower evap precip".split()
+ENCODING = {name: {"zlib": True, "complevel": 8} for name in VARIABLES}
+ENCODING["time"] = {"units": "seconds since 1900-01-01"}
+
+
 def get_input_dates(config: Config) -> xr.CFTimeIndex:
     """Dates for pre-processing."""
-    return xr.cftime_range(
+    return xr.date_range(
         start=config.preprocess_start_date,
         end=config.preprocess_end_date,
         freq=config.input_frequency,
         calendar=config.calendar,
+        use_cftime=True,
     ).round(
         "1min"
     )  # round to whole minutes: avoids leap(micro)seconds
@@ -142,102 +146,87 @@ def preprocess(
         data_source: The name of the data source ("ERA5" or "CMIP")
         config: The WAM2layers configuration
     """
-    for i, datetime in enumerate(datetimes):
-        is_new_day = i == 0
-        logger.info(datetime)
+    filename = f"{datetimes[0].strftime('%Y-%m-%d')}_fluxes_storages.nc"
+    output_path = config.preprocessed_data_folder / filename
+    output_path.unlink(missing_ok=True)
 
-        input_data, input_data_attrs = get_input_data(datetime, config, data_source)
-        surface_data = input_data.drop_dims("level")
-        level_data = input_data.drop_vars(surface_data.data_vars)
+    with growcdf.Writer(output_path, encoding=ENCODING) as output:
+        for datetime in datetimes:
+            logger.info(datetime)
+            input_data, input_data_attrs = get_input_data(datetime, config, data_source)
 
-        if config.level_type == "pressure_levels":
-            level_data, pb = extend_pressurelevels(level_data, surface_data, config)
-            level_data, dp = interp_dp_midpoints(level_data)
-            level_data = mask_below_surface_data(level_data, surface_data["ps"])
-        else:
-            dp = level_data["dp"]
-
-        # Calculate column water vapour
-        g = 9.80665  # gravitational acceleration [m/s2]
-        cwv = level_data["q"] * dp / g  # (kg/m2)
-
-        if "tcw" in surface_data:
-            # Calculate column water instead of column water vapour
-            correction = surface_data["tcw"] / cwv.sum(dim="level")
-            cw = correction * cwv  # column water (kg/m2)
-            if is_new_day:
+            ds, correction = integrate_two_layers(input_data, config)
+            if correction is not None and datetime == datetimes[0]:
                 logger.info(
                     "Total column water correction:\n"
                     "    ratio total column water / computed integrated water vapour\n"
-                    f"    mean over grid for this timestep {correction.mean().item():.4f}"
+                    f"    mean over grid for this timestep {correction.mean():.4f}"
                 )
-        else:  # Fluxes will be calculated based on the column water vapour
-            cw = cwv
 
-        # Integrate fluxes and states to upper and lower layer
-        if config.level_type == "model_levels":
-            lower_layer = dp["level"] > config.level_layer_boundary
-            upper_layer = ~lower_layer
+            ds = ds.expand_dims("time").astype("float32")
+            ds = lonbox.start_at(ds, -180)
+            add_bounds(ds)
+            for var in PREPROCESSED_DATA_ATTRIBUTES:
+                ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
+            ds.attrs.update(input_data_attrs)
+            output.append(ds)
 
-        if config.level_type == "pressure_levels":
-            upper_layer = level_data["p"] < pb.broadcast_like(level_data["p"])
-            lower_layer = ~upper_layer
 
-        # Vertically integrate state over two layers
-        s_lower = cw.where(lower_layer).sum(dim="level")
-        s_upper = cw.where(upper_layer).sum(dim="level")
+def integrate_two_layers(
+    data: xr.Dataset, config: Config
+) -> tuple[xr.Dataset, np.ndarray | None]:
+    """Calculate storage and fluxes in the upper and lower layer.
 
-        # Determine the fluxes
-        fx = level_data["u"] * cw  # eastward atmospheric moisture flux (kg m-1 s-1)
-        fy = level_data["v"] * cw  # northward atmospheric moisture flux (kg m-1 s-1)
+    Args:
+        data: input data for one moment, as described in `get_input_data`.
+        config: the settings `level_type`, `level_layer_boundary`, `pressure_boundary_factor`
+            and `pressure_boundary_offset` tell where the boundary between the layers is.
 
-        # Vertically integrate fluxes over two layers
-        fx_lower = fx.where(lower_layer).sum(dim="level")  # kg m-1 s-1
-        fy_lower = fy.where(lower_layer).sum(dim="level")  # kg m-1 s-1
-        fx_upper = fx.where(upper_layer).sum(dim="level")  # kg m-1 s-1
-        fy_upper = fy.where(upper_layer).sum(dim="level")  # kg m-1 s-1
+    Returns:
+        Dataset with the preprocessed variables
+        Factor with which these were multiplied to match the total column water, if available
+    """
+    data = data.transpose("level", "latitude", "longitude")
+    values = {name: data[name].values for name in data.data_vars}
+    ps = values["ps"]
 
-        # Combine everything into one dataset
-        ds = (
-            xr.Dataset(
-                {
-                    "fx_upper": fx_upper.assign_attrs(units="kg m-1 s-1"),
-                    "fy_upper": fy_upper.assign_attrs(units="kg m-1 s-1"),
-                    "fx_lower": fx_lower.assign_attrs(units="kg m-1 s-1"),
-                    "fy_lower": fy_lower.assign_attrs(units="kg m-1 s-1"),
-                    "s_upper": s_upper.assign_attrs(units="kg m-2"),
-                    "s_lower": s_lower.assign_attrs(units="kg m-2"),
-                    "evap": surface_data["evap"],
-                    "precip": surface_data["precip"],
-                }
-            )
-            .expand_dims("time")
-            .astype("float32")
-        )
+    if config.level_type == "model_levels":
+        # The values are averages over layers, and the boundary is an edge between two of them
+        edges = np.concatenate([np.zeros((1, *ps.shape)), np.cumsum(values["dp"], axis=0)])
+        boundary = edges[np.sum(data["level"].values <= config.level_layer_boundary)]
+        columns, surface = Layers(edges), edges[-1]
+        ends = {"q": {}, "u": {}, "v": {}}
+    else:
+        # The values are at points. Add the surface, and the top of the atmosphere: no moisture,
+        # and the same wind as at the highest level.
+        boundary = config.pressure_boundary_factor * ps + config.pressure_boundary_offset
+        columns, surface = Points(data["level"].values, start=0.0, end=ps), ps
+        ends = {
+            "q": {"start": 0.0, "end": values["qs"]},
+            "u": {"end": values["us"]},
+            "v": {"end": values["vs"]},
+        }
 
-        ds = shift_longitude(ds)
-        add_bounds(ds)
+    g = 9.80665  # gravitational acceleration [m/s2]
+    fields = {}
+    for layer, top, bottom in ("upper", 0.0, boundary), ("lower", boundary, surface):
+        part = columns.between(top, bottom)
+        q, u, v = (part.sample(values[name], **ends[name]) for name in "quv")
+        water = q * part.thickness / g  # [kg/m2]
+        fields[f"s_{layer}"] = water.sum(axis=0)
+        fields[f"fx_{layer}"] = (u * water).sum(axis=0)  # [kg m-1 s-1]
+        fields[f"fy_{layer}"] = (v * water).sum(axis=0)
 
-        # Add attributes
-        for var in PREPROCESSED_DATA_ATTRIBUTES:
-            ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
-        ds.attrs.update(input_data_attrs)
+    correction = None
+    if "tcw" in values:
+        # Calculate column water instead of column water vapour
+        correction = values["tcw"] / (fields["s_upper"] + fields["s_lower"])
+        fields = {name: field * correction for name, field in fields.items()}
 
-        # Save preprocessed data
-        filename = f"{datetime.strftime('%Y-%m-%d')}_fluxes_storages.nc"
-        output_path = config.preprocessed_data_folder / filename
-
-        if is_new_day:
-            comp = dict(zlib=True, complevel=8)
-            encoding = {var: comp for var in ds.data_vars}
-            time_encoding = {"units": "seconds since 1900-01-01"}
-            encoding["time"] = time_encoding
-            ds.to_netcdf(
-                output_path, unlimited_dims=["time"], mode="w", encoding=encoding
-            )
-
-        else:
-            append_to_netcdf(output_path, ds, expanding_dim="time")
+    fields |= {"evap": values["evap"], "precip": values["precip"]}
+    coords = {name: data[name] for name in ("latitude", "longitude", "time")}
+    dims = ("latitude", "longitude")
+    return xr.Dataset({name: (dims, fields[name]) for name in VARIABLES}, coords), correction
 
 
 def group_timestamps_by_day(daterange: xr.CFTimeIndex) -> dict[int, xr.CFTimeIndex]:
@@ -270,14 +259,3 @@ def parallel_preprocess(
     pool = Pool(config.parallel_processes)
     args = product(day_groups.values(), (data_source,), (config,))
     pool.starmap(preprocess, args)
-
-
-def shift_longitude(ds: xr.Dataset) -> xr.Dataset:
-    """Return dataset with longitude shifted to ISO 6709 standard."""
-    if (ds["longitude"].to_numpy() > 180).any() or (
-        ds["longitude"].to_numpy() < 0
-    ).any():
-        logger.info("Shifting longitude values to a range of -180 to 180 degrees.")
-        ds.coords["longitude"] = (ds.coords["longitude"] + 180) % 360 - 180
-        return ds.sortby(ds.longitude)
-    return ds
