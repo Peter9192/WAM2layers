@@ -77,11 +77,21 @@ example script.
 
 ## Speed and memory
 
-TIMING
+Eiffel, measured directly after each other on a quiet computer. A second round was within 5%.
+
+| | `main` | here |
+|-|-|-|
+| Making the forcing, 15 days | 43 s, 346 MB | 29 s, 269 MB |
+| Tracking, 14 days | 71 s, 233 MB | 17 s, 605 MB |
+| of which reading and interpolation | not measured | 8 s |
+| of which stepping and output | not measured | 9 s |
+
+`main` converts only the first hour of the last day, so the comparison of the forcing is slightly in
+its favour. The figure in `examples/eiffel.py` takes a few seconds and 90 MB more.
 
 | Entire globe, 0.25 degrees | Time | Memory |
 |-|-|-|
-| ARCO-ERA5, one day | ARCOTIME, mostly downloading | ARCOMEM |
+| ARCO-ERA5, one day | 4 min, mostly downloading | 3.3 GB |
 | ERA5 on pressure levels, 8 hours (synthetic files) | 29 s | 2.2 GB |
 | ERA5 on model levels, 8 hours (synthetic files) | 13 s | 2.0 GB |
 | Tracking one day | 26 s | 1.6 GB |
@@ -140,7 +150,7 @@ Code without empty lines, comments and docstrings (between brackets: all lines).
 
 - **Dask to convert several hours at once.** Up to 1.5 times faster for Eiffel, but 8.5 GB for global
   pressure levels. Pieces of the globe gave 3 GB, but made a small region 8 times slower. Going
-  down level by level in a plain loop needs 2 GB, and is the simplest.
+  down level by level in a plain loop needs 2 to 3 GB, and is the simplest.
 - **Double precision for the area** seemed harmless, but gives differences just above the tolerance.
 - **No general module for figures or regions.** The functions of 600 lines for regions became three
   functions of a few lines with xarray and regionmask.
