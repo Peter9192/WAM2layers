@@ -40,14 +40,14 @@ config.raw_data
 ```
 
 The raw data settings say which dataset it is, and where it is. Each dataset that
-WAM2layers knows has a module in `wam2layers.datasets` with two functions: `fetch` reads
+WAM2layers knows has a module in `wam2layers.atmosphere` with two functions: `fetch` reads
 the variables as they are stored, and `fix` turns them into the variables that the
 integration takes. Supporting another dataset means writing these two.
 
 ## Fetch: the data as it is stored
 
 ```{code-cell} python
-from wam2layers.datasets import era5
+from wam2layers.atmosphere import era5
 
 time = config.tracking_start_date.replace(hour=12)
 native = era5.fetch(time, config.raw_data.location, config.raw_data)
@@ -126,7 +126,7 @@ time: forcing data is a function `forcing_data(time)`. The steps above become su
 function by composing a few others:
 
 ```{code-cell} python
-from wam2layers.datasets import raw_data
+from wam2layers.atmosphere import raw_data
 from wam2layers.forcing import store
 
 raw = raw_data("era5", config.raw_data.location, config.raw_data)  # fetch, fix, check

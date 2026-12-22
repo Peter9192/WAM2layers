@@ -9,6 +9,7 @@ from functools import cache
 import numpy as np
 import xarray as xr
 
+from wam2layers.atmosphere.utils import to_conventions
 from wam2layers.utils.calendar import CfDateTime
 
 ATTRS = {"title": "UKESM1-3-LL (CMIP7) data preprocessed for use in WAM2layers"}
@@ -62,11 +63,11 @@ def fetch(time: CfDateTime, location: str, settings) -> xr.Dataset:
 
 
 def fix(native: xr.Dataset, settings) -> xr.Dataset:
-    """Return the variables that integrate takes, on the grid of the humidity.
+    """Return the variables that preprocessing takes, on the grid of the humidity.
 
     - The winds from the sides of the cells (C grid) to the centres, and from the rho
       levels to the theta levels of the humidity.
-    - The pressure difference over each level from the surface pressure, the
+    - The pressure at the edges of each level from the surface pressure, the
       temperature and the humidity (the hypsometric equation), because the levels
       are at fixed heights above the surface, not at fixed pressures.
     - Model levels counted from the top, as in ERA5.
@@ -89,7 +90,7 @@ def fix(native: xr.Dataset, settings) -> xr.Dataset:
         ],
         "lev",
     )
-    ds = xr.Dataset({"q": q, "u": u, "v": v, "dp": pbot - ptop})
+    ds = xr.Dataset({"q": q, "u": u, "v": v, "p_top": ptop, "p_bottom": pbot})
     n = ds.sizes["lev"]
     ds = ds.isel(lev=slice(None, None, -1)).assign_coords(lev=np.arange(1, n + 1))
 
@@ -100,4 +101,4 @@ def fix(native: xr.Dataset, settings) -> xr.Dataset:
     ds = ds.rename(lat="latitude", lon="longitude", lev="level")
     keep = ("latitude", "longitude", "level")
     ds = ds.drop_vars([c for c in ds.coords if c not in keep])
-    return ds.transpose("level", "latitude", "longitude")
+    return to_conventions(ds.transpose("level", "latitude", "longitude"))

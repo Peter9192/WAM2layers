@@ -12,7 +12,7 @@ north]` in the [configuration](config.md). For anything else, make a netCDF file
 values from 0 (not tagged) to 1 (tagged) on the grid of the preprocessed data, and give
 its path. Grid cells that are partly in the region get a value in between.
 
-{func}`wam2layers.tagging.region_mask` makes such a file from a shape, a shapefile
+{func}`wam2layers.track.tagging.region_mask` makes such a file from a shape, a shapefile
 or [regions from regionmask](https://regionmask.readthedocs.io/en/stable/defined_scientific.html).
 The examples below use the grid of the Rhine example.
 
@@ -30,8 +30,8 @@ import xarray as xr
 import regionmask
 import shapely
 
-from wam2layers.analysis.visualization import plot_map
-from wam2layers.tagging import region_mask
+from wam2layers.analyse.visualization import plot_map
+from wam2layers.track.tagging import region_mask
 
 grid = xr.open_dataset(
     "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
@@ -78,5 +78,5 @@ os.remove("tagging_region.nc")
 ```
 
 ```{eval-rst}
-.. autofunction:: wam2layers.tagging.region_mask
+.. autofunction:: wam2layers.track.tagging.region_mask
 ```

@@ -7,9 +7,11 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers import simulation, workflows
+from wam2layers import forcing
 from wam2layers.config import Config
-from wam2layers.simulation import Simulation
+from wam2layers.track import run as run_tracking
+from wam2layers.track import simulation
+from wam2layers.track.simulation import Simulation
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -30,7 +32,7 @@ def track(output_folder: Path, **options) -> xr.DataArray:
 
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
-    workflows.track(Config.from_yaml(config_file))
+    run_tracking(Config.from_yaml(config_file))
     return xr.open_mfdataset(
         str(output_folder / "backtrack_*.nc"),
         data_vars="minimal",
@@ -144,7 +146,7 @@ def test_on_the_fly(tmp_path, domain):
     config = yaml.safe_load(CONFIG_FILE.read_text())
     config["forcing_data"] = {"store": str(tmp_path / "preprocessed")}
     config["output_data"] = str(tmp_path / "preprocess")
-    workflows.preprocess(Config(**config))
+    forcing.preprocess(Config(**config))
 
     options = {"tracking_domain": domain}
     preprocessed = {"forcing_data": {"source": str(tmp_path / "preprocessed")}}

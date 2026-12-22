@@ -10,7 +10,7 @@ import xarray as xr
 from click.testing import CliRunner
 from matplotlib import pyplot as plt
 
-from wam2layers.analysis.visualization import get_projection, plot_output
+from wam2layers.analyse.visualization import get_projection, plot_output
 from wam2layers.cli import cli
 from wam2layers.config import Config
 

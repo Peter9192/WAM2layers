@@ -28,7 +28,7 @@ class State(NamedTuple):
         return cls(s_track, zeros, zeros[0], zeros[0], zeros[0], zeros + 1)
 
 
-class Forcing(NamedTuple):
+class StepForcing(NamedTuple):
     """The atmosphere during one timestep, from the preprocessed data.
 
     The states are always in the order of time, also when tracking backward. The other

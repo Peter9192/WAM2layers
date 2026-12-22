@@ -8,10 +8,11 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import xarray as xr
 
+from wam2layers import forcing
 from wam2layers.config import Config
 from wam2layers.conventions.layers import from_two_layers
-from wam2layers.output import output_path
-from wam2layers.tagging import load_tagging_region
+from wam2layers.output import direction_of, file_name
+from wam2layers.track.tagging import load_tagging_region
 from wam2layers.utils.calendar import round_cftime
 
 MISSING_CARTOPY_MSG = (
@@ -93,16 +94,12 @@ def get_region(config: Config) -> xr.DataArray:
     t = round_cftime(
         config.tracking_start_date, config.raw_data.input_frequency, "floor"
     )
-    from wam2layers.workflows import forcing_data
-
-    first = forcing_data(config)(t)
+    first = forcing.from_config(config).at(t)
     return load_tagging_region(config, first.drop_vars("layer", errors="ignore").coords)
 
 
 def total_input(config: Config) -> xr.DataArray:
     """Return the moisture that gets tagged: rain (backward) or evaporation (forward)."""
-    from wam2layers.workflows import forcing_data
-
     start, end = config.tagging_start_date, config.tagging_end_date
     times = xr.date_range(
         start=start,
@@ -111,10 +108,10 @@ def total_input(config: Config) -> xr.DataArray:
         calendar=config.raw_data.calendar,
         use_cftime=True,
     )
-    data = forcing_data(config)
+    data = forcing.from_config(config)
     name = "precip" if config.tracking_direction == "backward" else "evap"
     seconds = pd.Timedelta(config.raw_data.input_frequency).total_seconds()
-    return xr.concat([data(t)[name] for t in times], "time").sum("time") * seconds
+    return xr.concat([data.at(t)[name] for t in times], "time").sum("time") * seconds
 
 
 def total_output(config: Config) -> xr.DataArray:
@@ -130,7 +127,8 @@ def total_output(config: Config) -> xr.DataArray:
     )
     final = start if config.tracking_direction == "backward" else end
     dates = [date for date in dates if start < date < end] + [final]
-    output_files = [output_path(date, config) for date in dates]
+    direction = direction_of(config)
+    output_files = [config.output_data / file_name(date, direction) for date in dates]
     if not all(Path(file).exists() for file in output_files):
         raise FileNotFoundError(f"Could not find all files: {output_files}.")
 

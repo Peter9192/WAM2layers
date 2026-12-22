@@ -9,11 +9,11 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.forcing.interpolation import Interpolation
-from wam2layers.forcing.store import ForcingData
-from wam2layers.model.state import Forcing, State
+from wam2layers.forcing import ForcingData
+from wam2layers.model.grid import Grid
+from wam2layers.model.state import State, StepForcing
 from wam2layers.model.step import courant_number, step
-from wam2layers.tagging import load_tagging_region
+from wam2layers.track.tagging import load_tagging_region
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.monitoring import Profiler, ProgressTracker
 
@@ -33,7 +33,7 @@ class Simulation:
     function of time, and gives its output back. For example:
 
         config = Config.from_yaml("config.yaml")
-        sim = Simulation(workflows.forcing_data(config), config)
+        sim = Simulation(forcing.from_config(config), config)
         sim.step()  # a single timestep
         sim.output.s_track_restart.sum("layer").plot()  # look at the current state
         for time, output in sim.run():  # continue until the end
@@ -43,8 +43,7 @@ class Simulation:
     snapshot, and `sim.time, sim.state = saved` goes back to it.
 
     Arguments:
-        forcing_data: gives the forcing data at each input time, with a layer
-            dimension, such as workflows.forcing_data(config) or store.open_store
+        forcing: the forcing data, such as forcing.from_config(config)
         config: the settings of the experiment
         tagging_region: which part of each grid cell is tagged, from 0 to 1; by
             default from the config
@@ -57,7 +56,7 @@ class Simulation:
 
     def __init__(
         self,
-        forcing_data: ForcingData,
+        forcing: ForcingData,
         config: Config,
         tagging_region: xr.DataArray | None = None,
         s_track: np.ndarray | None = None,
@@ -72,13 +71,16 @@ class Simulation:
         self.substeps_used = Counter()
         self.capped = 0  # steps that needed more than MAX_SUBSTEPS
         self.dt = pd.Timedelta(seconds=config.timestep) * (-1 if self.backward else 1)
-        self.data = Interpolation(forcing_data, self.time, config)
+        self.forcing = forcing
+        first = forcing.at(self.time)
+        self.coords = first.drop_vars("layer", errors="ignore").coords
+        self.grid = Grid.of(first, config.periodic_boundary)
         if s_track is None:
-            s_track = 0 * self.data.at(self.time, "s")[0]
+            s_track = 0 * first["s"].transpose("layer", ...).values
         self.state = State.start(s_track)
 
         if tagging_region is None:
-            tagging_region = load_tagging_region(config, self.data.coords)
+            tagging_region = load_tagging_region(config, self.coords)
         self.tagging_region = tagging_region
         self.progress = ProgressTracker(
             self.output,
@@ -86,7 +88,7 @@ class Simulation:
             config.tracking_direction,
             config.periodic_boundary,
         )
-        if abs(self.data.coords["latitude"]).max() > 80:
+        if abs(self.coords["latitude"]).max() > 80:
             logger.warning(
                 "The domain reaches beyond 80 degrees latitude. The grid cells there "
                 "are so narrow that timesteps are not split for them: where moisture "
@@ -141,13 +143,15 @@ class Simulation:
         for i in range(n):
             self.time = start + (self.dt * i / n).round("1us")
             with self.profile("reading"):
-                forcing = self.data.forcing(self.time, self.time + self.dt / n)
+                forcing = self.forcing.during(
+                    self.time, self.time + self.dt / n, self.grid
+                )
             with self.profile("calculating"):
                 dt, kvf = self.dt.total_seconds() / n, self.config.kvf
                 tagging = self.tagging_mask(self.time)
                 scheme = self.config.advection_scheme
                 self.state = step(
-                    self.state, forcing, tagging, self.data.grid, dt, kvf, scheme
+                    self.state, forcing, tagging, self.grid, dt, kvf, scheme
                 )
         self.time = end
 
@@ -160,14 +164,14 @@ class Simulation:
         """
         with self.profile("reading"):
             (s0, *fluxes0), (s1, *fluxes1) = (
-                self.data.at(t, "s", "fx", "fy") for t in (start, end)
+                self.forcing.fields(t, self.grid, "s", "fx", "fy") for t in (start, end)
             )
         s, dt = np.minimum(s0, s1), self.dt.total_seconds()
         courant = np.maximum(
-            courant_number(Forcing(s, s, *fluxes0, 0, 0), self.data.grid, dt),
-            courant_number(Forcing(s, s, *fluxes1, 0, 0), self.data.grid, dt),
+            courant_number(StepForcing(s, s, *fluxes0, 0, 0), self.grid, dt),
+            courant_number(StepForcing(s, s, *fluxes1, 0, 0), self.grid, dt),
         )
-        away_from_poles = abs(self.data.coords["latitude"].values) <= 80
+        away_from_poles = abs(self.coords["latitude"].values) <= 80
         return max(1, math.ceil(courant[:, away_from_poles].max()))
 
     def tagging_mask(self, time):
@@ -190,7 +194,7 @@ class Simulation:
         else:
             fields |= {"p_track": (layers, tracked), "tagged_evap": (dims, tagged)}
         fields |= {"losses": (dims, losses), "gains": (dims, gains)}
-        return xr.Dataset(fields, coords=self.data.coords)
+        return xr.Dataset(fields, coords=self.coords)
 
     def take_output(self) -> xr.Dataset:
         """Return the output, report on it, and start again with new totals."""

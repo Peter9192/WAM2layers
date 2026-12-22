@@ -4,7 +4,7 @@ import numpy as np
 
 from wam2layers.model.grid import Grid, outflow, upwind
 from wam2layers.model.solvers import SOLVERS
-from wam2layers.model.state import Forcing, State
+from wam2layers.model.state import State, StepForcing
 from wam2layers.model.vertical import (
     calculate_fz,
     surface,
@@ -42,7 +42,7 @@ def limit_fluxes(fx, fy, s, area, dt):
     return fx * factor_x, fy * factor_y, factor
 
 
-def courant_number(forcing: Forcing, grid: Grid, dt) -> np.ndarray:
+def courant_number(forcing: StepForcing, grid: Grid, dt) -> np.ndarray:
     """Return the part of the moisture that leaves each grid cell in one timestep.
 
     The upwind scheme is only stable if this is at most 1. It is the sum of what leaves
@@ -59,7 +59,7 @@ def courant_number(forcing: Forcing, grid: Grid, dt) -> np.ndarray:
 
 
 def step(
-    state: State, forcing: Forcing, tagging, grid: Grid, dt, kvf, scheme="upwind"
+    state: State, forcing: StepForcing, tagging, grid: Grid, dt, kvf, scheme="upwind"
 ) -> State:
     """Move the tracked moisture one timestep forward, or backward if dt < 0.
 

@@ -1,7 +1,7 @@
 """ERA5, from netCDF files as the Climate Data Store gives them.
 
 `fetch` reads the variables as they are stored, one file per variable and day (or any
-other pattern); `fix` turns them into the variables that `integrate` takes. ARCO-ERA5
+other pattern); `fix` turns them into the variables that preprocessing takes. ARCO-ERA5
 (`arco_era5.py`) is the same data stored differently: it has its own `fetch`, and uses
 this `fix`.
 """
@@ -15,11 +15,13 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers import __version__
-from wam2layers.datasets.utils import (
+from wam2layers.atmosphere.utils import (
     accumulation_to_flux,
     calculate_humidity,
     logger,
     midpoints,
+    pressure_level_edges,
+    to_conventions,
 )
 from wam2layers.utils.calendar import CfDateTime
 from wam2layers.utils.monitoring import log_once
@@ -39,6 +41,7 @@ ATTRS = {
 }
 
 LEVEL_VARIABLES = ["q", "u", "v"]
+G = 9.80665  # gravitational acceleration [m/s2]
 
 
 def variables(settings) -> list[str]:
@@ -72,27 +75,87 @@ def fetch(time: CfDateTime, location: str, settings) -> xr.Dataset:
 
 
 def fix(native: xr.Dataset, settings) -> xr.Dataset:
-    """Return the variables that integrate takes, from the ERA5 variables.
+    """Return the variables that preprocessing takes, from the ERA5 variables.
 
-    - The humidity at the surface from the dew point (pressure levels only).
-    - The pressure difference over each model level from the surface pressure.
+    - The pressure at the edges of each model level, from the surface pressure. On
+      pressure levels, the air around each level, and the air near the surface from
+      the dew point and the 10 m wind (see pressure_level_edges).
     - Precipitation and evaporation from accumulations in m to fluxes in kg m-2 s-1,
       both positive: dew (negative evaporation) counts as precipitation.
+    - Negative humidity moved to the level below (see move_negative_moisture).
+    - The humidity scaled to the total column water, if tcw is there: then the
+      fluxes carry the cloud water too.
     """
     data = native[LEVEL_VARIABLES].assign(ps=native["sp"])
     if settings.level_type == "pressure_levels":
         data["qs"] = calculate_humidity(native["d2m"], native["sp"])  # kg kg-1
         data["us"], data["vs"] = native["u10"], native["v10"]
         data["level"] = data["level"] * 100  # hPa --> Pa
-        data["level"].attrs.update(units="Pa")
-    if settings.level_type == "model_levels":
-        data["dp"] = get_dp_modellevels(native["sp"], settings.levels)
+        data = pressure_level_edges(data)
+    else:
+        p_edge = model_level_edges(native["sp"], settings.levels)
+        data["p_top"] = p_edge.isel(level=slice(None, -1)).assign_coords(
+            level=data["level"]
+        )
+        data["p_bottom"] = p_edge.isel(level=slice(1, None)).assign_coords(
+            level=data["level"]
+        )
     data["precip"], data["evap"] = precip_and_evap(
         native["tp"], native["e"], settings.input_frequency
     )
+
+    dp = data["p_bottom"] - data["p_top"]
+    cwv = data["q"] * dp / G  # kg m-2
+    cwv, moved = move_negative_moisture(cwv)
+    if moved > 0:
+        logger.debug(
+            f"Moved {moved:.3g} kg m-2 of negative humidity to the level below, "
+            f"summed over the grid ({moved / float(cwv.sum()):.2g} of all moisture)."
+        )
     if "tcw" in native:
-        data["tcw"] = native["tcw"]
-    return data
+        correction = native["tcw"] / cwv.sum("level")
+        logger.debug(
+            "Total column water correction: ratio total column water / computed "
+            f"integrated water vapour, mean over grid {correction.mean().item():.4f}"
+        )
+        cwv = correction * cwv
+    data["q"] = (
+        (cwv * G / dp.where(dp > 0)).fillna(data["q"]).transpose(*data["q"].dims)
+    )
+    return to_conventions(data)
+
+
+def move_negative_moisture(cwv: xr.DataArray) -> tuple[xr.DataArray, float]:
+    """Move negative moisture in each column to the level below, keeping the total.
+
+    Why: ERA5 has slightly negative humidity in a few places, mostly in the upper
+    troposphere (in the Eiffel example, 0.02% of the cells at model level 80). Summed
+    into two thick layers that cancels out, but with thin layers a layer can hold
+    negative moisture. The tracking takes the tracked part of the moisture in a cell
+    as tracked / total moisture; with a total that is negative or close to 0, that
+    part becomes huge, and moving it creates moisture from nothing (with one layer per
+    model level, 4.3% of the tracked moisture in four days; 0.3% after this fix).
+
+    Going from the top down, a level with negative moisture is set to 0, and the
+    deficit is taken from the level below. Whatever is left at the bottom is set to 0;
+    that is the only part that changes the column total.
+
+    Arguments:
+        cwv: moisture in each level in kg/m2, with the levels from the top down
+
+    Returns:
+        the moisture without negative values, and the total moved in kg/m2
+    """
+    values = cwv.transpose("level", ...).values.copy()
+    moved = 0.0
+    for k in range(len(values) - 1):
+        deficit = np.minimum(values[k], 0)
+        values[k] -= deficit
+        values[k + 1] += deficit
+        moved -= deficit.sum()
+    values[-1] = np.maximum(values[-1], 0)
+    fixed = cwv.transpose("level", ...).copy(data=values).transpose(*cwv.dims)
+    return fixed, moved
 
 
 @lru_cache(maxsize=16)  # Cache this function: small speedup as file access is reduced
@@ -182,20 +245,11 @@ def get_edges(era5_modellevels):
     return a_edge, b_edge
 
 
-def get_dp_modellevels(sp, levels):
-    """Calculate pressure jump over subset of era5 modellevels."""
+def model_level_edges(sp, levels):
+    """The pressure at the edges of (a subset of) the ERA5 model levels, from the top."""
     a, b = get_edges(levels)
     if levels == "all":
         levels = np.arange(1, len(a))
-
-    # Use dummy level -1 to avoid collision with existing levels
-    # first coord will be discarded anyway on taking the diff below.
-    a = xr.DataArray(a, coords={"level": np.insert(levels, 0, -1)})
-    b = xr.DataArray(b, coords={"level": np.insert(levels, 0, -1)})
-
-    p_edge = a + b * sp
-
-    # Calculate the difference between the pressure levels
-    dp = p_edge.diff("level")  # in Pa
-
-    return dp
+    # The edges get the level below them, and the top edge a dummy level -1
+    coords = {"level": np.insert(levels, 0, -1)}
+    return xr.DataArray(a, coords=coords) + xr.DataArray(b, coords=coords) * sp

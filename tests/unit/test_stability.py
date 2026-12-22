@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from wam2layers.model.grid import Grid, face_fluxes
-from wam2layers.model.state import Forcing
+from wam2layers.model.state import StepForcing
 from wam2layers.model.step import courant_number, limit_fluxes
 
 
@@ -41,7 +41,7 @@ def test_courant_number(periodic):
     area, dx = np.full((5, 1), 2e6), np.full((5, 1), 1000)
     grid = Grid.create(area, dx, dy=2000, shape=shape[1:], periodic=periodic)
     fx, fy = face_fluxes(u * s, 0 * s, grid)
-    forcing = Forcing(s, s, fx, fy, precip=0, evap=0)
+    forcing = StepForcing(s, s, fx, fy, precip=0, evap=0)
 
     courant = courant_number(forcing, grid, dt=100)
 

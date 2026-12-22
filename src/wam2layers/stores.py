@@ -1,20 +1,125 @@
-"""Functions for downloading example cases."""
+"""Stores: where data is kept, in a folder or behind a URL.
 
+The three kinds of data (atmosphere, forcing and output) are each kept as netCDF
+files in a folder, or on a server. This module has what they share: reading a file
+from a folder or from a URL (over OPeNDAP, with retries), writing a file so that a
+store never holds half a file, the settings that a store keeps in its attributes,
+and copying a whole dataset from 4TU with its DOI.
+"""
+
+import json
 import logging
+import os
 import re
 import shutil
+import time
+import warnings
+from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 import requests
 import threddsclient
+import xarray as xr
 
-# Example datasets that are available for automatic downloading
-AVAILABLE_CASES: dict[str, str] = {
-    "example-input-volta": "10.4121/bbe10a2a-39dc-4098-a69f-0f677d06ecdd.v2",
-    "example-input-eiffel": "10.4121/f9572240-f179-4338-9e1b-82c5598529e2.v1",
-}
+from wam2layers.utils.monitoring import log_once
 
 logger = logging.getLogger(__name__)
+
+SETTINGS = "wam2layers_forcing_settings"  # the attribute that says how data was made
+
+
+def is_url(location: str | Path) -> bool:
+    return str(location).startswith("http")
+
+
+def open_file(path: str | Path) -> xr.Dataset:
+    """Open a netCDF file in a folder, or over OPeNDAP, with cftime dates."""
+    return xr.open_dataset(
+        path,
+        engine="netcdf4",
+        cache=False,
+        decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
+    )
+
+
+def read_url(
+    url: str,
+    select: Callable[[xr.Dataset], xr.Dataset] = lambda ds: ds,
+    check: Callable[[xr.Dataset, str], None] = lambda ds, url: None,
+) -> xr.Dataset:
+    """Read a file from a server into memory, and try again if it fails.
+
+    Arguments:
+        url: the file
+        select: the part to read, such as a subdomain; only that part is downloaded
+        check: raises OSError if the values can't be right; a broken connection can
+            give random values instead of an error
+    """
+    max_retries = 8  # ~ 4 minutes maximum
+    for n in range(max_retries + 1):
+        try:
+            logger.debug(f"Downloading {url}")
+            with open_file(url) as ds:
+                ds = select(ds).load()
+            check(ds, url)
+            return ds
+        # Servers fail in many ways, e.g. with IndexError for random values in time
+        except (IndexError, OSError, RuntimeError, ValueError) as exc:
+            if n == max_retries:
+                raise
+            delay = 0.5 * 2**n * np.random.uniform(1, 2)  # seconds
+            logger.warning(
+                f"Downloading {url} failed ({exc}). Trying again in {delay:.0f} "
+                f"seconds ({max_retries - n} tries remaining)."
+            )
+            time.sleep(delay)
+
+
+def write_file(ds: xr.Dataset, path: str | Path) -> None:
+    """Write a file under a temporary name, and rename it when it is complete."""
+    encoding = {var: dict(zlib=True, complevel=1) for var in ds.data_vars}
+    for name in ["time", "time_bnds"]:
+        if name in ds.variables:
+            encoding[name] = {"units": "seconds since 1900-01-01"}
+    ds.to_netcdf(f"{path}.tmp", encoding=encoding, unlimited_dims=["time"])
+    os.replace(f"{path}.tmp", path)
+
+
+def check_settings(ds: xr.Dataset, where: str, expected: dict, strict: bool) -> None:
+    """Raise an error if the data was made with other settings than expected.
+
+    With strict false, this is a warning. Data that doesn't say how it was made (such
+    as the data on 4TU, made before this was kept) is accepted.
+    """
+    if SETTINGS not in ds.attrs:
+        log_once(logger, f"{where} doesn't say which settings made it.")
+        return
+    stored = json.loads(ds.attrs[SETTINGS])
+    if stored == expected:
+        return
+    differences = [
+        f"{section}.{name}: {stored[section].get(name)} in the store, "
+        f"{expected[section].get(name)} in the config"
+        for section in expected
+        for name in expected[section].keys() | stored.get(section, {}).keys()
+        if stored.get(section, {}).get(name) != expected[section].get(name)
+    ]
+    msg = (
+        f"{where} was made with other settings:\n    " + "\n    ".join(differences)
+    ) + "\nSet overwrite: true in forcing_data to make it again."
+    if strict:
+        raise ValueError(msg + " Or set strict_input_checks: false to use it anyway.")
+    warnings.warn(msg)
+
+
+def stored_settings(ds: xr.Dataset) -> dict | None:
+    """The settings that made the data, if it says so."""
+    return json.loads(ds.attrs[SETTINGS]) if SETTINGS in ds.attrs else None
+
+
+# Copying a whole dataset from 4TU, such as an example case: the files that are on
+# its OPeNDAP server, and the other files (such as the config).
 
 
 def parse_doi(doi_string):
@@ -52,7 +157,7 @@ def parse_doi(doi_string):
 
 def create_target_directory(name):
     """Create the target directory but prevent overwrites."""
-    target_directory = Path.cwd() / name
+    target_directory = Path(name).absolute()
     logger.info(f"Creating directory {target_directory}.")
 
     try:
@@ -66,7 +171,7 @@ def create_target_directory(name):
     return target_directory
 
 
-def download(url, destination, local_filename=None):
+def download_file(url, destination, local_filename=None):
     """Download file from url to destination."""
     if local_filename is None:
         local_filename = url.split("/")[-1]
@@ -150,12 +255,12 @@ def download_from_4tu(doi, name):
     # Extract individual file urls from catalogue and download them separately
     file_urls = threddsclient.download_urls(catalog_url)
     for file_url in file_urls:
-        download(file_url, target_dir)
+        download_file(file_url, target_dir)
 
     # Extract additional files from file listing
     additional_files = get_4tu_files(id_4tu)
     for filename, url in additional_files.items():
-        download(url, target_dir, filename)
+        download_file(url, target_dir, filename)
 
 
 def download_from_doi(doi, name):

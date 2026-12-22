@@ -4,7 +4,7 @@ import regionmask
 import shapely
 import xarray as xr
 
-from wam2layers.tagging import region_mask
+from wam2layers.track.tagging import region_mask
 
 MEDITERRANEAN, NORTHERN_EUROPE = 10, 11  # numbers of the Giorgi regions
 GIORGI = regionmask.defined_regions.giorgi

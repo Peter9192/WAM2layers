@@ -25,11 +25,11 @@ warnings.filterwarnings("ignore")
 ```
 
 ```{code-cell} python
-from wam2layers.analysis.visualization import plot_map
+from wam2layers.analyse.visualization import plot_map
 from wam2layers.config import Config
 from wam2layers.forcing.store import open_store
 from wam2layers.output import write_output
-from wam2layers.simulation import Simulation
+from wam2layers.track.simulation import Simulation
 
 config = Config.from_yaml("tests/test_data/config_rhine.yaml")
 forcing_data = open_store("tests/test_data/verify_output/preprocessed_data", config)

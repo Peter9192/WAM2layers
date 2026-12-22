@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from wam2layers.atmosphere.utils import pressure_level_edges, to_conventions
 from wam2layers.utils.calendar import CfDateTime, get_calendar_type
 
 ATTRS = {"title": "CMIP6 data preprocessed for use in WAM2layers"}
@@ -47,10 +48,10 @@ def fetch(time: CfDateTime, location: str, settings) -> xr.Dataset:
 
 
 def fix(native: xr.Dataset, settings) -> xr.Dataset:
-    """Return the variables that integrate takes, from the CMIP variables.
+    """Return the variables that preprocessing takes, from the CMIP variables.
 
-    Evaporation from the latent heat flux; negative evaporation (dew) counts as
-    precipitation.
+    The air around each pressure level (see pressure_level_edges). Evaporation from
+    the latent heat flux; negative evaporation (dew) counts as precipitation.
     """
     data = native.rename(
         hus="q", ua="u", va="v", huss="qs", uas="us", vas="vs", pr="precip"
@@ -59,7 +60,7 @@ def fix(native: xr.Dataset, settings) -> xr.Dataset:
     data = data.drop_vars("hfls")
     data["precip"] = np.maximum(data["precip"], 0) - np.minimum(evap, 0)
     data["evap"] = np.maximum(evap, 0)
-    return data
+    return to_conventions(pressure_level_edges(data))
 
 
 def files(template: str, var: str) -> tuple[Path, ...]:

@@ -4,7 +4,8 @@ from threading import Thread
 import pytest
 import requests
 
-from wam2layers.download import download, get_4tu_catalog, get_4tu_id, parse_doi
+from wam2layers.stores import download_file as download
+from wam2layers.stores import get_4tu_catalog, get_4tu_id, parse_doi
 
 
 @pytest.fixture

@@ -45,7 +45,7 @@ WAM2layers functionality and build your own scripts. For example:
 from wam2layers import workflows
 from wam2layers.config import Config
 from wam2layers.output import write_output
-from wam2layers.simulation import Simulation
+from wam2layers.track.simulation import Simulation
 
 config = Config.from_yaml("path_to/example_data/floodcase_2021.yaml")
 sim = Simulation(workflows.forcing_data(config), config)

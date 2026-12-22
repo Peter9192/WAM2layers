@@ -7,9 +7,9 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers import workflows
-from wam2layers.analysis.visualization import plot_input, plot_output, visualize_both
+from wam2layers.analyse.visualization import plot_input, plot_output, visualize_both
 from wam2layers.config import Config
+from wam2layers.track import run as run_tracking
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -39,7 +39,7 @@ def test_input_figure(config_file):
 
 def test_shorter_output_periods(config_file):
     """The output figure and the time bounds should be right for incomplete periods."""
-    workflows.track(Config.from_yaml(config_file))
+    run_tracking(Config.from_yaml(config_file))
     files = sorted((config_file.parent / "output").glob("*.nc"))
     output = xr.open_mfdataset(files, combine="nested", concat_dim="time")
 
@@ -57,7 +57,7 @@ def test_animation(config_file, tmp_path):
     """One frame every 6 hours, and no output files."""
     from PIL import Image
 
-    from wam2layers.analysis.animation import animate
+    from wam2layers.analyse.animation import animate
 
     config = Config.from_yaml(config_file)
     animate(config, tmp_path / "movie.gif", every="6h")

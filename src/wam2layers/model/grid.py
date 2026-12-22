@@ -25,6 +25,13 @@ class Grid(NamedTuple):
         boundary = get_boundary(np.zeros(shape), periodic)
         return cls(area, dx, dy, open_east, open_south, boundary)
 
+    @classmethod
+    def of(cls, ds, periodic=False):
+        """The grid of a dataset with latitude and longitude, such as forcing data."""
+        area, dy, dx = get_grid_info(ds)
+        shape = (ds.sizes["latitude"], ds.sizes["longitude"])
+        return cls.create(area[:, np.newaxis], dx, dy, shape, periodic)
+
 
 def face_fluxes(fx, fy, grid: Grid, at_sides=False):
     """Return the fluxes through the east and the south side of each grid cell, in kg/s.

@@ -1,7 +1,7 @@
 import numpy as np
 import xarray as xr
 
-from wam2layers.forcing.integrate import move_negative_moisture
+from wam2layers.atmosphere.era5 import move_negative_moisture
 
 
 def test_move_negative_moisture():

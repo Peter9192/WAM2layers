@@ -10,9 +10,9 @@ from typing import get_args
 
 import numpy as np
 
-from wam2layers import workflows
+from wam2layers import forcing
 from wam2layers.config import Config
-from wam2layers.simulation import Simulation
+from wam2layers.track.simulation import Simulation
 
 # Settings that only change how the tracking is calculated. Changing them needs a
 # restart (the timestep is fixed when a Simulation starts), but nothing else: the
@@ -49,7 +49,7 @@ class Control:
 
     def __init__(self, config: Config, forcing_data=None, every=10, memory=500e6):
         self.config, self.every, self.memory = config, every, memory
-        self.forcing_data = forcing_data or workflows.forcing_data(config)
+        self.forcing_data = forcing_data or forcing.from_config(config)
         self.restart()
 
     def restart(self, **settings):
@@ -113,7 +113,7 @@ class Control:
         if name not in FIELDS:
             raise ValueError(f"Unknown field {name}; choose from {list(FIELDS)}")
         if name in FORCING:
-            [values] = sim.data.at(sim.time, name)
+            [values] = sim.forcing.fields(sim.time, sim.grid, name)
             values = values * FORCING[name]
             if name == "fx":  # through the east side; per metre, as in the input
                 values = values / sim.data.grid.dy

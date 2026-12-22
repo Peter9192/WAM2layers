@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from wam2layers.model.grid import Grid, face_fluxes
-from wam2layers.model.state import Forcing, State
+from wam2layers.model.state import State, StepForcing
 from wam2layers.model.step import courant_number, move, step
 
 
@@ -117,7 +117,7 @@ def test_empty_layer():
     s0[1, 2:4, 2:4] = s1[1, 2:4, 2:4] = 0
     grid = Grid.create(area=1e8, dx=1e4, dy=1e4, shape=shape[1:])
     fx, fy = face_fluxes(*random.uniform(-1, 1, size=(2, *shape)), grid)
-    forcing = Forcing(s0, s1, fx, fy, np.zeros(shape[1:]), np.zeros(shape[1:]))
+    forcing = StepForcing(s0, s1, fx, fy, np.zeros(shape[1:]), np.zeros(shape[1:]))
     tagging = np.ones(shape[1:])
 
     for dt in (600, -600):

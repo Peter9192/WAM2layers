@@ -1,6 +1,6 @@
 """The numerics of the model: numpy only, no files.
 
-The objects (Grid, State, Forcing) and the step, with everything a step uses:
+The objects (Grid, State, StepForcing) and the step, with everything a step uses:
 
     state = step(state, forcing, tagging, grid, dt, kvf, scheme)
 """
@@ -10,7 +10,7 @@ from wam2layers.model.solvers import SOLVERS
 from wam2layers.model.solvers.limiters import LIMITERS, limited_advection
 from wam2layers.model.solvers.mpdata import mpdata_advection
 from wam2layers.model.solvers.upwind import horizontal_advection
-from wam2layers.model.state import Forcing, State
+from wam2layers.model.state import State, StepForcing
 from wam2layers.model.step import courant_number, limit_fluxes, move, step
 from wam2layers.model.vertical import (
     calculate_fz,
@@ -22,9 +22,9 @@ from wam2layers.model.vertical import (
 __all__ = [
     "LIMITERS",
     "SOLVERS",
-    "Forcing",
     "Grid",
     "State",
+    "StepForcing",
     "calculate_fz",
     "courant_number",
     "face_fluxes",

@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 import xarray as xr
 
+from wam2layers import stores
 from wam2layers.config import BoundingBox
-from wam2layers.forcing import store as io
-from wam2layers.forcing.store import select_subdomain
+from wam2layers.forcing.data import check, select_subdomain
 
 INPUT_FILE = (
     "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
@@ -24,12 +24,12 @@ def damage_attributes(ds):
 @pytest.mark.parametrize("damage", [damage_values, damage_attributes])
 def test_download_again_if_data_is_damaged(damage, monkeypatch):
     """A server can return damaged data without any error."""
-    good_file = io.open_file(INPUT_FILE, bbox=None)
+    good_file = stores.open_file(INPUT_FILE).load()
     downloads = iter([damage(good_file), good_file])
-    monkeypatch.setattr(io, "open_file", lambda *args: next(downloads))
-    monkeypatch.setattr(io.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(stores, "open_file", lambda *args: next(downloads))
+    monkeypatch.setattr(stores.time, "sleep", lambda seconds: None)
 
-    result = io.download_day("https://example.com/data.nc", bbox=None)
+    result = stores.read_url("https://example.com/data.nc", check=check)
 
     assert result.equals(good_file)
     assert next(downloads, None) is None  # it did try twice

@@ -7,9 +7,9 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers import workflows
+from wam2layers import forcing
+from wam2layers.atmosphere.cmip6 import LATENT_HEAT
 from wam2layers.config import Config
-from wam2layers.datasets.cmip6 import LATENT_HEAT
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 
@@ -63,7 +63,7 @@ def config_file(tmp_path):
 
 
 def test_preprocess_cmip(config_file, tmp_path):
-    workflows.preprocess(Config.from_yaml(config_file))
+    forcing.preprocess(Config.from_yaml(config_file))
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     assert list(output.time.dt.hour) == [6, 12, 18]
@@ -79,7 +79,7 @@ def test_preprocess_cmip(config_file, tmp_path):
 
 def test_dew_counts_as_rain(config_file, tmp_path):
     """Where evaporation is negative, water condenses. The model adds that to rain."""
-    workflows.preprocess(Config.from_yaml(config_file))
+    forcing.preprocess(Config.from_yaml(config_file))
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     by_latitude = output.isel(time=0, longitude=0).sortby("latitude")
@@ -92,7 +92,7 @@ def test_face_fluxes(config_file, tmp_path):
     config = yaml.safe_load(config_file.read_text())
     config["forcing_data"] |= {"face_fluxes": True, "store": str(tmp_path / "at_sides")}
     config_file.write_text(yaml.safe_dump(config))
-    workflows.preprocess(Config.from_yaml(config_file))
+    forcing.preprocess(Config.from_yaml(config_file))
     output = xr.open_dataset(tmp_path / "at_sides/2000-01-01_fluxes_storages.nc")
 
     assert "fx_lower" not in output
