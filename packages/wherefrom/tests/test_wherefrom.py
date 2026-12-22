@@ -109,6 +109,22 @@ def test_moves_with_the_flow():
     np.testing.assert_allclose(s.escaped, [[0, 0, 0, 2]])
 
 
+def test_stirring_mixes_the_layers():
+    down = Flows(np.zeros((2, 1, 2)), np.zeros((2, 2, 1)), z=np.full((1, 1, 1), 1.0))
+    stock = np.array([10.0, 20]).reshape(2, 1, 1)
+    tagged = np.array([5.0, 0]).reshape(2, 1, 1)
+    # Half of what flows down is tagged. With stir=2, another 2 go down and 2 come up.
+    for stir, expected in [(0, 0.5), (2, 1.5)]:
+        s = step(tagged, stock, down, 1.0, stir=stir)
+        np.testing.assert_allclose(s.tagged.ravel(), [5 - expected, expected])
+
+
+def test_no_more_than_everything_is_tagged():
+    leaking = Flows(np.zeros((1, 1, 2)), np.zeros((1, 2, 1)), leaving=np.full((1, 1, 1), 3.0))
+    s = step(np.full((1, 1, 1), 20.0), np.full((1, 1, 1), 10.0), leaking, 1.0)
+    assert s.left.item() == 3
+
+
 @pytest.mark.parametrize("layers", [2, 5])
 def test_infer_exchange_finds_the_exchange(layers):
     stocks, flows = random_system(layers, periodic=True)
