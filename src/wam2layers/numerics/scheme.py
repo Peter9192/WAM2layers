@@ -79,6 +79,36 @@ def substeps_needed(u, v, w0, w1, limit=0.95):
     return max(1, int(np.ceil(largest / limit)))
 
 
+@njit(cache=True)
+def limit_outflow(u, v, w0, w1, most):
+    """Let at most `most` times the water of a cell leave. Returns the limited water [kg].
+
+    Only for cells with almost no water, next to cells with much more: the flux through a face is
+    the mean of the two, and one such cell should not decide the time step of all others.
+    """
+    limited = 0.0
+    nz, ny, nx = w0.shape
+    for k in range(nz):
+        for j in range(ny):
+            for i in range(nx):
+                leaves = max(u[k, j, i + 1], 0.0) - min(u[k, j, i], 0.0)
+                leaves += max(v[k, j + 1, i], 0.0) - min(v[k, j, i], 0.0)
+                allowed = most * min(w0[k, j, i], w1[k, j, i])
+                if leaves <= allowed:
+                    continue
+                limited += leaves - allowed
+                factor = allowed / leaves
+                if u[k, j, i + 1] > 0:
+                    u[k, j, i + 1] *= factor
+                if u[k, j, i] < 0:
+                    u[k, j, i] *= factor
+                if v[k, j + 1, i] > 0:
+                    v[k, j + 1, i] *= factor
+                if v[k, j, i] < 0:
+                    v[k, j, i] *= factor
+    return limited
+
+
 @njit(cache=True, inline="always")
 def _face_value(before, upwind, downwind, c, order):
     """Fraction that moves through a face when a part c of the upwind cell moves.
@@ -250,6 +280,7 @@ def track(
     kvf=None,
     m0=None,
     substeps=None,
+    max_substeps=20,
     mixing=None,
 ):
     """Track tagged water. Returns accumulated fields [kg m-2], and the last state m.
@@ -278,12 +309,16 @@ def track(
     unexplained = np.zeros((ny, nx))
     reverse_order = False
     total_substeps = 0
+    limited = moved = 0.0
 
     for t0, t1 in case.steps(dt):
         th = 0.5 * (t0 + t1)
         w0, w1 = case.at("s", t0) * area, case.at("s", t1) * area
         u, v = case.face_fluxes(case.at("fx", th), case.at("fy", th))
         u, v = u * dt, v * dt
+        flux = abs(u).sum() + abs(v).sum()
+        limited += limit_outflow(u, v, w0, w1, 0.95 * max_substeps)
+        moved += flux
         rain, evap = (x * dt * area for x in case.rain_and_evap(th, rain_by_interval))
         if rain_layers == "mixed":
             part = (w0 + w1) / (w0 + w1).sum(axis=0)
@@ -341,6 +376,7 @@ def track(
         "fine": m,
         "unexplained": unexplained / area,
         "substeps": total_substeps,
+        "limited": limited / max(moved, 1.0),
     }
 
 

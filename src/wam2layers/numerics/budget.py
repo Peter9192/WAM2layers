@@ -12,7 +12,7 @@ from wam2layers.numerics.main_scheme import track_main
 from wam2layers.numerics.parcels import track_parcels
 from wam2layers.numerics.scheme import track
 
-KEEP = ["track", "tagged", "edge", "residual", "gains", "clipped", "m", "batches"]
+KEEP = ["track", "tagged", "edge", "residual", "gains", "clipped", "m", "batches", "limited", "substeps"]
 SHORT = 60.0  # [s] a time step for which the scheme of main needs no wind limit
 
 # Everything in the budget is relative to one of these two
