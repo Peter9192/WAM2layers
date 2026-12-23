@@ -2,7 +2,7 @@
 
 ## Try it
 
-Open **[`docs/_static/rain-golf.html`](docs/_static/rain-golf.html)** by double-clicking. One file of PAGE_SIZE MB, no internet, also on a phone. A round takes
+Open **[`docs/_static/rain-golf.html`](docs/_static/rain-golf.html)** by double-clicking. One file of 3.9 MB, no internet, also on a phone. A round takes
 about five minutes. To make pages yourself:
 
 ```sh
