@@ -29,7 +29,7 @@ def kept(name, make):
 
 
 weather = {name: kept(source.__name__.split(".")[-1], lambda: layers(source, START, STOP, BOX)) for name, source in SOURCES.items()}
-pressure = kept("pressure", lambda: arco.sea_level_pressure("2022-09-13T18", STOP, BOX).to_dataset()).pressure
+pressure = kept("pressure", lambda: arco.sea_level_pressure("2022-09-13T18", "2022-09-18T00", BOX).to_dataset()).pressure
 land = kept("land", lambda: arco.land(BOX).to_dataset(name="land")).land
 
 storm = questions.storm(pressure, start=(27, 162))

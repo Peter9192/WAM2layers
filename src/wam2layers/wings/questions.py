@@ -180,29 +180,45 @@ def draw(answers, path=None, land=None, title="", days=None):
         extend="max",
         label="evaporation or rain that was found (mm)",
     )
-    parts = compare(answers)[["found", "edge", "in_air", "unexplained"]]
-    left = np.zeros(len(parts))
-    for part, colour, words in zip(
-        parts,
-        ("#2a78b8", "#8fb9d9", "#d9d4c7", "#c8401f"),
-        ("found", "through the edge", "still in the air", "unexplained"),
-    ):
-        values = parts[part].values
-        axes[-1].bar(range(len(parts)), values, bottom=left, color=colour, label=words, width=0.6)
-        for i, value in enumerate(values):
-            if value > 0.04:
-                axes[-1].text(
-                    i, left[i] + value / 2, f"{value:.0%}", ha="center", va="center", fontsize=9
-                )
-        left = left + values
-    axes[-1].set_xticks(range(len(parts)), parts.index)
-    axes[-1].set(yticks=[], title="All the tagged water")
-    axes[-1].spines[["top", "right", "left"]].set_visible(False)
-    axes[-1].legend(
-        frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.06), ncols=2
-    )
+    bars(axes[-1], compare(answers))
     fig.suptitle(title)
     return fig
+
+
+def bars(ax, table):
+    """What happened to the tagged water. Unexplained water has a sign: below 0, more tagged
+    water vanishes from the data than appears, and the other parts add up to more than 100%."""
+    colours = dict(found="#2a78b8", edge="#8fb9d9", in_air="#d9d4c7", unexplained="#c8401f")
+    words = dict(edge="through the edge", in_air="still in the air")
+    for i, (_, row) in enumerate(table.iterrows()):
+        right = 0.0
+        for part, colour in colours.items():
+            start = 0.0 if row[part] < 0 else right
+            ax.bar(
+                i,
+                row[part],
+                bottom=start,
+                color=colour,
+                width=0.6,
+                label=words.get(part, part) if i == 0 else None,
+            )
+            if abs(row[part]) > 0.04:
+                dark = dict(
+                    ha="center",
+                    va="center",
+                    fontsize=9,
+                    color="white" if part in ("found", "unexplained") else "black",
+                )
+                ax.text(i, start + row[part] / 2, f"{row[part]:.0%}", **dark)
+            right += max(row[part], 0)
+    ax.axhline(0, color="0.3", lw=0.8)
+    ax.set_xticks(
+        range(len(table)), [name.replace(" (", "\n(") for name in table.index], fontsize=9
+    )
+    ax.tick_params(axis="x", length=0)
+    ax.set(yticks=[], title="All the tagged water")
+    ax.spines[["top", "right", "left", "bottom"]].set_visible(False)
+    ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncols=2)
 
 
 def degrees(value, positive, negative):
