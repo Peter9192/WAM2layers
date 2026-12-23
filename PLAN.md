@@ -26,13 +26,13 @@
 ## Status on 20 December 2026
 PR numbers up to 25 are in the fork; #535 and higher are upstream. Open issues have lower numbers and are upstream too.
 
-**Start here next time:** the third round of "Trailblazing" below: more layers. The status upstream was last checked on 20 December: mullenkamp approved #542 after checking it locally (it may not count for the required review, as they have no write access); no other news on #542 to #548.
+**Start here next time:** Peter reviews the last two rounds of trailblazing: `trailblaze/COUNCIL.md` (nine archetypes, one new layout) and `trailblaze/COMPARISON.md` (nine explorers), both on the branch `trailblaze`. After his conclusions, `trailblaze/WRAPUP.md` describes how to turn them into a new version of this plan. The status upstream was last checked on 23 December: #542 was merged on 21 December; #543 to #548 are open.
 
 **When we go back to clean PRs**
-1. Check for news upstream: reviews of #542 to #547, and Ruud's reaction to #548. After each merge: sync `main`, merge it into `develop`, and resolve the conflicts in the other PRs.
-2. Peter: answer mullenkamp, who wants to approve #542 and asks how. Their approval may not count for the required review, because that usually takes write access.
+1. Merge #542 from upstream: sync `main`, merge it into `develop`, and resolve the conflicts in the other PRs. Then check for news on #543 to #548. The wind limit of 1/2 in `stabilize_fluxes` belongs in the same release as #542 (see `COMPARISON.md`).
+2. Do the same after each other merge.
 
-In the fork, only draft #26 (`trailblaze`) is open; it is not meant to be merged. All tests pass on `develop`.
+In the fork, only drafts are open: #26 (`trailblaze`), #27 to #35 (explorers) and #36 to #49 (council; #49 has everything together). None is meant to be merged. All tests pass on `develop`.
 
 **Waiting upstream:** all bug fixes so far, each with its own test, at Peter's request (an exception to the limit of two):
 - #543: Python 3.14 and 3.15. Best merged first, followed by release v3.3.2: on these versions, pip now silently installs a beta from 2023.
@@ -65,7 +65,7 @@ Six rounds are done; each is reported at the top of `trailblaze/FINDINGS.md` (ne
 
 - Round 6: after Peter's review, three kinds of data (`AtmosphereData`, `ForcingData`, `OutputData`) as classes made by functions (`open_folder`, `open_url`, `download`, ...), datasets give levels and preprocessing only makes layers, one `step`, caps named after what they cap, and "How the code fits together" built around that picture (`trailblaze/STRUCTURE.md`).
 
-**Next:** Peter reviews round 6, then Zarr. The plan is `trailblaze/NEXT.md`: start there.
+**Next:** two more rounds came after this, both done on 23 December; see "Start here next time".
 
 **Done when** we can describe the target: the structure of the code, which of these ideas we keep, and a list of clean PRs to get there. Then rewrite this plan around that list.
 
