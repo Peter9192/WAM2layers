@@ -13,7 +13,8 @@ def cell_sizes(lat, lon):
     That goes wrong on most climate model grids, where the two are not the same.
     """
     lat, lon = np.asarray(lat, "f8"), np.asarray(lon, "f8")
-    dlat, dlon = abs(lat[1] - lat[0]), abs(lon[1] - lon[0])
+    # median, because longitude can jump from 180 to -180
+    dlat, dlon = abs(np.median(np.diff(lat))), np.median(np.diff(lon))
     north = np.radians(np.minimum(90.0, lat + dlat / 2))
     south = np.radians(np.maximum(-90.0, lat - dlat / 2))
     area = EARTH_RADIUS**2 * np.radians(dlon) * (np.sin(north) - np.sin(south))
@@ -36,4 +37,4 @@ def cell_sizes_of_main(lat, lon):
 
 def is_globe(lon) -> bool:
     lon = np.asarray(lon, "f8")
-    return bool(abs(len(lon) * abs(lon[1] - lon[0]) - 360) < 0.01)
+    return bool(abs(len(lon) * np.median(np.diff(lon)) - 360) < 0.01)

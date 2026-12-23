@@ -36,6 +36,8 @@ dependencies = [
     "scipy",
     "click",
     "pydantic",
+    "numba",
+    "zarr>=3",
     "dask",
     "distributed",
     "psutil",

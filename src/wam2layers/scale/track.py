@@ -63,7 +63,7 @@ class Run:
     def fingerprint(self, store: Store) -> str:
         parts = [self.direction, self.start, self.end, self.timestep, self.output_every]
         parts += [self.kvf, self.like_main, self.save_state]
-        parts += [dict(store.data.attrs), store.start, store.data.shape]
+        parts += [store.identity]
         digest = hashlib.sha256(json.dumps(parts, sort_keys=True).encode())
         for t in self.tracers:
             digest.update(f"{t.name} {t.start} {t.end}".encode() + t.mask.tobytes())
@@ -89,7 +89,8 @@ def track(
     threads: by default 1 for a region and 4 for the globe at 0.25 degrees. More is not
         always faster: starting threads takes time, and the memory is the limit.
     """
-    store = store if isinstance(store, Store) else Store(store)
+    if isinstance(store, (str, Path)):
+        store = Store(store)
     if threads is None:
         threads = max(1, min(4, store.ny * store.nx // 100_000))
     numba.set_num_threads(min(threads, numba.config.NUMBA_NUM_THREADS))

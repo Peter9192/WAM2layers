@@ -45,6 +45,7 @@ class Store:
         self.step = self.data.attrs["seconds_per_step"]
         self.per_piece = self.data.shards[0]
         self.keepbits = self.data.attrs["keepbits"]
+        self.identity = [dict(self.data.attrs), self.start, self.data.shape]
 
     @classmethod
     def create(cls, path, lat, lon, times, calendar, settings=None, keepbits=None,
@@ -139,7 +140,7 @@ class Store:
             data = round_bits(data, self.keepbits)
         self.data[steps.start : steps.stop] = data
 
-    def read(self, index, rows=slice(None), columns=slice(None)) -> np.ndarray:
+    def read(self, index) -> np.ndarray:
         """All fields at one time."""
         if not 0 <= index < self.n:
             raise MissingData(
@@ -159,12 +160,39 @@ class Store:
                 f"{self.file(index // self.per_piece)} is missing or incomplete. "
                 "Preprocess again: only the missing pieces are made."
             )
-        return data[:, rows][:, :, columns]
+        return data
 
     def to_xarray(self) -> xr.Dataset:
         """Everything as a normal dataset with one variable per field (nothing is read)."""
         ds = xr.open_zarr(self.path, chunks=None, consolidated=False)
         return ds["data"].to_dataset("field")
+
+
+class Region:
+    """A part of a store, for tracking in a region. Looks like a store itself.
+
+    Every read still decompresses the whole globe (about 20 ms at 0.25 degrees), which is
+    the price of having one file per time step.
+    """
+
+    def __init__(self, store, west, south, east, north):
+        self.store = store
+        lat, lon = store.lat, store.lon
+        self.rows = np.flatnonzero((lat >= south) & (lat <= north))
+        if west < east:
+            self.columns = np.flatnonzero((lon >= west) & (lon <= east))
+        else:  # across the dateline: first the part in the west, then the east
+            self.columns = np.concatenate(
+                [np.flatnonzero(lon > west), np.flatnonzero(lon < east)]
+            )
+        self.lat, self.lon = lat[self.rows], lon[self.columns]
+        self.ny, self.nx = len(self.lat), len(self.lon)
+        for name in ("n", "start", "step", "times", "calendar"):
+            setattr(self, name, getattr(store, name))
+        self.identity = [store.identity, west, south, east, north]
+
+    def read(self, index):
+        return self.store.read(index)[:, self.rows[:, None], self.columns]
 
 
 def round_bits(data, keepbits):
