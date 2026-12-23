@@ -23,7 +23,13 @@ GROUND = {  # on another grid, with rows that aren't evenly spaced
     "v10m": "surface_gauss/vwnd.10m.gauss",
 }  # fmt: skip
 FLUXES = {"prate": "surface_gauss/prate.sfc.gauss", "lhtfl": "surface_gauss/lhtfl.sfc.gauss"}
-SPELLING = {"Pascals": "Pa", "millibar": "hPa", "grams/kg": "g/kg", "Kg/m^2/s": "kg m-2 s-1", "kg/m^2": "kg m-2"}
+SPELLING = {
+    "Pascals": "Pa",
+    "millibar": "hPa",
+    "grams/kg": "g/kg",
+    "Kg/m^2/s": "kg m-2 s-1",
+    "kg/m^2": "kg m-2",
+}
 
 recipe = Recipe(
     q="shum", u="uwnd", v="vwnd", rain="prate", evaporation="lhtfl", surface_pressure="pres",
@@ -68,4 +74,8 @@ def on_the_grid(data, grid):
     name = next(iter(data.data_vars))
     lon = grid.longitude.values
     around = data[name].assign_coords(longitude=np.unwrap(data.longitude, period=360))
-    return regrid(around, grid.latitude, np.unwrap(lon, period=360)).assign_coords(longitude=lon).to_dataset(name=name)
+    return (
+        regrid(around, grid.latitude, np.unwrap(lon, period=360))
+        .assign_coords(longitude=lon)
+        .to_dataset(name=name)
+    )

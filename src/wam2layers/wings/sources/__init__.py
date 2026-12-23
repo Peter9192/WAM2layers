@@ -34,11 +34,16 @@ def layers(source, start, stop, box=None, number=2, days=2):
 
 def cut(data, box, margin=0):
     """The part of a dataset in the box, in order of longitude. It may cross the date line."""
-    lat, lon = (next(n for n in names if n in data.dims) for names in (("lat", "latitude"), ("lon", "longitude")))
+    lat, lon = (
+        next(n for n in names if n in data.dims)
+        for names in (("lat", "latitude"), ("lon", "longitude"))
+    )
     if box is None:
         return data
     west, south, east, north = box
-    data = data.isel({lat: (data[lat].values >= south - margin) & (data[lat].values <= north + margin)})
+    data = data.isel(
+        {lat: (data[lat].values >= south - margin) & (data[lat].values <= north + margin)}
+    )
     width = east - west if east - west >= 360 else (east - west) % 360
     if width + 2 * margin >= 360:
         return data
@@ -79,7 +84,7 @@ def regrid(values, latitude, longitude):
         width = np.minimum(old[1], new[1][:, None]) - np.maximum(old[0], new[0][:, None])
         return width.clip(0) / (new[1] - new[0])[:, None]
 
-    sines = lambda lat: np.sin(np.deg2rad(borders(lat, -90, 90)))  # noqa: E731
+    sines = lambda lat: np.sin(np.deg2rad(borders(lat, -90, 90)))
     rows = common(sines(values.latitude), sines(latitude))
     old, new = borders(values.longitude), borders(longitude)
     columns = sum(common(old + turn, new) for turn in (-720, -360, 0, 360, 720))

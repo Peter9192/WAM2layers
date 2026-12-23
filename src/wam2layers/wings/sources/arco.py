@@ -31,7 +31,9 @@ FLUXES = {"total_precipitation": "tp", "mean_surface_latent_heat_flux": "mslhf"}
 FULL_FLUXES = {"total_precipitation": "tp", "evaporation": "e"}
 
 # Like ERA5 from the Climate Data Store, but evaporation comes as heat. Downward is positive.
-recipe = replace(recipes.era5, evaporation=lambda data: (-data.mslhf).assign_attrs(data.mslhf.attrs))
+recipe = replace(
+    recipes.era5, evaporation=lambda data: (-data.mslhf).assign_attrs(data.mslhf.attrs)
+)
 
 
 def atmosphere(start, stop, box=None):
@@ -62,7 +64,9 @@ def read(url, names, start, stop, box):
 def hourly(fluxes):
     """Say that each value covers the hour before its time: the states have other times."""
     ends = fluxes.time.values
-    bounds = xr.DataArray([[t - pd.Timedelta(hours=1), t] for t in pd.DatetimeIndex(ends)], dims=("time", "side"))
+    bounds = xr.DataArray(
+        [[t - pd.Timedelta(hours=1), t] for t in pd.DatetimeIndex(ends)], dims=("time", "side")
+    )
     fluxes = fluxes.assign(time_bounds=bounds.assign_coords(time=ends).astype("datetime64[ns]"))
     fluxes.time.attrs["bounds"] = "time_bounds"
     return fluxes
@@ -77,4 +81,6 @@ def land(box=None):
 def sea_level_pressure(start, stop, box=None):
     """In Pa, every 6 hours, to find a storm."""
     names = {"mean_sea_level_pressure": "pressure"}
-    return read(COARSE.format(6), names, start, stop, box).pressure.transpose("time", "latitude", "longitude")
+    return read(COARSE.format(6), names, start, stop, box).pressure.transpose(
+        "time", "latitude", "longitude"
+    )

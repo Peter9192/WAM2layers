@@ -31,7 +31,9 @@ def distance(latitude, longitude, latitude2, longitude2):
 def path(times, latitude, longitude):
     """Positions along time, for example from a hurricane database."""
     times = np.asarray(times, "datetime64[ns]") if isinstance(times[0], str) else times
-    return xr.Dataset({"latitude": ("time", latitude), "longitude": ("time", longitude)}, {"time": times}).astype(float)
+    return xr.Dataset(
+        {"latitude": ("time", latitude), "longitude": ("time", longitude)}, {"time": times}
+    ).astype(float)
 
 
 def storm(pressure, start, fastest=130):
@@ -95,7 +97,10 @@ def ask(sources, question, evaporation=False, **settings):
     rain. settings: as for `track`, the same for all.
     """
     what = "evaporation" if evaporation else "rain"
-    return {name: track(forcing, **{what: question(forcing)}, **settings) for name, forcing in sources.items()}
+    return {
+        name: track(forcing, **{what: question(forcing)}, **settings)
+        for name, forcing in sources.items()
+    }
 
 
 def compare(answers, step=5.0):
@@ -111,7 +116,9 @@ def compare(answers, step=5.0):
         known = known & np.isfinite(other)
     for name, output in answers.items():
         kg = budget(output)
-        row = {n: float((kg[n] / kg.tagged).sum()) for n in ("found", "edge", "in_air", "unexplained")}
+        row = {
+            n: float((kg[n] / kg.tagged).sum()) for n in ("found", "edge", "in_air", "unexplained")
+        }
         other = maps[name].where(known, 0)
         row = {"tagged (km3)": float(kg.tagged.sum() / 1e12)} | row
         table[name] = row | {"misplaced": misplaced(first.where(known, 0), other)}
@@ -143,7 +150,14 @@ def draw(answers, path=None, land=None, title="", days=None):
     for ax, (name, found) in zip(axes, maps.items()):
         lon = (found.longitude.values - middle + 180) % 360 - 180 + middle
         found = found.assign_coords(longitude=lon).sortby("longitude")
-        picture = ax.pcolormesh(found.longitude, found.latitude, found.where(found > highest / 200), cmap="YlGnBu", vmin=0, vmax=highest)
+        picture = ax.pcolormesh(
+            found.longitude,
+            found.latitude,
+            found.where(found > highest / 200),
+            cmap="YlGnBu",
+            vmin=0,
+            vmax=highest,
+        )
         limits = ax.get_xlim(), ax.get_ylim()
         if land is not None:
             x = (land.longitude.values - middle + 180) % 360 - 180 + middle
@@ -157,20 +171,36 @@ def draw(answers, path=None, land=None, title="", days=None):
         ax.set(xlim=limits[0], ylim=limits[1], title=name)
         ax.xaxis.set_major_formatter(lambda v, _: degrees((v + 180) % 360 - 180, "E", "W"))
         ax.yaxis.set_major_formatter(lambda v, _: degrees(v, "N", "S"))
-    fig.colorbar(picture, ax=list(axes[:-1]), location="bottom", shrink=0.5, aspect=40, extend="max", label="evaporation or rain that was found (mm)")
+    fig.colorbar(
+        picture,
+        ax=list(axes[:-1]),
+        location="bottom",
+        shrink=0.5,
+        aspect=40,
+        extend="max",
+        label="evaporation or rain that was found (mm)",
+    )
     parts = compare(answers)[["found", "edge", "in_air", "unexplained"]]
     left = np.zeros(len(parts))
-    for part, colour, words in zip(parts, ("#2a78b8", "#8fb9d9", "#d9d4c7", "#c8401f"), ("found", "through the edge", "still in the air", "unexplained")):
+    for part, colour, words in zip(
+        parts,
+        ("#2a78b8", "#8fb9d9", "#d9d4c7", "#c8401f"),
+        ("found", "through the edge", "still in the air", "unexplained"),
+    ):
         values = parts[part].values
         axes[-1].bar(range(len(parts)), values, bottom=left, color=colour, label=words, width=0.6)
         for i, value in enumerate(values):
             if value > 0.04:
-                axes[-1].text(i, left[i] + value / 2, f"{value:.0%}", ha="center", va="center", fontsize=9)
+                axes[-1].text(
+                    i, left[i] + value / 2, f"{value:.0%}", ha="center", va="center", fontsize=9
+                )
         left = left + values
     axes[-1].set_xticks(range(len(parts)), parts.index)
     axes[-1].set(yticks=[], title="All the tagged water")
     axes[-1].spines[["top", "right", "left"]].set_visible(False)
-    axes[-1].legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.06), ncols=2)
+    axes[-1].legend(
+        frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.06), ncols=2
+    )
     fig.suptitle(title)
     return fig
 
