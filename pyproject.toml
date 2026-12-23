@@ -57,6 +57,9 @@ Documentation = "https://wam2layers.readthedocs.io/en/latest"
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}
 
+[tool.setuptools.package-data]
+"wam2layers.wings" = ["golf.html", "golf_coast.json"]
+
 [tool.ruff]
 extend-exclude = ["*.ipynb", "scripts/council", "trailblaze"]  # the last is about the old package
 

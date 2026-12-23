@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rain golf</title>
+<style>
+  * { box-sizing: border-box }
+  html, body { margin: 0; height: 100%; background: #0a1420; color: #e8eef5; font: 16px/1.45 system-ui, sans-serif }
+  body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden }
+  header, footer { padding: 10px 14px; background: #101d2c; z-index: 1 }
+  header { display: flex; gap: 4px 18px; align-items: baseline; flex-wrap: wrap }
+  header b { font-size: 18px }
+  #clock { margin-left: auto; font-variant-numeric: tabular-nums; color: #a9bccf }
+  #goal { width: 100%; color: #c6d3e0 }
+  #stage { flex: 1; position: relative; overflow: hidden; min-height: 200px }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair }
+  footer { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; min-height: 64px }
+  #text { flex: 1 1 260px; min-height: 2.9em; font-variant-numeric: tabular-nums }
+  button { font: inherit; min-height: 44px; padding: 6px 16px; border-radius: 10px; border: 1px solid #45617d; background: #1b3048; color: inherit; cursor: pointer }
+  button.main { background: #ffc94d; border-color: #ffc94d; color: #1a1300; font-weight: 600 }
+  button[aria-pressed=true] { background: #dcebff; color: #0a1420 }
+  button:focus-visible, canvas:focus-visible { outline: 3px solid #ffc94d; outline-offset: -3px }
+  .pair { display: flex } .pair button:first-child { border-radius: 10px 0 0 10px } .pair button:last-child { border-radius: 0 10px 10px 0 }
+  #card { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100% - 24px)); max-height: calc(100% - 16px); overflow: auto;
+    padding: 18px 22px; border-radius: 16px; background: #101d2cee; border: 1px solid #45617d }
+  #card h1 { margin: 0 0 6px; font-size: 28px } #card p { margin: 8px 0 } #card table { border-collapse: collapse; width: 100% }
+  #card td { padding: 5px 4px; border-top: 1px solid #2b4158 } #card td:last-child { text-align: right; font-variant-numeric: tabular-nums }
+  details { color: #b9c8d8; font-size: 14px; margin-top: 10px } [hidden] { display: none !important }
+</style>
+<header><b id="hole"></b><span id="shots"></span><span id="clock"></span><span id="goal"></span></header>
+<div id="stage"><canvas id="map" tabindex="0" aria-label="Map. Tap to pour water in the air. With a keyboard: arrows and Enter."></canvas><div id="card"></div></div>
+<footer><div id="text" aria-live="polite"></div>
+  <div class="pair" id="heights"><button id="low" aria-pressed="true">Pour low</button><button id="high" aria-pressed="false">Pour high</button></div>
+  <button id="hint" hidden>Show the caddy</button><button id="next" class="main" hidden>Next</button></footer>
+
+<script id="core">
+// All arithmetic with water in this page: multiply and add. PARTS says which part of the water in each cell goes
+// where in each step; Python wrote it, from the moves of WAM2layers. There is no physics here.
+async function openMoves(packed, about) {
+  const bytes = Uint8Array.from(atob(packed), c => c.charCodeAt(0));
+  const plain = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const table = new Uint8Array(await new Response(plain).arrayBuffer());
+  const [nl, ny, nx] = about.shape, m = ny * nx, n = nl * m, size = 8 * n, steps = table.length / size;
+  for (let i = size; i < table.length; i++) table[i] += table[i - size];  // it holds the changes from step to step
+  const part = about.top.map(top => Float64Array.from({length: 256}, (_, q) => top * (q / 255) ** 2));
+  // The number of the cell where each way leads: east, west, south, north, up, down
+  const goal = [];
+  for (let way = 0; way < 6; way++) {
+    goal.push(Int32Array.from({length: n}, (_, c) => {
+      let l = c / m | 0, j = (c % m) / nx | 0, i = c % nx;
+      if (way < 2) i = (i + (way ? nx - 1 : 1)) % nx; else if (way < 4) j += way === 2 ? 1 : -1; else l += way === 4 ? 1 : -1;
+      return l < 0 || l >= nl || j < 0 || j >= ny ? c : l * m + j * nx + i;
+    }));
+  }
+  const at = (step, way) => { const a = step * size + way * n; return table.subarray(a, a + n); };
+
+  function forward(step, air) {  // tagged water in each cell, one step later, and what left the air
+    const next = Float64Array.from(air), rain = new Float64Array(m), edge = new Float64Array(m);
+    for (let way = 0; way < 8; way++) {
+      const q = at(step, way), p = part[way], to = goal[way];
+      for (let c = 0; c < n; c++) if (q[c] && air[c]) {
+        const moved = p[q[c]] * air[c];
+        next[c] -= moved;
+        if (way < 6) next[to[c]] += moved; else (way === 6 ? rain : edge)[c % m] += moved;
+      }
+    }
+    return {air: next, rain, edge};
+  }
+  function backward(step, chance, hole) {  // the chance that water rains in the hole, one step earlier
+    const earlier = Float64Array.from(chance);
+    for (let way = 0; way < 8; way++) {
+      const q = at(step, way), p = part[way], to = goal[way];
+      for (let c = 0; c < n; c++) if (q[c])
+        earlier[c] += p[q[c]] * ((way < 6 ? chance[to[c]] : way === 6 ? hole[c % m] : 0) - chance[c]);
+    }
+    return earlier;
+  }
+  function chances(hole, start, stop) {
+    let chance = new Float64Array(n);
+    for (let step = stop - 1; step >= start; step--) chance = backward(step, chance, hole);
+    return chance;
+  }
+  function shoot(cell, start, stop) {  // 1 kg in one cell: every moment until the end
+    const air = new Float64Array(n); air[cell] = 1;
+    const film = [{air, rain: new Float64Array(m), edge: 0}];
+    for (let step = start; step < stop; step++) {
+      const last = film.at(-1), now = forward(step, last.air);
+      film.push({air: now.air, rain: now.rain.map((x, c) => x + last.rain[c]), edge: last.edge + total(now.edge)});
+    }
+    return film;
+  }
+  return {nl, ny, nx, m, n, steps, at, part, forward, chances, shoot};
+}
+const total = (a, mask) => { let s = 0; for (let c = 0; c < a.length; c++) s += mask ? a[c] * mask[c] : a[c]; return s; };
+</script>
+<script id="data">const ABOUT = /*about*/null, PACKED = "/*packed*/";</script>
+<script id="game">
+const $ = id => document.getElementById(id), percent = x => (100 * x).toFixed(x < 0.0995 ? 1 : 0) + '%';
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, SHOTS = 3;
+openMoves(PACKED, ABOUT).then(world => {
+  const {nl, ny, nx, m, n} = world, {lat, lon, times, courses} = ABOUT, canvas = $('map'), pen = canvas.getContext('2d');
+  const small = Object.assign(document.createElement('canvas'), {width: nx, height: ny}), dots = small.getContext('2d');
+  const dayname = t => new Date(t + 'Z').toLocaleString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC'}) + ' UTC';
+  const name = c => `${Math.abs(lat[(c % m) / nx | 0])}°${lat[(c % m) / nx | 0] < 0 ? 'S' : 'N'} ${Math.abs(lon[c % nx])}°${lon[c % nx] < 0 ? 'W' : 'E'}`;
+  let hole = 0, course, mode = 'title', film = null, clock = 0, last = 0, layer = 0, shots = [], points = [], hints = null, cursor = null, spot = null, speed = 1;
+
+  // --- The map: degrees to pixels. On a narrow screen the map is wider than the screen, and you can drag it.
+  let W = 1, H, D = 1, scale, shift = 0, squash;
+  function resize() {
+    const middle = (shift + W / 2) / (scale || 1);
+    const box = $('stage').getBoundingClientRect(); D = Math.min(devicePixelRatio || 1, 2); W = box.width; H = box.height;
+    canvas.width = W * D; canvas.height = H * D; squash = Math.cos((lat[0] + lat[ny - 1]) / 2 * Math.PI / 180);
+    const wide = nx * Math.abs(lon[1] - lon[0]) * squash, high = ny * Math.abs(lat[1] - lat[0]);
+    scale = Math.max(Math.min(W / wide, H / high), Math.min(H / high, 1.9 * W / wide));  // pixels per degree of latitude
+    shift = middle * scale - W / 2; slide(0);
+  }
+  const cellWidth = () => Math.abs(lon[1] - lon[0]) * squash * scale, cellHeight = () => Math.abs(lat[1] - lat[0]) * scale;
+  const left = () => Math.max(0, (W - nx * cellWidth()) / 2) - shift, top = () => (H - ny * cellHeight()) / 2;
+  const X = x => left() + (x + .5) * cellWidth(), Y = y => top() + (y + .5) * cellHeight();  // cells to pixels
+  const slide = d => { shift = Math.max(0, Math.min(nx * cellWidth() - W, shift + d)); };
+  const cellAt = (px, py) => { const i = Math.floor((px - left()) / cellWidth()), j = Math.floor((py - top()) / cellHeight()); return i < 0 || j < 0 || i >= nx || j >= ny ? null : j * nx + i; };
+
+  // --- Streaks: decoration. They follow the same parts that go east, west, south and north.
+  const streaks = Array.from({length: calm ? 0 : 500}, () => ({x: Math.random() * nx, y: Math.random() * ny, age: Math.random() * 60, old: []}));
+  function wind(step, x, y) {
+    const c = layer * m + Math.max(1, Math.min(ny - 2, y | 0)) * nx + Math.max(1, Math.min(nx - 2, x | 0)), go = way => world.part[way][world.at(step, way)[c]];
+    return [go(0) - go(1), go(2) - go(3)];
+  }
+  function drawStreaks(step, dt) {
+    pen.lineCap = 'round'; pen.lineWidth = 1.3;
+    for (const s of streaks) {
+      const [u, v] = wind(step, s.x, s.y); s.old.push([s.x, s.y]); if (s.old.length > 14) s.old.shift();
+      s.x += u * dt; s.y += v * dt; s.age++;
+      if (s.x < 0 || s.y < 0 || s.x >= nx || s.y >= ny || s.age > 160) { Object.assign(s, {x: Math.random() * nx, y: Math.random() * ny, age: 0, old: []}); continue; }
+      pen.strokeStyle = `rgba(190,215,240,${.34 * Math.min(1, s.age / 20)})`; pen.beginPath();
+      s.old.forEach(([x, y], k) => k ? pen.lineTo(X(x - .5), Y(y - .5)) : pen.moveTo(X(x - .5), Y(y - .5))); pen.stroke();
+    }
+  }
+
+  function paint(colour) {  // a number per cell as a soft cloud: colour(c) gives [red, green, blue, 0 to 1]
+    const image = dots.createImageData(nx, ny);
+    for (let c = 0; c < m; c++) { const [r, g, b, a] = colour(c); image.data.set([r, g, b, 255 * Math.max(0, Math.min(1, a))], 4 * c); }
+    dots.putImageData(image, 0, 0); pen.imageSmoothingEnabled = true; pen.imageSmoothingQuality = 'high';
+    pen.drawImage(small, left(), top(), nx * cellWidth(), ny * cellHeight());
+  }
+  const column = a => { const s = new Float64Array(m); for (let c = 0; c < n; c++) s[c % m] += a[c]; return s; };
+  const coast = (ABOUT.coast || []).map(ring => { const r = []; for (let k = 0; k < ring.length; k += 2) r.push([(ring[k] / 10 - lon[0]) / (lon[1] - lon[0]), (ring[k + 1] / 10 - lat[0]) / (lat[1] - lat[0])]); return r; });
+  function drawLand() {
+    pen.beginPath();
+    for (const ring of coast) { ring.forEach(([x, y], k) => k ? pen.lineTo(X(x), Y(y)) : pen.moveTo(X(x), Y(y))); pen.closePath(); }
+    pen.fillStyle = '#1d3040'; pen.fill('evenodd'); pen.strokeStyle = '#4f6b80'; pen.lineWidth = 1; pen.stroke();
+  }
+  function outline(mask, style, width, dash) {
+    pen.beginPath();
+    for (let c = 0; c < m; c++) if (mask[c]) {
+      const i = c % nx, j = c / nx | 0, x0 = X(i - .5), x1 = X(i + .5), y0 = Y(j - .5), y1 = Y(j + .5);
+      if (!i || !mask[c - 1]) { pen.moveTo(x0, y0); pen.lineTo(x0, y1); } if (i === nx - 1 || !mask[c + 1]) { pen.moveTo(x1, y0); pen.lineTo(x1, y1); }
+      if (!j || !mask[c - nx]) { pen.moveTo(x0, y0); pen.lineTo(x1, y0); } if (j === ny - 1 || !mask[c + nx]) { pen.moveTo(x0, y1); pen.lineTo(x1, y1); }
+    }
+    pen.setLineDash(dash || []); pen.strokeStyle = style; pen.lineWidth = width; pen.stroke(); pen.setLineDash([]);
+  }
+  const drops = [];
+  function drawDrops(now, before) {  // each drop falls where the numbers have rain at this moment
+    if (!calm && now && before) for (let k = 0; k < 6; k++) {
+      let pick = Math.random() * total(now.rain.map((x, c) => x - before.rain[c])), c = 0;
+      if (pick <= 0) break;
+      while (c < m - 1 && (pick -= now.rain[c] - before.rain[c]) > 0) c++;
+      drops.push({x: c % nx + Math.random() - .5, y: (c / nx | 0) + Math.random() - .5, age: 0, good: course.mask[c]});
+    }
+    for (let k = drops.length - 1; k >= 0; k--) {
+      const d = drops[k], fall = 1 - d.age / 14; if (++d.age > 26) { drops.splice(k, 1); continue; }
+      pen.strokeStyle = pen.fillStyle = d.good ? '#ffd76a' : '#bfe3ff';
+      if (fall > 0) { pen.lineWidth = 2; pen.beginPath(); pen.moveTo(X(d.x), Y(d.y) - 26 * fall - 7); pen.lineTo(X(d.x), Y(d.y) - 26 * fall); pen.stroke(); }
+      else { pen.lineWidth = 1.5; pen.globalAlpha = 1 - (d.age - 14) / 12; pen.beginPath(); pen.ellipse(X(d.x), Y(d.y), (d.age - 13) * .9, (d.age - 13) * .45, 0, 0, 7); pen.stroke(); pen.globalAlpha = 1; }
+    }
+  }
+  function flag() {
+    const cells = [...course.mask.keys()].filter(c => course.mask[c]), i = cells.reduce((s, c) => s + c % nx, 0) / cells.length, j = cells.reduce((s, c) => s + (c / nx | 0), 0) / cells.length, x = X(i), y = Y(j);
+    pen.strokeStyle = '#fff'; pen.lineWidth = 2; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x, y - 34); pen.stroke();
+    pen.fillStyle = '#ff5d5d'; pen.beginPath(); pen.moveTo(x, y - 34); pen.lineTo(x + 20, y - 27 + 2 * Math.sin(performance.now() / 250)); pen.lineTo(x, y - 20); pen.fill();
+  }
+
+  // --- One image
+  function frame(time) {
+    const passed = Math.min(60, time - last) / 1000; last = time;
+    const length = course.stop - course.start, seconds = Math.max(6, Math.min(13, length / 14));
+    clock += passed * length / seconds * speed;
+    if (clock >= length) { if (mode === 'flying') { clock = length; land(); } else clock = mode === 'landed' ? length : clock % length; }
+    const k = Math.min(length, Math.floor(clock)), step = course.start + Math.min(k, length - 1), now = film && film[k];
+    pen.setTransform(D, 0, 0, D, 0, 0); pen.fillStyle = '#0a1420'; pen.fillRect(0, 0, W, H);
+    pen.save(); pen.beginPath(); pen.rect(left(), top(), nx * cellWidth(), ny * cellHeight()); pen.clip();
+    pen.fillStyle = '#0e2033'; pen.fillRect(0, 0, W, H); drawLand();
+    const wet = world.at(step, 6), p = world.part[6];  // where it rains now: grey
+    paint(c => { let r = 0; for (let l = 0; l < nl; l++) r = Math.max(r, p[wet[c + l * m]]); return [200, 210, 225, Math.min(.38, 9 * r)]; });
+    if (hints) { const top = Math.max(...hints.best), h = hints.map; paint(c => [255, 170, 40, .85 * Math.sqrt(h[c] / top)]); }
+    drawStreaks(step, passed * length / seconds);
+    if (now) {
+      const air = column(now.air), most = Math.max(...air, .004), old = mode === 'title' ? null : now.rain;
+      if (old) paint(c => course.mask[c] ? [255, 215, 106, Math.sqrt(old[c] * 60)] : [120, 170, 255, Math.sqrt(old[c] * 25)]);
+      paint(c => [70, 220, 255, 1.1 * Math.sqrt(air[c] / most) * Math.min(1, .35 + 3 * Math.sqrt(most))]);
+      if (mode === 'flying') drawDrops(now, film[Math.max(0, k - 1)]);
+    }
+    if (mode !== 'title') {
+      outline(course.nearMask, 'rgba(255,255,255,.35)', 1, [4, 5]); outline(course.mask, '#ffd76a', 2.5); flag();
+      for (const s of [spot, ...(hints ? [hints.tee] : [])]) if (s !== null) {
+        pen.beginPath(); pen.arc(X(s % nx), Y((s % m) / nx | 0), 8, 0, 7); pen.strokeStyle = s === spot ? '#fff' : '#ffaa28'; pen.lineWidth = 3; pen.stroke();
+      }
+      if (cursor !== null && document.activeElement === canvas && mode === 'aim') { pen.strokeStyle = '#fff'; pen.lineWidth = 1.5; pen.strokeRect(X(cursor % nx - .5), Y((cursor / nx | 0) - .5), cellWidth(), cellHeight()); }
+    }
+    pen.restore();
+    $('clock').textContent = dayname(times[course.start + k]);
+    if (mode === 'flying') $('text').innerHTML = `<b>${percent(total(now.rain, course.mask))}</b> of your water has rained inside the yellow line.<br>Best possible: ${percent(course.par)}.`;
+    requestAnimationFrame(frame);
+  }
+
+  // --- The game
+  function tee(k) {  // stand at hole k
+    hole = k; course = courses[k]; film = hints = spot = null; shots = []; clock = 0; speed = 1; mode = 'aim'; drops.length = 0;
+    if (!course.mask) {
+      course.mask = Uint8Array.from({length: m}, (_, c) => course.hole.includes(c)); course.nearMask = Uint8Array.from({length: m}, (_, c) => course.near.includes(c));
+      course.chance = world.chances(course.mask, course.start, course.stop);
+      const allowed = course.chance.map((x, c) => course.nearMask[c % m] ? 0 : x); course.par = Math.max(...allowed); course.tee = allowed.indexOf(course.par);
+    }
+    const middle = course.hole.reduce((s, c) => s + c % nx, 0) / course.hole.length; resize(); shift = 0; slide(X(middle) - W / 2);
+    cursor = (ny / 2 | 0) * nx + (nx / 2 | 0); show();
+  }
+  function show() {
+    const best = shots.length ? Math.max(...shots) : null;
+    $('hole').textContent = `Hole ${hole + 1} of ${courses.length}: ${course.name}`;
+    $('shots').textContent = mode === 'aim' ? `Shot ${shots.length + 1} of ${SHOTS}` : best === null ? '' : `Best shot ${percent(best)}`;
+    $('goal').textContent = `Make it rain inside the yellow line before ${dayname(times[course.stop])}. Best possible: ${percent(course.par)}.`;
+    $('heights').hidden = mode !== 'aim' || nl < 2; $('next').hidden = mode !== 'landed'; $('hint').hidden = mode !== 'landed' || !!hints;
+    $('card').hidden = mode !== 'title' && mode !== 'end';
+    if (mode === 'aim') $('text').innerHTML = shots.length ? 'Tap another place.' : 'The streaks are the wind, grey is rain. <b>Tap the map</b> to pour water in the air, outside the dashed line.';
+  }
+  function pour(where, height) {
+    if (mode !== 'aim') return null;
+    if (course.nearMask[where]) { $('text').textContent = 'Too close: pour outside the dashed line.'; return null; }
+    spot = height * m + where; film = world.shoot(spot, course.start, course.stop); clock = 0; mode = 'flying'; drops.length = 0; show(); $('shots').textContent = `Shot ${shots.length + 1} of ${SHOTS}, ${height ? 'high' : 'low'}`;
+    return result();
+  }
+  const result = () => { const end = film.at(-1); return {score: total(end.rain, course.mask), rain: total(end.rain), air: total(end.air), edge: end.edge, par: course.par, chance: course.chance[spot], spot}; };
+  function land() {
+    const r = result(); shots.push(r.score); mode = 'landed'; const out = shots.length >= SHOTS, part = r.score / r.par;
+    const word = part > .95 ? 'Perfect shot!' : part > .6 ? 'Great shot.' : part > .25 ? 'Not bad.' : part > .02 ? 'A few drops.' : 'Missed.';
+    if (out || part > .95) caddy();
+    show();
+    $('text').innerHTML = `<b>${word} ${percent(r.score)}</b>, best possible ${percent(r.par)}. Rain elsewhere ${percent(r.rain - r.score)}, blown off the map ${percent(r.edge)}, still in the air ${percent(r.air)}.` +
+      (hints ? ` Orange: where the caddy would pour. His best is ${name(course.tee)}, ${course.tee >= m ? 'high' : 'low'}.` : '');
+    $('next').textContent = hints ? (hole + 1 < courses.length ? 'Next hole' : 'Your score') : `Shot ${shots.length + 1}`;
+  }
+  function caddy() { const c = course.chance, map = new Float64Array(m); for (let k = 0; k < n; k++) map[k % m] = Math.max(map[k % m], course.nearMask[k % m] ? 0 : c[k]); hints = {map, best: [course.par], tee: course.tee}; }
+  $('hint').onclick = () => { caddy(); show(); $('next').textContent = hole + 1 < courses.length ? 'Next hole' : 'Your score'; $('text').textContent = `Orange: water here had a chance to rain inside the yellow line. The caddy played the film backward to find out. Best: ${name(course.tee)}, ${course.tee >= m ? 'high' : 'low'}, ${percent(course.par)}.`; };
+  $('next').onclick = () => {
+    if (!hints) { film = spot = null; mode = 'aim'; clock = 0; return show(); }
+    points[hole] = Math.round(100 * Math.max(0, ...shots) / course.par);
+    if (hole + 1 < courses.length) return tee(hole + 1);
+    mode = 'end'; film = hints = spot = null; show(); end();
+  };
+  for (const [id, l] of [['low', 0], ['high', nl - 1]]) $(id).onclick = () => { layer = l; $('low').ariaPressed = l === 0; $('high').ariaPressed = l > 0; };
+  function end() {
+    const sum = points.reduce((a, b) => a + b, 0), most = 100 * courses.length, line = `Rain golf: ${sum} of ${most} (${points.join(', ')})`;
+    $('card').innerHTML = `<h1>${sum} of ${most}</h1><table>${courses.map((c, k) => `<tr><td>${c.name}<td>${points[k]}`).join('')}</table>
+      <p>100 is a shot as good as the caddy's. He isn't clever: he plays the weather backward, and that gives the chance for every place at once.</p>
+      <button class="main" id="again">Play again</button> <button id="copy">Copy result</button>`;
+    $('again').onclick = () => { points = []; tee(0); }; $('copy').onclick = () => navigator.clipboard?.writeText(line).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = line; });
+  }
+  function title() {
+    tee(0); mode = 'title'; film = null; const loose = new Float64Array(n);  // some water in the air, so that you see what will happen
+    for (let k = 0; k < 7; k++) loose[(k % nl) * m + (ny * (.2 + .6 * ((k * 5) % 7) / 6) | 0) * nx + (nx * (.08 + .84 * k / 6) | 0)] = .3;
+    film = [{air: loose, rain: new Float64Array(m), edge: 0}]; for (let s = course.start; s < course.stop; s++) film.push({air: world.forward(s, film.at(-1).air).air, rain: film[0].rain, edge: 0});
+    show(); $('hole').textContent = 'Rain golf'; $('goal').textContent = ABOUT.name; $('shots').textContent = $('text').textContent = ''; shift = 0; slide((nx * cellWidth() - W) / 2);
+    $('card').innerHTML = `<h1>Rain golf</h1><p>Pour water in the air. The wind takes it. Make it rain in the right place.</p>
+      <p>Real weather, ${courses.length > 1 ? courses.length + ' holes, ' : ''}${SHOTS} shots each.</p><button class="main" id="start">Play</button>
+      <details><summary>How real is this?</summary><p>The weather is ERA5 (${ABOUT.name}). The moisture model WAM2layers worked out where all water went. This page only follows your part of it, by
+      multiplying and adding. Your score is what the model itself says for the same shot: for all places on the map they differ by at most ${Math.ceil(ABOUT.error * 1e4) / 100} percentage points.</p>
+      <p>That doesn't make it true. ${ABOUT.cells} Water spreads out faster than in the real air. The wind streaks and falling drops are decoration, but they follow the same numbers.</p>
+      <p>Contains modified Copernicus Climate Change Service information. Coast: Natural Earth.</p></details>`;
+    $('start').onclick = () => { points = []; tee(0); canvas.focus({preventScroll: true}); };
+  }
+
+  // --- Hands: a tap pours, a drag moves the map
+  let down = null;
+  canvas.onpointerdown = e => { down = {x: e.clientX, from: e.clientX, y: e.clientY, moved: false}; };
+  canvas.onpointermove = e => { if (!down) return; if (Math.hypot(e.clientX - down.from, e.clientY - down.y) > 8) down.moved = true; if (down.moved) slide(down.x - e.clientX); down.x = e.clientX; };
+  canvas.onpointercancel = () => { down = null; };
+  canvas.onpointerup = e => {
+    const tap = down && !down.moved; down = null; if (!tap) return;
+    if (mode === 'flying') { speed = 5; return; }  // impatient
+    const box = canvas.getBoundingClientRect(), c = cellAt(e.clientX - box.left, e.clientY - box.top); if (c !== null) pour(c, layer);
+  };
+  canvas.onkeydown = e => {
+    const go = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -nx, ArrowDown: nx}[e.key];
+    if (go) { cursor = Math.max(0, Math.min(m - 1, cursor + go)); e.preventDefault(); } else if (e.key === 'Enter') pour(cursor, layer);
+  };
+  new ResizeObserver(resize).observe($('stage')); title(); requestAnimationFrame(t => { last = t; frame(t); });
+  window.golf = {world, tee, pour, result, get mode() { return mode; }, get course() { return course; }, place: c => { const b = canvas.getBoundingClientRect(); return [b.left + X(c % nx), b.top + Y((c % m) / nx | 0)]; }, slide};
+});
+</script>
+</html>
