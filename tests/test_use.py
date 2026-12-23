@@ -204,6 +204,65 @@ def test_date_line():
     assert list(box.longitude[box[0] == 1]) == [-180, -170, 170]
 
 
+def raw(longitude, up=True):
+    """A made-up file with levels numbered by height."""
+    time = np.datetime64("2000-01-01", "ns") + np.arange(3) * np.timedelta64(1, "h")
+    level = [1, 2, 3] if up else [3, 2, 1]
+    grid = dict(time=time, level=level, latitude=[50.0, 49.0], longitude=longitude)
+    shape = [len(x) for x in grid.values()]
+    height = np.reshape(level, (1, 3, 1, 1))
+    q = xr.DataArray(
+        np.broadcast_to(0.01 / height, shape), grid, attrs={"units": "kg kg-1"}
+    )
+    wind = xr.DataArray(
+        np.broadcast_to(longitude, shape) % 7, grid, attrs={"units": "m s-1"}
+    )
+    flat = q.isel(level=0, drop=True) * 0
+    rain = (flat + 1e-5).assign_attrs(units="kg m-2 s-1")
+    ps = (flat + 1e5).assign_attrs(units="Pa")
+    return xr.Dataset(dict(q=q, u=wind, v=wind, rain=rain, e=rain, ps=ps))
+
+
+HEIGHTS = wam.Recipe(
+    "q", "u", "v", "rain", "e", "ps",
+    edges=lambda level, ps: (ps * (1 - level / 3), ps * (1 - (level - 1) / 3)),
+)  # fmt: skip
+
+
+def test_levels_in_any_order():
+    up, down = (
+        wam.open_atmosphere(raw([0.0, 1.0], up), HEIGHTS) for up in (True, False)
+    )
+    xr.testing.assert_allclose(wam.to_layers(up, 3), wam.to_layers(down, 3))
+    assert (up.p_bottom.diff("level") > 0).all()  # from the top down
+
+
+@pytest.mark.parametrize(
+    ("longitude", "ours"),
+    [
+        (
+            [170.0, 175, 180, 185, 190],
+            [170, 175, 180, 185, 190],
+        ),  # one area, not two halves
+        ([170.0, 175, 180, -175, -170], [170, 175, 180, 185, 190]),
+        ([355.0, 0, 5], [-5, 0, 5]),
+        ([20.0], [20]),
+        (np.arange(0, 360, 1.0), np.arange(-180, 180)),  # a globe stays what it was
+        (np.arange(0, 360, 0.7031), None),
+    ],
+)
+def test_longitudes(longitude, ours):
+    longitude = np.asarray(longitude)
+    air = wam.open_atmosphere(raw(longitude, up=False), HEIGHTS)
+    if ours is None:
+        assert -180 <= air.longitude.min() and air.longitude.max() < 180
+    else:
+        np.testing.assert_allclose(air.longitude, ours)
+    wind = dict(zip((longitude + 180) % 360 - 180, longitude % 7))
+    here = (air.longitude.values + 180) % 360 - 180
+    np.testing.assert_allclose(air.u[0, 0, 0], [wind[x] for x in here])
+
+
 def test_cmip6_files(tmp_path):
     """Names of CMIP6, a calendar without leap days, and a variable in two files."""
     grid = {"lat": [10.0, 11.0], "lon": [0.0, 1.0]}

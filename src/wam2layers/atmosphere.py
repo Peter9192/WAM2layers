@@ -130,7 +130,8 @@ def open_atmosphere(data, recipe, trust=()):
     else:
         raise DataError("The levels aren't pressures; the recipe needs `edges` for them")
     air = air.transpose("time", "level", "latitude", "longitude")
-    air = air.isel(level=np.argsort(air.p_bottom.mean(("time", "latitude", "longitude"))))
+    order = np.argsort(air.p_bottom.mean(("time", "latitude", "longitude")).values)
+    air = air.isel(level=order)
     thick = (air.p_bottom - air.p_top).clip(0)
     wet = {n: air[n].where(thick > 0, 0) for n in "quv"}  # below the ground may be NaN
     water = no_negative_water(wet["q"] * thick / G)
@@ -162,7 +163,12 @@ def conventions(data):
     data = data.drop_vars([n for n in data.variables if n == bounds or
                            (n in data.coords and n not in keep)])  # fmt: skip
     data = data.assign_coords(longitude=(data.longitude + 180) % 360 - 180)
-    return data.sortby("longitude").sortby("latitude", ascending=False)
+    data = data.sortby("longitude").sortby("latitude", ascending=False)
+    lon = data.longitude.values
+    gaps = np.diff(lon)
+    if len(lon) > 2 and gaps.max() > 1.5 * np.median(gaps):  # across the date line
+        data = data.assign_coords(longitude=lon + 360 * (lon <= lon[gaps.argmax()]))
+    return data.sortby("longitude")
 
 
 def in_our_units(values, name, meaning, trust):
