@@ -167,3 +167,4 @@ How sure are we?
 - The parcel model shares the equations and the reading of the input (section 5), so it can't reveal errors in those.
 - Pressure levels and other data than ERA5 were not used. The finer grids were run just before a small simplification of the limiter, which changes 0.04%.
 - Land comes from Natural Earth (public domain) at 0.25°, so coastal cells are land or sea.
+- Correction after the discussion: like `main`, all models here tag one time step too many, just outside the event; and on grids that aren't square, the copy of `main` uses the right cell area, while `main` doesn't.
