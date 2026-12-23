@@ -29,6 +29,9 @@ class Physics(NamedTuple):
     # "donor": a cell never gives away more than it has. Same fluxes in both directions.
     # "main": the limits of WAM2layers, which depend on the direction of tracking.
     limiter: str = "donor"
+    # Correct the horizontal fluxes, as little as possible, so that they agree with
+    # the changes in moisture, rain and evaporation. See `closing_flux`.
+    close_balance: bool = True
     # Water that disappears in the weather data for unknown reasons takes tagged water along.
     leak: bool = True
     # WAM2layers divides rain and evaporation by the cell area (m2) once too often.
@@ -38,7 +41,7 @@ class Physics(NamedTuple):
     periodic: bool = False
 
 
-MAIN = Physics(limiter="main", leak=False, units_bug=True, clip=True)
+MAIN = Physics(limiter="main", close_balance=False, leak=False, units_bug=True, clip=True)
 
 
 class Grid(NamedTuple):
@@ -134,6 +137,38 @@ def ratio(x, y):
     return jnp.where(y == 0, 0, x / jnp.where(y == 0, 1, y))
 
 
+def solve_poisson(b, periodic):
+    """Find x with (sum of the four neighbours of x) - 4 x = b, and x = 0 along the edge.
+
+    Sines are the eigenvectors of this problem, so a Fourier transform solves it directly.
+    """
+    ny = b.shape[-2] - 2
+    odd = lambda z: jnp.concatenate([z, 0 * z[:1], -z[::-1], 0 * z[:1]])
+    inner = b[1:-1] if periodic else b[1:-1, 1:-1]
+    extended = odd(inner)
+    if not periodic:
+        extended = odd(extended.T).T
+    my, mx = extended.shape
+    wave_y = 2 * jnp.cos(2 * jnp.pi * jnp.arange(my) / my) - 2
+    wave_x = 2 * jnp.cos(2 * jnp.pi * jnp.arange(mx // 2 + 1) / mx) - 2
+    eigenvalues = (wave_y[:, None] + wave_x).astype(b.dtype)
+    x = jnp.fft.irfft2(ratio(jnp.fft.rfft2(extended), eigenvalues), s=(my, mx))
+    x = x[:ny] if periodic else x[:ny, : inner.shape[1]]
+    return jnp.pad(x, ((1, 1), (0, 0) if periodic else (1, 1)))
+
+
+def closing_flux(missing, periodic):
+    """The smallest fluxes (kg through each cell face) that bring `missing` kg to each cell.
+
+    "Smallest" is the sum of squares over all faces. That solution is the gradient of a
+    potential, which follows from a Poisson equation. The water comes from the edge.
+    """
+    potential = solve_poisson(missing, periodic)
+    west, east = west_east(potential, periodic)
+    north, south = north_south(potential)
+    return west - east, south - north
+
+
 def prepare(w: Weather, grid: Grid, dt, physics: Physics, backward=False) -> Coefficients:
     """From the weather to the coefficients of one step.
 
@@ -161,6 +196,15 @@ def prepare(w: Weather, grid: Grid, dt, physics: Physics, backward=False) -> Coe
 
     precip_layers = precip * s / s.sum(0)  # rain comes from both layers
     evap_layers = jnp.stack([jnp.zeros_like(evap), evap])
+
+    if physics.close_balance:
+        total = advect(jnp.ones_like(s), fx, fy, physics.periodic).sum(0)
+        missing = (w.s1 - w.s0).sum(0) - evap + precip
+        dfx, dfy = closing_flux(missing * grid.area - total, physics.periodic)
+        share = s / s.sum(0)
+        west, east = west_east(share, physics.periodic)
+        north, south = north_south(share)
+        fx, fy = fx + dfx * (west + east) / 2, fy + dfy * (north + south) / 2
 
     if not main:  # a cell gives away at most what it has, after the rain
         available = jnp.maximum(s - precip_layers, 0) * grid.area
@@ -232,10 +276,13 @@ def transposed_step(value, region, c: Coefficients, grid: Grid, periodic=False):
     region: 1 (or a fraction) in the region, 0 elsewhere. Times 0 or 1 for the period.
 
     Returns the same as `value`, for the start of the step.
+
+    Tagged moisture is in kg/m2, but what counts is the number of kg. That is why the
+    cell area is needed: without it, the result is wrong wherever grid cells differ in size.
     """
     region = jnp.broadcast_to(region, value.shape)
     transpose = jax.linear_transpose(lambda x: step(x, c, grid, periodic), value)
-    return transpose((value, region))[0]
+    return transpose((value * grid.area, region * grid.area))[0] / grid.area
 
 
 def reverse(c: Coefficients) -> Coefficients:
