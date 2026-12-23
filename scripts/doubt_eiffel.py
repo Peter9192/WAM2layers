@@ -61,7 +61,7 @@ ASSUMED = doubt.Assumptions(
     mixing=doubt.Assume(3, (0, COMPLETE),
         "3: trial and error, on cells of 1.5 degrees (van der Ent et al. 2014). Ends: physics allows "
         "nothing outside no draughts and complete mixing"),
-    layers=doubt.Assume(2, (2, EIGHT), "2: habit. 8: what this computer can do in time"),
+    layers=doubt.Assume(2, (2, FOUR), "2: habit. 4: what a computer can do in time"),
     unexplained=doubt.Assume("net", ("net", "spread"), "both are in use: version 4 and version 3"),
     longest_step=doubt.Assume(480, (240, 900), "480 s: the example config. Ends: about half and double"),
     cells=doubt.Assume(1, (1, 2), "half cells show how much the grid smears"),
@@ -82,7 +82,7 @@ def ask(raw, work, seconds=np.inf):
 
     forcing = opened(work, 2)()
     rain = flood(raw, forcing)
-    data = {n: opened(work, n) for n in (2, EIGHT)}
+    data = {n: opened(work, n) for n in (2, FOUR, EIGHT)}
     answer = doubt.ask(data, rain=rain, assume=ASSUMED, folder=work / "runs", say=say)
     return answer
 
