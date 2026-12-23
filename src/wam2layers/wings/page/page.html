@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Follow the rain back</title>
+<style>
+:root {
+  color-scheme: light;
+  --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --soft: #666666; --line: #c2c2c2; --grid: #e7e7e7;
+  --blue: #257de0; --orange: #f47230; --aqua: #00b894; --gray: #a3a3a3; --red: #ec4647; --pick: #fdf0d5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --soft: #9c9c9c; --line: #474747; --grid: #303030;
+    --blue: #338ced; --orange: #e76624; --aqua: #00a888; --gray: #7a7a7a; --red: #eb6263; --pick: #3a2f17;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+section { margin: 0 0 4.5rem; }
+p, h1, h2, ul { max-width: 40rem; }
+h1 { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.1; margin: 0 0 .8rem; text-wrap: balance; }
+h2 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .6rem; text-wrap: balance; }
+h3 { font-size: .95rem; margin: 0 0 .3rem; font-weight: 600; }
+.small { font-size: .85rem; color: var(--soft); }
+.key { font-size: 1.2rem; line-height: 1.45; border-left: 4px solid var(--blue); padding-left: 1rem; margin: 1.4rem 0; }
+.card { background: var(--surface); border: 1px solid var(--grid); border-radius: 10px; padding: 1rem; }
+canvas { display: block; width: 100%; border-radius: 6px; touch-action: manipulation; }
+canvas.pick { cursor: crosshair; }
+.bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .8rem 0; }
+button, select { font: inherit; font-size: .95rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .9rem; min-height: 40px; cursor: pointer; }
+button.go { background: var(--ink); color: var(--surface); border-color: var(--ink); min-width: 5.5rem; }
+button[aria-pressed=true] { background: var(--pick); border-color: var(--ink); }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+input[type=range] { flex: 1 1 200px; min-width: 0; height: 40px; accent-color: var(--blue); }
+.when { font-variant-numeric: tabular-nums; font-weight: 600; }
+.maps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.scales { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .6rem; }
+.scale { height: 10px; border-radius: 5px; margin: .5rem 0 .1rem; }
+.ends { display: flex; justify-content: space-between; gap: .5rem; font-size: .78rem; color: var(--soft); }
+.stack { display: flex; gap: 2px; height: 26px; margin: .8rem 0 .5rem; }
+.stack i { display: block; border-radius: 3px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .9rem; }
+.legend b { font-variant-numeric: tabular-nums; }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: .4rem; vertical-align: -1px; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+.chips button { font-size: .85rem; padding: .3rem .7rem; }
+.books { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.5rem; margin-top: 1.2rem; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+td, th { padding: .3rem .3rem; text-align: left; font-weight: 400; border-top: 1px solid var(--grid); }
+td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.on { background: var(--pick); }
+tr[data-p] { cursor: pointer; }
+.pm { position: relative; height: 12px; min-width: 70px; }
+.pm i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.pm::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line); }
+pre { background: var(--plane); border: 1px solid var(--grid); border-radius: 6px; padding: .7rem; overflow: auto; font-size: .76rem; line-height: 1.45; margin: .6rem 0 0; }
+code { font-size: .9em; }
+.row { display: grid; gap: 3px; align-items: end; height: 150px; }
+.cell { height: 100%; position: relative; background: var(--grid); border-radius: 4px; overflow: hidden; }
+.cell i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--blue); transition: height .5s; }
+.cell b { position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-size: .75rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.tanks { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.tank { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; text-align: center; font-size: .85rem; }
+.tank .glass { position: relative; height: 150px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; overflow: hidden; }
+.tank .glass i { position: absolute; left: 0; right: 0; bottom: 0; transition: height .5s; }
+.tank .water { background: color-mix(in srgb, var(--blue) 28%, var(--surface)); }
+.tank .tag { background: var(--blue); }
+.crowd { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .8rem; font-size: .85rem; }
+[hidden] { display: none !important; }
+@media (max-width: 720px) {
+  body { font-size: 16px; }
+  .card { padding: .7rem; }
+  .maps { grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .maps > :last-child { grid-column: 1 / -1; }
+  .books, .tanks { grid-template-columns: minmax(0, 1fr); }
+  .crowd { grid-template-columns: 1fr 1fr; }
+  .cell b { font-size: .6rem; }
+}
+@media (prefers-reduced-motion: reduce) { .cell i, .tank i { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+<noscript><p>This page needs JavaScript to draw. It loads nothing from the internet.</p></noscript>
+<p id="trouble" class="key" hidden></p>
+
+<section id="flood" hidden>
+  <h1>Where did this rain come from?</h1>
+  <p>In July 2021, extreme rain fell on the Eifel, and rivers flooded. Here we take the rain of 13 and 14 July and let time run
+  backward. The rain goes back up into the air, and the wind blows it back to where it came from. Press Play, and watch the date.</p>
+  <div class="card">
+    <canvas class="view" role="img" aria-label="Map of the tagged water in the air, over the Atlantic and Europe"></canvas>
+    <div class="bar"><button class="go play">Play</button><span class="when"></span><input type="range" min="0" value="0" aria-label="Time, going back"></div>
+    <div class="scales">
+      <div class="small"><i class="dot" style="background:var(--blue)"></i>Rain on its way back through the air. Each dot is the same amount of water.</div>
+      <div><div class="scale" data-ramp="orange"></div><div class="ends"><span>0</span><span>evaporated here</span><span class="most-found"></span></div></div>
+    </div>
+    <div class="stack"></div><div class="legend"></div>
+  </div>
+  <p>At the end, the bar shows what we know after two weeks. A part evaporated on this map. A larger part came in over the edge of
+  the map, already as vapour. And a part has <b>no explanation</b>. The rest of this page shows how these numbers come about, one step at a
+  time, and what you should not believe.</p>
+</section>
+
+<section id="row" hidden>
+  <h1 class="only-title" hidden>Follow the rain back</h1>
+  <h2>Start with a row of boxes</h2>
+  <p>Each box of air holds 8 kg of water per square metre. We colour the water in one box. Then the wind blows. In every hour it carries
+  the same part of each box to the next one. Water in a box is well mixed, so the coloured part goes along.</p>
+  <div class="card">
+    <div class="row" aria-hidden="true"></div>
+    <div class="bar"><button class="go step">Next hour</button><button class="again">Start again</button>
+      <label>Part that moves on <select><option value="0.25">a quarter</option><option value="0.5">half</option><option value="1">all</option></select></label>
+      <span class="when" aria-live="polite"></span></div>
+  </div>
+  <p>With a quarter, you can check it on paper: 8 becomes 6 and 2, then 4.5, 3 and 0.5. The middle of the colour moves two
+  boxes in eight hours, just as the wind does. But it also <b>spreads out</b>, and no wind does that. It is a side effect of mixing
+  each box in every step. Only if everything moves on, nothing is smeared. This is the first thing not to believe: on a map, the edges
+  of a source are too vague.</p>
+</section>
+
+<section id="film" hidden>
+  <h2>Now with real weather, and eight processes</h2>
+  <p>Take the rain of 31 August 2022, from 12 to 23 h, in a box around the Rhine (outlined). The film starts at 23 h and goes back to
+  midnight. The air has two layers. <b>Tap on a map</b> to choose a box, and see its bookkeeping below. Choose a process
+  to stop inside a step, and see what that process does.</p>
+  <div class="card">
+    <div class="bar"><button class="go play">Play</button><span class="when"></span><input type="range" min="0" value="0" aria-label="Time step"></div>
+    <div class="maps">
+      <div><h3>Near the ground</h3><canvas class="low pick" role="img" aria-label="Map of the lowest layer"></canvas></div>
+      <div><h3>Higher up</h3><canvas class="high pick" role="img" aria-label="Map of the upper layer"></canvas></div>
+      <div><h3>Evaporated here</h3><canvas class="found pick" role="img" aria-label="Map of the evaporation found"></canvas></div>
+    </div>
+    <div class="scales">
+      <div><div class="scale left"></div><div class="ends"><span class="l0">0</span><span class="l1"></span><span class="l2"></span></div></div>
+      <div><div class="scale" data-ramp="orange"></div><div class="ends"><span>0</span><span>evaporated</span><span class="most-found"></span></div></div>
+    </div>
+    <div class="bar"><label>Mixing between the layers <select class="mixing"></select></label>
+      <button class="drops" aria-pressed="true">Show drops</button><button class="one" aria-pressed="false">Follow one drop</button></div>
+    <p class="small drop-text" aria-live="polite"></p>
+    <h3>Look inside this step</h3>
+    <div class="chips"></div>
+    <div class="books">
+      <div><h3 class="where"></h3><table><tbody></tbody></table>
+        <p class="small">In kg per square metre, rounded. Each line is a process; together they explain every change. Nothing else touches the water.</p></div>
+      <div><h3 class="name"></h3><p class="words"></p><p><code class="equation"></code></p><pre><code class="lines"></code></pre>
+        <p class="small">These are the lines of the model itself, copied when this page was made.</p></div>
+    </div>
+    <div class="stack"></div><div class="legend"></div>
+  </div>
+  <p>Switch the mixing between 0, 3 and 10. The usual value is 3, and nobody knows a reason for it. The map of the sources changes. A
+  result with only one value for it hides that.</p>
+</section>
+
+<section id="crowd" hidden>
+  <h2>A drop is a story; many drops are the map</h2>
+  <p>Each drop on the map above moves by chance. If a tenth of the water in a box came from the west, a drop goes there one
+  time in ten. A single drop tells you little. But follow enough of them, and mark where each one evaporated:</p>
+  <div class="card"><div class="crowd"></div></div>
+  <p class="end-text"></p>
+</section>
+
+<section id="vanishing" hidden>
+  <h2>The honest part: water that vanishes</h2>
+  <p>The weather data don't add up. In one hour a box has less water than wind, rain and evaporation can explain, and an hour later more.
+  Suppose a box holds 10 kg, 4 of it coloured, and then the data say 7. Did coloured water leave too?</p>
+  <div class="card">
+    <div class="bar"><button class="go step">Next hour</button><button class="again">Start again</button><span class="when" aria-live="polite"></span></div>
+    <div class="tanks">
+      <div><h3>An error in the data, that comes and goes</h3><div class="tank" data-case="noise"></div></div>
+      <div><h3>A real leak, that the data don't explain</h3><div class="tank" data-case="leak"></div></div>
+    </div>
+    <div class="legend" style="margin-top:.8rem"><span><i class="dot tag" style="background:var(--blue)"></i>coloured water</span><span><i class="dot" style="background:color-mix(in srgb, var(--blue) 28%, var(--surface))"></i>all water, in the data</span></div>
+  </div>
+  <p class="key">When the data lose water without saying why, we leave its colour behind on the rest. That is right if the loss is an error
+  that comes back later, and wrong if the water really left.</p>
+  <p>We can't see which of the two it is. We chose this rule because the hourly errors of ERA5 mostly cancel. With the other rule,
+  <b>72%</b> of the rain of the Eifel flood ends up as "unexplained", and with ours <b>16%</b>. That is not proof. It is why the page shows the unexplained
+  part in gray, everywhere, instead of hiding it.</p>
+</section>
+
+<section id="both" hidden>
+  <h2>Why the old model found more, looking back</h2>
+  <p>You can ask the same question from both ends. How much of the evaporation <i>here</i> falls as rain <i>there</i>? And how
+  much of the rain <i>there</i> evaporated <i>here</i>? The answers should be equal. A copy of version 3 found more looking back: 5 to 9% more for all pairs of places in the
+  weather of the Eifel flood, and 12 to 23% more over 2000 to 4000 km. The reason fits in one box:</p>
+  <div class="card">
+    <table><tbody>
+      <tr><td>Start</td><td>The box holds 9 kg.</td></tr>
+      <tr><td>Hour 1</td><td>1 kg evaporates into it. Now 10 kg.</td></tr>
+      <tr><td>Hour 2</td><td>10 kg appear in the data, without a reason. Now 20 kg.</td></tr>
+      <tr><td>Hour 3</td><td>4 kg of rain.</td></tr>
+    </tbody></table>
+    <h3 style="margin-top:1rem">How much of the evaporation of hour 1 is in the rain of hour 3?</h3>
+    <table class="answers"><tbody></tbody></table>
+  </div>
+  <p>Looking forward, the water that appeared has no colour, so it thins the mix. Version 3, looking back, treated it as if it had been there all along.
+  Then the evaporation gets the credit for it. The farther the water travels, the more often this happens. (A too strict limit on the wind made it worse.) In the new model, the
+  water that appeared gets an address of its own, and both directions agree.</p>
+</section>
+
+<section id="last">
+  <h2>What this page can't show</h2>
+  <ul>
+    <li><b>That it is right.</b> All bookkeeping here adds up, but wrong winds also add up. Only a weather model with coloured water in it could test that.</li>
+    <li>Inside a box, everything is mixed at once. Real drops know better.</li>
+    <li>The place of a drop <i>within</i> its box is decoration. So is its smooth movement: the model only knows boxes and steps.</li>
+    <li>The blue dots of the flood aren't drops that you can follow. They only show how much is where, at that moment.</li>
+  </ul>
+  <p class="small">The page itself calculates no weather and no transport. It draws numbers that Python worked out, rounded, and adds them up.
+  Weather: contains modified Copernicus Climate Change Service information (ERA5), 2021 and 2022. Coastlines: Natural Earth. Made with WAM2layers.</p>
+</section>
+</main>
+<!--DATA-->
+<script type="module">
+const D = JSON.parse(document.getElementById("data").textContent);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim();
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const percent = x => (100 * x).toFixed(1).replace("-0.0", "0.0") + "%";
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---- Reading the numbers: the opposite of packed() in Python
+async function unpack(pack) {
+  const zipped = Uint8Array.from(atob(pack.gzip), c => c.charCodeAt(0));
+  const raw = new Uint8Array(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  const n = raw.length / 2, x = new Int16Array(n), row = n / pack.shape[0];
+  for (let i = 0; i < n; i++) x[i] = (raw[i] | raw[n + i] << 8) + (i < row ? 0 : x[i - row]);
+  return { x, unit: pack.unit, shape: pack.shape };
+}
+
+// ---- Colours
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const RAMPS = { blue: ["#cce3fd", "#6aabf1", "#2370cd", "#0e3d7e"], orange: ["#fde0cd", "#f9a878", "#e2601d", "#7d2f07"] };
+let dark = matchMedia("(prefers-color-scheme: dark)");
+function ramp(name) { // 0: the surface, 1: most. Square root, so that thin water also shows
+  const steps = [css("surface"), ...(dark.matches ? [...RAMPS[name]].reverse() : RAMPS[name])].map(rgb);
+  return t => { const s = Math.min(.9999, Math.sqrt(Math.max(0, t))) * (steps.length - 1), i = s | 0; return between(steps[i], steps[i + 1], s - i); };
+}
+function twoSided() { // red: leaves, blue: arrives, gray: nothing
+  const middle = rgb(dark.matches ? "#383838" : "#efefef"), out = rgb(css("red")), into = rgb(css("blue"));
+  return t => between(middle, t < 0 ? out : into, Math.sqrt(Math.min(1, Math.abs(t))));
+}
+const gradient = (f, from) => "linear-gradient(90deg," + Array.from({ length: 13 }, (_, i) => `rgb(${f(from + (1 - from) * i / 12).map(Math.round)})`) + ")";
+function paintScales() { for (const e of document.querySelectorAll(".scale[data-ramp]")) e.style.background = gradient(ramp(e.dataset.ramp), 0); }
+
+// ---- Maps
+class Grid {
+  constructor(d, coast) {
+    this.lat = d.lat; this.lon = d.lon; this.M = d.lat.length; this.N = d.lon.length; this.coast = coast;
+    this.dy = d.lat[0] - d.lat[1]; this.dx = d.lon[1] - d.lon[0]; this.region = new Set(d.region);
+    this.ratio = this.M * this.dy / (this.N * this.dx * Math.cos((d.lat[0] + d.lat.at(-1)) * Math.PI / 360));
+  }
+  place(cell) { const la = this.lat[cell / this.N | 0], lo = this.lon[cell % this.N]; return `${Math.abs(la)}° ${la < 0 ? "S" : "N"}, ${Math.abs(lo)}° ${lo < 0 ? "W" : "E"}`; }
+  start(canvas) {
+    const scale = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth || 300;
+    const W = Math.round(w * scale), H = Math.round(w * scale * this.ratio);
+    if (canvas.width != W || canvas.height != H) { canvas.width = W; canvas.height = H; canvas.style.height = H / scale + "px"; }
+    const c = canvas.getContext("2d"); c.setTransform(W / this.N, 0, 0, H / this.M, 0, 0); c.imageSmoothingEnabled = false;
+    return Object.assign(c, { px: this.N / W * scale, py: this.M / H * scale });
+  }
+  cells(c, colour) { // colour(cell) -> [r, g, b], or [r, g, b, 0 to 1]
+    const image = new ImageData(this.N, this.M);
+    for (let i = 0; i < this.M * this.N; i++) { const [r, g, b, a = 1] = colour(i); image.data.set([r, g, b, 255 * a], 4 * i); }
+    const small = document.createElement("canvas"); small.width = this.N; small.height = this.M;
+    small.getContext("2d").putImageData(image, 0, 0); c.drawImage(small, 0, 0);
+  }
+  lines(c) {
+    c.save(); c.beginPath();
+    for (const l of this.coast) for (let i = 0; i < l.length; i += 2) {
+      const x = (l[i] - this.lon[0]) / this.dx + .5, y = (this.lat[0] - l[i + 1]) / this.dy + .5;
+      i ? c.lineTo(x, y) : c.moveTo(x, y);
+    }
+    this.stroke(c, css("soft"), .8); c.beginPath();
+    for (const i of this.region) {
+      const x = i % this.N, y = i / this.N | 0, at = (dx, dy) => this.region.has((y + dy) * this.N + x + dx);
+      if (!at(0, -1)) { c.moveTo(x, y); c.lineTo(x + 1, y); } if (!at(0, 1)) { c.moveTo(x, y + 1); c.lineTo(x + 1, y + 1); }
+      if (!at(-1, 0)) { c.moveTo(x, y); c.lineTo(x, y + 1); } if (!at(1, 0)) { c.moveTo(x + 1, y); c.lineTo(x + 1, y + 1); }
+    }
+    this.stroke(c, css("ink"), 1.6); c.restore();
+  }
+  stroke(c, colour, width) { // the path is in cells, but the line has the same width everywhere
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.strokeStyle = colour; c.lineWidth = width * Math.min(2, devicePixelRatio || 1); c.lineJoin = "round"; c.stroke(); c.restore();
+  }
+  hit(canvas, e) {
+    const r = canvas.getBoundingClientRect(), f = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v * n)));
+    return f((e.clientY - r.top) / r.height, this.M) * this.N + f((e.clientX - r.left) / r.width, this.N);
+  }
+}
+
+// ---- The bar with where all tagged water is
+const PLACES = [["found", "evaporated on this map", "orange"], ["edge", "came in over the edge", "aqua"], ["in_air", "still in the air", "blue"], ["unexplained", "no explanation", "gray"]];
+const FORWARD = { found: "rained on this map", edge: "left over the edge" };
+function stack(root, sums, k, backward = true) {
+  const bar = root.querySelector(".stack"), legend = root.querySelector(".legend");
+  // All parts are of the tagged rain up to this moment
+  const total = PLACES.reduce((s, [n]) => s + sums[n][k], 0) || 1;
+  const parts = PLACES.map(([n, words, colour]) => [n, backward ? words : FORWARD[n] || words, colour, sums[n][k] / total]);
+  bar.replaceChildren(...parts.map(([, , colour, x]) => { const i = make("i"); i.style.cssText = `flex:${Math.max(0, x)} 0 0;background:var(--${colour})`; return i; }));
+  legend.replaceChildren(...parts.map(([, words, colour, x]) => { const d = make("i", { className: "dot" }); d.style.background = `var(--${colour})`; return make("span", {}, d, words + " ", make("b", { textContent: percent(x) })); }));
+}
+const day = t => new Date(t + "Z").toLocaleString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
+// ---- Playing: calls show(position) with a position that may lie between two frames. The page
+// opens at a frame with something to see; the first Play starts from the beginning
+function player(root, last, perSecond, opening, show) {
+  const button = root.querySelector(".play"), slider = root.querySelector("input[type=range]");
+  let at = opening, before = null, untouched = true; slider.max = last;
+  const set = x => { at = Math.max(0, Math.min(last, x)); slider.value = Math.floor(at); show(at); };
+  const stop = () => { before = null; button.textContent = at >= last ? "Again" : "Play"; };
+  function tick(now) {
+    if (before === null) return;
+    set(at + Math.min(.1, (now - before) / 1000) * perSecond); before = now;
+    at >= last ? stop() : requestAnimationFrame(tick);
+  }
+  button.onclick = () => { if (before !== null) return stop(); if (at >= last || untouched) at = 0; untouched = false; before = performance.now(); button.textContent = "Stop"; requestAnimationFrame(tick); };
+  slider.oninput = () => { untouched = false; stop(); set(+slider.value); };
+  return { set, stop, jump: x => { untouched = false; stop(); set(x); }, get at() { return at; } };
+}
+const redraws = [];
+const onRedraw = f => { redraws.push(f); f(); };
+
+// ---- Scene: the flood
+async function flood(root, d) {
+  root.hidden = false;
+  const grid = new Grid(d, D.coast.atlantic), [air, found] = [await unpack(d.air), await unpack(d.found)], n = grid.M * grid.N;
+  const top = p => p.x.reduce((a, b) => Math.max(a, b), 0) * p.unit, DOT = 2, mostFound = top(found) ** 2 * .6;
+  const wide = grid.lat.map(x => Math.cos(x * Math.PI / 180)); // boxes in the north are smaller
+  const dice = (i, j, s) => { const v = Math.sin(i * 12.9898 + j * 78.233 + s * 37.719) * 43758.5; return v - Math.floor(v); };
+  root.querySelector(".most-found").textContent = "≥ " + mostFound.toFixed(1) + " kg/m²";
+  const canvas = root.querySelector(".view");
+  function show(at) {
+    const k = Math.floor(at), orange = ramp("orange"), c = grid.start(canvas);
+    grid.cells(c, i => orange((found.x[k * n + i] * found.unit) ** 2 / mostFound));
+    // Rain in the air as dots, so that both can be read. A box with x dots' worth of water shows about x dots
+    const size = canvas.clientWidth < 500 ? 1.1 : 1.8; c.fillStyle = css("blue");
+    for (let i = 0; i < n; i++) {
+      let dots = (air.x[k * n + i] * air.unit) ** 2 * wide[i / grid.N | 0] / DOT;
+      for (let j = 0; dots > 0 && j < 12; j++, dots--) {
+        if (dice(i, j, 1) < dots) c.fillRect(i % grid.N + dice(i, j, 2) - size * c.px / 2, (i / grid.N | 0) + dice(i, j, 3) - size * c.py / 2, size * c.px, size * c.py);
+      }
+    }
+    grid.lines(c); root.querySelector(".when").textContent = day(d.times[k]); stack(root, d.sums, k);
+  }
+  const p = player(root, d.times.length - 1, calm ? 2 : 7, Math.round(.6 * (d.times.length - 1)), show);
+  onRedraw(() => p.set(p.at));
+  return p;
+}
+
+// ---- Scene: a row of boxes
+function row(root, d) {
+  root.hidden = false; root.querySelector(".only-title").hidden = !!D.flood;
+  const box = root.querySelector(".row"), choice = root.querySelector("select"); let hour = 0;
+  const bars = d["1"][0].map(() => { const i = make("i"), b = make("b"); box.append(make("div", { className: "cell" }, i, b)); return [i, b]; });
+  box.style.gridTemplateColumns = `repeat(${bars.length}, minmax(0, 1fr))`;
+  function show() {
+    const now = d[choice.value][hour];
+    now.forEach((x, i) => { bars[i][0].style.height = 100 * x / 10 + "%"; bars[i][1].textContent = x > .05 ? x.toFixed(1).replace(".0", "") : ""; });
+    root.querySelector(".when").textContent = `Hour ${hour}, ${now.reduce((a, b) => a + b, 0).toFixed(1)} kg/m² in all`;
+    root.querySelector(".step").disabled = hour >= d[choice.value].length - 1;
+  }
+  root.querySelector(".step").onclick = () => { hour++; show(); };
+  root.querySelector(".again").onclick = choice.onchange = () => { hour = 0; show(); };
+  show();
+}
+
+// ---- Scene: the film
+async function film(root, d) {
+  root.hidden = false;
+  const $ = q => root.querySelector(q), grid = new Grid(d, d.lat[0] == 55 && d.lon[0] == 0 ? D.coast.rhine : D.coast.atlantic), n = grid.M * grid.N, F = d.times.length - 1;
+  const runs = {}, L = d.runs[d.shown].states.shape[1];
+  for (const [name, r] of Object.entries(d.runs)) {
+    runs[name] = { states: await unpack(r.states), found: await unpack(r.found), sums: r.sums, changes: {} };
+    for (const p of d.processes) runs[name].changes[p.name] = await unpack(r.changes[p.name]);
+  }
+  const drops = d.drops && { path: await unpack(d.drops.path), weight: await unpack(d.drops.weight), end: d.drops.end };
+  let run = runs[d.shown], process = null, cell = 0, layer = 0, withDrops = !!drops, one = -1;
+  // Open halfway, at the box near the ground with the most tagged water
+  const opening = Math.round(.4 * F);
+  for (let i = 0, start = opening * L * n; i < n; i++) if (run.states.x[start + i] > run.states.x[start + cell]) cell = i;
+  const most = p => { let m = 0; for (const v of p.x) m = Math.max(m, Math.abs(v)); return m * p.unit || 1; };
+  const mostWater = Math.max(...Object.values(runs).map(r => most(r.states))) * .7, mostFound = Math.max(...Object.values(runs).map(r => most(r.found))) * .7;
+  $(".most-found").textContent = "≥ " + mostFound.toFixed(2) + " kg/m²";
+  const maps = [$(".low"), $(".high"), $(".found")]; if (L < 2) maps[1].parentNode.hidden = true;
+
+  const mixing = $(".mixing"); for (const name in runs) mixing.add(new Option(name.replace("mixing ", ""), name, false, name == d.shown));
+  mixing.parentNode.hidden = Object.keys(runs).length < 2; mixing.onchange = () => { run = runs[mixing.value]; redraw(); };
+  const chips = $(".chips"), choose = p => { process = p; player_.stop(); redraw(); };
+  chips.append(make("button", { textContent: "the whole step", onclick: () => choose(null) }), ...d.processes.map(p => make("button", { textContent: p.name, onclick: () => choose(p) })));
+
+  // A drop has its own fixed place in its box, so that drops don't cover each other
+  const spot = (i, s) => { const v = Math.sin((i + 1) * s) * 43758.5; return .15 + .7 * (v - Math.floor(v)); };
+  function where(i, at) {
+    const k = Math.floor(at), count = d.drops.path.shape[1], a = drops.path.x[k * count + i], b = k < F ? drops.path.x[(k + 1) * count + i] : -1;
+    if (a < 0) return null;
+    const t = b < 0 ? 0 : at - k, xy = c => [c % n % grid.N, c % n / grid.N | 0], [x0, y0] = xy(a), [x1, y1] = b < 0 ? [x0, y0] : xy(b);
+    return { layer: (t < .5 || b < 0 ? a : b) / n | 0, cell: a % n, x: x0 + (x1 - x0) * t + spot(i, 12.9898), y: y0 + (y1 - y0) * t + spot(i, 78.233), weight: drops.weight.x[k * count + i] * drops.weight.unit, last: b < 0 };
+  }
+  function drawPath(contexts, i, at) { // thick in the layer where it was, thin in the other one
+    for (let l = 0; l < L; l++) {
+      for (const thick of [false, true]) {
+        const c = contexts[l]; c.beginPath(); let last = null;
+        for (let k = 0; k <= Math.min(F, at + 1); k++) {
+          const q = where(i, Math.min(k, at)); if (!q) continue;
+          if (last && (last.layer == l) == thick) { c.moveTo(last.x, last.y); c.lineTo(q.x, q.y); } last = q;
+        }
+        grid.stroke(c, css("red"), thick ? 3 : 1);
+      }
+    }
+    const count = d.drops.path.shape[1], k = Array.from({ length: F + 1 }, (_, k) => k).findLast(k => drops.path.x[k * count + i] >= 0);
+    if (drops.end[i] == "found" && at >= k) { const q = where(i, k), c = contexts[2]; c.beginPath(); c.ellipse(q.x, q.y, 6 * c.px, 6 * c.py, 0, 0, 7); c.fillStyle = css("red"); c.fill(); grid.stroke(c, css("surface"), 1.5); }
+  }
+  function drawDrops(contexts, at) {
+    const count = d.drops.path.shape[1], ink = css("ink"), paper = css("surface");
+    for (let i = 0; i < count; i++) {
+      if (one >= 0 && i != one) continue;
+      if (one >= 0) drawPath(contexts, i, at);
+      const w = where(i, at); if (!w) continue;
+      const c = contexts[w.layer], r = (one >= 0 ? 5 : c.canvas.clientWidth < 220 ? 1.5 : 2.2) * Math.sqrt(w.weight);
+      c.beginPath(); c.ellipse(w.x, w.y, r * c.px, r * c.py, 0, 0, 7); c.fillStyle = one >= 0 ? css("red") : ink; c.fill(); grid.stroke(c, paper, 1);
+    }
+    if (one < 0) return $(".drop-text").textContent = `${count} drops. Where water vanished from the data a drop gets heavier, and is drawn larger.`;
+    const born = Array.from({ length: F + 1 }, (_, k) => k).find(k => drops.path.x[k * count + one] >= 0), gone = Array.from({ length: F + 1 }, (_, k) => k).findLast(k => drops.path.x[k * count + one] >= 0);
+    const ends = { found: "evaporated", edge: "came in over the edge of the map", in_air: "was still in the air at midnight", unexplained: "came from water that the data don't explain" }[drops.end[one]];
+    const at_ = k => grid.place(drops.path.x[k * count + one] % n);
+    $(".drop-text").textContent = `This drop fell as rain at ${at_(born)}, around ${d.times[born].slice(11)}. ` + (at >= gone ? `Going back, it ${ends}, at ${at_(gone)}${drops.end[one] == "in_air" ? "" : ", around " + d.times[gone].slice(11)}.` : at < born ? "In the film it hasn't fallen yet: play." : "Now it is on its way back.");
+  }
+
+  function show(at) {
+    const whole = Math.min(F, Math.floor(at + 1e-9)), k = process ? Math.min(whole, F - 1) : whole, blue = ramp("blue"), orange = ramp("orange"), signs = twoSided();
+    const contexts = maps.map(m => m.offsetParent ? grid.start(m) : null);
+    let big = 1e-12;
+    const change = process && run.changes[process.name];
+    if (process) for (let i = 0; i < L * n; i++) big = Math.max(big, Math.abs(change.x[k * L * n + i]) * change.unit);
+    for (let l = 0; l < Math.min(2, L); l++) if (contexts[l]) grid.cells(contexts[l], process ? i => signs(change.x[(k * L + l) * n + i] * change.unit / big) : i => blue(run.states.x[(k * L + l) * n + i] * run.states.unit / mostWater));
+    grid.cells(contexts[2], i => orange(run.found.x[k * n + i] * run.found.unit / mostFound));
+    contexts.forEach((c, l) => { if (!c) return; grid.lines(c); c.beginPath(); c.rect(cell % grid.N, cell / grid.N | 0, 1, 1); grid.stroke(c, css(l == layer || l == 2 ? "ink" : "soft"), 2.5); });
+    if (withDrops && !process && run == runs[d.shown]) drawDrops(contexts, at); else $(".drop-text").textContent = withDrops && drops && run != runs[d.shown] ? "Drops were only recorded for " + d.shown + "." : "";
+    $(".scale.left").style.background = process ? gradient(signs, -1) : gradient(blue, 0);
+    $(".l0").textContent = process ? "leaves" : "0"; $(".l1").textContent = process ? process.name : "tagged rain in the air"; $(".l2").textContent = process ? "arrives, " + big.toPrecision(2) : "≥ " + mostWater.toFixed(1) + " kg/m²";
+    $(".when").textContent = d.times[k].slice(11) + (k < F ? " → " + d.times[k + 1].slice(11) : "");
+    [...chips.children].forEach((b, i) => b.setAttribute("aria-pressed", process === (i ? d.processes[i - 1] : null)));
+    stack(root, run.sums, k, d.backward); books(Math.min(k, F - 1));
+  }
+  function books(k) {
+    const i = (k * L + layer) * n + cell, body = $("tbody"), had = run.states.x[i] * run.states.unit, has = run.states.x[i + L * n] * run.states.unit;
+    const values = d.processes.map(p => run.changes[p.name].x[i] * run.changes[p.name].unit), big = Math.max(1e-9, ...values.map(Math.abs));
+    const number = (x, sign) => make("td", { className: "n", textContent: (sign && x > 5e-5 ? "+" : "") + (Math.abs(x) < 5e-5 ? "0" : x.toFixed(4)) });
+    $(".where").textContent = `The box at ${grid.place(cell)}, ${layer ? "higher up" : "near the ground"}`;
+    body.replaceChildren(make("tr", {}, make("td", { textContent: `At ${d.times[k].slice(11)}` }), make("td"), number(had)),
+      ...d.processes.map((p, j) => {
+        const bar = make("i"), w = 50 * Math.abs(values[j]) / big; bar.style.cssText = `width:${w}%;left:${values[j] < 0 ? 50 - w : 50}%;background:var(--${values[j] < 0 ? "red" : "blue"})`;
+        const tr = make("tr", { className: p === process ? "on" : "", onclick: () => choose(p) }, make("td", { textContent: p.name }), make("td", {}, make("div", { className: "pm" }, bar)), number(values[j], true));
+        tr.dataset.p = p.name; return tr;
+      }), make("tr", {}, make("td", { textContent: `At ${d.times[k + 1].slice(11)}` }), make("td"), number(has)));
+    const p = process || d.processes[0];
+    $(".name").textContent = p.name; $(".words").textContent = p.words; $(".equation").textContent = p.equation; $(".lines").textContent = p.code;
+  }
+  const player_ = player(root, F, calm ? 2 : 10, opening, at => show(process ? Math.floor(at) : at));
+  const redraw = () => player_.set(player_.at);
+  $(".play").addEventListener("click", () => { if (process) { process = null; redraw(); } });
+  maps.forEach((m, l) => m.onclick = e => { cell = grid.hit(m, e); if (l < 2) layer = l; redraw(); });
+  const few = $(".drops"), single = $(".one"); if (!drops) few.hidden = single.hidden = true;
+  few.onclick = () => { withDrops = one >= 0 || !withDrops; one = -1; process = null; pressed(); };
+  // The next drop that evaporated on the map; those tell the most
+  single.onclick = () => { let list = drops.end.flatMap((e, i) => e == "found" || e == "edge" ? [i] : []); if (!list.length) list = drops.end.map((_, i) => i); one = list[(list.indexOf(one) + 1) % list.length]; withDrops = true; process = null; pressed();
+    const count = d.drops.path.shape[1]; let k = 0; while (drops.path.x[k * count + one] < 0) k++;
+    if (calm) return player_.jump(F); // no movement that nobody asked for: the whole path at once
+    player_.jump(k); $(".play").click(); }; // from the moment that it fell
+  function pressed() { few.setAttribute("aria-pressed", withDrops && one < 0); single.setAttribute("aria-pressed", one >= 0); single.textContent = one >= 0 ? "Follow another drop" : "Follow one drop"; redraw(); }
+  onRedraw(redraw);
+  return player_;
+}
+
+// ---- Scene: many drops
+async function crowd(root, d) {
+  root.hidden = false;
+  const grid = new Grid(D.film, D.coast.rhine), maps = await unpack(d.maps), n = grid.M * grid.N, box = root.querySelector(".crowd"), last = d.numbers.length;
+  let most = 0; for (let i = 0; i < n; i++) most = Math.max(most, maps.x[last * n + i] * .7);
+  const views = [...d.numbers.map(x => x.toLocaleString("en").replaceAll(",", " ") + " drops"), "The model"].map((name, k) => {
+    const canvas = make("canvas"); canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", "Map of the evaporation, " + name);
+    box.append(make("div", {}, make("h3", { textContent: name }), canvas, make("div", { className: "small", textContent: k < last ? percent(d.errors[k]) + " misplaced" : "" }))); return canvas;
+  });
+  root.querySelector(".end-text").textContent = "“Misplaced” is the part that you would have to move to get the map of the model. From 10 000 to 100 000 drops it gets about three times smaller, as it should for chance: the square root of ten. So the map isn't something else than the drops: it is what all of them do together.";
+  onRedraw(() => views.forEach((canvas, k) => { const c = grid.start(canvas), orange = ramp("orange"); grid.cells(c, i => orange(maps.x[k * n + i] / most)); grid.lines(c); }));
+}
+
+// ---- Scene: water that vanishes
+function vanishing(root, d) {
+  root.hidden = false; let hour = 0; const last = d.noise.water.length - 1;
+  const RULES = [["truth", "What is really left"], ["stays", "We: the colour stays"], ["leaves", "Or: it leaves too"]];
+  const tanks = [...root.querySelectorAll(".tank")].flatMap(t => RULES.map(([rule, words]) => {
+    const water = make("i", { className: "water" }), tag = make("i", { className: "tag" }), text = make("b");
+    t.append(make("div", {}, make("div", { className: "glass" }, water, tag), make("div", { textContent: words }), text)); return { rule, d: d[t.dataset.case], water, tag, text };
+  }));
+  function show() {
+    for (const t of tanks) { const w = t.d.water[hour], x = t.d[t.rule][hour]; t.water.style.height = 9 * w + "%"; t.tag.style.height = 9 * x + "%"; t.text.textContent = `${x.toFixed(1)} of ${w.toFixed(1)} kg` + (x > w + 1e-9 ? ": too full!" : ""); }
+    root.querySelector(".when").textContent = `Hour ${hour} of ${last}`; root.querySelector(".step").disabled = hour >= last;
+  }
+  root.querySelector(".step").onclick = () => { hour++; show(); }; root.querySelector(".again").onclick = () => { hour = 0; show(); };
+  show();
+}
+
+function both(root, d) {
+  root.hidden = false;
+  const line = (words, x) => make("tr", {}, make("td", { textContent: words }), make("td", { className: "n", textContent: x.toFixed(2) + " kg" }));
+  root.querySelector(".answers tbody").append(line("Looking forward: 4 of the 20 kg rains, so a fifth of 1 kg", d.forward), line("Looking back, version 3: 4 of the 10 kg that were there before, so 0.4 of 1 kg", d["version 3"]),
+    line("Looking back, now", d.backward), line("… and this much of the rain came from water that appeared", d.appeared));
+}
+
+const SCENES = { flood, row, film, crowd, vanishing, both };
+try {
+  for (const [name, scene] of Object.entries(SCENES)) if (D[name]) await scene(document.getElementById(name), D[name]);
+  if (!D.row) document.getElementById("last").hidden = true;
+  const all = () => { paintScales(); redraws.forEach(f => f()); };
+  paintScales(); let wait; addEventListener("resize", () => { clearTimeout(wait); wait = setTimeout(all, 100); }); dark.addEventListener("change", all);
+  document.documentElement.dataset.ready = "yes";
+} catch (error) {
+  const p = document.getElementById("trouble"); p.hidden = false; p.textContent = "Something went wrong while drawing: " + error.message + ". An older browser may not be able to unpack the numbers (DecompressionStream)."; throw error;
+}
+</script>
+</body>
+</html>

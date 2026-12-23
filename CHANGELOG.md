@@ -11,6 +11,8 @@ All notable changes to this project will be documented in this file.
   an interval late. This changes the results
 - Forward and backward tracking agree exactly
 - `exam()` checks known answers, and whether they notice mistakes in the code
+- A film of tagged water, with every process in every step, and a page that plays it without
+  internet: `wings.film`, `python -m wam2layers.wings.page`
 
 ## Before the new design
 

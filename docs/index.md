@@ -6,9 +6,8 @@ WAM2layers can be used to determine where precipitation originally evaporated
 tracking).
 
 ```{warning}
-This branch is a new design of the package. Only the page about the
-[theory](./theory.md) is still shown, and it describes version 3; the module `moves.py`
-says what the new model does. The other pages are being rewritten.
+This branch is a new design of the package. The page about [what happens to the water](./processes.md) is
+about the new model; the [theory](./theory.md) still describes version 3. The other pages are being rewritten.
 ```
 
 WAM2layers is a Python package. Everything goes from one xarray dataset to the next:
@@ -32,5 +31,6 @@ origin.found.plot()
 ```{toctree}
 :hidden:
 self
+processes
 theory
 ```
