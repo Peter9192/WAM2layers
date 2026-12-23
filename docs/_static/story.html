@@ -91,7 +91,7 @@ code { font-size: .9em; }
 <section id="flood" hidden>
   <h1>Where did this rain come from?</h1>
   <p>In July 2021, extreme rain fell on the Eifel, and rivers flooded. Here we take the rain of 13 and 14 July and let time run
-  backward. The rain goes back up into the air, and the wind blows it back to where it came from. Watch the date.</p>
+  backward. The rain goes back up into the air, and the wind blows it back to where it came from. Press Play, and watch the date.</p>
   <div class="card">
     <canvas class="view" role="img" aria-label="Map of the tagged water in the air, over the Atlantic and Europe"></canvas>
     <div class="bar"><button class="go play">Play</button><span class="when"></span><input type="range" min="0" value="0" aria-label="Time, going back"></div>
@@ -305,10 +305,11 @@ function stack(root, sums, k, backward = true) {
 }
 const day = t => new Date(t + "Z").toLocaleString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
-// ---- Playing: calls show(position) with a position that may lie between two frames
-function player(root, last, perSecond, show) {
+// ---- Playing: calls show(position) with a position that may lie between two frames. The page
+// opens at a frame with something to see; the first Play starts from the beginning
+function player(root, last, perSecond, opening, show) {
   const button = root.querySelector(".play"), slider = root.querySelector("input[type=range]");
-  let at = 0, before = null; slider.max = last;
+  let at = opening, before = null, untouched = true; slider.max = last;
   const set = x => { at = Math.max(0, Math.min(last, x)); slider.value = Math.floor(at); show(at); };
   const stop = () => { before = null; button.textContent = at >= last ? "Again" : "Play"; };
   function tick(now) {
@@ -316,9 +317,9 @@ function player(root, last, perSecond, show) {
     set(at + Math.min(.1, (now - before) / 1000) * perSecond); before = now;
     at >= last ? stop() : requestAnimationFrame(tick);
   }
-  button.onclick = () => { if (before !== null) return stop(); if (at >= last) at = 0; before = performance.now(); button.textContent = "Stop"; requestAnimationFrame(tick); };
-  slider.oninput = () => { stop(); set(+slider.value); };
-  return { set, stop, get at() { return at; } };
+  button.onclick = () => { if (before !== null) return stop(); if (at >= last || untouched) at = 0; untouched = false; before = performance.now(); button.textContent = "Stop"; requestAnimationFrame(tick); };
+  slider.oninput = () => { untouched = false; stop(); set(+slider.value); };
+  return { set, stop, jump: x => { untouched = false; stop(); set(x); }, get at() { return at; } };
 }
 const redraws = [];
 const onRedraw = f => { redraws.push(f); f(); };
@@ -345,7 +346,7 @@ async function flood(root, d) {
     }
     grid.lines(c); root.querySelector(".when").textContent = day(d.times[k]); stack(root, d.sums, k);
   }
-  const p = player(root, d.times.length - 1, calm ? 2 : 7, show);
+  const p = player(root, d.times.length - 1, calm ? 2 : 7, Math.round(.6 * (d.times.length - 1)), show);
   onRedraw(() => p.set(p.at));
   return p;
 }
@@ -377,8 +378,10 @@ async function film(root, d) {
     for (const p of d.processes) runs[name].changes[p.name] = await unpack(r.changes[p.name]);
   }
   const drops = d.drops && { path: await unpack(d.drops.path), weight: await unpack(d.drops.weight), end: d.drops.end };
-  let run = runs[d.shown], process = null, cell = grid.M * grid.N / 2 | 0, layer = 0, withDrops = !!drops, one = -1;
-  if (grid.region.size) { const all = [...grid.region]; const mean = f => Math.round(all.reduce((s, i) => s + f(i), 0) / all.length); cell = mean(i => i / grid.N | 0) * grid.N + mean(i => i % grid.N); }
+  let run = runs[d.shown], process = null, cell = 0, layer = 0, withDrops = !!drops, one = -1;
+  // Open halfway, at the box near the ground with the most tagged water
+  const opening = Math.round(.4 * F);
+  for (let i = 0, start = opening * L * n; i < n; i++) if (run.states.x[start + i] > run.states.x[start + cell]) cell = i;
   const most = p => { let m = 0; for (const v of p.x) m = Math.max(m, Math.abs(v)); return m * p.unit || 1; };
   const mostWater = Math.max(...Object.values(runs).map(r => most(r.states))) * .7, mostFound = Math.max(...Object.values(runs).map(r => most(r.found))) * .7;
   $(".most-found").textContent = "≥ " + mostFound.toFixed(2) + " kg/m²";
@@ -457,16 +460,17 @@ async function film(root, d) {
     const p = process || d.processes[0];
     $(".name").textContent = p.name; $(".words").textContent = p.words; $(".equation").textContent = p.equation; $(".lines").textContent = p.code;
   }
-  const player_ = player(root, F, calm ? 2 : 10, at => show(process ? Math.floor(at) : at));
+  const player_ = player(root, F, calm ? 2 : 10, opening, at => show(process ? Math.floor(at) : at));
   const redraw = () => player_.set(player_.at);
   $(".play").addEventListener("click", () => { if (process) { process = null; redraw(); } });
   maps.forEach((m, l) => m.onclick = e => { cell = grid.hit(m, e); if (l < 2) layer = l; redraw(); });
   const few = $(".drops"), single = $(".one"); if (!drops) few.hidden = single.hidden = true;
   few.onclick = () => { withDrops = one >= 0 || !withDrops; one = -1; process = null; pressed(); };
   // The next drop that evaporated on the map; those tell the most
-  single.onclick = () => { const list = d.drops && drops.end.flatMap((e, i) => e == "found" || e == "edge" ? [i] : []); one = list[(list.indexOf(one) + 1) % list.length]; withDrops = true; process = null; pressed();
+  single.onclick = () => { let list = drops.end.flatMap((e, i) => e == "found" || e == "edge" ? [i] : []); if (!list.length) list = drops.end.map((_, i) => i); one = list[(list.indexOf(one) + 1) % list.length]; withDrops = true; process = null; pressed();
     const count = d.drops.path.shape[1]; let k = 0; while (drops.path.x[k * count + one] < 0) k++;
-    player_.stop(); player_.set(k); $(".play").click(); }; // from the moment that it fell
+    if (calm) return player_.jump(F); // no movement that nobody asked for: the whole path at once
+    player_.jump(k); $(".play").click(); }; // from the moment that it fell
   function pressed() { few.setAttribute("aria-pressed", withDrops && one < 0); single.setAttribute("aria-pressed", one >= 0); single.textContent = one >= 0 ? "Follow another drop" : "Follow one drop"; redraw(); }
   onRedraw(redraw);
   return player_;

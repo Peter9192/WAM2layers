@@ -213,6 +213,31 @@ def test_page_in_a_browser(story):
     assert not errors
 
 
+def test_page_opens_with_something_to_see(story):
+    browsers = pytest.importorskip("playwright.sync_api")
+    with browsers.sync_playwright() as p:
+        browser = p.chromium.launch()
+        for motion in ("no-preference", "reduce"):
+            view = browser.new_context(offline=True, reduced_motion=motion).new_page()
+            view.goto(story[1].url)
+            view.wait_for_selector("html[data-ready]")
+            at = lambda: int(view.input_value("#film input[type=range]"))  # noqa: B023
+            opening = at()
+            view.wait_for_timeout(500)
+            assert at() == opening > 0  # nothing plays by itself
+            shown = [float(x) for x in view.locator("#film td.n").all_inner_texts()]
+            assert shown[0] > 0.01 and sum(x != 0 for x in shown[1:-1]) >= 4
+            view.click("#film .play")
+            view.wait_for_timeout(200)
+            assert at() < opening  # from the beginning
+            view.click("#film .play")
+            view.click("#film .one")
+            here = at()
+            view.wait_for_timeout(700)
+            assert (at() == here) == (motion == "reduce")
+        browser.close()
+
+
 def test_row_of_cells():
     rows = toys.row_of_cells()
     np.testing.assert_allclose(rows["0.25"][2][2:6], [4.5, 3, 0.5, 0], atol=1e-9)
