@@ -29,7 +29,7 @@ New numbers come from `discussion/timestep.py` (Eiffel, 3 minutes). "Misplaced" 
    change the time step first, or both together. *Changes my mind:* another pair of boxes where this is the other way around; I only tried one.
 3. **control-room: a live page needs a second version of the numerics.** JAX steps through Eiffel in 0.6 s on the same card, including
    compiling; their shader takes 0.25 s. A Python server could answer a click with that. I didn't build it. *Changes
-   my mind:* if it must work without Python, or at 60 new frames per second.
+   my mind:* if it must work without Python.
 4. **Round one: "JAX runs `core.py` as it is".** For tracking, yes. Not for derivatives, the only thing that numba can't give. There, rounding
    noise at a limit gave a derivative of 0.36 instead of 0, on the CPU only. *Changes my mind:* correct derivatives of `core.py`, checked
    with finite differences on CPU and GPU.
@@ -40,7 +40,7 @@ New numbers come from `discussion/timestep.py` (Eiffel, 3 minutes). "Misplaced" 
   of 240 s, the difference in `main` is 3.8%, not 11.9%. The rest comes from its wind limit at 480 s.
 - **"20% of the rain rests on water that ERA5 doesn't explain."** It is 15%. The other 5 to 6 points are made by that same limit.
 - **Closing the balance with winds only.** The north-south correction is 4% of the flux in most hours, but 44% from 9 to 10 and 42% from 21 to 22 UTC.
-  If the ERA5 analysis jumps there, my model invents a wind for it. A separate source term is more honest at those hours.
+  If the ERA5 analysis jumps there, my model invents a wind for it.
 - **"The linear model needs no clipping" sounded safer than it is.** It is right to 0.3% at 480 s, but at 1200 s 17% becomes unexplained,
   without any warning.
 - My "12% other pattern" is 5.6% on the scale of others, who divide by two.
@@ -51,7 +51,7 @@ New numbers come from `discussion/timestep.py` (Eiffel, 3 minutes). "Misplaced" 
 
 - **Forward and backward are mirror images if the balance closes**: right-answer (on paper and in two models), five-packages (11 digits) and I.
 - **The time step of the examples is too long**: right-answer, scale, researcher and round one.
-- **One step for both directions**: everybody who rebuilt the model. Backward is forward with reversed fluxes, and rain and evaporation swapped.
+- **One step for both directions**: everybody who rebuilt the model.
 - **`main` is slow because of xarray in the time loop**: simplify, five-packages, bmi, rust and round one.
 - **The area of cells that aren't square is wrong**: scale and round one.
 - **The stored Rhine input isn't what its reference was made with**: scale, control-room, researcher and I.
