@@ -112,7 +112,8 @@ Added: `bmipy` (tiny). Optional: `bmi-tester`, `grpc4bmi`, `landlab`, `xmipy`. R
   and be tracked again (cascading moisture recycling). The tracker did not change for it: the
   tagging region was an input already. On the Eiffel domain, evaporation from France and its
   surroundings gives 10% more tracked rain (`demo/recycling.png`). This is a demonstration, not
-  science: there is no land mask, and the size of both stores is a guess.
+  science: there is no land mask, and the size of both stores is a guess. *Correction: the 10% is for
+  evaporation of 1–5 July. For the whole period it is 0.6 to 6.6%, depending on those guesses.*
 - **A model of others.** The soil moisture model of landlab gives the evaporation, with only a
   configuration and one line that asks landlab for a BMI. No code of landlab was changed.
 - **Another engine**: `wam2layers track --engine <library or address>`.
