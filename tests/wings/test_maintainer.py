@@ -79,7 +79,7 @@ def test_the_same_in_other_words(pull_request):
         path, "fall, rise = rain * dt,", "fall, rise = dt * rain,"
     )
     assert code == 0
-    assert "Nothing changes for users" in card
+    assert "No result and no test notices a difference" in card
     assert "noticed 2" in card, "dt / rain and evaporation / dt should be noticed"
 
 
@@ -87,4 +87,4 @@ def test_a_sentence(pull_request):
     code, card = pull_request(
         "src/wam2layers/moves.py", "Water evaporates into", "Water goes into"
     )
-    assert code == 0 and "Nothing changes for users" in card
+    assert code == 0 and "The same, in four runs" in card

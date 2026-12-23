@@ -9,7 +9,8 @@ Everything here waits until you look. Nothing asks for attention every week, and
 2. New pull requests: open the check **Review card**, and choose its summary. It has one of these verdicts:
    - *Not ready*: do nothing. The contributor sees the same card.
    - *Needs a decision*: the card says which. If results change, ask a scientist, not yourself.
-   - *Nothing changes for users*: read it, and merge if the tests pass.
+   - *No result and no test notices a difference*: fine if it is only tidier code. Does the title promise more? Ask for a test.
+   - *Read it*, and merge if the tests pass.
 3. An issue "The wing ... fails" is for the owner in `wings.toml`. If nobody repairs it in three months, delete the wing.
 
 **Each quarter:** merge the one pull request of Dependabot. Then look at

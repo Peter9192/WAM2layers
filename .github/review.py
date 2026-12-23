@@ -223,6 +223,7 @@ def about_the_physics(base, old, new, files, card):
         card.decide("The results change. Say in the description why the new ones are better, "
                     "and what a user will see. A scientist should agree")  # fmt: skip
     failing = run(new / "src", EXAM)
+    card.same = not changed and not undone_is_noticed(old, new)
     if failing:
         card.repair(f"A known answer is wrong: {said(failing)}")
     exam = PACKAGE + "exam.py"
@@ -254,6 +255,19 @@ def about_the_physics(base, old, new, files, card):
     if missed:
         card.decide(f"Nobody checks {len(missed)} of {count} small mistakes in the new lines. "
                     "Add a known answer to `exam.py`, or say why it doesn't matter")  # fmt: skip
+
+
+def undone_is_noticed(old, new):
+    """Do the tests of the pull request notice when its code is put back as it was?"""
+    skip = [f"--ignore=tests/{x}" for x in ("wings", "test_exam.py", "test_ceilings.py")]
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", *skip],
+        cwd=new,
+        env=os.environ | {"PYTHONPATH": str(old / "src")},
+        capture_output=True,
+        check=False,
+    )
+    return done.returncode == 1
 
 
 def said(failing):
@@ -298,6 +312,7 @@ def about_the_upkeep(base, old, new, files, card):
 class Card:
     def __init__(self):
         self.repairs, self.decisions, self.text = [], [], []
+        self.same = False  # with the core changed
         self.repair, self.decide = self.repairs.append, self.decisions.append
 
     def show(self, files):
@@ -307,8 +322,12 @@ class Card:
             verdict = "Needs a decision"
         elif files == ["uv.lock"]:
             verdict = "Only packages change: merge if the tests pass"
+        elif self.same:
+            verdict = "No result and no test notices a difference"
+            self.decide("Is it only the same in other words? Then read it, and merge if the tests "
+                        "pass. If something changes for users, ask for a test that shows it")  # fmt: skip
         else:
-            verdict = "Nothing changes for users: read it, and merge if the tests pass"
+            verdict = "Read it, and merge if the tests pass"
         points = [f"{i}. {x}." for i, x in enumerate(self.repairs + self.decisions, 1)]
         return "\n".join([f"## {verdict}", "", *points, "", *self.text])
 
