@@ -29,6 +29,6 @@ On boxes of 5 degrees, 11% of the origin is somewhere else. That is source and g
 - `_shared/light.sh` can stop the demo and `arco.full`: its limit counts reserved memory. `heavy.sh` works.
 - Both sources have large gaps in their own water balance (unexplained above), partly because the winds are 6 hours apart.
 - `storm` follows a pressure minimum: good for a deep cyclone, not for a front. For a front, give your own tag or path.
-- WeatherBench 2 stops on 10 January 2023. The servers can change; `WAM_ONLINE=1 pytest tests/wings/test_toolmaker.py` checks them, normal tests don't use the internet.
+- WeatherBench 2 stops on 10 January 2023. The servers can change; `WAM_ONLINE=1 pytest tests/wings/test_questions.py` checks them, normal tests don't use the internet.
 
 **If only a third could stay:** `around`, `ask` and `compare`, and `arco.atmosphere`. UKESM goes first.
