@@ -216,5 +216,7 @@ for the core, because they also help restarts, tests and notebooks.
    off, then occasional repairs. Only if somebody wants to own it.
 6. **The shader as the main model:** no. It is about 200 times faster in stepping, but limited by
    the memory of the card, and hard to change for researchers who know Python and numpy.
+   (Added in the discussion: that compares with xarray in `main`; against the same step in plain
+   JavaScript on one processor thread, the shader is 28 times faster.)
 
 These costs are estimates of the work for a person, not measured.
