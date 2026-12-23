@@ -26,65 +26,39 @@ requires-python = ">=3.12"  # no upper limit: pip would install an old release i
 
 dependencies = [
     "numpy",
-    "pyyaml",
-    "scipy",
-    "pandas",
     "xarray>=2025.1.1",
-    "netcdf4",
-    "cftime",
-    "click",
-    "pydantic",
-    "dask",
-    "distributed",
-    "psutil",
-    "regionmask",
-    "geopandas",
-    "matplotlib",
-    "cmocean",
-    "seaborn",
-    "threddsclient",
-    "requests",
-    "shapely",
+    "netcdf4",  # also brings cftime, for calendars without leap days
 ]
 
 [project.optional-dependencies]
-viz = [
-    "cartopy",
-]
-arco = [
-    "zarr",
-    "gcsfs",
-]
+viz = ["matplotlib", "cartopy"]
+fast = ["numba"]
+arco = ["zarr", "gcsfs"]
 dev = [
     "cffconvert",
-    "ipdb",
-    "pytest",
+    "matplotlib",
     "pre-commit",
-    "wam2layers[viz]",  # So plotting tests won't fail
+    "pytest",
+    "pytest-xdist",
 ]
 docs = [
+    "matplotlib",
     "myst-nb",
     "sphinxcontrib-mermaid",
     "sphinx_rtd_theme",
     "sphinx",
 ]
-complete = ["wam2layers[viz,arco,dev,docs]"]
+complete = ["wam2layers[viz,fast,arco,dev,docs]"]
 
 [project.urls]
 Documentation = "https://wam2layers.readthedocs.io/en/latest"
 "Source code" = "https://github.com/WAM2layers/WAM2layers"
 
-[project.scripts]
-wam2layers = "wam2layers.cli:cli"
-
-[tool.setuptools.package-data]
-"wam2layers.atmosphere" = ["*.csv"]
-
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}
 
 [tool.ruff]
-extend-exclude = ["*.ipynb"]
+extend-exclude = ["*.ipynb", "scripts/council"]  # the scripts have their own ceiling
 
 [tool.ruff.lint]
 extend-select = ["I"]  # also sort imports
