@@ -239,7 +239,7 @@ def about_the_physics(base, old, new, files, card):
             card.decide(f"By the exam of before, this code is wrong: {said(earlier)}")
     if failing:
         return
-    for f in (f for f in files if "/recipes/" in f):
+    for f in (f for f in files if "/recipes/" in f and "__init__" not in f):
         card.decide(
             f"No known answer covers `{f[len(PACKAGE) :]}`. On which real files was it tried"
         )
