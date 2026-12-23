@@ -3,6 +3,7 @@
 T[j, i] is the water (kg) that evaporates in cell j and rains out in cell i, over the whole
 period. Forward tagged the evaporation of j; backward tagged the rain of i.
 """
+import os
 import sys
 
 import matplotlib
@@ -12,10 +13,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 folder, name = sys.argv[1:3]
-F = np.memmap(f"{folder}/forward_{name}.f4", "f4", "r")
-n = int(round(F.size**0.5))
-F = F.reshape(n, n)
-B = np.memmap(f"{folder}/backward_{name}.f4", "f4", "r").reshape(n, n)  # [rain cell, evap cell]
+n = int(round((os.path.getsize(f"{folder}/forward_{name}.f4") / 4) ** 0.5))
+
+
+def table(direction):
+    """[tagged cell, other cell]. Opened again for each block, so that the pages that were read don't stay in memory."""
+    return np.memmap(f"{folder}/{direction}_{name}.f4", "f4", "r", shape=(n, n))
+
+
 coarsen = int(name.split("_")[0][1:])
 lat, lon = 60 - 0.25 * np.arange(121), -50 + 0.25 * np.arange(321)
 trim = lambda x: x[: len(x) // coarsen * coarsen].reshape(-1, coarsen).mean(1)
@@ -24,15 +29,15 @@ shape = lat.size, lon.size
 assert n == lat.size * lon.size
 la, lo = (np.deg2rad(x.ravel()) for x in np.meshgrid(lat, lon, indexing="ij"))
 
-total = {"F": float(sum(F[k : k + 2048].sum(dtype="f8") for k in range(0, n, 2048))),
-         "B": float(sum(B[k : k + 2048].sum(dtype="f8") for k in range(0, n, 2048)))}
+total = {"F": float(sum(table("forward")[k : k + 2048].sum(dtype="f8") for k in range(0, n, 2048))),
+         "B": float(sum(table("backward")[k : k + 2048].sum(dtype="f8") for k in range(0, n, 2048)))}
 edges = np.array([0, 100, 250, 500, 1000, 2000, 4000, 20000])
 evap_f, evap_b, rain_f, rain_b, moved_j, moved_i = (np.zeros(n) for _ in range(6))
 by_distance = np.zeros((2, len(edges) - 1))
-size, misplaced = 2048, 0.0
+size, misplaced = 1024, 0.0
 for a in range(0, n, size):
-    f = F[a : a + size].astype("f8")
-    b = np.concatenate([B[c : c + size, a : a + size] for c in range(0, n, size)]).T.astype("f8")
+    f = table("forward")[a : a + size].astype("f8")
+    b = np.concatenate([table("backward")[c : c + size, a : a + size] for c in range(0, n, size)]).T.astype("f8")
     evap_f[a : a + size], evap_b[a : a + size] = f.sum(1), b.sum(1)
     rain_f += f.sum(0)
     rain_b += b.sum(0)

@@ -1,0 +1,11 @@
+c1_l0.8_dt480: forward 8.0967e+13 kg, backward 8.5260e+13 kg: backward/forward +5.30%
+pairs: 3.42% of the water is with another pair (after giving both the same total)
+      0-  100 km:   8.5% of the water, backward/forward   +1.2%
+    100-  250 km:   9.7% of the water, backward/forward   +2.0%
+    250-  500 km:  15.6% of the water, backward/forward   +3.2%
+    500- 1000 km:  24.7% of the water, backward/forward   +4.0%
+   1000- 2000 km:  24.9% of the water, backward/forward   +6.1%
+   2000- 4000 km:  15.5% of the water, backward/forward  +11.9%
+   4000-20000 km:   1.0% of the water, backward/forward  +16.6%
+  per cell of evaporation: backward/forward 5, 50, 95%: -2.3 +4.4 +11.4%
+  per cell of rain: backward/forward 5, 50, 95%: -3.4 +1.0 +10.8%

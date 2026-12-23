@@ -71,3 +71,5 @@ t0 < t1 and fluxes in the middle, also when tracking backward.
 - The same at 0.25 degrees (480 s, limit 1/2): backward finds 8.9% more than forward: +1% within 100 km, +23% at 2000 to 4000 km, and over +30% of the
   evaporation from the windy part of the North Atlantic. 5.3% is with another pair. (Limit 0.8 isn't ready yet.) `experiments/cmp_0.5.log`.
 - C on Eiffel, measured by performance with C's own core: 72.2% unexplained, 17.5% found. C is the fastest prototype for one region (30 s; A 70 to 83, B 50 to 129).
+- 17:15 Pixel tables, 0.25 degrees, wind limit 0.8: backward/forward +5.3% (limit 0.5: +8.9%), 3.4% with another pair; +1% within 100 km, +12% at 2000 to 4000 km.
+- The cause is shown (experiments/cause.py, all pixels at 1 degree): in version 3, water that appears from nowhere keeps a tag going back, but has none going forward. Give it no tag in both ("net"): +5.66% becomes +0.003%, and with the same rain division and wind limit both ways exactly 0. The wind limit adds to it at 0.25 degrees, because wind that is held back also becomes unexplained water.

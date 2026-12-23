@@ -1,0 +1,4 @@
+limit 0.5, as it is     : forward 7.8320e+13 kg, backward/forward +5.662%, with another pair 2.652%
+limit 0.5, net          : forward 7.8320e+13 kg, backward/forward +0.003%, with another pair 0.009%
+limit 0.5, same         : forward 7.8321e+13 kg, backward/forward +5.658%, with another pair 2.654%
+limit 0.5, net and same : forward 7.8321e+13 kg, backward/forward +0.000%, with another pair 0.000%
