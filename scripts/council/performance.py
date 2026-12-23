@@ -36,7 +36,7 @@ _, t_16 = timed(flow.track, rain=(rhine * late).expand_dims(copy=range(16)), eng
 # Every pixel: an identity matrix. Only the rain of the afternoon counts, so in two parts.
 n = rhine.size
 pixels = xr.DataArray(np.eye(n).reshape(*rhine.shape, n), dims=("latitude", "longitude", "pixel"),
-                      coords={"latitude": forcing.latitude, "longitude": forcing.longitude})  # fmt: skip
+                      coords={"latitude": forcing.latitude, "longitude": forcing.longitude, "pixel": range(n)})  # fmt: skip
 noon = int((late == 0).sum()) - 1
 morning, afternoon = (wam.Flow(forcing.isel(time=part), keep=True) for part in (slice(0, noon + 1), slice(noon, None)))
 start = perf_counter()
