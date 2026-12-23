@@ -241,6 +241,10 @@ def prepare(w: Weather, grid: Grid, dt, physics: Physics, backward=False) -> Coe
     # The remaining difference with the weather data
     change = inflow + evap_layers - precip_layers + jnp.stack([-fz, fz])
     unexplained = w.s1 - w.s0 - change
+    # Don't let rounding errors decide between leaking and appearing: compiled code may
+    # decide differently in two places, and then derivatives are wrong (seen on the CPU).
+    noise = 20 * jnp.finfo(s.dtype).eps * s
+    unexplained = jnp.where(abs(unexplained) < noise, 0, unexplained)
     leak = jnp.maximum(-unexplained, 0) if physics.leak else jnp.zeros_like(s)
     if not main:
         leak = jnp.minimum(leak, available)
