@@ -237,6 +237,10 @@ def about_the_physics(base, old, new, files, card):
             card.decide(f"By the exam of before, this code is wrong: {said(earlier)}")
     if failing:
         return
+    for f in (f for f in files if "/recipes/" in f):
+        card.decide(
+            f"No known answer covers `{f[len(PACKAGE) :]}`. On which real files was it tried"
+        )
     count, missed = unchecked(base, [f for f in files if Path(f).stem in PHYSICS])
     noticed = f"the known answers noticed {count - len(missed)}."
     card.text.append("### Are the new lines checked?")
@@ -304,7 +308,7 @@ class Card:
         elif files == ["uv.lock"]:
             verdict = "Only packages change: merge if the tests pass"
         else:
-            verdict = "Nothing changes for users: read it and merge"
+            verdict = "Nothing changes for users: read it, and merge if the tests pass"
         points = [f"{i}. {x}." for i, x in enumerate(self.repairs + self.decisions, 1)]
         return "\n".join([f"## {verdict}", "", *points, "", *self.text])
 

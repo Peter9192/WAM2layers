@@ -12,11 +12,16 @@ from pathlib import Path
 
 def test(name, needs):
     if needs:
-        done = subprocess.run(["uv", "pip", "install", "--quiet", *needs])
+        done = subprocess.run(["uv", "pip", "install", "--quiet", *needs], check=False)
         if done.returncode:
             return False
     tests = [str(x) for x in (Path(f"tests/wings/test_{name}.py"),) if x.exists()]
-    return bool(tests) and not subprocess.run([sys.executable, "-m", "pytest", "-q", *tests]).returncode
+    return (
+        bool(tests)
+        and not subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", *tests], check=False
+        ).returncode
+    )
 
 
 def issue(name, owner):

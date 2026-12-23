@@ -15,14 +15,16 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from review import ROOT, git, numbers, unpack  # noqa: E402
+from review import ROOT, git, numbers, unpack
 
 KINDS = ["results", "feature", "fix"]
 
 
 def next_version(tags, kind):
     """tags: such as v3.3.1; test versions such as v3.0.0-beta.6 don't count."""
-    versions = [tuple(map(int, m.groups())) for t in tags if (m := re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", t))]
+    versions = [
+        tuple(map(int, m.groups())) for t in tags if (m := re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", t))
+    ]
     last = max(versions)
     k = KINDS.index(kind)
     new = [*last[:k], last[k] + 1, 0, 0][:3]
@@ -40,7 +42,9 @@ def main(kind):
     if changed and kind != "results":
         sys.exit(f"The results differ from {last}. Then the release is 'results', not '{kind}'")
     file = ROOT / "src/wam2layers/__init__.py"
-    text, count = re.subn(r'^__version__ = ".*"$', f'__version__ = "{new}"', file.read_text(), flags=re.M)
+    text, count = re.subn(
+        r'^__version__ = ".*"$', f'__version__ = "{new}"', file.read_text(), flags=re.MULTILINE
+    )
     assert count == 1, "the package has no version to replace"
     file.write_text(text)
     print(new)
