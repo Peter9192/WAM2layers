@@ -66,6 +66,7 @@ MISTAKES = [Mistake(*line) for line in [
     ('backward: wrong water', 'moves', 'earlier = ratio(cells, moves.kept[..., None])', 'earlier = ratio(cells, moves.after[..., None])'),
     ('backward: rain not swapped', 'moves', 'rain=self.evaporation,', 'rain=self.rain,'),
     ('backward: vanished not booked', 'moves', 'books["vanished"] +=', 'books["edge"] += 0 *'),
+    ('edge booked in another row', 'moves', '-change["edge"].sum(0)', '-np.roll(change["edge"].sum(0), 1, 0)'),
     ('edge lost', 'moves', 'result["edge"] = -moves.edge_out', 'result["edge"] = -0 * moves.edge_out'),
     ('exchange by the water at the start', 'moves', 'mean = (before + after) / 2', 'mean = before * 1.0'),
     ('joined, and also open at the edge', 'moves', 'if axis == SOUTH or not wraps:', 'if True:'),
@@ -84,6 +85,7 @@ MISTAKES = [Mistake(*line) for line in [
     ('rain of the hour before', 'flow', 'self.forcing[n].values[i + 1]', 'self.forcing[n].values[i]'),
     ('tag of the wrong hour', 'flow', 'tag[i + 1]', 'tag[i]'),
     ('no short steps', 'flow', 'if step.held_back and not last:', 'if False:'),
+    ('winds of the hour in reverse', 'flow', '(a + (b - a) * middle)', '(b + (a - b) * middle)'),
     ('wind of the start of the hour', 'flow', '(j + 0.5) / parts', '0'),
     ('east and west not joined', 'flow', 'self.wraps = bool(', 'self.wraps = 0 * bool('),
     ('backward: first step first', 'flow', 'reversed(steps) if back else steps', 'steps'),
@@ -315,27 +317,28 @@ def alarm(wam):
 def outer_sides(wam):
     """What a steady wind takes over each of the four sides in an hour, in and out."""
     lat, lon = np.arange(60, 49, -2.0), np.arange(8.0)
-    along = METRES * np.cos(np.deg2rad([61, 49]))  # m, the north and the south side
-    size = dict(west=12 * METRES, east=12 * METRES, north=8 * along[0], south=8 * along[1])
+    high, middle, low = METRES * np.cos(np.deg2rad([61, 55, 49]))  # m, sides to the north or south
     water = np.reshape([15, 5, 16, 5], (2, 2, 1, 1))  # it grows, so that nothing vanishes
-    ways = {"west": (-5, 0), "east": (5, 0), "north": (0, 5), "south": (0, -5)}
-    other = {"west": "east", "east": "west", "north": "south", "south": "north"}
-    for side, (east, north) in ways.items():
-        weather = wam.made_up(1, lat, lon, water, east, north)
-        out = wam.track(weather, air=weather.water[0], longest_step=3600)
-        close(wam.budget(out).edge, 20.5 * 5 * 3600 * size[side])
-        into = wam.track(weather, rain=0, air=weather.water[1], longest_step=3600)
-        close(wam.budget(into).edge, 20.5 * 5 * 3600 * size[other[side]])
-    # Inside, the flux through a side is the mean of the cells next to it, and halfway in time.
+    west, east = np.zeros((2, 6, 8))  # the length of the outer sides, in the cells that have them
+    west[:, 0] = east[:, -1] = 2 * METRES
+    north, south = np.zeros((2, 6, 8))
+    north[0], south[-1] = high, low
+    ways = ((-5, 0, west, east), (5, 0, east, west), (0, 5, north, south), (0, -5, south, north))
+    for u, v, out, into in ways:
+        weather = wam.made_up(1, lat, lon, water, u, v)
+        ahead = wam.track(weather, air=weather.water[0], longest_step=3600)
+        close(ahead.edge * ahead.area, 20.5 * 5 * 3600 * out)
+        back = wam.track(weather, rain=0, air=weather.water[1], longest_step=3600)
+        close(back.edge * back.area, 20.5 * 5 * 3600 * into)
+    # Inside, the flux through a side is the mean of the cells next to it. The first of two
+    # steps has its middle after a quarter of the hour: still mostly the first wind.
     wind = np.random.default_rng(3).uniform(-3, 3, (2, 2, 1, 6, 8))
-    weather = wam.made_up(1, lat, lon, 20, *wind)
-    moves = wam.Flow(weather, longest_step=3600).moves(0)[0].between
-    east, south = (
-        on - back for _, on, back in (moves["wind east-west"], moves["wind north-south"])
-    )
-    close(east[0, 2, 3], wind[0, :, 0, 2, 3:5].mean() * 20 * 3600 * 2 * METRES)
-    along = METRES * np.cos(np.deg2rad(55))
-    close(south[0, 2, 3], -wind[1, :, 0, 2:4, 3].mean() * 20 * 3600 * along)
+    flow = wam.Flow(wam.made_up(1, lat, lon, 20, *wind), longest_step=1800)
+    moves, (u, v) = flow.moves(0)[0].between, 0.75 * wind[:, 0, 0] + 0.25 * wind[:, 1, 0]
+    u, v = (x * 20 * 1800 for x in (u[2, 3:5].mean(), -v[2:4, 3].mean()))
+    for name, kg in (("wind east-west", u * 2 * METRES), ("wind north-south", v * middle)):
+        _, on, back = moves[name]
+        close(on[0, 2, 3] - back[0, 2, 3], kg)
 
 
 def both_ways(wam):

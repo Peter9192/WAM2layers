@@ -67,5 +67,8 @@ extend-ignore = [
   "RUF059",  # allow a, dy, dx = get_grid_info(F), also if we only need a
 ]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]  # trailblaze has tests of the old package
+
 [tool.uv]
 required-version = ">=0.14"  # e.g. 0.5 cannot read our uv.lock
