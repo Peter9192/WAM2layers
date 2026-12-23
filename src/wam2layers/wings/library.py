@@ -65,6 +65,7 @@ ARITHMETIC = {  # of tags, on DataArrays
 DOESNT_COUNT = {"keep"}  # settings that only save time
 SAME = 1e-6  # numbers are the same if they differ less than this part of the largest one
 REFERENCES = (
+    "Kalverla et al. (2025), https://doi.org/10.5194/gmd-18-4335-2025",
     "Van der Ent et al. (2014), https://doi.org/10.5194/esd-5-471-2014",
     "WAM2layers, https://doi.org/10.5281/zenodo.7010594",
 )
@@ -406,7 +407,7 @@ class Library:
         if isinstance(value, str) and "." in value and glob(value):
             return self.register(value)
         names = isinstance(value, list) and all(isinstance(v, (str, Path)) for v in value)
-        if value and names and all(Path(v).is_file() for v in value):
+        if names and value and all(Path(v).is_file() for v in value):
             return self.register(value)
         return value
 
@@ -424,7 +425,7 @@ class Library:
                 own = words_for(value)
             except RecordError as error:
                 raise RecordError(
-                    f"`{name}` is {error}. Register it, or make it with run"
+                    f"`{name}`: {error}. (Register it, or make it with run)"
                 ) from None
             if isinstance(own, dict) and "source" in own and "function" in own:
                 settings[name] = from_text(own["function"], own["source"])
@@ -1038,7 +1039,7 @@ def repeat(path, data=(), to=None, trust=False, old_code=False):
                 "It has its own code inside. To run that instead: --trust (first look at it with `code`)"
             )
     if said and trust and story.get("code") and not old_code:
-        print("\nWith the code that was inside:")
+        print("\nWith the code that was inside:", flush=True)
         same = with_old_code(path, data, story)
     return same
 
