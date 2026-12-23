@@ -165,3 +165,4 @@ tests/tmp/
 /library/
 # Pages that a wing writes
 /*.html
+/weather/
