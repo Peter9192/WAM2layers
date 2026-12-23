@@ -59,6 +59,7 @@ version = {attr = "wam2layers.__version__"}
 
 [tool.setuptools.package-data]
 "wam2layers.wings.page" = ["*.html", "*.json"]
+"wam2layers.wings" = ["*.html", "*.json"]
 
 [tool.ruff]
 extend-exclude = ["*.ipynb", "scripts/council", "trailblaze"]  # the last is about the old package

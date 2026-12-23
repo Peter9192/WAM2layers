@@ -161,7 +161,7 @@ tests/tmp/
 /*.png
 /origin.nc
 
-# pages that the film wing writes
-/*.html
 # Results that wings/library.py keeps
 /library/
+# Pages that a wing writes
+/*.html
