@@ -1,5 +1,7 @@
 # The purist's wing: the model again, on two pages
 
+> The petition below went in: in `council/together` the core mixes completely at most, and equals the table within 1e-15.
+
 ## Try it
 
 ```sh

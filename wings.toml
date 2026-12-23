@@ -38,3 +38,12 @@ owner = ""
 [table]
 owner = ""
 also = ["second_opinion.py", "repair.py"]
+
+[doubt]
+owner = ""
+needs = ["matplotlib"]
+
+[questions]
+owner = ""
+needs = ["matplotlib", "pandas", "zarr", "gcsfs"]
+also = ["sources"]
