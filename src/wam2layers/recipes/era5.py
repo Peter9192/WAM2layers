@@ -74,9 +74,7 @@ era5 = Recipe(
     u="u",
     v="v",
     rain="tp",
-    evaporation=lambda data: (-data.e).assign_attrs(
-        data.e.attrs
-    ),  # ERA5: up is negative
+    evaporation=lambda data: (-data.e).assign_attrs(data.e.attrs),  # ERA5: up is negative
     surface_pressure="sp",
     surface=dict(q=lambda data: humidity(data.d2m, data.sp), u="u10", v="v10"),
     total_water="tcw",

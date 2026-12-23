@@ -33,9 +33,7 @@ def region(where, grid):
             near = dict(method="nearest", tolerance=1e-3)
             mask = mask.sel(latitude=lat, longitude=lon, **near)
         except KeyError as error:
-            raise ValueError(
-                "The region should have the same grid as the data"
-            ) from error
+            raise ValueError("The region should have the same grid as the data") from error
         mask = mask.assign_coords(latitude=lat, longitude=lon)
     if not mask.any():
         raise ValueError("The region has no cells in this grid")
@@ -50,19 +48,12 @@ def outlines(path):
     """
     projection = Path(path).with_suffix(".prj")
     if projection.exists() and projection.read_text().startswith("PROJCS"):
-        raise ValueError(
-            f"{path} isn't in degrees; convert it to longitude and latitude"
-        )
+        raise ValueError(f"{path} isn't in degrees; convert it to longitude and latitude")
     data, at, rings = Path(path).read_bytes(), 100, []
     while at < len(data):
         size = struct.unpack(">i", data[at + 4 : at + 8])[0] * 2
         kind = struct.unpack("<i", data[at + 8 : at + 12])[0]
-        if kind not in (
-            0,
-            5,
-            15,
-            25,
-        ):  # nothing, or polygons (with heights or measures)
+        if kind not in (0, 5, 15, 25):  # nothing, or polygons (with heights or measures)
             raise ValueError(f"{path} has other shapes than polygons")
         if kind:
             parts, points = struct.unpack("<2i", data[at + 44 : at + 52])
@@ -110,9 +101,7 @@ def during(forcing, start=None, stop=None):
     if stop is not None:
         keep &= ends <= like(stop, ends[0])
     if not keep.any():
-        raise ValueError(
-            f"No times between {start} and {stop}: {ends[0]} to {ends[-1]}"
-        )
+        raise ValueError(f"No times between {start} and {stop}: {ends[0]} to {ends[-1]}")
     return xr.DataArray(keep.astype(float), {"time": time}, name="during")
 
 

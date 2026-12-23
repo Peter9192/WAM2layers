@@ -90,23 +90,15 @@ def open_atmosphere(data, recipe, trust=()):
         file = conventions(recipe.prepare(file) if recipe.prepare else file)
         for name in file.data_vars:
             pieces.setdefault(name, []).append(file[name])
-    native = {
-        n: xr.concat(p, "time") if len(p) > 1 else p[0] for n, p in pieces.items()
-    }
+    native = {n: xr.concat(p, "time") if len(p) > 1 else p[0] for n, p in pieces.items()}
 
     def get(source, meaning):
         if not callable(source) and source not in native:
             raise DataError(f"No '{source}' ({meaning}) in the data: {sorted(native)}")
         try:
-            values = (
-                source(SimpleNamespace(**native))
-                if callable(source)
-                else native[source]
-            )
+            values = source(SimpleNamespace(**native)) if callable(source) else native[source]
         except AttributeError as error:
-            raise DataError(
-                f"For {meaning}: {error}. There is {sorted(native)}"
-            ) from error
+            raise DataError(f"For {meaning}: {error}. There is {sorted(native)}") from error
         name = source if isinstance(source, str) else f"{meaning} (calculated)"
         return in_our_units(values.load(), name, meaning, trust)
 
@@ -120,9 +112,7 @@ def open_atmosphere(data, recipe, trust=()):
         air["total"] = get(recipe.total_water, "total_water")
     evaporation, rain = get(recipe.evaporation, "evaporation"), get(recipe.rain, "rain")
     if evaporation.mean() < 0:
-        raise DataError(
-            "Evaporation is negative on average; is upward negative in the data?"
-        )
+        raise DataError("Evaporation is negative on average; is upward negative in the data?")
     # Dew counts as rain. Split it off before taking means of longer intervals: afterwards
     # it has cancelled against evaporation.
     times = air["q"].time
@@ -138,13 +128,9 @@ def open_atmosphere(data, recipe, trust=()):
         top, bottom = recipe.edges(air.level, ps)
         air = air.assign(p_top=top, p_bottom=bottom)
     else:
-        raise DataError(
-            "The levels aren't pressures; the recipe needs `edges` for them"
-        )
+        raise DataError("The levels aren't pressures; the recipe needs `edges` for them")
     air = air.transpose("time", "level", "latitude", "longitude")
-    air = air.isel(
-        level=np.argsort(air.p_bottom.mean(("time", "latitude", "longitude")))
-    )
+    air = air.isel(level=np.argsort(air.p_bottom.mean(("time", "latitude", "longitude"))))
     thick = (air.p_bottom - air.p_top).clip(0)
     wet = {n: air[n].where(thick > 0, 0) for n in "quv"}  # below the ground may be NaN
     water = no_negative_water(wet["q"] * thick / G)
@@ -166,9 +152,7 @@ def conventions(data):
         for name in others:
             if name in data.coords and ours not in data.coords:
                 data = data.rename({name: ours})
-    if missing := [
-        n for n in ("latitude", "longitude", "time") if n not in data.coords
-    ]:
+    if missing := [n for n in ("latitude", "longitude", "time") if n not in data.coords]:
         raise DataError(f"No coordinate for {', '.join(missing)}: {list(data.coords)}")
     bounds = data.time.attrs.get("bounds", data.time.encoding.get("bounds"))
     if bounds in data:
@@ -189,9 +173,7 @@ def in_our_units(values, name, meaning, trust):
     if plain not in UNITS:
         raise DataError(f"'{name}': unit '{unit}' isn't known; expected e.g. {wanted}")
     factor, found = UNITS[plain]
-    if (
-        found == AMOUNT and wanted == FLUX
-    ):  # an amount in each interval of its own times
+    if found == AMOUNT and wanted == FLUX:  # an amount in each interval of its own times
         if values.sizes["time"] < 2:
             raise DataError(f"'{name}' has one time, so its interval isn't known")
         factor, found = factor / intervals(values.time).min(), FLUX
@@ -202,9 +184,7 @@ def in_our_units(values, name, meaning, trust):
     problem = ""
     if not low <= largest <= high:
         problem = f"largest value {largest:.3g} {wanted}; expected {low:g} to {high:g}"
-    elif (
-        meaning[-1] not in "uv" and meaning != "evaporation" and lowest < -largest / 100
-    ):
+    elif meaning[-1] not in "uv" and meaning != "evaporation" and lowest < -largest / 100:
         problem = f"has negative values, down to {lowest:.3g} {wanted}"
     if problem and name not in trust:
         raise DataError(f"'{name}': {problem}. If it is right, use trust=['{name}']")
@@ -241,9 +221,7 @@ def over_intervals(rate, times, name):
         when = times.values[1:][~covered[1:]][0]
         raise DataError(f"The {name} doesn't cover the interval that ends at {when}")
     weight = xr.DataArray(weight, dims=("new", "time"))
-    mean = (rate.drop_vars(("begin", "end", "time"), errors="ignore") * weight).sum(
-        "time"
-    )
+    mean = (rate.drop_vars(("begin", "end", "time"), errors="ignore") * weight).sum("time")
     return mean.where(xr.DataArray(covered, dims="new")).rename(new="time").assign_coords(
         time=times.values
     )  # fmt: skip
@@ -251,9 +229,7 @@ def over_intervals(rate, times, name):
 
 def on_one_grid(fields):
     """All in one dataset. Times and levels that some don't have are left out."""
-    fields = {
-        n: x.drop_vars(("begin", "end"), errors="ignore") for n, x in fields.items()
-    }
+    fields = {n: x.drop_vars(("begin", "end"), errors="ignore") for n, x in fields.items()}
     air = xr.merge([x.rename(n) for n, x in fields.items()], join="inner")
     for name, x in fields.items():
         if any(x.sizes[d] != air.sizes[d] for d in ("latitude", "longitude")):
@@ -271,18 +247,14 @@ def around_pressures(air):
     """
     levels, ps = air[["q", "u", "v"]].sortby("level"), air.ps
     p = levels.level
-    below = np.minimum(
-        p.shift(level=-1).fillna(np.inf), ps
-    )  # next level, or the ground
+    below = np.minimum(p.shift(level=-1).fillna(np.inf), ps)  # next level, or the ground
     bottom = (p + below) / 2
     top = bottom.shift(level=1).fillna(p[0] / 2)
     above = p < ps
     levels = levels.assign(p_top=top.where(above, ps), p_bottom=bottom.where(above, ps))
     low = xr.Dataset({n: air[f"surface {n}"] for n in "quv"})
     low = low.assign(p_top=bottom.where(above).max("level"), p_bottom=ps)
-    columns = xr.concat(
-        [levels, low.expand_dims(level=[np.inf])], "level", coords="minimal"
-    )
+    columns = xr.concat([levels, low.expand_dims(level=[np.inf])], "level", coords="minimal")
     return air.drop_vars(["q", "u", "v", "level"]).assign(columns)
 
 

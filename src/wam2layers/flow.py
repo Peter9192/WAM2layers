@@ -18,6 +18,12 @@ RADIUS = 6.371e6  # m
 METRES = np.deg2rad(1) * RADIUS  # per degree of latitude
 MOST_PARTS = 16  # an interval is split in at most this many times more steps
 
+# A checksum of the files that decide the numbers: other results have another one
+CODE = hashlib.sha256()
+for name in ("moves", "flow", "forcing", "atmosphere"):
+    CODE.update(Path(__file__).with_name(f"{name}.py").read_bytes())
+CODE = CODE.hexdigest()[:12]
+
 PLACES = {  # name: what it means backward; what it means forward
     "tagged": ("tagged rain", "tagged evaporation"),
     "found": ("evaporation that became tagged rain", "rain from tagged evaporation"),
@@ -47,9 +53,7 @@ class Flow:
         self.seconds = intervals(self.forcing.time)
         self.steps, self.held_back, self._kept, self._rest = {}, {}, {}, {}
 
-        lat, lon = (
-            self.forcing[n].values.astype(float) for n in ("latitude", "longitude")
-        )
+        lat, lon = (self.forcing[n].values.astype(float) for n in ("latitude", "longitude"))
         dlon = np.diff(lon).mean() if len(lon) > 1 else None
         dlat = -np.diff(lat) if len(lat) > 1 else np.array([dlon])  # square cells
         dlon = dlat.mean() if dlon is None else dlon
@@ -61,9 +65,7 @@ class Flow:
         self.wraps = bool(abs(len(lon) * dlon - 360) < dlon / 2)
         self.area = -np.diff(np.sin(sides))[:, None] * RADIUS**2 * np.deg2rad(dlon)
         self._east_side = -np.diff(sides)[:, None] * RADIUS  # m, for each row
-        self._south_side = (
-            dlon * METRES * np.cos(sides)[:, None]
-        )  # north sides, and last
+        self._south_side = dlon * METRES * np.cos(sides)[:, None]  # north sides, and last
 
     def _at(self, i):
         """Water in kg, and kg/s through the sides to the east and south, at time i.
@@ -93,8 +95,7 @@ class Flow:
             return self._kept[i]
         (w0, *wind0), (w1, *wind1) = self._at(i), self._at(i + 1)
         rain, evaporation = (
-            self.forcing[n].values[i + 1].astype(float) * self.area
-            for n in ("rain", "evaporation")
+            self.forcing[n].values[i + 1].astype(float) * self.area for n in ("rain", "evaporation")
         )
         first = parts = int(np.ceil(self.seconds[i] / self.longest_step))
         while True:
@@ -112,9 +113,7 @@ class Flow:
                 except ValueError as error:
                     if last:
                         when = self.forcing.time.values[i + 1]
-                        raise ValueError(
-                            f"{error}, in the interval to {when}"
-                        ) from None
+                        raise ValueError(f"{error}, in the interval to {when}") from None
                     break
                 steps.append(step)
                 if step.held_back and not last:
@@ -217,7 +216,7 @@ class Flow:
             "every": every or "all", "engine": engine.__name__.split(".")[-1],
             "steps": sum(self.steps.values()), "held_back": max(self.held_back.values()),
             "unexplained_weather": self.unexplained_weather(),
-            "version": version("wam2layers"), "code": code(),
+            "version": version("wam2layers"), "code": CODE,
         }  # fmt: skip
         warn_about(output)
         return output
@@ -264,9 +263,7 @@ def tagged(tag, like, most=np.inf):
     try:
         xr.align(tag, like, join="exact")
     except ValueError as error:
-        raise ValueError(
-            "The tag has other times or places than the forcing"
-        ) from error
+        raise ValueError("The tag has other times or places than the forcing") from error
     if not (tag.min() >= 0 and tag.max() <= most):  # also if there are NaNs
         raise ValueError(f"A tag should be from 0 to {most}, without missing values")
     names = tag[others[0]] if others else None
@@ -294,17 +291,8 @@ def written_down(mixing):
     names = mixing.__code__.co_names
     hidden = [n for n in names if isinstance(mixing.__globals__.get(n), (int, float))]
     if hidden:
-        raise ValueError(
-            f"The mixing hides {hidden}: write the numbers in the function"
-        )
+        raise ValueError(f"The mixing hides {hidden}: write the numbers in the function")
     return inspect.getsource(mixing)
-
-
-def code():
-    """A checksum of the files that decide the numbers: other results have another one."""
-    names = ("moves", "flow", "forcing", "atmosphere")
-    text = b"".join(Path(__file__).with_name(f"{n}.py").read_bytes() for n in names)
-    return hashlib.sha256(text).hexdigest()[:12]
 
 
 def warn_about(output):

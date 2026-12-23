@@ -28,10 +28,7 @@ PROCESSES = {  # name: (equation, one sentence); pages and documentation read th
         "cumsum(need)",
         "What the layers below lack comes down; what they have too much goes up.",
     ),
-    "mixing": (
-        "mixing * |exchange|",
-        "Draughts swap equal amounts of water between the layers.",
-    ),
+    "mixing": ("mixing * |exchange|", "Draughts swap equal amounts of water between the layers."),
     "rain": ("dt * P * W / sum(W)", "Rain takes water from every layer, by its water."),
     "evaporation": ("dt * E", "Water evaporates into the lowest layer."),
     "edge": ("dt * F * side", "Wind carries water into or out of the domain."),
@@ -84,9 +81,7 @@ def ratio(a, b):
     return np.divide(a, b, out=np.zeros(b.shape), where=b > 0)
 
 
-def make_moves(
-    before, after, east, south, rain, evaporation, mixing=3, seconds=None, wraps=False
-):
+def make_moves(before, after, east, south, rain, evaporation, mixing=3, seconds=None, wraps=False):
     """All physics: the moves of one step, from the water, winds, rain and evaporation.
 
     before, after [L, M, N] and rain, evaporation [M, N] in kg. east [L, M, N + 1] and
@@ -108,7 +103,7 @@ def make_moves(
         raise ValueError("More rain or evaporation in one step than the air holds")
 
     def limited(may_give, may_take):
-        winds, blocked = {}, 0.0
+        winds = {}
         edge_out, edge_in = np.zeros_like(before), np.zeros_like(before)
         sides = (("wind east-west", EAST, east), ("wind north-south", SOUTH, south))
         for name, axis, side in sides:
@@ -122,26 +117,24 @@ def make_moves(
                 edge_out[start] += np.maximum(-first, 0) * may_give[start]
                 edge_in[start] += np.maximum(first, 0) * may_take[start]
                 on[last] = back[last] = 0
-            next_gives, next_takes = (
-                np.roll(x, -1, axis) for x in (may_give, may_take)
-            )
+            next_gives, next_takes = (np.roll(x, -1, axis) for x in (may_give, may_take))
             real_on = on * np.minimum(may_give, next_takes)
             real_back = back * np.minimum(next_gives, may_take)
-            blocked += (on - real_on + back - real_back).sum()
             winds[name] = (axis, real_on, real_back)
         out = sum((n + np.roll(b, 1, a) for a, n, b in winds.values()), edge_out)
         into = sum((b + np.roll(n, 1, a) for a, n, b in winds.values()), edge_in)
-        return winds, edge_out, edge_in, out, into, blocked
+        return winds, edge_out, edge_in, out, into
 
     # No cell gives more than it had, or receives more than it has afterwards. Then the
     # tagged part of the water stays between 0 and 1, forward and backward.
     one = np.ones_like(before)
-    winds, edge_out, edge_in, out, into, blocked = limited(one, one)
-    blown = out.sum()
+    winds, edge_out, edge_in, out, into = limited(one, one)
+    blown, held_back = out.sum() + edge_in.sum(), 0.0
     if (out > give).any() or (into > take).any():
         may_give = ratio(give, np.maximum(out, give))
         may_take = ratio(take, np.maximum(into, take))
-        winds, edge_out, edge_in, out, into, blocked = limited(may_give, may_take)
+        winds, edge_out, edge_in, out, into = limited(may_give, may_take)
+        held_back = float(1 - (out.sum() + edge_in.sum()) / blown)
 
     # The exchange between the layers explains as much of the change as it can. What is
     # then left of a column is spread over its layers in proportion to their water:
@@ -168,7 +161,7 @@ def make_moves(
     return Moves(
         before, after, between, rains, evaporates, edge_out, edge_in,
         appeared=np.maximum(rest, 0), vanished=np.maximum(-rest, 0),
-        held_back=float(ratio(blocked, blown)),
+        held_back=held_back,
     )  # fmt: skip
 
 

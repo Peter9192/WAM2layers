@@ -37,15 +37,11 @@ def check(forcing):
         raise ValueError(f"The forcing has no {', '.join(missing)}")
     for name, (dims, *_) in VARIABLES.items():
         if set(forcing[name].dims) != set(dims):
-            raise ValueError(
-                f"'{name}' has {forcing[name].dims}, but should have {dims}"
-            )
+            raise ValueError(f"'{name}' has {forcing[name].dims}, but should have {dims}")
     forcing = forcing[list(VARIABLES)].transpose(*LAYERED)
     lat, lon = forcing.latitude.values, forcing.longitude.values
     if (np.diff(lat) >= 0).any() or (np.diff(lon) <= 0).any():
-        raise ValueError(
-            "Latitude should go from north to south, and longitude from west to east"
-        )
+        raise ValueError("Latitude should go from north to south, and longitude from west to east")
     seconds = intervals(forcing.time)
     if not len(seconds) or seconds.min() <= 0:
         raise ValueError("The forcing needs at least two times, in order")
@@ -63,9 +59,7 @@ def check(forcing):
         if not np.isfinite(values).all():
             raise ValueError(f"'{name}' has missing values")
         if name not in ("east", "north") and values.min() < 0:
-            raise ValueError(
-                f"'{name}' has negative values, down to {values.min():.3g}"
-            )
+            raise ValueError(f"'{name}' has negative values, down to {values.min():.3g}")
     return forcing
 
 
@@ -104,15 +98,9 @@ def to_layers(atmosphere, layers=2):
     borders = [ps, *borders, 0 * ps]
     found = {name: [] for name in ("water", "east", "north")}
     for low, high in pairwise(borders):
-        thick = np.minimum(atmosphere.p_bottom, low) - np.maximum(
-            atmosphere.p_top, high
-        )
+        thick = np.minimum(atmosphere.p_bottom, low) - np.maximum(atmosphere.p_top, high)
         water = atmosphere.q * thick.clip(0) / G
-        for name, wind in (
-            ("water", 1),
-            ("east", atmosphere.u),
-            ("north", atmosphere.v),
-        ):
+        for name, wind in (("water", 1), ("east", atmosphere.u), ("north", atmosphere.v)):
             found[name].append((water * wind).sum("level"))
     forcing = xr.Dataset(
         {name: xr.concat(fields, "layer") for name, fields in found.items()}
@@ -175,8 +163,7 @@ def made_up(
     times = hours // every + 1
     water, east, north = (np.broadcast_to(x, (times, layers, *size)) for x in fields)
     rain, evaporation = (
-        np.broadcast_to(np.asarray(x, float), (times, *size))
-        for x in (rain, evaporation)
+        np.broadcast_to(np.asarray(x, float), (times, *size)) for x in (rain, evaporation)
     )
     time = np.datetime64("2000-01-01", "ns")
     time = time + np.arange(times) * np.timedelta64(every, "h")

@@ -58,7 +58,11 @@ Documentation = "https://wam2layers.readthedocs.io/en/latest"
 version = {attr = "wam2layers.__version__"}
 
 [tool.ruff]
+line-length = 100
 extend-exclude = ["*.ipynb", "scripts/council"]  # the scripts have their own ceiling
+
+[tool.ruff.format]
+skip-magic-trailing-comma = true
 
 [tool.ruff.lint]
 extend-select = ["I"]  # also sort imports
