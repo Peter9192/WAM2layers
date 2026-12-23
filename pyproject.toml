@@ -81,9 +81,11 @@ Documentation = "https://wam2layers.readthedocs.io/en/latest"
 
 [project.scripts]
 wam2layers = "wam2layers.cli:cli"
+linearwam = "linearwam.cli:main"
 
 [tool.setuptools.package-data]
 "wam2layers.preprocessing" = ["*.csv"]
+"linearwam" = ["*.csv"]
 
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}

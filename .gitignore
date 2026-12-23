@@ -157,3 +157,6 @@ cython_debug/
 
 # WSL
 .identifier
+
+# Output of the linear model
+/tmp/
