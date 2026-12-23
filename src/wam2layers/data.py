@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import urlopen, urlretrieve
 
+import netCDF4
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -49,6 +50,9 @@ def open_data(files):
 
 
 def _open(files):
+    # By default netCDF keeps up to 16 MB for each variable of each open file. That is gigabytes
+    # for a year of daily files, and useless, because we read everything only once.
+    netCDF4.set_chunk_cache(2**20)
     data = xr.open_mfdataset(
         files,
         combine="nested",
@@ -224,6 +228,10 @@ def prepare_era5(folder, save_to=None, levels=None):
         "Pa",
     )
 
+    # A few hours at a time, so that a large grid fits in the memory as well
+    hours = max(
+        1, int(4e6 // (raw.sizes["level"] * raw.sizes["latitude"] * raw.sizes["longitude"]))
+    )
     prepared = []
     print("Preparing", end=" ")
     for day, times in raw.time.groupby(raw.time.dt.strftime("%Y-%m-%d")):
@@ -231,24 +239,11 @@ def prepare_era5(folder, save_to=None, levels=None):
         if file and file.exists():
             continue
         print(day, end=" ", flush=True)
-        now = raw.sel(time=times.values).load()
-        rate = 1000 / interval  # from metres in one time step to kg m-2 s-1
-        extra = {}
-        if not on_model_levels:
-            extra = dict(q_surface=humidity(now.d2m, now.sp), u_surface=now.u10, v_surface=now.v10)
-        ds = two_layers(
-            q=now.q,
-            u=now.u,
-            v=now.v,
-            surface_pressure=now.sp,
-            precip=(now.tp * rate).assign_attrs(units="kg m-2 s-1"),
-            evap=(-now.e * rate).assign_attrs(units="kg m-2 s-1"),
-            total_water=now.get("tcw"),
-            era5_model_levels=on_model_levels,
-            source=ERA5,
-            **extra,
-        )
-        ds.attrs["references"] = "doi:10.1002/qj.3803"
+        today = raw.sel(time=times.values)
+        if today.nbytes < 1e9:
+            today.load(scheduler="synchronous")  # faster than reading a few hours at a time
+        blocks = [today.isel(time=slice(i, i + hours)) for i in range(0, times.size, hours)]
+        ds = xr.concat([_era5_layers(b, interval, on_model_levels) for b in blocks], "time")
         if file:
             file.parent.mkdir(parents=True, exist_ok=True)
             _write(ds, file)
@@ -256,6 +251,35 @@ def prepare_era5(folder, save_to=None, levels=None):
             prepared.append(ds)
     print("done")
     return open_data(save_to) if save_to else xr.concat(prepared, "time")
+
+
+def _era5_layers(raw, interval, on_model_levels):
+    now = raw.load(scheduler="synchronous")
+    per_second = 1000 / interval  # from metres in one time step to kg m-2 s-1
+    surface = {}
+    if not on_model_levels:
+        surface = {
+            "q_surface": humidity(now.d2m, now.sp),
+            "u_surface": now.u10,
+            "v_surface": now.v10,
+        }
+    ds = two_layers(
+        q=now.q,
+        u=now.u,
+        v=now.v,
+        surface_pressure=now.sp,
+        precip=now.tp * per_second,
+        evap=-now.e * per_second,
+        total_water=now.get("tcw"),
+        era5_model_levels=on_model_levels,
+        source=ERA5,
+        check=False,
+        **surface,
+    )
+    ds.attrs["references"] = "doi:10.1002/qj.3803"
+    for name, field in ds.data_vars.items():
+        field.attrs["units"] = UNITS[name]
+    return ds
 
 
 def _open_by_variable(files, pattern):
@@ -379,7 +403,7 @@ def two_layers(
         coords={dim: ps[dim] for dim in dims},
         attrs={"source": source},
     )  # fmt: skip
-    return checks.check_data(_longitude_from_minus_180(ds), check)
+    return checks.check_data(_longitude_from_minus_180(ds), check, enough_times=False)
 
 
 def _longitude_from_minus_180(ds):

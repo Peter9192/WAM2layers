@@ -31,6 +31,8 @@ uv run wam2layers
 This follows the rain of the flood in the Eifel (July 2021) back to where it evaporated. It
 prints the result in words, and writes a map to `eifel.png`. The data comes with the package.
 
+<img src="docs/_static/eifel.png" width="600" alt="Map of the sources of the rain of 13 and 14 July 2021">
+
 In Python, or better in a notebook:
 
 ```python

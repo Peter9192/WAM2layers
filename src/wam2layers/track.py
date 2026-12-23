@@ -355,7 +355,7 @@ class Fields:
         number = i // self.block
         if number not in self.blocks:
             here = slice(number * self.block, (number + 1) * self.block)
-            loaded = self.data.isel(time=here).load()
+            loaded = self.data.isel(time=here).load(scheduler="synchronous")
             self.blocks = {k: v for k, v in self.blocks.items() if abs(k - number) <= 1}
             self.blocks[number] = {v: loaded[v].values.astype("float32") for v in VARIABLES}
             for name, values in self.blocks[number].items():

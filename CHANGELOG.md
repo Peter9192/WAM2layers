@@ -1,7 +1,10 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
-## Unreleased
+## Unreleased (experiment on the branch explore/researcher)
+
+The package was rebuilt around what users want to have in the end. There is no command line and no
+YAML file any more, see `REPORT.md`.
 
 ### Added
 

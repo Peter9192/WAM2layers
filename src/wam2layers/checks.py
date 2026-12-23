@@ -43,7 +43,7 @@ def warn(message):
     warnings.warn(message, UserWarning, stacklevel=4)
 
 
-def check_data(data, check=True):
+def check_data(data, check=True, enough_times=True):
     """Check the input, and put latitude from north to south."""
     data = standard_names(data)
     missing = [name for name in NEEDED if name not in data]
@@ -60,12 +60,15 @@ def check_data(data, check=True):
             "If you have wind and humidity on levels, first use two_layers() or prepare_era5()."
         )
     for name in ("time", "latitude", "longitude"):
-        if name not in data.dims or data.sizes[name] < 3:
+        least = 1 if name == "time" and not enough_times else 3
+        if name not in data.dims or data.sizes[name] < least:
             raise DataError(
-                f"The data needs a dimension '{name}' with at least 3 values. "
+                f"The data needs a dimension '{name}' with at least {least} values. "
                 f"It has {dict(data.sizes)}. Rename or select differently."
             )
         steps = np.diff(data[name].values)
+        if not len(steps):
+            continue
         if name != "time":
             if data.indexes[name].is_monotonic_decreasing and name == "longitude":
                 raise DataError("Longitude should increase: use data.sortby('longitude').")
@@ -118,7 +121,7 @@ def _check_values(data):
             )
     # A few moments are enough to see that something is wrong
     moments = np.unique(np.linspace(0, data.sizes["time"] - 1, 8).astype(int))
-    sample = data[list(NEEDED)].isel(time=moments).load()
+    sample = data[list(NEEDED)].isel(time=moments).load(scheduler="synchronous")
     for name, (what, units) in NEEDED.items():
         values = sample[name].values
         if np.isnan(values).any():
@@ -161,9 +164,9 @@ def _check_balance(data):
     In the data that we tried it was 0.6 to 1.2 for rain and 0.7 to 1.1 for evaporation.
     """
     cells = data.sizes["latitude"] * data.sizes["longitude"]
-    n = int(np.clip(1e7 // cells, 4, min(48, data.sizes["time"])))
+    n = int(np.clip(1e6 // cells, 4, min(48, data.sizes["time"])))
     start = (data.sizes["time"] - n) // 2
-    part = data[list(NEEDED)].isel(time=slice(start, start + n)).load()
+    part = data[list(NEEDED)].isel(time=slice(start, start + n)).load(scheduler="synchronous")
     if (n - 1) * cells < 35_000:
         return  # too small to say anything
     if not all(np.isfinite(part[name].values).all() for name in NEEDED):
