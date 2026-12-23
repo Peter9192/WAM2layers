@@ -84,7 +84,7 @@ wam2layers = "wam2layers.cli:cli"
 version = {attr = "wam2layers.__version__"}
 
 [tool.ruff]
-extend-exclude = ["*.ipynb"]
+extend-exclude = ["*.ipynb", "trailblaze/council"]  # the council: a record, not code to maintain
 
 [tool.ruff.lint]
 extend-select = ["I"]  # also sort imports
