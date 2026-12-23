@@ -85,9 +85,14 @@ def plot_difference(runs, highest=None):
     for field in fields[1:]:
         same = field.shape == fields[0].shape and np.allclose(field.latitude, first.latitude)
         if not same:  # another grid: compare on the grid of the first run
-            field = field.interp(latitude=first.latitude, longitude=first.longitude)
+            field = field.reindex(
+                latitude=first.latitude,
+                longitude=first.longitude,
+                method="nearest",
+                tolerance=max(spacing(field)),
+            )
         differences.append(field - fields[0])
-        notes.append("" if same else " (interpolated)")
+        notes.append("" if same else " (nearest cells)")
     if highest is None:
         highest = max(float(np.nanquantile(np.abs(d), 0.998)) for d in differences) or 1
 

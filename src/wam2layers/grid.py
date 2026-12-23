@@ -171,8 +171,8 @@ def _from_array(data, region):
     if aligned.isnull().any():
         raise ValueError(
             "The region is on another grid than the data, or doesn't cover it completely. "
-            "Try region.interp(latitude=data.latitude, longitude=data.longitude, "
-            "method='nearest').fillna(0), or use a box or a shapefile."
+            "Try region.reindex(latitude=data.latitude, longitude=data.longitude, "
+            "method='nearest', tolerance=1).fillna(0), or use a box or a shapefile."
         )
     if float(aligned.min()) < 0 or float(aligned.max()) > 1:
         raise ValueError("The region should have numbers from 0 (outside) to 1 (inside).")

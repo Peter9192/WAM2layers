@@ -95,7 +95,7 @@ def test_difference_of_runs(data, result):
     runs = {"one": result, "same": result, "two degrees": wam.track(coarse, **EVENT)}
     fig = wam.plot_difference(runs)
     assert np.abs(fig.axes[1].collections[0].get_array()).max() == 0
-    assert "interpolated" in fig.axes[2].get_title(loc="left")
+    assert "nearest cells" in fig.axes[2].get_title(loc="left")
     plt.close(fig)
 
 

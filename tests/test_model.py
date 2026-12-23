@@ -144,6 +144,20 @@ def test_excess_moves_to_the_other_layer():
     assert happened["lost"].sum() == 0
 
 
+def test_added_water_is_counted():
+    """More evaporation than there is water: the rest is invented, and the budget says so."""
+    one = np.ones((5, 5))
+    state = {"upper": 10 * one, "lower": 1 * one}
+    fluxes = {f"f{x}_{k}": 0 * one for x in "xy" for k in numerics.LAYERS}
+    fluxes |= {"precip": 0 * one, "evap": 3 * one / 600}
+    tracked = {"upper": 0 * one, "lower": np.pad(np.ones((3, 3)), 1)}
+    grid = numerics.Grid(area=np.full((5, 1), 1e10), periodic=False)
+    new, happened = numerics.step(tracked, fluxes, 0 * one, state, state, 0, grid, 600, 3, True)
+    assert new["lower"][2, 2] == 0
+    assert happened["gained"][2, 2] == pytest.approx(2)
+    assert happened["found"][2, 2] == pytest.approx(3)
+
+
 def test_nothing_is_cut_off_in_the_example():
     data = wam.example()
     result = wam.track(data, [4, 49, 9, 52], ("2021-07-13", "2021-07-14"))
@@ -188,3 +202,29 @@ def test_constant_wind_and_humidity_on_pressure_levels():
     np.testing.assert_allclose(data.fy_upper, -5 * data.s_upper, rtol=1e-5)
     np.testing.assert_allclose(data.precip, 1e-5, rtol=1e-5)  # dew
     assert (data.evap == 0).all()
+
+
+def test_era5_model_levels():
+    """All 137 levels together are the whole atmosphere; the lower layer starts below 111."""
+    dims, shape = ("time", "level", "latitude", "longitude"), (3, 137, 5, 6)
+    coords = {
+        "time": xr.date_range("2001-01-01", periods=3, freq="1h"),
+        "level": np.arange(1, 138),
+        "latitude": 50.0 - np.arange(5),
+        "longitude": np.arange(6.0),
+    }
+    one = xr.DataArray(np.ones(shape), coords, dims)
+    flat = one.isel(level=0, drop=True)
+    data = wam.two_layers(
+        q=0.004 * one,
+        u=one.where(one.level == 112, 0),  # wind in one level only, just in the lower layer
+        v=one.where(one.level == 111, 0),
+        surface_pressure=1e5 * flat,
+        precip=0 * flat,
+        evap=0 * flat,
+        era5_model_levels=True,
+        check=False,
+    )
+    np.testing.assert_allclose(data.s_upper + data.s_lower, 0.004 * 1e5 / 9.80665, rtol=1e-5)
+    assert (data.fx_lower > 0).all() and (data.fx_upper == 0).all()
+    assert (data.fy_upper > 0).all() and (data.fy_lower == 0).all()
