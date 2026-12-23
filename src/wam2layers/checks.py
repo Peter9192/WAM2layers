@@ -207,9 +207,10 @@ def check_lead(first, last, start, end, lead, backward):
         )
 
 
-def check_region(mask):
+def check_region(mask, periodic):
     inside = mask.values > 0
-    if inside[0].any() or inside[-1].any() or inside[:, 0].any() or inside[:, -1].any():
+    south_north = inside[[0, -1]].any()
+    if south_north or (inside[:, [0, -1]].any() and not periodic):
         warn(
             "The region touches the edge of the data, where water leaves the domain at once. "
             "Use data for a larger area."

@@ -81,11 +81,10 @@ def track(
     else:
         first, last = event_start, clock.after(event_end, lead)
     checks.check_lead(first, last, event_start, event_end, lead, backward)
-    checks.check_region(mask)
+    periodic = goes_around_the_world(data)
+    checks.check_region(mask, periodic)
 
-    grid = numerics.Grid(
-        area=cell_area(data).astype("float32")[:, None], periodic=goes_around_the_world(data)
-    )
+    grid = numerics.Grid(area=cell_area(data).astype("float32")[:, None], periodic=periodic)
     fields = Fields(data, clock)
     dt = float(timestep) if timestep else best_timestep(fields, grid, first, last)
     steps = int(round((last - first) / dt))
@@ -276,19 +275,17 @@ class Clock:
         return start, end
 
     def _parse(self, time, is_end):
-        text = str(time)
+        # Always year-month-day: is 03-04 in March or in April?
+        parts = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.0*)?)?)?",
+                             str(time))
         try:
-            if not re.match(r"\d{4}-\d{2}-\d{2}", text):  # is 03-04 in March or in April?
-                raise ValueError
-            t = pd.Timestamp(text)
-            zero = self.times[0]
-            if not isinstance(zero, pd.Timestamp):
-                t = type(zero)(t.year, t.month, t.day, t.hour, t.minute, t.second)
-        except ValueError:
-            raise ValueError(f"I can't read the time {text!r}. Write it as '2021-07-13' or "
+            numbers = [int(p) for p in parts.groups(default=0)]
+            moment = type(self.times[0])(*numbers)  # pandas or cftime, like the data
+        except (ValueError, AttributeError):
+            raise ValueError(f"I can't read the time '{time}'. Write it as '2021-07-13' or "
                              "'2021-07-13T06:00'.") from None
-        whole_day = len(text) == 10
-        return (t - zero).total_seconds() + (86400 if is_end and whole_day else 0)
+        whole_day = 86400 if is_end and parts[4] is None else 0
+        return (moment - self.times[0]).total_seconds() + whole_day
 
     def days(self, start, end):
         first, after = self.period((str(start)[:10], str(end)[:10]))
@@ -383,8 +380,8 @@ def best_timestep(fields, grid, first, last, allowed=0.001, samples=12):
         for layer in numerics.LAYERS:
             through = np.abs(fluxes["fx_" + layer]) + np.abs(fluxes["fy_" + layer])
             fastest.append(through / (state[layer] * grid.area))
-    longest = 0.5 / np.quantile(fastest, 1 - allowed)
     interval = float(np.diff(fields.seconds).min())
+    longest = 0.5 / max(np.quantile(fastest, 1 - allowed), 0.5 / interval)
     fitting = [option for option in divisors(interval) if option <= longest]
     return float(max(fitting)) if fitting else interval / np.ceil(interval / longest)
 
