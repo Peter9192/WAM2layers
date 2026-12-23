@@ -1,0 +1,65 @@
+                                                                   Eiffel  France England  Poland    Alps   Spain Atlanti
+donor cell, 240 s, 1 h     net, untagged                             15.1    10.1     5.2     7.9    10.6     3.5     0.5
+donor cell, 240 s, 1 h     net, like surroundings                    25.7    18.3     9.6    13.6    20.5     5.5     1.1
+donor cell, 240 s, 1 h     gross, noise counts                       72.0    64.1    60.1    55.0    68.0    47.7    23.9
+donor cell, 240 s, 1 h     gross after daily sums per cell           53.6    37.2    34.5    39.7    50.5    20.6     9.4
+donor cell, 240 s, 1 h     gross after daily sums per 2 degrees      28.3    22.0    19.7    19.6    22.6    12.2     5.6
+donor cell, 240 s, 1 h     found if untagged                         37.3    31.9    34.2    42.9    34.3    30.8    17.8
+donor cell, 240 s, 1 h     found if like surroundings                42.4    34.2    35.4    45.5    37.8    31.9    18.1
+donor cell, 240 s, 1 h     misplaced between these two                3.8     2.4     2.5     2.8     2.1     1.1     0.9
+donor cell, 240 s, 1 h     net, untagged: only 9-10 and 21-22 UTC    -2.2    -0.0    -3.7    -0.1    -2.9     1.5     0.1
+donor cell, 60 s, 1 h      net, untagged                             15.1    10.1     5.2     7.9    10.6     3.5     0.4
+donor cell, 60 s, 1 h      net, like surroundings                    25.9    18.5     9.7    13.7    20.8     5.5     1.1
+donor cell, 60 s, 1 h      gross, noise counts                       72.0    64.1    60.1    55.0    68.0    47.7    23.9
+donor cell, 60 s, 1 h      gross after daily sums per cell           53.6    37.1    34.5    39.7    50.5    20.5     9.4
+donor cell, 60 s, 1 h      gross after daily sums per 2 degrees      28.3    22.0    19.7    19.6    22.6    12.2     5.6
+donor cell, 60 s, 1 h      found if untagged                         37.3    31.9    34.2    43.0    34.3    30.8    17.8
+donor cell, 60 s, 1 h      found if like surroundings                42.4    34.2    35.4    45.5    37.9    31.8    18.2
+donor cell, 60 s, 1 h      misplaced between these two                3.8     2.4     2.5     2.8     2.1     1.1     0.9
+donor cell, 60 s, 1 h      net, untagged: only 9-10 and 21-22 UTC    -2.2    -0.0    -3.7    -0.1    -3.0     1.5     0.1
+donor cell, 480 s, 1 h     net, untagged                             15.1    10.1     5.3     7.9    10.6     3.4     0.5
+donor cell, 480 s, 1 h     net, like surroundings                    25.4    18.2     9.5    13.4    20.2     5.4     1.2
+donor cell, 480 s, 1 h     gross, noise counts                       71.6    63.5    59.5    54.6    67.5    47.0    23.4
+donor cell, 480 s, 1 h     gross after daily sums per cell           53.7    37.2    34.6    39.8    50.6    20.6     9.5
+donor cell, 480 s, 1 h     gross after daily sums per 2 degrees      28.4    22.0    19.8    19.7    22.6    12.2     5.7
+donor cell, 480 s, 1 h     found if untagged                         37.3    32.0    34.2    42.9    34.2    30.8    17.7
+donor cell, 480 s, 1 h     found if like surroundings                42.4    34.2    35.4    45.5    37.8    31.9    18.1
+donor cell, 480 s, 1 h     misplaced between these two                3.8     2.4     2.6     2.8     2.2     1.1     0.9
+donor cell, 480 s, 1 h     net, untagged: only 9-10 and 21-22 UTC    -2.1    -0.0    -3.5    -0.1    -2.7     1.3     0.2
+main, limit 1/2, 480 s, 1 h net, untagged                             21.2    19.4    10.9     8.6    15.8    13.9     5.7
+main, limit 1/2, 480 s, 1 h net, like surroundings                    38.0    38.6    20.2    15.7    32.8    32.5    12.6
+main, limit 1/2, 480 s, 1 h gross, noise counts                       74.8    70.1    63.6    55.3    72.4    58.0    34.0
+main, limit 1/2, 480 s, 1 h gross after daily sums per cell           61.1    51.1    42.3    41.8    61.0    36.7    20.1
+main, limit 1/2, 480 s, 1 h gross after daily sums per 2 degrees      37.3    36.2    27.8    22.1    34.4    28.6    16.1
+main, limit 1/2, 480 s, 1 h found if untagged                         36.3    31.2    34.0    42.8    33.5    30.1    18.2
+main, limit 1/2, 480 s, 1 h found if like surroundings                43.2    35.5    35.7    45.5    38.7    32.9    19.0
+main, limit 1/2, 480 s, 1 h misplaced between these two                5.4     5.3     3.3     2.8     4.2     4.8     3.3
+main, limit 1/2, 480 s, 1 h net, untagged: only 9-10 and 21-22 UTC    -1.7     1.0    -3.0     0.0    -2.0     2.6     0.1
+main, limit 1, 480 s, 1 h  net, untagged                             15.1    10.1     5.3     7.9    10.6     3.4     0.5
+main, limit 1, 480 s, 1 h  net, like surroundings                    25.4    18.2     9.5    13.4    20.2     5.4     1.2
+main, limit 1, 480 s, 1 h  gross, noise counts                       71.6    63.5    59.5    54.6    67.5    47.0    23.4
+main, limit 1, 480 s, 1 h  gross after daily sums per cell           53.7    37.2    34.6    39.8    50.5    20.6     9.5
+main, limit 1, 480 s, 1 h  gross after daily sums per 2 degrees      28.4    22.0    19.8    19.7    22.6    12.2     5.7
+main, limit 1, 480 s, 1 h  found if untagged                         37.3    32.0    34.2    42.9    34.2    30.8    17.7
+main, limit 1, 480 s, 1 h  found if like surroundings                42.4    34.2    35.4    45.5    37.8    31.9    18.1
+main, limit 1, 480 s, 1 h  misplaced between these two                3.8     2.4     2.6     2.8     2.1     1.1     0.9
+main, limit 1, 480 s, 1 h  net, untagged: only 9-10 and 21-22 UTC    -2.1    -0.0    -3.5    -0.1    -2.7     1.3     0.2
+donor cell, 240 s, 3 h     net, untagged                             14.0    11.3     6.2     9.4    10.5     4.3     0.2
+donor cell, 240 s, 3 h     net, like surroundings                    28.4    21.5    12.1    19.3    25.1     7.0     1.0
+donor cell, 240 s, 3 h     gross, noise counts                       76.0    71.4    67.2    59.8    74.0    60.6    34.5
+donor cell, 240 s, 3 h     gross after daily sums per cell           71.2    53.0    48.4    54.5    66.5    34.1    13.3
+donor cell, 240 s, 3 h     gross after daily sums per 2 degrees      34.5    27.6    24.5    24.6    29.7    17.1     6.6
+donor cell, 240 s, 3 h     found if untagged                         38.2    31.9    34.1    41.9    34.6    30.2    18.5
+donor cell, 240 s, 3 h     found if like surroundings                42.8    34.5    35.6    45.4    38.1    31.5    18.7
+donor cell, 240 s, 3 h     misplaced between these two                4.1     2.3     2.8     3.6     2.5     1.2     1.0
+donor cell, 240 s, 6 h     net, untagged                              8.9    10.1     4.6     8.5    11.8     6.7     0.5
+donor cell, 240 s, 6 h     net, like surroundings                    33.0    26.0    15.4    24.5    39.6    12.9     2.1
+donor cell, 240 s, 6 h     gross, noise counts                       78.9    76.3    71.5    61.4    79.0    68.3    43.6
+donor cell, 240 s, 6 h     gross after daily sums per cell          111.7    93.2    83.2    76.8   104.4    78.3    30.5
+donor cell, 240 s, 6 h     gross after daily sums per 2 degrees      53.7    47.4    41.5    35.6    46.9    42.4    18.8
+donor cell, 240 s, 6 h     found if untagged                         40.2    32.6    34.8    42.4    34.7    29.2    19.3
+donor cell, 240 s, 6 h     found if like surroundings                42.6    34.3    35.5    45.6    39.0    30.8    19.6
+donor cell, 240 s, 6 h     misplaced between these two                5.2     2.8     3.4     3.7     3.9     2.3     1.3
+closed, 240 s, 1 h         found                                     43.2    35.0    36.0    45.3    37.4    31.7    18.2
+closed, 240 s, 3 h         found                                     43.6    35.0    36.0    45.3    37.7    31.2    18.7
+closed, 240 s, 6 h         found                                     43.5    34.7    36.1    45.5    38.2    30.5    19.4

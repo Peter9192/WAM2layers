@@ -154,7 +154,7 @@ the current model can't do:
 
 1. **Say how much of the answer rests on water that the data don't explain** (20% for Eiffel, with the forward scheme of `main`).
 2. **Sources and destinations that agree exactly**, so that maps for all regions together form one consistent table, also for
-   rain that evaporates and rains out again (14.0% of the evaporation rains out in the domain, 16.4% with repeats; a rough estimate for two weeks).
+   rain that evaporates and rains out again (14.0% of the evaporation rains out in the domain, 16.4% with repeats; a rough estimate for two weeks). *Correction after the discussion:* 16.4% is too high. With a store of water that keeps track of time, it is 14.2 to 15.7% (`discussion/recycling.py`).
 3. **Sensitivity to every input at once.** 1% more evaporation gives 0.31 percentage points more from evaporation, not 0.43,
    because the corrected winds respond. More mixing (kvf 3 to 4) lowers it by 0.26 points (derivative: 0.33). This could
    turn uncertainty of ERA5 into uncertainty of the sources in one run, instead of an ensemble. I expect that, but didn't do it.

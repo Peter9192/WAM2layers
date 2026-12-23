@@ -1,0 +1,8 @@
+land: 30% of the cells
+evaporates again water in the store at the start    rains out  extra by repeats (both % of evaporation), relative
+everywhere          0 mm                               14.04     1.62     11.5%
+everywhere         50 mm                               14.04     0.59      4.2%
+everywhere        300 mm                               14.04     0.14      1.0%
+land only           0 mm                               14.04     1.19      8.5%
+land only          50 mm                               14.04     0.48      3.4%
+land only         300 mm                               14.04     0.11      0.8%
