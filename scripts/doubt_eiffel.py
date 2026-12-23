@@ -1,7 +1,7 @@
 """How sure are we about the origin of the Eiffel flood (13 and 14 July 2021)?
 
     python scripts/doubt_eiffel.py layers <folder with raw ERA5> <work folder>    # 3 min
-    python scripts/doubt_eiffel.py ask <raw folder> <work folder> [seconds]       # 40 min
+    python scripts/doubt_eiffel.py ask <raw folder> <work folder> [seconds]       # 45 min
     python scripts/doubt_eiffel.py figure <raw folder> <work folder>
 
 `layers` adds up the raw data into 2, 4 and 8 layers. `ask` keeps every run in the work

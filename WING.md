@@ -3,8 +3,8 @@
 One question, answered with a range, and which assumption matters most. Code: `src/wam2layers/wings/doubt.py`.
 
 ## Try it
-- `python scripts/council/sceptic.py`: the Rhine day in the repository, plus storms with a known answer. 2 minutes.
-- [docs/council/eiffel_with_doubt.png](docs/council/eiffel_with_doubt.png): the Eiffel flood. Remaking it takes 40 minutes and raw ERA5: `scripts/doubt_eiffel.py`.
+- `python scripts/council/sceptic.py`: the Rhine day in the repository, plus storms with a known answer. 2 to 4 minutes.
+- [docs/council/eiffel_with_doubt.png](docs/council/eiffel_with_doubt.png): the Eiffel flood. Remaking it takes 45 minutes and raw ERA5: `scripts/doubt_eiffel.py`.
 
 ## What it shows
 Rain of 13 and 14 July 2021 on the Eiffel, 480 s, 0.25 degrees, 19 runs:
@@ -39,7 +39,7 @@ A range covers these assumptions. It is not a probability.
 - `spread` only works backward. Half cells were tried with 2 layers only.
 - Errors in rain and large-scale winds are shared by all runs, so the range can't show them.
 - "Complete" mixing is a value of 1,000,000, where the core swaps whole layers (petition of the purist). On the Rhine this moves 0.4% of the map and leaves
-  "found" the same. I didn't rerun the Eiffel. That petition, like any change of the core, also makes the saved runs unusable (40 minutes to redo).
+  "found" the same. I didn't rerun the Eiffel. That petition, like any change of the core, also makes the saved runs unusable (45 minutes to redo).
 - Parcels (scientist) give 37.1% here for our values, and 43.7% with 8 layers mixed by the vertical wind. Both are inside the range. They aren't in the
   figure; `figure(second_opinion=...)` can draw them. The script checks them only if `parcels.py` is there, and says so if not.
 
