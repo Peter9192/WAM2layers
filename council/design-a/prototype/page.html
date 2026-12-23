@@ -1,0 +1,104 @@
+<!doctype html><meta charset="utf-8"><title>Rain golf</title>
+<style>body{background:#0d1522;color:#dde;font:15px system-ui;margin:16px}canvas{cursor:crosshair;display:block}button,input{margin:8px 8px 8px 0}</style>
+<h3>Rain golf: click to pour water, and make it rain in the white box</h3>
+<canvas id="map" width="820" height="820"></canvas>
+<button id="play">Play</button><input id="time" type="range" min="0" value="0" style="width:360px">
+<label><input id="high" type="checkbox">pour high</label><label><input id="caddy" type="checkbox">show the caddy's chances</label>
+<p id="text">Pour somewhere.</p>
+<script id="core">
+// The only arithmetic in this page: multiply and add with the table that Python wrote. No physics.
+// Going out of a cell: stays, east, west, south, north, up, down, rain, edge, unexplained.
+// Coming in from outside: evaporation, edge, unexplained.
+async function open(packed, about) {
+  const bytes = Uint8Array.from(atob(packed), c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const table = new Uint16Array(await new Response(stream).arrayBuffer());
+  const {shape: [nl, ny, nx], scale, steps} = about, m = ny * nx, n = nl * m;
+  const offset = [0, 1, -1, nx, -nx, m, -m];
+  const at = (k, r) => table.subarray((k * 13 + r) * n, (k * 13 + r + 1) * n);
+  function water(k, coming) {  // in each cell: the sum of its row, or of its column
+    const sum = new Float64Array(n);
+    for (let r = 0; r < 13; r++) {
+      const kg = at(k, r), s = scale[r];
+      if (r < 7) for (let c = 0; c < n; c++) { if (kg[c]) sum[coming ? c + offset[r] : c] += kg[c] * s; }
+      else if ((r > 9) === coming) for (let c = 0; c < n; c++) sum[c] += kg[c] * s;
+    }
+    return sum;
+  }
+  function forward(k, tagged) {  // one step: what is in the air, and what left it
+    const total = water(k, false), air = new Float64Array(n), left = [0, 1, 2].map(() => new Float64Array(m));
+    for (let r = 0; r < 10; r++) {
+      const kg = at(k, r), s = scale[r];
+      for (let c = 0; c < n; c++) if (kg[c] && tagged[c]) {
+        const moved = kg[c] * s * tagged[c] / total[c];
+        if (r < 7) air[c + offset[r]] += moved; else left[r - 7][c % m] += moved;
+      }
+    }
+    return {air, rain: left[0], edge: left[1], unexplained: left[2]};
+  }
+  function chance(hole, first) {  // read the columns: the chance to rain in the hole, for all water
+    let tagged = new Float64Array(n), before = new Float64Array(n);
+    for (let k = steps - 1; k >= first; k--) {
+      const total = water(k, true), rain = at(k, 7), start = water(k, false);
+      before = new Float64Array(n);
+      for (let r = 0; r < 7; r++) {
+        const kg = at(k, r), s = scale[r];
+        for (let c = 0; c < n; c++) if (kg[c]) { const to = c + offset[r]; before[c] += kg[c] * s * tagged[to] / total[to]; }
+      }
+      for (let c = 0; c < n; c++) before[c] += rain[c] * scale[7] * hole[c % m];
+      tagged = before;
+      if (k === first) return before.map((x, c) => start[c] ? x / start[c] : 0);
+    }
+    return before;
+  }
+  return {forward, chance, n, m, nl, ny, nx, steps};
+}
+</script>
+<script id="data">const ABOUT = /*about*/, PACKED = "/*packed*/";</script>
+<script id="game">
+const $ = id => document.getElementById(id), sum = a => a.reduce((x, y) => x + y, 0), pct = x => (100 * x).toFixed(1) + '%';
+open(PACKED, ABOUT).then(game => {
+  const {n, m, nx, ny, steps} = game, hole = ABOUT.hole, near = ABOUT.near, x = $('map').getContext('2d'), d = 820 / nx;
+  let film = null, first = 0, timer = null; $('time').max = steps; const chances = {};
+  const caddy = k => chances[k] ??= game.chance(hole, k);
+  function shoot(layer, j, i) {
+    const cell = j * nx + i; first = +$('time').value; if (first >= steps) first = 0;
+    if (near[cell]) return $('text').textContent = 'Too close to the hole.';
+    let air = new Float64Array(n); air[layer * m + cell] = 1;
+    film = [{air, rain: new Float64Array(m), edge: 0, unexplained: 0}];
+    for (let k = first; k < steps; k++) {
+      const last = film.at(-1), now = game.forward(k, last.air);
+      film.push({air: now.air, rain: now.rain.map((v, c) => v + last.rain[c]), edge: last.edge + sum(now.edge), unexplained: last.unexplained + sum(now.unexplained)});
+    }
+    const par = Math.max(...caddy(first).map((v, c) => near[c % m] ? 0 : v)), end = film.at(-1);
+    window.result = {score: sum(end.rain.map((v, c) => v * hole[c])), par, promised: caddy(first)[layer * m + cell],
+                     total: sum(end.air) + sum(end.rain) + end.edge + end.unexplained};
+    play(true); return result;
+  }
+  window.shoot = shoot;
+  function draw() {
+    const k = +$('time').value, now = film && film[Math.max(0, k - first)], hints = $('caddy').checked && k < steps && caddy(k);
+    x.fillStyle = '#0d1522'; x.fillRect(0, 0, 820, 820);
+    for (let c = 0; c < m; c++) {
+      const box = [(c % nx) * d, (c / nx | 0) * d, d + .5, d + .5];
+      if (hints) { x.fillStyle = `rgba(255,190,60,${Math.min(.9, (hints[c] + hints[c + n - m]) * 5)})`; x.fillRect(...box); }
+      if (now) {
+        x.fillStyle = `rgba(60,170,255,${Math.min(1, Math.sqrt(8 * (now.air[c] + now.air[c + n - m])))})`; x.fillRect(...box);
+        const r = Math.min(1, Math.sqrt(60 * now.rain[c])) * d / 2; x.fillStyle = '#fff'; x.beginPath(); x.arc(box[0] + d / 2, box[1] + d / 2, r, 0, 7); x.fill();
+      }
+      if (hole[c]) { x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(...box); }
+    }
+    x.fillStyle = '#dde'; x.font = '18px system-ui'; x.fillText(ABOUT.times[k], 12, 26);
+    if (now) $('text').textContent = `In the hole ${pct(sum(now.rain.map((v, c) => v * hole[c])))} (par ${pct(result.par)}). Rain elsewhere ` +
+      `${pct(sum(now.rain.map((v, c) => v * (1 - hole[c]))))}, over the edge ${pct(now.edge)}, eaten by errors in the weather data ${pct(now.unexplained)}.`;
+  }
+  function play(restart) {
+    if (restart) $('time').value = first; clearInterval(timer);
+    timer = setInterval(() => { if (+$('time').value >= steps) return clearInterval(timer); $('time').value++; draw(); }, 40);
+  }
+  $('play').onclick = () => play(+$('time').value >= steps); $('time').oninput = () => { clearInterval(timer); draw(); };
+  $('caddy').onchange = draw;
+  $('map').onclick = e => { shoot($('high').checked ? game.nl - 1 : 0, e.offsetY / d | 0, e.offsetX / d | 0); };
+  draw(); window.ready = true;
+});
+</script>
