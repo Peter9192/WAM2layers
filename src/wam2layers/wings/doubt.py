@@ -351,7 +351,7 @@ class Cause:
     assumed: Assume
 
     def __str__(self):
-        ends = ends_in_words(self.assumed)
+        ends = ends_in_words(self.name, self.assumed)
         return (
             f"{self.name:13}{ends:14}{self.moved:6.1%} of the map moves, "
             f"found {100 * self.found:+5.1f} points. {self.assumed.because}"
@@ -540,7 +540,7 @@ class Answer:
                 right.barh(row, 100 * cause.moved, color=dark, height=0.5)
                 right.annotate(f"{100 * cause.moved:.1f}%", (100 * cause.moved, row), (4, 0),
                                textcoords="offset points", va="center")  # fmt: skip
-            labels = [f"{WORDS[c.name]}\n{ends_in_words(c.assumed)}" for c in causes]
+            labels = [f"{WORDS[c.name]}\n{ends_in_words(c.name, c.assumed)}" for c in causes]
             right.set_yticks(range(len(causes)), labels)
             right.set_title("What matters most: part of the map that moves", loc="left")
             right.set(xlabel="% of what is found", ylim=(len(causes) - 0.5, -0.5))
@@ -568,12 +568,14 @@ WORDS = dict(
 )  # fmt: skip
 
 
-def ends_in_words(assumed):
+def ends_in_words(name, assumed):
     def words(end):
         if isinstance(end, tuple):  # borders between layers
             return len(end) + 1
         return "complete" if end == 1e6 else end
 
+    if name == "cells" and assumed.between == (1, 2):
+        return "whole or half cells"
     return f"{words(assumed.between[0])} to {words(assumed.between[1])}"
 
 
