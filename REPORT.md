@@ -146,6 +146,8 @@ instead of 8; the files are 2% larger). Many regions gain about a factor 4 per r
 
 ## Answer to my question
 
+*Correction after the discussion: at Eiffel's 480 s, most of the 12% difference and about 6 of the 20% unexplained water come from the wind limit in `main`, not from ERA5; with 240 s they are 3.8% and 15% (`discussion/timestep.py`).*
+
 Forward and backward are one linear map, and `main` has it almost right. The difference between them
 is not numerical noise. It measures how badly the water balance of the input closes. What this offers that
 the current model can't do:
