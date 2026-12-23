@@ -81,7 +81,11 @@ def test_periodic_boundary_has_no_edge(tmp_path):
         tracker.values["s_track_lower"][:] = 1
         for _ in range(3):
             tracker.update()
-        result = {k: np.roll(tracker.values[k], -shift, axis=1) for k in Tracker.outputs if tracker.values[k].ndim == 2}
+        result = {
+            k: np.roll(tracker.values[k], -shift, axis=1)
+            for k in Tracker.outputs
+            if tracker.values[k].ndim == 2
+        }
         results.append(result)
     for key in ("s_track_lower", "s_track_upper", "left_lower", "losses"):
         assert results[0][key].max() > 0
@@ -96,18 +100,26 @@ def test_too_strong_wind_is_limited():
     np.testing.assert_allclose(fy, [[0, 1, -0.5]])
 
 
-@pytest.mark.parametrize("change, expected", [(1, 0.2 * 1.5), (100, 2.5), (-100, -2.5)])
+@pytest.mark.parametrize("change, expected", [(1, 1), (100, 2.5), (-100, -2.5)])
 def test_vertical_flux(change, expected):
     """Water that appears in the lower layer came from above, up to a limit."""
     zero, area = np.zeros((3, 3)), np.ones((3, 1))
-    # The mean of the states should be 10 and 10 for the limit of 10 / (3 + 1)
+    # The mean of both layers is 10, so the limit is 10 / (kvf + 1) = 2.5
     s0 = (np.full((3, 3), 10 - change / 2), np.full((3, 3), 10.0 + change / 2))
     s1 = (np.full((3, 3), 10 + change / 2), np.full((3, 3), 10.0 - change / 2))
     still = ((zero, zero), (zero, zero))
     fz = vertical_flux(s0, s1, still, zero, zero, area, dt=1, kvf=3)
-    if abs(change) == 1:  # the total did not change, so all of it is explained
-        expected = change
     np.testing.assert_allclose(fz, expected)
+
+
+def test_vertical_flux_with_evaporation():
+    """If evaporation leaves no trace in the states, both layers share the error."""
+    zero, area, same = np.zeros((3, 3)), np.ones((3, 1)), (np.full((3, 3), 10.0),) * 2
+    fluxes = {"precip": zero, "evap": zero + 1}
+    fz = vertical_flux(
+        same, same, ((zero, zero), (zero, zero)), **fluxes, area=area, dt=1, kvf=3
+    )
+    np.testing.assert_allclose(fz, -0.5)
 
 
 def test_vertical_exchange():
@@ -123,6 +135,7 @@ def test_vertical_exchange():
         ((12, 1), (10, 3), 0, 0),  # too much in the lower layer: to the upper layer
         ((1, 7), (3, 5), 0, 0),  # and the other way around
         ((12, 5), (10, 5), 2, 0),  # doesn't fit in either: lost
+        ((10, 7), (10, 5), 2, 0),
         ((-1, 2), (0, 2), 0, 1),  # negative: gained
     ],
 )

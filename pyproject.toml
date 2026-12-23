@@ -57,6 +57,13 @@ arco = [
     "zarr",
     "gcsfs",
 ]
+bmi = [  # tools that use BMI, for the demo and some of the tests
+    "bmi-tester",
+    "grpc4bmi",
+    "landlab",
+    "xmipy",
+    # remotebmi needs connexion>=3, which can't be combined with cffconvert in `dev`
+]
 dev = [
     "black",
     "cffconvert",

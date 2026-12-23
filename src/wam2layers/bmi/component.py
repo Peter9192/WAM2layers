@@ -198,7 +198,9 @@ class Clock(NamedTuple):
     @classmethod
     def from_settings(cls, start_date, end_date, direction, calendar):
         first = start_date if direction == "forward" else end_date
-        return cls(cftime_from_iso(first, calendar), 1 if direction == "forward" else -1)
+        return cls(
+            cftime_from_iso(first, calendar), 1 if direction == "forward" else -1
+        )
 
     def date(self, time: float):
         return self.start + self.sign * timedelta(seconds=time)

@@ -69,10 +69,11 @@ class Link:
             raise ValueError(f"{label}: units differ {units}, please give a factor")
 
         self.buffer = np.empty(size, dtype=source.get_var_type(source_name))
+        self.pointer: Optional[np.ndarray] = None
         try:  # saves a copy
             self.pointer = np.ravel(source.get_value_ptr(source_name))  # still a view
         except NotImplementedError:
-            self.pointer = None
+            pass
 
     def transfer(self):
         values = self.pointer

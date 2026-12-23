@@ -29,7 +29,7 @@ def tracking(config: Config, engine: str = PYTHON_ENGINE) -> dict:
     ).total_seconds() // config.timestep
 
     domain = config.tracking_domain
-    composition = {
+    composition: dict = {
         "components": {
             "forcing": {
                 "class": "wam2layers.bmi.forcing:Forcing",

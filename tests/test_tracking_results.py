@@ -59,14 +59,18 @@ def assert_same(actual: Path, expected: Path, tolerance: float):
             if name.endswith("_bnds"):
                 continue
             atol = tolerance * float(abs(b[name]).max())
-            np.testing.assert_allclose(a[name], b[name], rtol=0, atol=atol, err_msg=name)
+            np.testing.assert_allclose(
+                a[name], b[name], rtol=0, atol=atol, err_msg=name
+            )
             compared += 1
         assert compared >= 5
 
 
 @pytest.mark.parametrize("direction", CASES)
 @pytest.mark.parametrize("rounded_area", [True, False])
-def test_same_results_as_main(direction, rounded_area, load_config, tmp_path, monkeypatch):
+def test_same_results_as_main(
+    direction, rounded_area, load_config, tmp_path, monkeypatch
+):
     if rounded_area:
         exact = tracker.get_grid_info
         monkeypatch.setattr(

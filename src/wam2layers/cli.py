@@ -141,7 +141,9 @@ def print_composition(config_file, engine):
 @cli.command("run")
 @click.pass_context
 @click.argument("composition_file", type=click.Path(exists=True))
-@click.option("--folder", default="components", help="Where to write configuration files")
+@click.option(
+    "--folder", default="components", help="Where to write configuration files"
+)
 def run_composition(ctx, composition_file, folder):
     """Run any set of BMI components.
 
@@ -316,7 +318,12 @@ def output(ctx, config_file):
 @click.argument("config_file", type=click.Path(exists=True))
 def both(ctx, config_file):
     """Visualize both input and output data for experiment."""
-    _start(ctx, config_file, "output_folder", "Starting visualizing both input and output data.")
+    _start(
+        ctx,
+        config_file,
+        "output_folder",
+        "Starting visualizing both input and output data.",
+    )
     visualization.visualize_both(config_file)
 
 

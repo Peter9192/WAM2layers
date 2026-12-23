@@ -3,6 +3,7 @@
 import logging
 import time
 from datetime import timedelta
+from typing import Literal
 
 import numpy as np
 import xarray as xr
@@ -51,7 +52,7 @@ class Output(Component):
     def get_time_step(self) -> float:
         """Return the time until the next file."""
         now = self.clock.date(self.time)
-        how = "ceil" if self.forward else "floor"
+        how: Literal["ceil", "floor"] = "ceil" if self.forward else "floor"
         due = round_cftime(now, self.experiment.output_frequency, how)
         if due == now:  # we are at an output time, so take the next one
             a_bit_later = now + self.clock.sign * timedelta(seconds=1)
