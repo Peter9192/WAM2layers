@@ -6,9 +6,10 @@ Fourteen days, the domain of notebook 1. Both readers ask once, each day in a ne
 turns in going first. Our reader says what was wrong with an answer. If both have an answer, the
 values are compared.
 
-Results, 23 December 2026. From 2010-02-01: xarray failed for 1 of 14 days, 28 of 112 single requests
-of ours were cut off, and all 82 variables that both had were equal. From 2021-07-01, with an earlier
-version of this script (xarray always first, values not compared): 2 of 14 days, and 44 of 112.
+Results, 23 December 2026. From 2010-02-01: xarray failed for 1 of 14 days, 28 of 112 single
+requests of ours were cut off, and all 82 variables that both had were equal. From 2021-07-01,
+with an earlier version of this script (xarray always first, values not compared):
+2 of 14 days, and 44 of 112.
 """
 
 import subprocess
