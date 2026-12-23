@@ -157,3 +157,10 @@ cython_debug/
 
 # WSL
 .identifier
+
+# Results of tests and notebooks
+/output/
+my_flood*/
+runs_*/
+layers*/
+.claude/
