@@ -376,7 +376,7 @@ class Answer:
         Returns the changed runs, and the one to compare them with.
         """
         usual = self.keys[i] | dict(layers=self.assume["layers"].value)
-        ends = [dict([(name, end)]) for end in self.assume[name].ends if end != usual[name]]
+        ends = [{name: end} for end in self.assume[name].ends if end != usual[name]]
         if name == "noise":
             ends = [end | dict(seed=n) for end in ends for n in range(1, DRAWS + 1)]
         return [self._runner(usual | end) for end in ends], self._runner(usual)
@@ -558,8 +558,12 @@ WORDS = dict(
 
 
 def ends_in_words(assumed):
-    a, b = ("complete" if x == 1e6 else x for x in assumed.between)
-    return f"{a} to {b}"
+    def words(end):
+        if isinstance(end, tuple):  # borders between layers
+            return len(end) + 1
+        return "complete" if end == 1e6 else end
+
+    return f"{words(assumed.between[0])} to {words(assumed.between[1])}"
 
 
 def part_found(run):

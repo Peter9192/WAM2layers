@@ -1,24 +1,69 @@
-"""How often does the range contain the truth? Storms with random winds, water and mixing."""
-import sys, numpy as np, wam2layers as wam
+"""Is the margin for the smearing by the grid large enough? Tested on made-up storms.
+
+    python scripts/doubt_storms.py [seed] [number of storms]        # 60 storms: 2 min
+
+Each storm has its own winds (they turn and grow with height), water, rain and mixing. The
+truth is calculated without a grid. The range covers mixing 0 to 10, plus a number of times
+the change with half cells. How often does it contain the truth?
+"""
+
+import sys
+
+import numpy as np
+
 from wam2layers.wings import doubt
-rng=np.random.default_rng(int(sys.argv[1])); n=int(sys.argv[2]); rows=[]
-fix=lambda v,b:doubt.Assume(v,b,"test")
-A=doubt.Assumptions(mixing=fix(3,(0,10)),layers=fix(2,(2,2)),longest_step=fix(600,(600,600)),unexplained=fix("net",("net","net")),cells=fix(1,(1,2)))
-for k in range(n):
-    a,b=rng.uniform(-6,6,2),rng.uniform(-6,6,2); low=(rng.uniform(3,9),a[0]); high=(rng.uniform(6,18),b[0])
-    m=rng.uniform(0,10); W=(rng.uniform(8,25),rng.uniform(5,15)); P=rng.uniform(5,40)/86400
-    x=rng.uniform(4,10); y=rng.uniform(-3,1); w=rng.uniform(1.5,5)
-    s=doubt.storm(m,low,high,W,P,box=(x,y,x+w,y+w))
-    if s.truth<.005: continue
-    ans=doubt.ask(s.forcing,rain=s.rain,assume=A)
-    q=lambda r:float((r.found*r.area*s.box).sum()/wam.budget(r).tagged)
-    v=[q(r) for r in ans.runs]; out=[]
-    i,j=int(np.argmin(v)),int(np.argmax(v))
-    d=lambda i:q(ans._added(i,"cells")[0][0])-v[i]
-    dl,dh,dc=d(i),d(j),d(0)
-    for M in (0,1,2,3,4):
-        lo=min(v[i],v[i]+M*dl,v[0]+M*dc,v[j]+M*dh); hi=max(v[j],v[j]+M*dh,v[0]+M*dc,v[i]+M*dl)
-        out.append((lo<=s.truth<=hi,hi-lo))
-    rows.append(out)
-R=np.array(rows,float)
-for k,M in enumerate((0,1,2,3,4)): print(f"margin {M}: contains the truth in {R[:,k,0].mean():.0%} of {len(R)} storms; mean width {R[:,k,1].mean():.4f}")
+
+MARGINS = 0, 1, 2, 3, 4
+
+
+def fixed(value):
+    return doubt.Assume(value, (value, value), "not what we test here")
+
+
+ASSUMED = doubt.Assumptions(
+    mixing=doubt.Assume(3, (0, 10), "the storms have a mixing in between"),
+    layers=fixed(2),
+    longest_step=fixed(600),
+    unexplained=fixed("net"),
+    cells=doubt.Assume(1, (1, 2), "what we test here"),
+)
+
+
+def random_storm(random):
+    west, south, size = (
+        random.uniform(4, 10),
+        random.uniform(-3, 1),
+        random.uniform(1.5, 5),
+    )
+    return doubt.storm(
+        mixing=random.uniform(0, 10),
+        low=(random.uniform(3, 9), random.uniform(-6, 6)),
+        high=(random.uniform(6, 18), random.uniform(-6, 6)),
+        water=(random.uniform(8, 25), random.uniform(5, 15)),
+        rain=random.uniform(5, 40) / 86400,
+        box=(west, south, west + size, south + size),
+    )
+
+
+def main(seed=1, number=20):
+    random, found = np.random.default_rng(seed), []
+    for _ in range(number):
+        storm = random_storm(random)
+        if storm.truth < 0.005:  # the wind misses the box
+            continue
+        answer = doubt.ask(storm.forcing, rain=storm.rain, assume=ASSUMED)
+        ranges = []
+        for margin in MARGINS:
+            doubt.MARGIN = margin
+            ranges.append(answer.share(storm.box))
+        found.append([(a.low <= storm.truth <= a.high, a.high - a.low) for a in ranges])
+    for margin, result in zip(MARGINS, np.array(found, float).swapaxes(0, 1)):
+        contains, width = result.mean(0)
+        print(
+            f"margin {margin}: contains the truth in {contains:.0%} of {len(found)} storms, "
+            f"mean width {width:.4f}"
+        )
+
+
+if __name__ == "__main__":
+    main(*(int(x) for x in sys.argv[1:]))

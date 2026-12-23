@@ -21,13 +21,17 @@ def assume(**changes):
         unexplained=("net", ("net", "net")),
         cells=(1, (1, 2)),
     )
-    return doubt.Assumptions(**{n: doubt.Assume(*a, WHY) for n, a in (usual | changes).items()})
+    return doubt.Assumptions(
+        **{n: doubt.Assume(*a, WHY) for n, a in (usual | changes).items()}
+    )
 
 
 @pytest.fixture(scope="module")
 def rhine():
     forcing = wam.open_forcing(DATA / "verify_output/preprocessed_data/2022-08-31*.nc")
-    rain = wam.region(DATA / "region_rhine.nc", forcing) * wam.during(forcing, "2022-08-31T12")
+    rain = wam.region(DATA / "region_rhine.nc", forcing) * wam.during(
+        forcing, "2022-08-31T12"
+    )
     return forcing, rain
 
 
@@ -43,7 +47,9 @@ TURN = dict(low=(5, 3), high=(12, -6), box=(9, -3, 13, 0))
 @pytest.mark.parametrize("winds", [SHEAR, TURN], ids=["shear", "turn"])
 def test_model_approaches_the_truth_with_finer_cells(winds):
     storm = doubt.storm(mixing=6, **winds)
-    runs = [doubt.run(storm.forcing, rain=storm.rain, mixing=6, cells=k) for k in (1, 2, 4)]
+    runs = [
+        doubt.run(storm.forcing, rain=storm.rain, mixing=6, cells=k) for k in (1, 2, 4)
+    ]
     errors = [abs(in_box(run, storm) - storm.truth) for run in runs]
     assert errors[0] > 1.5 * errors[1] > 2 * errors[2]
     assert errors[2] < 0.1 * storm.truth
@@ -91,16 +97,23 @@ def test_each_small_cell_gets_its_part_of_what_the_large_one_gains(rhine):
         _, east, south = f._at(3)
         gains.append(-np.diff(east) - np.diff(south, axis=1))
     small, large = gains
-    np.testing.assert_allclose(small.reshape(2, 41, 2, 41, 2).sum((2, 4)), large, rtol=1e-6)
+    np.testing.assert_allclose(
+        small.reshape(2, 41, 2, 41, 2).sum((2, 4)), large, rtol=1e-6
+    )
     per_area = small / flow.area
-    np.testing.assert_allclose(per_area[:, ::2, ::2], per_area[:, 1::2, 1::2], rtol=1e-6)
+    np.testing.assert_allclose(
+        per_area[:, ::2, ::2], per_area[:, 1::2, 1::2], rtol=1e-6
+    )
 
 
 def test_noise_has_the_size_of_what_the_data_do_not_explain(rhine):
     clean, noisy = doubt.Doubted(rhine[0]), doubt.Doubted(rhine[0], noise=1)
 
     def size(flow):
-        rest = [sum(s.appeared - s.vanished for s in flow.moves(i)).sum(0) for i in range(23)]
+        rest = [
+            sum(s.appeared - s.vanished for s in flow.moves(i)).sum(0)
+            for i in range(23)
+        ]
         return np.sqrt(np.mean(np.square(rest)))
 
     # Its own errors, and the same again for the water and the winds: sqrt(3) times as much
@@ -111,7 +124,9 @@ def test_winds_for_give_the_gain():
     gain = np.random.default_rng(1).normal(size=(7, 9))
     east, south = doubt.winds_for(gain)
     east, south = np.pad(east, [(0, 0), (1, 1)]), np.pad(south, [(1, 1), (0, 0)])
-    np.testing.assert_allclose(-np.diff(east) - np.diff(south, axis=0), gain - gain.mean())
+    np.testing.assert_allclose(
+        -np.diff(east) - np.diff(south, axis=0), gain - gain.mean()
+    )
 
 
 def test_spread_hides_missing_evaporation():
@@ -119,7 +134,8 @@ def test_spread_hides_missing_evaporation():
     r = 10 / 86400
     forcing = wam.made_up(48, water=20.0, rain=r, evaporation=r / 2)
     kg = {
-        rule: wam.budget(doubt.run(forcing, rain=1.0, unexplained=rule)) for rule in ("net", "spread")
+        rule: wam.budget(doubt.run(forcing, rain=1.0, unexplained=rule))
+        for rule in ("net", "spread")
     }
     assert float(kg["net"].unexplained / kg["net"].tagged) > 0.15
     assert abs(float(kg["spread"].unexplained)) < 1e-6 * float(kg["spread"].tagged)
@@ -175,3 +191,22 @@ def test_important_cells():
     kg = np.array([[5.0, 1.0], [3.0, 1.0]])
     assert doubt.important(kg, 0.8).tolist() == [[True, False], [True, False]]
     assert xr.DataArray(doubt.important(kg, 1.0)).all()
+
+
+def test_noise_and_steps_widen_the_range(rhine):
+    forcing, rain = rhine
+    question = dict(rain=rain)
+    plain = doubt.ask(forcing, **question, assume=assume()).found
+    for extra in (dict(noise=(0, (0, 1))), dict(longest_step=(600, (300, 1800)))):
+        wider = doubt.ask(forcing, **question, assume=assume(**extra)).found
+        assert wider.low < plain.low - 1e-6 and wider.high > plain.high + 1e-6
+
+
+def test_causes_are_what_one_change_does(rhine):
+    forcing, rain = rhine
+    answer = doubt.ask(forcing, rain=rain, assume=assume(mixing=(0, (0, 10))))
+    a, b, fine = (doubt.run(forcing, rain=rain, **x) for x in (
+        dict(mixing=0), dict(mixing=10), dict(mixing=0, cells=2)))  # fmt: skip
+    causes = {c.name: c.moved for c in answer.causes}
+    assert causes["mixing"] == pytest.approx(wam.misplaced(a, b))
+    assert causes["cells"] == pytest.approx(2 * wam.misplaced(a, fine))
