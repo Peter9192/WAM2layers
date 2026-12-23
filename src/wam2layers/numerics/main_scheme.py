@@ -119,6 +119,7 @@ def track_main(
     clip=True,
     rain_by_interval=False,
     main_geometry=True,
+    m0=None,
 ):
     """Track like main. Returns a dict of accumulated fields [kg m-2] and the last state.
 
@@ -132,7 +133,7 @@ def track_main(
     limit_dt = dt if wind_limit is True else float(wind_limit)
     cell_area = area[None, :, None]
     lengths = _center_lengths(case)
-    m = np.zeros(case.s.shape[1:])
+    m = np.zeros(case.s.shape[1:]) if m0 is None else np.array(m0, dtype=float)
     out = np.zeros((len(OUT),) + m.shape[1:])
     for t0, t1 in case.steps(dt):
         s0, s1 = case.at("s", t0), case.at("s", t1)
