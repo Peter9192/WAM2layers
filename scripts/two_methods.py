@@ -244,10 +244,8 @@ def draw(runs, file):
         label="mm that evaporated here and\nrained on the Eifel",
         shrink=0.8,
     )
-    share = {
-        n: r.found / float(wam.budget(r).found) * float((r.area).mean()) * 1e4
-        for n, r in runs.items()
-    }
+    kg = {n: r.found * r.area for n, r in runs.items()}
+    share = {n: a / float(a.sum()) * 1e4 for n, a in kg.items()}
     pairs = [
         ("cells 2 3", "Smearing: cells minus parcels"),
         ("parcels 8 air", "Physics: eight layers with air minus two layers"),
@@ -267,7 +265,7 @@ def draw(runs, file):
     figure.colorbar(
         image,
         ax=axes[1, :2],
-        label="more or less of the found water (1/10 000)",
+        label="part of the found water, per cell (1 = 0.01%)",
         shrink=0.8,
     )
     names = ["found", "edge", "in_air", "unexplained"]
