@@ -1,0 +1,26 @@
+name: Something is wrong
+description: An error, or an answer that can't be right
+body:
+  - type: textarea
+    attributes:
+      label: What did you do, and what happened?
+      description: The shortest script that shows it, and the whole error message
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Is your installation right?
+      description: |
+        Paste what this prints. If a check doesn't pass, that is probably the cause.
+        ```
+        python -c "import wam2layers as wam; print(wam.__version__, *wam.exam(), sep='\n')"
+        ```
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: For a strange answer, what does the output say about itself?
+      description: Paste what `print(output.attrs)` and `print(wam.budget(output))` give
+      render: text
