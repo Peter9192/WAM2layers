@@ -78,7 +78,7 @@ Each row changes one thing on Eiffel. Changes are in percentage points of the ra
 | **two layers** instead of 8 | 17–30% | +4 to +12 | raw ERA5 in 8 layers, 4 kinds of mixing | more layers: 10 times the computing time |
 | what doesn't close: untagged instead of like its surroundings | 4.2% | −3.5 | better scheme | report it as a separate term: small |
 | numerical diffusion (donor cell) | 4.6% | −0.7 | order 1 against 3 | third order: about 30 lines |
-| wind limit at 480 s | 2.3% | +0.8 | main at 60 s, with and without | **time step of 240 s: twice the steps** |
+| wind limit at 480 s | 2.3% | +0.8 | main at 60 s, with and without | time step of 240 s: twice the steps |
 | wind limit at 1200 s | 27% (all errors together) | +8 | main against better scheme | substeps, or an error instead of a warning |
 | input every 6 h, or every 3 h | 5.3, 2.6% | −0.4, +0.1 | hourly input thinned out | use hourly data |
 | input on 1°, or 0.5° | 5.4, 2.4% | +0.2, 0 | input averaged | none |
@@ -91,15 +91,15 @@ Each row changes one thing on Eiffel. Changes are in percentage points of the ra
 
 ![Error budget](docs/right_answer/eiffel_budget.png)
 
-- **Errors compensate.** The first four numerical errors of `main` change "from land" by up to 0.8 points each, but together only by −0.4. The sum of the separate effects is also −0.4, so they add up well. `main` looks better than it is: with only the vertical flux corrected, "from land" moves away from the converged answer.
-- **Clipping** does nothing here because at most 1% of the water in a cell is tagged. With a tagged region that covers most of the domain, it removes 0.7% of the tagged water.
+- **Errors compensate.** Numerical diffusion, the wind limit and the vertical flux change "from land" by 0.6 to 0.8 points each, but all numerical errors together only by −0.4. The sum of the separate effects is also −0.4, so they add up well. But `main` is partly right by luck: if we only shorten the time step to 240 s, the map gets better (5.0% misplaced), while "from land" gets worse (29.3, against 30.5 for the converged answer).
+- **Clipping** does nothing here, but it is close: the tagged fraction gets up to 0.98. With a tagged region that covers most of the domain and two weeks of rain, it removes 0.7% of the tagged water.
 - **More than half of the rain (54%) leaves the domain**, so its source is unknown. For the land fraction, that matters more than any numerical error.
 
 ### Water balance
 
 The input doesn't close: the residual is 13.5 mm/day (rms) per cell and hour, against 8.1 for rain and 3.0 for evaporation. Most of it cancels: 4.5 per day, 1.9 per day and 2°, 0.7 per day and 10°, and 0.15 on average over the domain. It is 3–4 times larger **from 9 to 10 and from 21 to 22 UTC**. That fits the start of a new 12-hour assimilation window in ERA5, when the analysis jumps; we did not verify this in other ways.
 
-The vertical flux hides the part that differs between the layers: on those two hours it is 40% larger, and because mixing is `kvf` times this flux, noise in the input becomes mixing. It can't hide what doesn't close in the column. There we have to choose what water that is, and `main` chooses differently forward and backward: **its two directions are not each other's mirror image**. Between two regions in the Rhine case they differ 3%. With the same choice they agree within 0.3%, on a fine grid.
+The vertical flux hides the part that differs between the layers: on those two hours it is 40% larger, and because mixing is `kvf` times this flux, noise in the input becomes mixing. It can't hide what doesn't close in the column. There we have to choose what water that is, and `main` chooses differently forward and backward: **its two directions are not each other's mirror image**. Between two regions in the Rhine case they differ 3% (with the vertical flux corrected). With the same choice they agree within 0.3%, on a fine grid.
 
 ### Do the tests notice mistakes?
 
@@ -121,7 +121,7 @@ So at equal cost, the better scheme is about nine times more accurate than `main
 
 ## Size and dependencies
 
-`numerics` has about 1900 lines, of which `scheme.py` about 430 and `parcels.py` 260; tests 700. The tracking code of `main` has 950. Added: `numba`. Removed: nothing.
+`numerics` has about 1800 lines, of which `scheme.py` 400 and `parcels.py` 260; tests 700. The tracking code of `main` has 950. Added: `numba`. Removed: nothing.
 
 ## What got easier
 
@@ -142,7 +142,7 @@ So at equal cost, the better scheme is about nine times more accurate than `main
 
 ## Answer to my question
 
-For a study like Eiffel, **the numerics of `main` are not the largest problem, unless the time step is too long**. They put about 5% of the source in the wrong place and change the land fraction by less than half a point, partly by luck. The vertical is the largest: `kvf` and the number of layers move 10–30% of the source, and the land fraction between 29% and 43%. All eight-layer runs give more rain from land and closer to the source than two layers with `kvf` = 3; two layers with `kvf` 0 to 1 come closer to them.
+For a study like Eiffel, **the numerics of `main` are not the largest problem, unless the time step is too long**. They put about 5% of the source in the wrong place and change the land fraction by less than half a point, partly by luck. The vertical is the largest: `kvf` and the number of layers move 9–30% of the source, and the land fraction between 29% and 43%. All eight-layer runs give more rain from land and closer to the source than two layers with `kvf` = 3; two layers with `kvf` 0 to 1 come closer to them.
 
 How sure are we?
 - *Very sure*: the numbers for the numerics. Two independent codes, exact solutions, refinement.
@@ -151,8 +151,8 @@ How sure are we?
 
 ## What I'd take to WAM2layers
 
-1. **Stop, or do substeps, when the wind limit acts on many cells**, and advise 240 s for 0.25°. The documentation now warns that short steps give more diffusion; in this case 240 s is slightly better than 480 s. *Hours.*
-2. **Correct E and P in the vertical flux.** Without it the model doesn't converge. *One line, new reference data.*
+1. **Do substeps, or stop, when the wind limit acts on many cells.** Now a step of 1200 s gives a wrong answer with only a warning. *Hours.*
+2. **Correct E and P in the vertical flux, and advise 240 s for 0.25°**, together: they change the land fraction in opposite directions. *One line and some documentation, new reference data.*
 3. **Advise a range of `kvf`**, and report the part that leaves the domain. *Documentation.*
 4. **The tests with exact answers**, and the two for mistakes that nothing notices now. *A day; no dependency on the rest.*
 5. **Third-order transport.** *Days: about 30 lines in numpy style, for the largest numerical error.*

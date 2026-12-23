@@ -81,3 +81,5 @@ Written before the first comparison on Eiffel. Parcels and the better scheme sol
 - The patterns differ by the numerical diffusion that is left in the third-order scheme and by sampling noise. The donor cell scheme differs about 4.5% from the third-order one; the third-order scheme should be at least three times closer to the parcels than donor cell is.
 - If we divide the grid cells, the third-order scheme and the donor cell scheme should both come closer to the parcels, the last one at first order.
 - If this isn't the case, one of the two is wrong, or section 5 is.
+
+**Result:** as expected, except that the comparison was made with other names for the choices about the residual (see `REPORT.md`). Source found and rain from land differ 0.05 and 0.08 percentage point; the third-order scheme is 0.9% from the parcels, of which 0.5% is sampling noise, and donor cell 5.0%.
