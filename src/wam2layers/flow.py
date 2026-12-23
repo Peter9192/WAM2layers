@@ -11,11 +11,10 @@ import xarray as xr
 
 from . import moves as numpy_engine
 from .forcing import check, intervals
-from .moves import make_moves
+from .moves import make_moves, ratio
 
 # One earth for winds and areas. (Version 3 had 0.1% less for the winds.)
 RADIUS = 6.371e6  # m
-METRES = np.deg2rad(1) * RADIUS  # per degree of latitude
 MOST_PARTS = 16  # an interval is split in at most this many times more steps
 
 # A checksum of the files that decide the numbers: other results have another one
@@ -65,7 +64,7 @@ class Flow:
         self.wraps = bool(abs(len(lon) * dlon - 360) < dlon / 2)
         self.area = -np.diff(np.sin(sides))[:, None] * RADIUS**2 * np.deg2rad(dlon)
         self._east_side = -np.diff(sides)[:, None] * RADIUS  # m, for each row
-        self._south_side = dlon * METRES * np.cos(sides)[:, None]  # north sides, and last
+        self._south_side = np.deg2rad(dlon) * RADIUS * np.cos(sides)[:, None]  # north, last south
 
     def _at(self, i):
         """Water in kg, and kg/s through the sides to the east and south, at time i.
@@ -180,8 +179,7 @@ class Flow:
         air = np.array(np.broadcast_to(air, (*air.shape[:-1], many))) * area
         state = air
         if back:
-            water = self._at(n)[0][..., None]
-            state = np.divide(air, water, out=np.zeros_like(air), where=water > 0)
+            state = ratio(air, self._at(n)[0][..., None])
         period, labels = periods(time, every)
         shape = (len(labels), *tag.shape[1:-1], many)
         books = {name: np.zeros(shape) for name in PLACES if name != "in_air"}

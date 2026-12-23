@@ -366,12 +366,8 @@ def both_ways(wam):
             close(x.before - out + into, x.after)
         source, sink = np.zeros((2, 6, 8, 1))
         source[:3], sink[:, 4:] = 1, 1
-        kg, chance, there, total = (
-            np.zeros((n, 6, 8, 1)),
-            np.zeros((n, 6, 8, 1)),
-            0,
-            defaultdict(float),
-        )
+        kg, chance = np.zeros((2, n, 6, 8, 1))
+        there, total = 0, defaultdict(float)
         for x in steps:
             kg, books = step(wam.moves.forward, x, kg, source)
             there += (books["found"] * sink).sum()
