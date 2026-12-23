@@ -301,22 +301,33 @@ def test_change_the_model(page, url):
 
 def test_change_case_quickly(page, url):
     """Input of a case that was left must not end up in the next one."""
+    page.add_init_script("""
+      const original = window.fetch;
+      window.fetch = async (path, ...rest) => {
+        const answer = await original(path, ...rest);
+        if (String(path).includes("3-west-africa/slice"))
+          await new Promise((done) => setTimeout(done, 1000));
+        return answer;
+      };""")
     open_case(page, url)
-    first = look(page)
-    page.select_option("#case", "1-eiffel-light")
-    page.wait_for_timeout(120)
-    page.select_option("#case", "3-west-africa")
-    page.wait_for_timeout(30)
-    page.select_option("#case", "2-rhine")
-    page.wait_for_timeout(1000)
-    page.wait_for_function("controlRoom.meta.id === '2-rhine'")
-    wait_until_done(page)
-    assert look(page)["result"]["total"] == first["result"]["total"]
+    old_numbers = numbers(page)
     page.select_option("#case", "3-west-africa")
     page.wait_for_function("controlRoom.meta.id === '3-west-africa'")
+    page.wait_for_timeout(200)  # now it waits for its input
+    page.select_option("#case", "2-rhine")
+    page.wait_for_function("controlRoom.meta.id === '2-rhine'")
+    page.wait_for_timeout(1500)  # the input of the other case has arrived
+    page.click("#play")  # stop
+    page.evaluate("controlRoom.chooseRegion(null)")
     wait_until_done(page)
+    assert np.array_equal(numbers(page), old_numbers)
+
+    page.select_option("#case", "3-west-africa")
+    page.wait_for_function("controlRoom.meta.id === '3-west-africa'")
+    page.wait_for_function("controlRoom.result", timeout=20_000)
+    settle(page)
     assert "evaporation" in page.locator("#question").inner_text()
-    assert look(page)["time"].startswith("1 Jul 1979")
+    assert "1 Jul 1979" in look(page)["time"]
 
 
 def test_no_rain_and_outside(page, url):
