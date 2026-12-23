@@ -277,6 +277,9 @@ def strong_wind(wam):
     water, none = np.full((1, 3, 5), 8.0), np.zeros((3, 5))
     winds = np.full((1, 3, 6), 24.0), np.zeros((1, 4, 5))
     close(wam.make_moves(water, water, *winds, none, none).held_back, 2 / 3)
+    # Only the middle cell is short of water, and all have room: 16 of 6 * 24 kg is held.
+    water[..., [0, 1, 3, 4]] = 80
+    close(wam.make_moves(water, 30 * water, *winds, none, none).held_back, 1 / 9)
     weather = wam.made_up(1, east=16 * 3 * METRES / 3600)  # also in 16 short steps
     close(wam.track(weather, rain=0, longest_step=3600).held_back, 2 / 3, 1e-4)
 

@@ -37,9 +37,15 @@ HABITS = {
     "rain by the mean water": [
         ("moves", "held = np.minimum(before, after)", "held = (before + after) / 2"),
     ],
+    "rest of a column by the water at the end": [
+        ("moves", "need -= mean * ratio(need.sum(0), mean.sum(0))", "need -= after * ratio(need.sum(0), after.sum(0))"),
+    ],
     "smaller earth for the winds": [
         ("flow", "/ 2 * self._east_side", "/ 2 * self._east_side * 0.99905"),
         ("flow", "/ 2 * self._south_side", "/ 2 * self._south_side * 0.99905"),
+    ],
+    "wind limit of version 3 (compare with main)": [
+        ("flow", "        if self.wraps:\n", "        wind = abs(east) * self._east_side + abs(north) * self._south_side[1:]\n        limit = np.minimum(1, water * self.area / 2 / np.maximum(480 * wind, 1e-9))\n        east, north = east * limit, north * limit\n        if self.wraps:\n"),
     ],
 }  # fmt: skip
 
@@ -62,10 +68,10 @@ def main(case, *others):
     )
     olds = {f.split("=")[0]: old(f.split("=")[1]) for f in others}
 
-    def run(name, habits):
+    def run(name, habits, longest_step=480):
         lines = [exam.Mistake("", *line) for habit in habits for line in HABITS[habit]]
         start = time.perf_counter()
-        output = exam.copy(*lines).track(forcing, rain=rain, longest_step=480)
+        output = exam.copy(*lines).track(forcing, rain=rain, longest_step=longest_step)
         seconds = time.perf_counter() - start
         kg, found = wam.budget(output), (output.found * output.area).values
         parts = {
@@ -92,6 +98,8 @@ def main(case, *others):
     done = []
     run("as it is", done)
     for habit in HABITS:
+        if habit.startswith("wind limit"):
+            run("(the same with steps of at most 240 s)", done, 240)
         done.append(habit)
         run("+ " + habit, done)
 
