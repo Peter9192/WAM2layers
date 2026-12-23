@@ -90,13 +90,13 @@ code { font-size: .9em; }
 
 <section id="flood" hidden>
   <h1>Where did this rain come from?</h1>
-  <p>In July 2021, extreme rain fell on the Eiffel, and rivers flooded. Here we take the rain of 13 and 14 July and let time run
+  <p>In July 2021, extreme rain fell on the Eifel, and rivers flooded. Here we take the rain of 13 and 14 July and let time run
   backward. The rain goes back up into the air, and the wind blows it back to where it came from. Watch the date.</p>
   <div class="card">
     <canvas class="view" role="img" aria-label="Map of the tagged water in the air, over the Atlantic and Europe"></canvas>
     <div class="bar"><button class="go play">Play</button><span class="when"></span><input type="range" min="0" value="0" aria-label="Time, going back"></div>
     <div class="scales">
-      <div><div class="scale" data-ramp="blue"></div><div class="ends"><span>0</span><span>rain that is still in the air</span><span class="most-air"></span></div></div>
+      <div class="small"><i class="dot" style="background:var(--blue)"></i>Rain on its way back through the air. Each dot is the same amount of water.</div>
       <div><div class="scale" data-ramp="orange"></div><div class="ends"><span>0</span><span>evaporated here</span><span class="most-found"></span></div></div>
     </div>
     <div class="stack"></div><div class="legend"></div>
@@ -179,15 +179,15 @@ code { font-size: .9em; }
   <p class="key">When the data lose water without saying why, we leave its colour behind on the rest. That is right if the loss is an error
   that comes back later, and wrong if the water really left.</p>
   <p>We can't see which of the two it is. We chose this rule because the hourly errors of ERA5 mostly cancel. With the other rule,
-  <b>72%</b> of the rain of the Eiffel ends up as "unexplained", and with ours <b>16%</b>. That is not proof. It is why the page shows the unexplained
+  <b>72%</b> of the rain of the Eifel flood ends up as "unexplained", and with ours <b>16%</b>. That is not proof. It is why the page shows the unexplained
   part in gray, everywhere, instead of hiding it.</p>
 </section>
 
 <section id="both" hidden>
   <h2>Why the old model found more, looking back</h2>
   <p>You can ask the same question from both ends. How much of the evaporation <i>here</i> falls as rain <i>there</i>? And how
-  much of the rain <i>there</i> evaporated <i>here</i>? The answers should be equal. Version 3 found more looking back: 5 to 9% more for all pairs of places around the Eiffel
-  flood, and 12 to 23% more over 2000 to 4000 km. The reason fits in one box:</p>
+  much of the rain <i>there</i> evaporated <i>here</i>? The answers should be equal. A copy of version 3 found more looking back: 5 to 9% more for all pairs of places in the
+  weather of the Eifel flood, and 12 to 23% more over 2000 to 4000 km. The reason fits in one box:</p>
   <div class="card">
     <table><tbody>
       <tr><td>Start</td><td>The box holds 9 kg.</td></tr>
@@ -199,7 +199,7 @@ code { font-size: .9em; }
     <table class="answers"><tbody></tbody></table>
   </div>
   <p>Looking forward, the water that appeared has no colour, so it thins the mix. Version 3, looking back, treated it as if it had been there all along.
-  Then the evaporation gets the credit for it. The farther the water travels, the more often this happens. In the new model, the
+  Then the evaporation gets the credit for it. The farther the water travels, the more often this happens. (A too strict limit on the wind made it worse.) In the new model, the
   water that appeared gets an address of its own, and both directions agree.</p>
 </section>
 
@@ -209,6 +209,7 @@ code { font-size: .9em; }
     <li><b>That it is right.</b> All bookkeeping here adds up, but wrong winds also add up. Only a weather model with coloured water in it could test that.</li>
     <li>Inside a box, everything is mixed at once. Real drops know better.</li>
     <li>The place of a drop <i>within</i> its box is decoration. So is its smooth movement: the model only knows boxes and steps.</li>
+    <li>The blue dots of the flood aren't drops that you can follow. They only show how much is where, at that moment.</li>
   </ul>
   <p class="small">The page itself calculates no weather and no transport. It draws numbers that Python worked out, rounded, and adds them up.
   Weather: contains modified Copernicus Climate Change Service information (ERA5), 2021 and 2022. Coastlines: Natural Earth. Made with WAM2layers.</p>
@@ -326,15 +327,22 @@ const onRedraw = f => { redraws.push(f); f(); };
 async function flood(root, d) {
   root.hidden = false;
   const grid = new Grid(d, D.coast.atlantic), [air, found] = [await unpack(d.air), await unpack(d.found)], n = grid.M * grid.N;
-  const top = p => p.x.reduce((a, b) => Math.max(a, b), 0) * p.unit, mostAir = top(air) ** 2 * .6, mostFound = top(found) ** 2 * .6;
-  root.querySelector(".most-air").textContent = "≥ " + mostAir.toFixed(0) + " kg/m²"; root.querySelector(".most-found").textContent = "≥ " + mostFound.toFixed(1) + " kg/m²";
+  const top = p => p.x.reduce((a, b) => Math.max(a, b), 0) * p.unit, DOT = 2, mostFound = top(found) ** 2 * .6;
+  const wide = grid.lat.map(x => Math.cos(x * Math.PI / 180)); // boxes in the north are smaller
+  const dice = (i, j, s) => { const v = Math.sin(i * 12.9898 + j * 78.233 + s * 37.719) * 43758.5; return v - Math.floor(v); };
+  root.querySelector(".most-found").textContent = "≥ " + mostFound.toFixed(1) + " kg/m²";
   const canvas = root.querySelector(".view");
   function show(at) {
-    const k = Math.floor(at), blue = ramp("blue"), orange = ramp("orange"), c = grid.start(canvas);
-    grid.cells(c, i => {
-      const a = (air.x[k * n + i] * air.unit) ** 2 / mostAir, f = (found.x[k * n + i] * found.unit) ** 2 / mostFound;
-      const under = orange(f), t = Math.min(1, Math.sqrt(a) * 1.6); return between(under, blue(a), a > 0 ? t : 0);
-    });
+    const k = Math.floor(at), orange = ramp("orange"), c = grid.start(canvas);
+    grid.cells(c, i => orange((found.x[k * n + i] * found.unit) ** 2 / mostFound));
+    // Rain in the air as dots, so that both can be read. A box with x dots' worth of water shows about x dots
+    const size = canvas.clientWidth < 500 ? 1.1 : 1.8; c.fillStyle = css("blue");
+    for (let i = 0; i < n; i++) {
+      let dots = (air.x[k * n + i] * air.unit) ** 2 * wide[i / grid.N | 0] / DOT;
+      for (let j = 0; dots > 0 && j < 12; j++, dots--) {
+        if (dice(i, j, 1) < dots) c.fillRect(i % grid.N + dice(i, j, 2) - size * c.px / 2, (i / grid.N | 0) + dice(i, j, 3) - size * c.py / 2, size * c.px, size * c.py);
+      }
+    }
     grid.lines(c); root.querySelector(".when").textContent = day(d.times[k]); stack(root, d.sums, k);
   }
   const p = player(root, d.times.length - 1, calm ? 2 : 7, show);
@@ -389,15 +397,27 @@ async function film(root, d) {
     const t = b < 0 ? 0 : at - k, xy = c => [c % n % grid.N, c % n / grid.N | 0], [x0, y0] = xy(a), [x1, y1] = b < 0 ? [x0, y0] : xy(b);
     return { layer: (t < .5 || b < 0 ? a : b) / n | 0, cell: a % n, x: x0 + (x1 - x0) * t + spot(i, 12.9898), y: y0 + (y1 - y0) * t + spot(i, 78.233), weight: drops.weight.x[k * count + i] * drops.weight.unit, last: b < 0 };
   }
+  function drawPath(contexts, i, at) { // thick in the layer where it was, thin in the other one
+    for (let l = 0; l < L; l++) {
+      for (const thick of [false, true]) {
+        const c = contexts[l]; c.beginPath(); let last = null;
+        for (let k = 0; k <= Math.min(F, at + 1); k++) {
+          const q = where(i, Math.min(k, at)); if (!q) continue;
+          if (last && (last.layer == l) == thick) { c.moveTo(last.x, last.y); c.lineTo(q.x, q.y); } last = q;
+        }
+        grid.stroke(c, css("red"), thick ? 3 : 1);
+      }
+    }
+    const count = d.drops.path.shape[1], k = Array.from({ length: F + 1 }, (_, k) => k).findLast(k => drops.path.x[k * count + i] >= 0);
+    if (drops.end[i] == "found" && at >= k) { const q = where(i, k), c = contexts[2]; c.beginPath(); c.ellipse(q.x, q.y, 6 * c.px, 6 * c.py, 0, 0, 7); c.fillStyle = css("red"); c.fill(); grid.stroke(c, css("surface"), 1.5); }
+  }
   function drawDrops(contexts, at) {
     const count = d.drops.path.shape[1], ink = css("ink"), paper = css("surface");
     for (let i = 0; i < count; i++) {
       if (one >= 0 && i != one) continue;
+      if (one >= 0) drawPath(contexts, i, at);
       const w = where(i, at); if (!w) continue;
       const c = contexts[w.layer], r = (one >= 0 ? 5 : c.canvas.clientWidth < 220 ? 1.5 : 2.2) * Math.sqrt(w.weight);
-      if (one >= 0) { // its path so far
-        for (let l = 0; l < L; l++) { contexts[l].beginPath(); let pen = false; for (let k = 0; k <= at; k++) { const q = where(i, k); if (!q) { pen = false; continue; } pen && q.layer == l ? contexts[l].lineTo(q.x, q.y) : contexts[l].moveTo(q.x, q.y); pen = true; } grid.stroke(contexts[l], css("red"), 2); }
-      }
       c.beginPath(); c.ellipse(w.x, w.y, r * c.px, r * c.py, 0, 0, 7); c.fillStyle = one >= 0 ? css("red") : ink; c.fill(); grid.stroke(c, paper, 1);
     }
     if (one < 0) return $(".drop-text").textContent = `${count} drops. Where water vanished from the data a drop gets heavier, and is drawn larger.`;
@@ -415,7 +435,7 @@ async function film(root, d) {
     if (process) for (let i = 0; i < L * n; i++) big = Math.max(big, Math.abs(change.x[k * L * n + i]) * change.unit);
     for (let l = 0; l < Math.min(2, L); l++) if (contexts[l]) grid.cells(contexts[l], process ? i => signs(change.x[(k * L + l) * n + i] * change.unit / big) : i => blue(run.states.x[(k * L + l) * n + i] * run.states.unit / mostWater));
     grid.cells(contexts[2], i => orange(run.found.x[k * n + i] * run.found.unit / mostFound));
-    contexts.forEach((c, l) => { if (!c) return; grid.lines(c); c.beginPath(); c.rect(cell % grid.N, cell / grid.N | 0, 1, 1); grid.stroke(c, css(l == layer || l == 2 ? "red" : "soft"), 2.5); });
+    contexts.forEach((c, l) => { if (!c) return; grid.lines(c); c.beginPath(); c.rect(cell % grid.N, cell / grid.N | 0, 1, 1); grid.stroke(c, css(l == layer || l == 2 ? "ink" : "soft"), 2.5); });
     if (withDrops && !process && run == runs[d.shown]) drawDrops(contexts, at); else $(".drop-text").textContent = withDrops && drops && run != runs[d.shown] ? "Drops were only recorded for " + d.shown + "." : "";
     $(".scale.left").style.background = process ? gradient(signs, -1) : gradient(blue, 0);
     $(".l0").textContent = process ? "leaves" : "0"; $(".l1").textContent = process ? process.name : "tagged rain in the air"; $(".l2").textContent = process ? "arrives, " + big.toPrecision(2) : "≥ " + mostWater.toFixed(1) + " kg/m²";
@@ -444,7 +464,9 @@ async function film(root, d) {
   const few = $(".drops"), single = $(".one"); if (!drops) few.hidden = single.hidden = true;
   few.onclick = () => { withDrops = one >= 0 || !withDrops; one = -1; process = null; pressed(); };
   // The next drop that evaporated on the map; those tell the most
-  single.onclick = () => { const list = d.drops && drops.end.flatMap((e, i) => e == "found" || e == "edge" ? [i] : []); one = list[(list.indexOf(one) + 1) % list.length]; withDrops = true; process = null; pressed(); };
+  single.onclick = () => { const list = d.drops && drops.end.flatMap((e, i) => e == "found" || e == "edge" ? [i] : []); one = list[(list.indexOf(one) + 1) % list.length]; withDrops = true; process = null; pressed();
+    const count = d.drops.path.shape[1]; let k = 0; while (drops.path.x[k * count + one] < 0) k++;
+    player_.stop(); player_.set(k); $(".play").click(); }; // from the moment that it fell
   function pressed() { few.setAttribute("aria-pressed", withDrops && one < 0); single.setAttribute("aria-pressed", one >= 0); single.textContent = one >= 0 ? "Follow another drop" : "Follow one drop"; redraw(); }
   onRedraw(redraw);
   return player_;
