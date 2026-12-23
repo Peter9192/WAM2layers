@@ -102,10 +102,12 @@ def boxes(latitude, longitude, size):
     return (number[None] == np.arange(number.max() + 1)[:, None, None]).astype("float32")
 
 
-def cascade(transfer):
-    """Where does moisture finally rain out or evaporate, if rain may evaporate again?
+def cascade(transfer, evaporated_part):
+    """Which part of the evaporation in j finally rains out in i, if rain may evaporate again?
 
-    transfer[i, j]: part of the evaporation in j that rains out in i. Returns the sum
-    over any number of cycles: (I - transfer)^-1.
+    transfer[i, j]: part of the evaporation in j that rains out in i, directly.
+    evaporated_part[i]: part of the rain in i that evaporates again.
+
+    With K = transfer, D = evaporated_part: K + K D K + K D K D K + ... = (I - K D)^-1 K.
     """
-    return np.linalg.inv(np.eye(len(transfer)) - transfer)
+    return np.linalg.solve(np.eye(len(transfer)) - transfer * evaporated_part, transfer)

@@ -198,10 +198,21 @@ def test_budget_and_bounds(rhine):
         np.testing.assert_allclose(sum(budget.values()), 1, rtol=1e-12)
         assert (budget["appear"].max() < 1e-12) == scheme.close_balance
         assert 0 <= result["state"].min() and result["state"].max() <= 1
-        start = jnp.zeros((1, 2, 41, 41))
+        start = (rhine.data.s0[0] * rhine.grid.interior)[None]  # all water is tagged
         tagged, _ = track.forward(start, everywhere[1:], rhine.data, rhine.always, rhine.grid, DT, scheme)
         fraction = tagged[0] / rhine.data.s0[-1]
-        assert 0 <= fraction.min() and 0.05 < fraction.max() <= 1
+        assert 0 <= fraction.min() and 0.5 < fraction.max() <= 1
+
+
+@pytest.mark.parametrize("close", [True, False])
+def test_all_water_tagged(rhine, close):
+    """If all water is tagged, a step gives the moisture in the weather data."""
+    weather = track.weather_at(rhine.data, jax.tree.map(lambda x: x[70], rhine.steps))
+    c = physics.prepare(weather, rhine.grid, DT, Physics(close_balance=close))
+    new, _ = physics.step(c.s, c, rhine.grid)
+    inside = rhine.grid.interior
+    assert_close((new + c.evap + c.appear) * inside, weather.s1 * inside, 1e-13)
+    assert ((new + c.evap) * inside <= weather.s1 * (1 + 1e-13)).all()  # never more than there is
 
 
 def test_superposition(rhine):
@@ -245,6 +256,42 @@ def test_repeating_cycle(rhine):
     once, _ = track.adjoint(rhine.nothing, *args)
     assert_close(value, many, 1e-7)
     assert abs(once - many).max() > 0.01 * many.max()  # spin-up matters here
+
+
+def random_weather(wind, rain):
+    rng = np.random.default_rng(4)
+    s0, s1 = rng.uniform(2, 20, (2, 2, 11, 13))
+    fx, fy = rng.normal(0, wind, (2, 2, 11, 13))
+    precip, evap = rng.uniform(0, rain, (2, 11, 13))
+    grid = physics.make_grid(np.linspace(50, 40, 11), np.linspace(0, 12, 13))
+    return Weather(*map(jnp.asarray, (s0, s1, fx, fy, precip, evap))), grid
+
+
+@pytest.mark.parametrize("close", [True, False])
+def test_extreme_weather(close):
+    """The limits prevent that cells give away more than they have.
+
+    ERA5 doesn't need these limits, so here the wind is impossibly strong.
+    """
+    weather, grid = random_weather(wind=3000, rain=3e-3)
+    c = physics.prepare(weather, grid, DT, Physics(close_balance=close))
+    diagonal = operators.stencil(c, grid)[5:].sum(0) / grid.area  # loss per unit of concentration
+    left = c.s + diagonal
+    assert (left >= -1e-12).all()
+    assert (c.mixing >= 0).all() and (c.leak >= 0).all()
+    assert (left < 1e-12).any()  # some cells do reach the limit
+
+
+def test_same_coefficients_as_main_without_limits():
+    """In calm weather, the two schemes have the same fluxes and mixing."""
+    weather, grid = random_weather(wind=1, rain=1e-5)
+    weather = weather._replace(s1=weather.s0 * 1.001)
+    options = dict(units_bug=False, leak=False, close_balance=False)
+    ours = physics.prepare(weather, grid, DT, Physics()._replace(**options))
+    main = physics.prepare(weather, grid, DT, MAIN._replace(**options))
+    assert abs(main.mixing).max() > 0
+    for name in "fx", "fy", "fz", "mixing", "precip":
+        assert_close(getattr(ours, name), getattr(main, name), 1e-3)
 
 
 # Derivatives
