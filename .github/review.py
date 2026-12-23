@@ -229,8 +229,10 @@ def about_the_physics(base, old, new, files, card):
     if exam in files:  # moving the goalposts?
         if gone := set(run(old / "src", LISTED)) - set(run(new / "src", LISTED)):
             card.decide(f"The exam no longer has: {', '.join(sorted(gone))}")
+        ours = (new / exam).read_text()
         shutil.copy(old / exam, new / exam)
         earlier = run(new / "src", EXAM)
+        (new / exam).write_text(ours)
         if earlier and earlier != failing:
             card.decide(f"By the exam of before, this code is wrong: {said(earlier)}")
     if failing:
@@ -315,9 +317,9 @@ def main(base):
         old, new = Path(folder) / "old", Path(folder) / "new"
         unpack(base, old)
         unpack("HEAD", new)
-        about_the_upkeep(base, old, new, files, card)
         if core:
             about_the_physics(base, old, new, core, card)
+        about_the_upkeep(base, old, new, files, card)
     text = card.show(files)
     print(text)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
