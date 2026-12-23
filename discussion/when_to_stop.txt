@@ -1,0 +1,153 @@
+case            direction  step limit |  cells   held   created | misplaced
+Rhine           backward     60   0.5 |  0.00%  0.00%   0.0000% |  0.00%
+Rhine           backward    240   0.5 |  7.75%  0.00%   0.0000% |  0.26%
+Rhine           backward    240   0.8 |  0.32%  0.00%   0.0000% |  0.26%
+Rhine           backward    240     1 |  0.00%  0.00%   0.0000% |  0.26%
+Rhine           backward    480   0.5 | 35.26%  0.04%   0.0000% |  0.61%
+Rhine           backward    480   0.8 | 14.72%  0.00%   0.0000% |  0.62%
+Rhine           backward    480     1 |  7.76%  0.00%   0.0000% |  0.62%
+Rhine           backward    600   0.5 | 46.14%  0.21%   0.0000% |  0.70%
+Rhine           backward    600   0.8 | 24.06%  0.01%   0.0000% |  0.79%
+Rhine           backward    600     1 | 14.72%  0.00%   0.0000% |  0.79%
+Rhine           backward    720   0.5 | 54.57%  0.57%   0.0000% |  0.99%
+Rhine           backward    720   0.8 | 32.19%  0.02%   0.0000% |  0.96%
+Rhine           backward    720     1 | 22.34%  0.00%   0.0000% |  0.96%
+Rhine           backward    900   0.5 | 63.89%  2.18%   0.0000% |  2.16%
+Rhine           backward    900   0.8 | 43.00%  0.13%   0.0000% |  1.13%
+Rhine           backward    900     1 | 32.18%  0.02%   0.0000% |  1.23%
+Rhine           backward   1200   0.5 | 73.46%  5.93%   0.0000% |  4.35%
+Rhine           backward   1200   0.8 | 56.34%  0.71%   0.0000% |  1.67%
+Rhine           backward   1200     1 | 46.12%  0.18%   0.0000% |  1.52%
+Rhine           forward      60   0.5 |  0.00%  0.00%   0.0000% |  0.00%
+Rhine           forward     240   0.5 |  7.73%  0.00%   0.0000% |  0.25%
+Rhine           forward     240   0.8 |  0.32%  0.00%   0.0000% |  0.25%
+Rhine           forward     240     1 |  0.00%  0.00%   0.0000% |  0.25%
+Rhine           forward     480   0.5 | 35.31%  0.03%   0.0000% |  0.60%
+Rhine           forward     480   0.8 | 14.75%  0.00%   0.0000% |  0.59%
+Rhine           forward     480     1 |  7.71%  0.00%   0.0000% |  0.59%
+Rhine           forward     600   0.5 | 46.20%  0.21%   0.0000% |  0.85%
+Rhine           forward     600   0.8 | 24.05%  0.00%   0.0000% |  0.77%
+Rhine           forward     600     1 | 14.75%  0.00%   0.0000% |  0.77%
+Rhine           forward     720   0.5 | 54.60%  1.23%   0.0000% |  1.41%
+Rhine           forward     720   0.8 | 32.24%  0.02%   0.0000% |  0.95%
+Rhine           forward     720     1 | 22.33%  0.00%   0.0000% |  0.95%
+Rhine           forward     900   0.5 | 63.86%  3.45%   0.0000% |  2.44%
+Rhine           forward     900   0.8 | 43.09%  0.08%   0.0000% |  1.25%
+Rhine           forward     900     1 | 32.24%  0.02%   0.0000% |  1.22%
+Rhine           forward    1200   0.5 | 73.43%  8.04%   0.0000% |  4.17%
+Rhine           forward    1200   0.8 | 56.38%  1.55%   0.0000% |  2.21%
+Rhine           forward    1200     1 | 46.23%  0.20%   0.0000% |  1.75%
+Amazon          backward     60   0.5 |  0.00%  0.00%   0.0000% |  0.00%
+Amazon          backward    240   0.5 |  0.00%  0.00%   0.0000% |  0.15%
+Amazon          backward    240   0.8 |  0.00%  0.00%   0.0000% |  0.15%
+Amazon          backward    240     1 |  0.00%  0.00%   0.0000% |  0.15%
+Amazon          backward    480   0.5 |  0.00%  0.00%   0.0000% |  0.36%
+Amazon          backward    480   0.8 |  0.00%  0.00%   0.0000% |  0.36%
+Amazon          backward    480     1 |  0.00%  0.00%   0.0000% |  0.36%
+Amazon          backward    600   0.5 |  0.00%  0.00%   0.0000% |  0.45%
+Amazon          backward    600   0.8 |  0.00%  0.00%   0.0000% |  0.45%
+Amazon          backward    600     1 |  0.00%  0.00%   0.0000% |  0.45%
+Amazon          backward    720   0.5 |  0.01%  0.00%   0.0000% |  0.56%
+Amazon          backward    720   0.8 |  0.00%  0.00%   0.0000% |  0.56%
+Amazon          backward    720     1 |  0.00%  0.00%   0.0000% |  0.56%
+Amazon          backward    900   0.5 |  0.59%  0.00%   0.0000% |  0.71%
+Amazon          backward    900   0.8 |  0.00%  0.00%   0.0000% |  0.71%
+Amazon          backward    900     1 |  0.00%  0.00%   0.0000% |  0.71%
+Amazon          backward   1200   0.5 |  7.19%  0.48%   0.0000% |  1.01%
+Amazon          backward   1200   0.8 |  0.02%  0.00%   0.0000% |  0.97%
+Amazon          backward   1200     1 |  0.00%  0.00%   0.0000% |  0.97%
+Amazon          forward      60   0.5 |  0.00%  0.00%   0.0000% |  0.00%
+Amazon          forward     240   0.5 |  0.00%  0.00%   0.0000% |  0.10%
+Amazon          forward     240   0.8 |  0.00%  0.00%   0.0000% |  0.10%
+Amazon          forward     240     1 |  0.00%  0.00%   0.0000% |  0.10%
+Amazon          forward     480   0.5 |  0.00%  0.00%   0.0000% |  0.25%
+Amazon          forward     480   0.8 |  0.00%  0.00%   0.0000% |  0.25%
+Amazon          forward     480     1 |  0.00%  0.00%   0.0000% |  0.25%
+Amazon          forward     600   0.5 |  0.00%  0.00%   0.0000% |  0.31%
+Amazon          forward     600   0.8 |  0.00%  0.00%   0.0000% |  0.31%
+Amazon          forward     600     1 |  0.00%  0.00%   0.0000% |  0.31%
+Amazon          forward     720   0.5 |  0.01%  0.00%   0.0000% |  0.38%
+Amazon          forward     720   0.8 |  0.00%  0.00%   0.0000% |  0.38%
+Amazon          forward     720     1 |  0.00%  0.00%   0.0000% |  0.38%
+Amazon          forward     900   0.5 |  0.59%  0.00%   0.0000% |  0.49%
+Amazon          forward     900   0.8 |  0.00%  0.00%   0.0000% |  0.49%
+Amazon          forward     900     1 |  0.00%  0.00%   0.0000% |  0.49%
+Amazon          forward    1200   0.5 |  7.20%  0.74%   0.0000% |  0.68%
+Amazon          forward    1200   0.8 |  0.02%  0.00%   0.0000% |  0.66%
+Amazon          forward    1200     1 |  0.00%  0.00%   0.0000% |  0.66%
+Arctic          backward     20   0.5 |  0.00%  0.00%   0.0000% |  0.00%
+Arctic          backward    240   0.5 | 20.32%  5.68%   0.0000% |  2.24%
+Arctic          backward    240   0.8 |  7.08%  0.11%   0.0000% |  0.14%
+Arctic          backward    240     1 |  4.97%  0.07%   0.0000% |  0.14%
+Arctic          backward    480   0.5 | 58.42% 29.82%   0.0000% |  8.73%
+Arctic          backward    480   0.8 | 30.09% 12.12%   0.0000% |  4.07%
+Arctic          backward    480     1 | 20.33%  5.69%   0.0000% |  2.30%
+Arctic          backward    600   0.5 | 70.96% 39.33%   0.0000% | 10.82%
+Arctic          backward    600   0.8 | 42.77% 20.05%   0.0000% |  6.28%
+Arctic          backward    600     1 | 30.08% 12.13%   0.0000% |  4.10%
+Arctic          backward    720   0.5 | 78.78% 46.97%   0.0000% | 12.57%
+Arctic          backward    720   0.8 | 54.30% 27.19%   0.0000% |  8.11%
+Arctic          backward    720     1 | 40.33% 18.53%   0.0000% |  5.89%
+Arctic          backward    900   0.5 | 85.27% 55.52%   0.0000% | 14.98%
+Arctic          backward    900   0.8 | 67.65% 36.58%   0.0000% | 10.31%
+Arctic          backward    900     1 | 54.29% 27.21%   0.0000% |  8.15%
+Arctic          backward   1200   0.5 | 90.87% 65.07%   0.0000% | 18.40%
+Arctic          backward   1200   0.8 | 80.15% 48.62%   0.0000% | 13.10%
+Arctic          backward   1200     1 | 70.97% 39.38%   0.0003% | 10.98%
+Arctic          forward      20   0.5 |  0.00%  0.00%   0.0000% |  0.00%
+Arctic          forward     240   0.5 | 20.31%  7.87%   0.0000% |  7.52%
+Arctic          forward     240   0.8 |  7.08%  0.03%   0.0000% |  0.19%
+Arctic          forward     240     1 |  4.97%  0.01%   0.0000% |  0.18%
+Arctic          forward     480   0.5 | 58.45% 35.95%   0.0000% | 22.90%
+Arctic          forward     480   0.8 | 30.13% 16.31%   0.0000% | 12.77%
+Arctic          forward     480     1 | 20.30%  7.85%   0.0000% |  7.68%
+Arctic          forward     600   0.5 | 70.95% 44.87%   0.0000% | 26.89%
+Arctic          forward     600   0.8 | 42.81% 25.65%   0.0000% | 17.88%
+Arctic          forward     600     1 | 30.14% 16.30%   0.0001% | 12.85%
+Arctic          forward     720   0.5 | 78.75% 51.62%   0.0000% | 29.64%
+Arctic          forward     720   0.8 | 54.32% 33.26%   0.0000% | 21.77%
+Arctic          forward     720     1 | 40.40% 23.91%   0.0000% | 17.05%
+Arctic          forward     900   0.5 | 85.26% 59.08%   0.0000% | 32.48%
+Arctic          forward     900   0.8 | 67.66% 42.31%   0.0000% | 25.99%
+Arctic          forward     900     1 | 54.33% 33.24%   0.0000% | 21.88%
+Arctic          forward    1200   0.5 | 90.87% 67.43%   0.0000% | 35.35%
+Arctic          forward    1200   0.8 | 80.13% 53.00%   0.0000% | 30.40%
+Arctic          forward    1200     1 | 70.94% 44.80%   0.0006% | 27.19%
+Southern Ocean  backward     60   0.5 |  0.00%  0.00%   0.0000% |  0.00%
+Southern Ocean  backward    240   0.5 |  0.15%  0.00%   0.0000% |  0.19%
+Southern Ocean  backward    240   0.8 |  0.00%  0.00%   0.0000% |  0.19%
+Southern Ocean  backward    240     1 |  0.00%  0.00%   0.0000% |  0.19%
+Southern Ocean  backward    480   0.5 | 22.31%  2.25%   0.0000% |  1.27%
+Southern Ocean  backward    480   0.8 |  2.59%  0.00%   0.0000% |  0.46%
+Southern Ocean  backward    480     1 |  0.16%  0.00%   0.0000% |  0.46%
+Southern Ocean  backward    600   0.5 | 38.13%  9.57%   0.0000% |  3.74%
+Southern Ocean  backward    600   0.8 |  9.03%  0.13%   0.0000% |  0.60%
+Southern Ocean  backward    600     1 |  2.59%  0.00%   0.0000% |  0.58%
+Southern Ocean  backward    720   0.5 | 49.26% 18.93%   0.0000% |  5.90%
+Southern Ocean  backward    720   0.8 | 17.92%  1.18%   0.0000% |  1.09%
+Southern Ocean  backward    720     1 |  7.60%  0.07%   0.0000% |  0.73%
+Southern Ocean  backward    900   0.5 | 60.78% 31.56%   0.0000% |  8.70%
+Southern Ocean  backward    900   0.8 | 33.74%  6.80%   0.0000% |  3.33%
+Southern Ocean  backward    900     1 | 17.92%  1.17%   0.0004% |  1.30%
+Southern Ocean  backward   1200   0.5 | 72.19% 46.86%   0.0000% | 13.43%
+Southern Ocean  backward   1200   0.8 | 51.56% 21.22%   0.0000% |  6.77%
+Southern Ocean  backward   1200     1 | 38.12%  9.60%   0.0004% |  4.42%
+Southern Ocean  forward      60   0.5 |  0.00%  0.00%   0.0000% |  0.00%
+Southern Ocean  forward     240   0.5 |  0.15%  0.00%   0.0000% |  0.25%
+Southern Ocean  forward     240   0.8 |  0.00%  0.00%   0.0000% |  0.25%
+Southern Ocean  forward     240     1 |  0.00%  0.00%   0.0000% |  0.25%
+Southern Ocean  forward     480   0.5 | 22.28%  4.49%   0.0000% |  2.04%
+Southern Ocean  forward     480   0.8 |  2.60%  0.00%   0.0000% |  0.61%
+Southern Ocean  forward     480     1 |  0.16%  0.00%   0.0000% |  0.61%
+Southern Ocean  forward     600   0.5 | 38.14% 13.98%   0.0000% |  5.24%
+Southern Ocean  forward     600   0.8 |  9.07%  0.26%   0.0000% |  0.81%
+Southern Ocean  forward     600     1 |  2.61%  0.00%   0.0000% |  0.76%
+Southern Ocean  forward     720   0.5 | 49.34% 22.67%   0.0000% |  7.96%
+Southern Ocean  forward     720   0.8 | 17.90%  2.40%   0.0000% |  1.59%
+Southern Ocean  forward     720     1 |  7.64%  0.16%   0.0000% |  0.96%
+Southern Ocean  forward     900   0.5 | 60.76% 33.40%   0.0000% | 10.88%
+Southern Ocean  forward     900   0.8 | 33.76% 11.02%   0.0000% |  4.71%
+Southern Ocean  forward     900     1 | 17.89%  2.41%   0.0000% |  1.82%
+Southern Ocean  forward    1200   0.5 | 72.13% 46.75%   0.0000% | 15.67%
+Southern Ocean  forward    1200   0.8 | 51.65% 24.54%   0.0000% |  8.93%
+Southern Ocean  forward    1200     1 | 38.15% 13.95%   0.0001% |  5.95%

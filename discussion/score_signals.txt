@@ -1,0 +1,33 @@
+
+limit 0.5: 30 wrong and 23 good runs
+  cells > 1%                   missed  0 (worst:  0.0% misplaced), false alarms 11
+  cells > 5%                   missed  0 (worst:  0.0% misplaced), false alarms 11
+  cells > 10%                  missed  1 (worst:  2.3% misplaced), false alarms  7
+  held > 0.5%                  missed  0 (worst:  0.0% misplaced), false alarms  4
+  held > 1%                    missed  0 (worst:  0.0% misplaced), false alarms  2
+  held > 2%                    missed  0 (worst:  0.0% misplaced), false alarms  1
+  created > 0.1%               missed 30 (worst: 35.4% misplaced), false alarms  0
+  created > 0.001%             missed 30 (worst: 35.4% misplaced), false alarms  0
+  held > 1% or created > 0.1%  missed  0 (worst:  0.0% misplaced), false alarms  2
+
+limit 0.8: 17 wrong and 36 good runs
+  cells > 1%                   missed  0 (worst:  0.0% misplaced), false alarms 19
+  cells > 5%                   missed  0 (worst:  0.0% misplaced), false alarms 16
+  cells > 10%                  missed  0 (worst:  0.0% misplaced), false alarms 11
+  held > 0.5%                  missed  0 (worst:  0.0% misplaced), false alarms  5
+  held > 1%                    missed  0 (worst:  0.0% misplaced), false alarms  3
+  held > 2%                    missed  1 (worst:  2.2% misplaced), false alarms  2
+  created > 0.1%               missed 17 (worst: 30.4% misplaced), false alarms  0
+  created > 0.001%             missed 16 (worst: 30.4% misplaced), false alarms  0
+  held > 1% or created > 0.1%  missed  0 (worst:  0.0% misplaced), false alarms  3
+
+limit 1.0: 15 wrong and 38 good runs
+  cells > 1%                   missed  0 (worst:  0.0% misplaced), false alarms 18
+  cells > 5%                   missed  1 (worst:  0.9% misplaced), false alarms 14
+  cells > 10%                  missed  2 (worst: 16.3% misplaced), false alarms 10
+  held > 0.5%                  missed  1 (worst:  0.9% misplaced), false alarms  2
+  held > 1%                    missed  1 (worst:  0.9% misplaced), false alarms  2
+  held > 2%                    missed  1 (worst:  0.9% misplaced), false alarms  1
+  created > 0.1%               missed 12 (worst: 27.2% misplaced), false alarms  0
+  created > 0.001%             missed 12 (worst: 27.2% misplaced), false alarms  1
+  held > 1% or created > 0.1%  missed  0 (worst:  0.0% misplaced), false alarms  2
