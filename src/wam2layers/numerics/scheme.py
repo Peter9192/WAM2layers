@@ -152,9 +152,10 @@ def _sweep_y(m, w, v, order):
 
 
 @njit(cache=True, parallel=True)
-def _vertical(m, w, target, fz, kvf, source, sink, extra, outside, out):
+def _vertical(m, w, target, fz, gross, source, sink, extra, outside, out):
     """Exchange between layers, sources and sinks: implicit, one column at a time.
 
+    fz: net flux down; gross: water that is exchanged on top of that, equal in both directions.
     source: tagged water that enters; sink: total water that leaves and is booked as `track`;
     extra: total water that leaves with the residual (negative: enters, with the same fraction).
     """
@@ -168,8 +169,8 @@ def _vertical(m, w, target, fz, kvf, source, sink, extra, outside, out):
                 continue
             for k in range(nz - 1):
                 net = fz[k, j, i]
-                down[k + 1] = max(net, 0.0) + kvf * abs(net)
-                up[k + 1] = max(-net, 0.0) + kvf * abs(net)
+                down[k + 1] = max(net, 0.0) + gross[k, j, i]
+                up[k + 1] = max(-net, 0.0) + gross[k, j, i]
             # Second order (0.5), unless too much water leaves a layer in this substep
             implicit = 0.5
             for k in range(nz):
@@ -249,7 +250,7 @@ def track(
     kvf=None,
     m0=None,
     substeps=None,
-    use_fz=None,
+    mixing=None,
 ):
     """Track tagged water. Returns accumulated fields [kg m-2], and the last state m.
 
@@ -257,7 +258,8 @@ def track(
     residual: where water comes from (or goes to) that nothing explains, see the equations.
     refine: divide every cell in refine x refine cells, for the same flow.
     rain_layers: "mixed" (in proportion to the water), "upper" or "lower": where rain comes from.
-    m0: tagged water to start with [kg m-2]. use_fz: function to change the vertical flux.
+    m0: tagged water to start with [kg m-2]. mixing: extra exchange per interface between layers [1/s]: the part of the smallest of
+    the two layers that is exchanged per second.
     """
     dt = timestep or case.timestep
     kvf = case.kvf if kvf is None else kvf
@@ -289,8 +291,10 @@ def track(
             part = np.zeros_like(w0)
             part[{"upper": 0, "lower": -1}[rain_layers]] = 1.0
         fz, r = vertical_flux(u, v, w0, w1, evap, part * rain)
-        if use_fz is not None:
-            fz = use_fz(fz)
+        gross = kvf * abs(fz)
+        if mixing is not None:
+            smallest = np.minimum(w0[1:], w0[:-1])
+            gross += np.asarray(mixing)[:, None, None] * dt * smallest
         unexplained += r.sum(axis=0)
         tag = case.tag * case.is_tagged(t0, t1)
         source, sink = np.zeros_like(w0), np.zeros_like(w0)
@@ -307,18 +311,20 @@ def track(
 
         if n > 1:
             u, v = refine_faces(u, n, -1), refine_faces(v, n, -2)
-            start, end, source, sink, extra, fz = (
-                refine_cells(x, n) for x in (start, end, source, sink, extra, fz)
+            start, end, source, sink, extra, fz, gross = (
+                refine_cells(x, n) for x in (start, end, source, sink, extra, fz, gross)
             )
         ns = substeps or substeps_needed(u, v, start, end)
         total_substeps += ns
-        u, v, fz, source, sink, extra = (x / ns for x in (u, v, fz, source, sink, extra))
+        u, v, fz, gross, source, sink, extra = (
+            x / ns for x in (u, v, fz, gross, source, sink, extra)
+        )
         w = start.copy()
         for step in range(ns):
             target = start + (end - start) * ((step + 1) / ns)
             after = target + np.diff(u, axis=2) + np.diff(v, axis=1)
             if reverse_order and _enough_water(u, v, after):
-                _vertical(m, w, after, fz, kvf, source, sink, extra, outside, out)
+                _vertical(m, w, after, fz, gross, source, sink, extra, outside, out)
                 w[:] = after
                 _sweep_y(m, w, v, order)
                 _sweep_x(m, w, u, case.periodic, order)
@@ -327,7 +333,7 @@ def track(
                 _sweep_x(m, w, u, case.periodic, order)
                 _sweep_y(m, w, v, order)
                 _empty_outside(m, w, target, outside, out)
-                _vertical(m, w, target, fz, kvf, source, sink, extra, outside, out)
+                _vertical(m, w, target, fz, gross, source, sink, extra, outside, out)
             reverse_order = not reverse_order
     fields = {name: coarsen(field, n) / area for name, field in zip(OUT, out)}
     return fields | {
