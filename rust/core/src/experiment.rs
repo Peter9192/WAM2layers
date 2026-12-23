@@ -6,7 +6,7 @@ use crate::files::Files;
 use crate::grid::Selection;
 use crate::netcdf::{Reader, VariableInfo, Writer};
 use crate::preprocess::VARIABLES;
-use crate::tracking::{Direction, Fluxes, Layers, Results, Settings, State, Tracker, LOWER, UPPER};
+use crate::tracking::{Direction, Fluxes, Results, Settings, State, Tracker, LOWER, UPPER};
 use crate::{fail, Real, Result};
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -106,9 +106,9 @@ impl Experiment {
             return Ok(Progress { finished: true, output: None });
         }
 
-        let (s0, _) = self.interpolate(t0)?;
-        let (s1, _) = self.interpolate(t1)?;
-        let (_, fluxes) = self.interpolate(t0 + step / 2)?;
+        let s0 = self.state_at(t0)?;
+        let s1 = self.state_at(t1)?;
+        let fluxes = self.fluxes_at(t0 + step / 2)?;
         let (tagging_start, tagging_end) = self.config.tagging_period;
         let tagging = tagging_start <= self.time && self.time <= tagging_end;
         self.tracker.step(&s0, &s1, &fluxes, tagging.then_some(&self.mask))?;
@@ -136,29 +136,32 @@ impl Experiment {
         }
     }
 
-    /// State and fluxes at any time, interpolated between the moments in the input files.
-    fn interpolate(&mut self, time: Time) -> Result<(State, Fluxes)> {
+    fn state_at(&mut self, time: Time) -> Result<State> {
+        let (a, b, weight) = self.moments_around(time)?;
+        Ok(mix_layers(&a.state, &b.state, weight))
+    }
+
+    fn fluxes_at(&mut self, time: Time) -> Result<Fluxes> {
+        let (a, b, weight) = self.moments_around(time)?;
+        let (a, b) = (&a.fluxes, &b.fluxes);
+        Ok(Fluxes {
+            eastward: mix_layers(&a.eastward, &b.eastward, weight),
+            northward: mix_layers(&a.northward, &b.northward, weight),
+            evaporation: mix(&a.evaporation, &b.evaporation, weight),
+            precipitation: mix(&a.precipitation, &b.precipitation, weight),
+        })
+    }
+
+    /// The input fields before and after `time`, and the weight of the second for interpolation.
+    fn moments_around(&mut self, time: Time) -> Result<(Arc<Moment>, Arc<Moment>, Real)> {
         let frequency = self.config.input_frequency;
         let before = time.div_euclid(frequency) * frequency;
         let a = self.moment(before)?;
         if time == before {
-            return Ok((a.state.clone(), a.fluxes.clone()));
+            return Ok((a.clone(), a, 0.0)); // don't read the next one: it may not exist
         }
-        let b = self.moment(before + frequency)?;
         let weight = (time - before) as Real / frequency as Real;
-        let mix = |a: &Vec<Real>, b: &Vec<Real>| -> Vec<Real> {
-            a.iter().zip(b).map(|(a, b)| a + weight * (b - a)).collect()
-        };
-        let mix_layers = |a: &Layers<Vec<Real>>, b: &Layers<Vec<Real>>| {
-            [mix(&a[UPPER], &b[UPPER]), mix(&a[LOWER], &b[LOWER])]
-        };
-        let fluxes = Fluxes {
-            eastward: mix_layers(&a.fluxes.eastward, &b.fluxes.eastward),
-            northward: mix_layers(&a.fluxes.northward, &b.fluxes.northward),
-            evaporation: mix(&a.fluxes.evaporation, &b.fluxes.evaporation),
-            precipitation: mix(&a.fluxes.precipitation, &b.fluxes.precipitation),
-        };
-        Ok((mix_layers(&a.state, &b.state), fluxes))
+        Ok((a, self.moment(before + frequency)?, weight))
     }
 
     /// Read a moment, or take it from memory: several time steps need the same data.
@@ -265,6 +268,15 @@ impl Experiment {
         self.tracker.reset();
         Ok((name, format!("{time}: {summary}")))
     }
+}
+
+/// Interpolate linearly: `weight` is 0 for `a`, and 1 for `b`.
+fn mix(a: &[Real], b: &[Real], weight: Real) -> Vec<Real> {
+    a.iter().zip(b).map(|(a, b)| a + weight * (b - a)).collect()
+}
+
+fn mix_layers(a: &State, b: &State, weight: Real) -> State {
+    [mix(&a[UPPER], &b[UPPER], weight), mix(&a[LOWER], &b[LOWER], weight)]
 }
 
 /// Totals since the start of the experiment, weighted by area, to check the moisture balance.
