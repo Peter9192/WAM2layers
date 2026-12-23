@@ -57,7 +57,8 @@ Largest difference in any output variable, relative to the largest value of that
 | Eiffel, all 14 files | identical | 6e-5 |
 | "Storm": made-up data that need every limit, both directions | - | below 1e-5 |
 
-- The small differences in tracking are most likely rounding: I calculate in double precision.
+- The small differences in tracking come from the area of the cells, which `main` calculates in single
+  precision (corrected afterwards: I first wrote that it was rounding in general).
 - **Pressure levels: a new bug in `main`.** Surface pressure is cut off to whole pascals, because
   the pressure levels are integers. That matters if the surface is within 1 Pa of a level (17 of
   40344 values). With one `.astype(float)` in `main`, both versions are identical.

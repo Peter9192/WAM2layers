@@ -1,0 +1,4 @@
+input  evaporation  edge  in the air  unexplained
+1 h       37.3%     44.9%      2.7%     15.1%
+3 h       37.6%     44.5%      2.7%     15.2%
+6 h       38.1%     47.7%      3.0%     11.2%
