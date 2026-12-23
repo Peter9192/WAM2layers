@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Every pixel its own tracer</title>
+<style>
+  :root { --back: #fbfaf8; --ink: #22252a; --soft: #6b7078; --line: #d9d7d2; --sea: #f1f0ec; --coast: #8b8f96;
+          --rain: 33, 102, 172; --evap: 191, 87, 0; --grey: #b9bcc1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --back: #16181b; --ink: #e8e6e1; --soft: #9aa0a8; --line: #33373d; --sea: #1f2226; --coast: #717780;
+            --rain: 110, 175, 240; --evap: 245, 150, 60; --grey: #565b62; } }
+  body { margin: 0 auto; padding: 20px 16px 40px; max-width: 1500px; background: var(--back); color: var(--ink);
+         font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 24px; margin: 0; } h2 { font-size: 16px; margin: 0 0 6px; }
+  p { margin: 6px 0; max-width: 90ch; } .soft { color: var(--soft); font-size: 13px; }
+  .maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 22px; margin-top: 14px; }
+  canvas { width: 100%; display: block; background: var(--sea); border-radius: 4px; cursor: crosshair; touch-action: none; }
+  .bar { display: flex; height: 16px; margin: 10px 0 4px; gap: 2px; } .bar i { display: block; border-radius: 2px; }
+  table { border-collapse: collapse; font-size: 14px; } td { padding: 1px 12px 1px 0; } td:nth-child(2), td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+  td i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; }
+  button, select { font: inherit; font-size: 13px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+  .legend { display: flex; align-items: center; gap: 8px; } .legend b { flex: 0 0 160px; height: 9px; border-radius: 2px; }
+  #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--back); padding: 3px 8px; border-radius: 4px; font-size: 12px; display: none; }
+</style>
+<h1>Every pixel its own tracer</h1>
+<p id="about"></p>
+<p>Click a place, or drag a box, on either map. Ready-made: <span id="places"></span>
+  &nbsp;A click takes <select id="size"><option value="0">one cell</option><option value="2">2 x 2 degrees</option><option value="5" selected>5 x 5 degrees</option></select></p>
+<div class="maps">
+  <section><h2>Where did the rain in the box come from?</h2><canvas></canvas><div class="legend soft"></div><div class="bar"></div><table></table></section>
+  <section><h2>Where did the evaporation from the box rain out?</h2><canvas></canvas><div class="legend soft"></div><div class="bar"></div><table></table></section>
+</div>
+<p class="soft" id="time"></p>
+<p class="soft">What this can't show: that it is right. The table follows the rules of the model and the errors in the weather data.
+  "Appeared" is water in the data that nothing explains; "vanished" is the opposite, so it counts as negative. Coastlines: Natural Earth.</p>
+<div id="tip"></div>
+<script>
+const DATA = /*DATA*/null, COAST = /*COAST*/null, $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+const floats = text => new Float32Array(bytes(text).buffer);
+let grid, coarse, shown, box, drag = null, asked = 0;
+
+// The table for the page: cells of about 1 degree, one byte per pair. Byte b stands for
+// largest[row] * 10 ** ((b - 255) / 254 * DECADES), and 0 for less than that.
+async function unpack() {
+  const stream = new Blob([bytes(DATA.table)]).stream().pipeThrough(new DecompressionStream("deflate"));
+  const table = new Uint8Array(await new Response(stream).arrayBuffer()), n = Math.sqrt(table.length);
+  for (let k = n; k < table.length; k++) table[k] += table[k - n];  // stored as the difference with the row before it
+  const value = Float64Array.from({ length: 256 }, (_, b) => b ? 10 ** ((b - 255) / 254 * DATA.decades) : 0);
+  coarse = { ...DATA.grid, table, value, largest: floats(DATA.largest) };
+  for (const k of ["area", "rain", "evaporation", "edge", "air", "appeared", "in_air"]) coarse[k] = floats(DATA[k]);
+}
+function inside(g, b) {  // the cells with their middle in the box; at least the one nearest to its middle
+  const cells = [], near = (a, x) => a.reduce((k, v, i) => Math.abs(v - x) < Math.abs(a[k] - x) ? i : k, 0);
+  g.latitude.forEach((y, j) => g.longitude.forEach((x, i) => {
+    if (y >= b.south && y <= b.north && x >= b.west && x <= b.east) cells.push(j * g.longitude.length + i); }));
+  if (!cells.length) cells.push(near(g.latitude, (b.south + b.north) / 2) * g.longitude.length + near(g.longitude, (b.west + b.east) / 2));
+  return cells;
+}
+function fromPage(b) {
+  const g = coarse, n = g.largest.length, cells = inside(g, b), sum = k => cells.reduce((s, c) => s + g[k][c], 0);
+  const origin = new Float32Array(n), fate = new Float32Array(n);
+  for (const c of cells) for (let k = 0; k < n; k++) {
+    origin[k] += g.value[g.table[k * n + c]] * g.largest[k];
+    fate[k] += g.value[g.table[c * n + k]] * g.largest[c]; }
+  const add = a => a.reduce((s, v) => s + v, 0), came = { rain: sum("rain"), found: add(origin) }, went = { evaporation: sum("evaporation"), found: add(fate) };
+  for (const k of ["edge", "air", "appeared"]) came[k] = sum(k);
+  came.vanished = came.found + came.edge + came.air + came.appeared - came.rain;
+  went.in_air = sum("in_air"); went.edge = went.evaporation - went.found - went.in_air;
+  return { grid: g, cells: cells.length, origin, fate, came, went };
+}
+async function fromServer(b) {  // `serve` answers with the full table
+  const a = await (await fetch("region?" + new URLSearchParams(b))).json();
+  return { grid, cells: a.cells, origin: floats(a.origin), fate: floats(a.fate), came: a.came, went: a.went, read: a.seconds };
+}
+async function ask(b) {
+  box = b; const mine = ++asked, start = performance.now();
+  const answer = grid ? await fromServer(b) : fromPage(b);
+  if (mine != asked) return;
+  shown = answer; draw();
+  $("#time").textContent = `${answer.cells} cells, answered in ${Math.round(performance.now() - start)} ms ` +
+    (grid ? "from the full table on disk." : "from the table inside this page." + (DATA.size > 1 ? ` It takes ${DATA.size} x ${DATA.size} cells together; "every_pixel serve" gives the full one.` : ""));
+}
+const GT = kg => (kg / 1e12).toPrecision(3) + " km³";
+function draw() {
+  const { grid: g } = shown, M = g.latitude.length, N = g.longitude.length, dy = Math.abs(g.latitude[0] - g.latitude[1]), dx = Math.abs(g.longitude[1] - g.longitude[0]);
+  const west = g.longitude[0] - dx / 2, north = g.latitude[0] + dy / 2;
+  $$("canvas").forEach((canvas, side) => {
+    const map = side ? shown.fate : shown.origin, area = g.area, colour = css(side ? "--rain" : "--evap");
+    const wide = canvas.clientWidth * devicePixelRatio, scale = wide / (N * dx);
+    canvas.width = wide; canvas.height = M * dy * scale * 1.5;  // a degree of longitude is shorter
+    const pen = canvas.getContext("2d"), X = x => (x - west) * scale, Y = y => (north - y) * scale * 1.5;
+    const mm = Array.from(map, (kg, k) => kg / area[k]), top = [...mm].sort((a, b) => b - a)[Math.floor(M * N / 500)] || 1;
+    mm.forEach((v, k) => { const part = 1 + Math.log10(v / top) / 3; if (!(part > 0)) return;
+      pen.fillStyle = `rgba(${colour}, ${Math.min(1, part)})`;
+      const j = Math.floor(k / N), i = k % N, x = Math.floor(i * dx * scale), y = Math.floor(j * dy * scale * 1.5);
+      pen.fillRect(x, y, Math.floor((i + 1) * dx * scale) - x, Math.floor((j + 1) * dy * scale * 1.5) - y); });
+    pen.strokeStyle = css("--coast"); pen.lineWidth = devicePixelRatio * 0.8; pen.beginPath();
+    for (const l of COAST) for (let k = 0; k < l.length; k += 2) pen[k ? "lineTo" : "moveTo"](X(l[k] / 100), Y(l[k + 1] / 100));
+    pen.stroke();
+    pen.strokeStyle = css("--ink"); pen.lineWidth = devicePixelRatio * 2;
+    pen.strokeRect(X(box.west), Y(box.north), Math.max(6, X(box.east) - X(box.west)), Math.max(6, Y(box.south) - Y(box.north)));
+    canvas.values = { mm, west, north, dx, dy, M, N, scale };
+    $$(".legend")[side].innerHTML = `${(top / 1000).toPrecision(1)} <b style="background: linear-gradient(90deg, rgba(${colour},0), rgba(${colour},1))"></b> ${top.toPrecision(2)} mm in the whole period, logarithmic`;
+    const kg = side ? shown.went : shown.came, total = side ? kg.evaporation : kg.rain;
+    const rows = side ? [["rained out on this map", kg.found, `rgb(${colour})`], ["blew over the edge", kg.edge, "var(--soft)"], ["still in the air at the end", kg.in_air, "var(--grey)"]]
+      : [["evaporated on this map", kg.found, `rgb(${colour})`], ["came in over the edge", kg.edge, "var(--soft)"], ["was in the air at the start", kg.air, "var(--grey)"],
+         ["unexplained: appeared minus vanished", kg.appeared - kg.vanished, "var(--line)"]];
+    $$(".bar")[side].innerHTML = rows.map(([, v, c]) => `<i style="flex: ${Math.max(0, v / total)} 0 0; background: ${c}"></i>`).join("");
+    $$("section table")[side].innerHTML = rows.map(([name, v, c]) => `<tr><td><i style="background: ${c}"></i>${name}</td><td>${(100 * v / total).toFixed(1)}%</td><td>${GT(v)}</td></tr>`).join("")
+      + `<tr><td><i></i>${side ? "evaporation" : "rain"} in the box</td><td>100%</td><td>${GT(total)}</td></tr>`;
+  });
+}
+function place(canvas, event) {
+  const r = canvas.getBoundingClientRect(), v = canvas.values, s = v.scale / devicePixelRatio;
+  return { x: v.west + (event.clientX - r.left) / s, y: v.north - (event.clientY - r.top) / s / 1.5 };
+}
+$$("canvas").forEach(canvas => {
+  canvas.onpointerdown = e => { drag = place(canvas, e); canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointermove = e => { const p = place(canvas, e), v = canvas.values, tip = $("#tip");
+    if (drag) { box = { west: Math.min(p.x, drag.x), east: Math.max(p.x, drag.x), south: Math.min(p.y, drag.y), north: Math.max(p.y, drag.y) }; draw(); }
+    const i = Math.floor((p.x - v.west) / v.dx), j = Math.floor((v.north - p.y) / v.dy);
+    if (i < 0 || j < 0 || i >= v.N || j >= v.M) return;
+    tip.style = `display: block; left: ${e.clientX + 14}px; top: ${e.clientY + 14}px`;
+    tip.textContent = `${p.y.toFixed(1)}°N ${p.x.toFixed(1)}°E: ${v.mm[j * v.N + i].toPrecision(2)} mm`; };
+  canvas.onpointerleave = () => { $("#tip").style.display = "none"; };
+  canvas.onpointerup = e => { const p = place(canvas, e), half = +$("#size").value / 2, big = Math.hypot(p.x - drag.x, p.y - drag.y) > 1;
+    drag = null; ask(big ? box : { west: p.x - half, east: p.x + half, south: p.y - half, north: p.y + half }); };
+});
+const PLACES = { "Eifel flood": [5.5, 49.5, 7.5, 51], "Ireland": [-10.5, 51.5, -5.5, 55.5], "Alps": [6, 45.5, 13, 47.5], "warm Atlantic": [-50, 33, -40, 40], "Biscay": [-9, 43.8, -2, 47.5], "Mediterranean": [3, 37, 9, 42] };
+(async () => {
+  await unpack();
+  if (location.protocol.startsWith("http")) try { grid = await (await fetch("about")).json(); grid.area = floats(grid.area); } catch { grid = null; }
+  const g = grid || coarse, lat = g.latitude, lon = g.longitude;
+  $("#about").textContent = DATA.about;
+  for (const [name, [west, south, east, north]] of Object.entries(PLACES)) {
+    if (west < lon[0] - 1 || east > lon.at(-1) + 1 || north > lat[0] + 1 || south < lat.at(-1) - 1) continue;
+    const button = Object.assign(document.createElement("button"), { textContent: name, onclick: () => ask({ west, south, east, north }) });
+    $("#places").append(button, " "); }
+  const first = $("#places button"); const mid = a => (a[0] + a.at(-1)) / 2;
+  first ? first.click() : ask({ west: mid(lon) - 1, east: mid(lon) + 1, south: mid(lat) - 1, north: mid(lat) + 1 });
+  addEventListener("resize", () => shown && draw()); matchMedia("(prefers-color-scheme: dark)").onchange = () => draw();
+})();
+</script>
+</html>
