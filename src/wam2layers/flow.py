@@ -169,7 +169,7 @@ class Flow:
         back, engine = rain is not None, engine or numpy_engine
         tag, one = tagged(rain if back else evaporation, self.forcing.rain, most=1)
         air, more = tagged(air, self.forcing.water.isel(time=0, drop=True))
-        if one is not None and more is not None and not one.equals(more):
+        if one is not None and more is not None and not np.array_equal(one, more):
             raise ValueError("The tag and the air should have the same tags")
         extra = one if one is not None else more
         many = 1 if extra is None else len(extra)

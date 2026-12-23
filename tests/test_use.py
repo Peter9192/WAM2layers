@@ -103,6 +103,17 @@ def test_tags(day, rain):
     assert by_row.dims == ("latitude", "longitude", "row")
 
 
+def test_a_run_in_parts(day, rain):
+    """The air of one run starts the next; also if the tags have no names."""
+    half = xr.DataArray([1.0, 0.5], dims="tracer")  # no coordinate
+    whole = wam.track(day, rain=rain * half)
+    first, last = slice(0, 4), slice(3, None)
+    late = wam.track(day.isel(time=last), rain=(rain * half).isel(time=last))
+    early = wam.track(day.isel(time=first), rain=(rain * half).isel(time=first), air=late.in_air)
+    np.testing.assert_allclose(early.found + late.found, whole.found, atol=1e-12)
+    assert (early.found.sum(["latitude", "longitude"]) > 0).all()
+
+
 def half(water, net, seconds):
     return abs(net) / 2
 
