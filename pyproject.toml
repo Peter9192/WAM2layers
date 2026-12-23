@@ -44,6 +44,7 @@ dependencies = [
     "cmocean",
     "seaborn",
     "threddsclient",
+    "bmipy",
     "pyshp",
     "shapely",
 ]

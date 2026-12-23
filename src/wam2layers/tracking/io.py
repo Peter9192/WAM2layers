@@ -1,21 +1,19 @@
 import logging
 import time
 import traceback
-from copy import deepcopy
 from datetime import datetime as pydt
-from functools import lru_cache
+from datetime import timezone
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
-import pandas as pd
 import xarray as xr
 
 from wam2layers import __version__
-from wam2layers.config import Config
+from wam2layers.config import BoundingBox, Config
 from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.reference.variables import DATA_ATTRIBUTES
-from wam2layers.utils.calendar import CfDateTime, round_cftime
+from wam2layers.utils.calendar import CfDateTime
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
@@ -29,18 +27,6 @@ def output_path(date: CfDateTime, config: Config):
     output_dir = config.output_folder
     mode = "backtrack" if config.tracking_direction == "backward" else "forwardtrack"
     return f"{output_dir}/{mode}_{date.strftime('%Y-%m-%dT%H-%M')}.nc"
-
-
-def fully_load_and_detach(ds: xr.Dataset) -> xr.Dataset:
-    """Force all variables into memory and detach from OPeNDAP/netCDF backend."""
-    # Extract data variables with explicit dimension names
-    loaded_vars = {var: (ds[var].dims, ds[var].values) for var in ds.data_vars}
-
-    # Extract coords similarly (some coords are multi-dimensional)
-    loaded_coords = {
-        coord: (ds.coords[coord].dims, ds.coords[coord].values) for coord in ds.coords
-    }
-    return xr.Dataset(data_vars=loaded_vars, coords=loaded_coords, attrs=ds.attrs)
 
 
 def select_subdomain(ds: xr.Dataset, bbox: str):
@@ -94,83 +80,55 @@ def read_or_retry(filename: str) -> xr.Dataset:
             time.sleep(1e-3 * next_delay)
 
 
-@lru_cache(maxsize=6)
-def _load_slice_with_cache(filename, time, subset: str, bbox: Optional[str] = None):
-    """Load data slice from file."""
-    variables = {
-        "fluxes": ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"],
-        "states": ["s_upper", "s_lower"],
-    }[subset]
-
-    logger.debug(f"Loading {subset} at time {time} from {filename}")
-
+def open_preprocessed(filename: str, bbox: Optional[str] = None) -> xr.Dataset:
+    """Open a file with preprocessed data, for (part of) the grid."""
     ds = read_or_retry(filename)
-    ds = ds.sel(time=time).drop_vars("time").squeeze()
-    ds = ds[variables]
-
-    if bbox is not None:
-        ds = select_subdomain(ds, bbox)
-
-    return fully_load_and_detach(ds)
+    return ds if bbox is None else select_subdomain(ds, bbox)
 
 
-def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
-    filename = input_path(t, config.preprocessed_data_folder)
-    time = t.strftime("%Y-%m-%dT%H:%M:%S")
-    domain = str(config.tracking_domain) if config.tracking_domain else None
+def load_tagging_region(region, grid: xr.Dataset, output_folder: Path) -> xr.DataArray:
+    """Return the fraction of each grid cell that is in the region, possibly in time.
 
-    # Avoid modifying the cached slice!
-    slice = _load_slice_with_cache(filename, time, subset, domain)
-    return deepcopy(slice)
+    Arguments:
+        region: bounding box, or path to a netCDF file or a shapefile
+        grid: dataset with the latitude and longitude of the tracking domain
+        output_folder: a mask that is made from a shapefile is also written here
+    """
+    if not isinstance(region, Path):
+        return _mask_from_bbox(BoundingBox(*region), grid)
 
-
-def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Dataset:
-    """Load variable at t, interpolate if needed."""
-    t0 = round_cftime(t, config.input_frequency, "floor")
-    t1 = round_cftime(t, config.input_frequency, "ceil")
-
-    if t == t0 or t == t1:
-        return load_slice(t, subset, config)
-
-    da0 = load_slice(t0, subset, config)
-    da1 = load_slice(t1, subset, config)
-    return da0 + (t - t0) / (t1 - t0) * (da1 - da0)
-
-
-def load_tagging_region(config: Config, t: Optional[CfDateTime] = None):
-    if config.tagging_region.suffix == ".shp":
+    if region.suffix == ".shp":
         logger.info("Generating mask from shapefile...")
-        ds = xr.open_dataset(next(config.preprocessed_data_folder.glob("*.nc")))
-        tagging_region = create_mask(ds, config.tagging_region)
+        mask = create_mask(grid, region)
         logger.info("Writing mask to debug folder.")
-        (config.output_folder / "debug").mkdir(exist_ok=True)
-        tagging_region.to_dataset().to_netcdf(
-            config.output_folder / "debug" / "tagging_region.nc"
+        (output_folder / "debug").mkdir(exist_ok=True)
+        mask.to_dataset().to_netcdf(output_folder / "debug" / "tagging_region.nc")
+        return mask
+
+    coder = xr.coders.CFDatetimeCoder(use_cftime=True)
+    mask = xr.open_dataarray(region, decode_times=coder)
+    if mask.shape[-2:] != (grid.latitude.size, grid.longitude.size):
+        # The nearest, because coordinates may differ by a rounding error
+        mask = mask.sel(
+            latitude=grid.latitude, longitude=grid.longitude, method="nearest"
         )
-    else:
-        tagging_region = xr.open_dataarray(config.tagging_region)
-
-    if config.tracking_domain is not None:
-        tagging_region = select_subdomain(tagging_region, str(config.tracking_domain))
-
-    if t is not None:
-        return tagging_region.sel(time=t, method="nearest")
-    return tagging_region
+    return mask
 
 
-def add_time_bounds(ds: xr.Dataset, t: CfDateTime, config: Config):
-    """Compute the time bounds and add them to the output dataset."""
-    dt = pd.Timedelta(config.output_frequency)
-    if config.tracking_direction == "forward":
-        ds["time_bnds"] = (("time", "bnds"), np.array(((t - dt, t),)))
-    else:
-        ds["time_bnds"] = (("time", "bnds"), np.array(((t + dt, t),)))
+def _mask_from_bbox(bbox: BoundingBox, grid: xr.Dataset) -> xr.DataArray:
+    lat, lon = grid["latitude"], grid["longitude"]
+    lat_in_bbox = (bbox.south <= lat) & (lat <= bbox.north)
+    if bbox.west <= bbox.east:
+        lon_in_bbox = (bbox.west <= lon) & (lon <= bbox.east)
+    else:  # crosses the antimeridian
+        lon_in_bbox = (bbox.west <= lon) | (lon <= bbox.east)
+    return (lat_in_bbox & lon_in_bbox).astype(float)
 
 
 def get_main_attrs(attrs: dict, config: Config):
     """Create the main dataset attributes, including appending to the history."""
     new_history = (
-        f"created on {pydt.utcnow():%Y-%m-%dT%H:%M:%SZ} "
+        f"created on {pydt.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} "
         f"using wam2layers version {__version__}; "
     )
     new_attrs = {
@@ -192,10 +150,11 @@ def get_main_attrs(attrs: dict, config: Config):
 
 def write_output(
     output: xr.Dataset,
+    t_previous: CfDateTime,
     t: CfDateTime,
     config: Config,
 ) -> None:
-    # TODO: add back (and cleanup) coordinates and units
+    """Write what was accumulated between two moments."""
     path = output_path(t, config)
     logger.info(f"{t} - Writing output to file {path}")
 
@@ -206,7 +165,7 @@ def write_output(
         output[var].attrs.update(DATA_ATTRIBUTES[str(var)])
 
     add_bounds(output)
-    add_time_bounds(output, t, config)
+    output["time_bnds"] = (("time", "bnds"), np.array(((t_previous, t),)))
     output.attrs = get_main_attrs(output.attrs, config)
 
     comp = dict(zlib=True, complevel=8)

@@ -1,10 +1,6 @@
 """General preprocessing routine."""
 
-import warnings
-from itertools import product
-from multiprocessing.pool import Pool
-from pathlib import Path
-from typing import Literal, Union
+from typing import Literal
 
 import xarray as xr
 
@@ -16,22 +12,7 @@ from wam2layers.preprocessing.pressure_levels import (
     interp_dp_midpoints,
     mask_below_surface_data,
 )
-from wam2layers.preprocessing.utils import add_bounds
-from wam2layers.preprocessing.xarray_append import append_to_netcdf
-from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
-from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
-
-
-def get_input_dates(config: Config) -> xr.CFTimeIndex:
-    """Dates for pre-processing."""
-    return xr.cftime_range(
-        start=config.preprocess_start_date,
-        end=config.preprocess_end_date,
-        freq=config.input_frequency,
-        calendar=config.calendar,
-    ).round(
-        "1min"
-    )  # round to whole minutes: avoids leap(micro)seconds
+from wam2layers.utils.calendar import CfDateTime
 
 
 def get_input_data(
@@ -85,191 +66,81 @@ def get_input_data(
     return data, input_data_attrs
 
 
-def prep_experiment(
-    config_file: Union[str, Path], data_source: Literal["ERA5", "CMIP"]
-):
-    """Pre-process all data for a given config file.
-
-    This function expects the following configuration settings:
-
-    - preprocess_start_date: formatted as YYYYMMDD, e.g. '20210701'
-    - preprocess_end_date: formatted as YYYYMMDD, e.g. '20210716'
-    - level_type: either "pressure_levels" or "model_levels"
-    - levels: "all" or a list of integers with the desired (model or pressure)
-      levels.
-    - input_folder: path where raw era5 input data can be found, e.g.
-      /home/peter/WAM2layers/era5_2021
-    - preprocessed_data_folder: path where preprocessed data should be stored.
-      This directory will be created if it does not exist. E.g.
-      /home/peter/WAM2layers/preprocessed_data_2021
-    - filename_prefix: Fixed part of filename. This function will infer the
-      variable name and add _ml for model level data. E.g. with prefix =
-      "FloodCase_202107" this function will be able to find
-      FloodCase_202107_ml_u.nc or FloodCase_202107_u.nc and
-      FloodCase_202107_sp.nc
-    """
-    config = Config.from_yaml(config_file)
-
-    if data_source == "CMIP":
-        validate_calendar_type(config)
-
-    daterange = get_input_dates(config)
-    day_groups = group_timestamps_by_day(daterange)
-
-    if config.parallel_preprocess:
-        msg = (
-            "Running the preprocessor in parallel is still under development.\n"
-            "    Use at your own risk! If you run into issues, set \n"
-            "    parallel_preprocess: false\n"
-            "    in your configuration."
-        )
-        warnings.warn(msg)
-
-        # We can speed up preprocessing by processing days of data in parallel:
-        parallel_preprocess(day_groups, data_source, config)
-    else:  # Process the data sequentially
-        for _, datetimes in day_groups.items():
-            preprocess(datetimes, data_source, config)
-
-
-def preprocess(
-    datetimes: xr.CFTimeIndex, data_source: Literal["ERA5", "CMIP"], config: Config
-):
-    """Preprocess one day of input data.
+def integrate_layers(
+    datetime: CfDateTime, data_source: Literal["ERA5", "CMIP", "ARCO"], config: Config
+) -> xr.Dataset:
+    """Return the moisture and its transport in two layers, for one moment.
 
     Args:
-        datetimes: Which datetimes have to be extracted.
-        data_source: The name of the data source ("ERA5" or "CMIP")
+        datetime: Which moment has to be extracted.
+        data_source: The name of the data source
         config: The WAM2layers configuration
     """
-    for i, datetime in enumerate(datetimes):
-        is_new_day = i == 0
-        logger.info(datetime)
+    input_data, _ = get_input_data(datetime, config, data_source)
+    surface_data = input_data.drop_dims("level")
+    level_data = input_data.drop_vars(surface_data.data_vars)
 
-        input_data, input_data_attrs = get_input_data(datetime, config, data_source)
-        surface_data = input_data.drop_dims("level")
-        level_data = input_data.drop_vars(surface_data.data_vars)
+    if config.level_type == "pressure_levels":
+        level_data, pb = extend_pressurelevels(level_data, surface_data, config)
+        level_data, dp = interp_dp_midpoints(level_data)
+        level_data = mask_below_surface_data(level_data, surface_data["ps"])
+    else:
+        dp = level_data["dp"]
 
-        if config.level_type == "pressure_levels":
-            level_data, pb = extend_pressurelevels(level_data, surface_data, config)
-            level_data, dp = interp_dp_midpoints(level_data)
-            level_data = mask_below_surface_data(level_data, surface_data["ps"])
-        else:
-            dp = level_data["dp"]
+    # Calculate column water vapour
+    g = 9.80665  # gravitational acceleration [m/s2]
+    cwv = level_data["q"] * dp / g  # (kg/m2)
 
-        # Calculate column water vapour
-        g = 9.80665  # gravitational acceleration [m/s2]
-        cwv = level_data["q"] * dp / g  # (kg/m2)
-
-        if "tcw" in surface_data:
-            # Calculate column water instead of column water vapour
-            correction = surface_data["tcw"] / cwv.sum(dim="level")
-            cw = correction * cwv  # column water (kg/m2)
-            if is_new_day:
-                logger.info(
-                    "Total column water correction:\n"
-                    "    ratio total column water / computed integrated water vapour\n"
-                    f"    mean over grid for this timestep {correction.mean().item():.4f}"
-                )
-        else:  # Fluxes will be calculated based on the column water vapour
-            cw = cwv
-
-        # Integrate fluxes and states to upper and lower layer
-        if config.level_type == "model_levels":
-            lower_layer = dp["level"] > config.level_layer_boundary
-            upper_layer = ~lower_layer
-
-        if config.level_type == "pressure_levels":
-            upper_layer = level_data["p"] < pb.broadcast_like(level_data["p"])
-            lower_layer = ~upper_layer
-
-        # Vertically integrate state over two layers
-        s_lower = cw.where(lower_layer).sum(dim="level")
-        s_upper = cw.where(upper_layer).sum(dim="level")
-
-        # Determine the fluxes
-        fx = level_data["u"] * cw  # eastward atmospheric moisture flux (kg m-1 s-1)
-        fy = level_data["v"] * cw  # northward atmospheric moisture flux (kg m-1 s-1)
-
-        # Vertically integrate fluxes over two layers
-        fx_lower = fx.where(lower_layer).sum(dim="level")  # kg m-1 s-1
-        fy_lower = fy.where(lower_layer).sum(dim="level")  # kg m-1 s-1
-        fx_upper = fx.where(upper_layer).sum(dim="level")  # kg m-1 s-1
-        fy_upper = fy.where(upper_layer).sum(dim="level")  # kg m-1 s-1
-
-        # Combine everything into one dataset
-        ds = (
-            xr.Dataset(
-                {
-                    "fx_upper": fx_upper.assign_attrs(units="kg m-1 s-1"),
-                    "fy_upper": fy_upper.assign_attrs(units="kg m-1 s-1"),
-                    "fx_lower": fx_lower.assign_attrs(units="kg m-1 s-1"),
-                    "fy_lower": fy_lower.assign_attrs(units="kg m-1 s-1"),
-                    "s_upper": s_upper.assign_attrs(units="kg m-2"),
-                    "s_lower": s_lower.assign_attrs(units="kg m-2"),
-                    "evap": surface_data["evap"],
-                    "precip": surface_data["precip"],
-                }
+    if "tcw" in surface_data:
+        # Calculate column water instead of column water vapour
+        correction = surface_data["tcw"] / cwv.sum(dim="level")
+        cw = correction * cwv  # column water (kg/m2)
+        if datetime.hour == 0:
+            logger.info(
+                "Total column water correction:\n"
+                "    ratio total column water / computed integrated water vapour\n"
+                f"    mean over grid for this timestep {correction.mean().item():.4f}"
             )
-            .expand_dims("time")
-            .astype("float32")
-        )
+    else:  # Fluxes will be calculated based on the column water vapour
+        cw = cwv
 
-        ds = shift_longitude(ds)
-        add_bounds(ds)
+    # Integrate fluxes and states to upper and lower layer
+    if config.level_type == "model_levels":
+        lower_layer = dp["level"] > config.level_layer_boundary
+        upper_layer = ~lower_layer
 
-        # Add attributes
-        for var in PREPROCESSED_DATA_ATTRIBUTES:
-            ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
-        ds.attrs.update(input_data_attrs)
+    if config.level_type == "pressure_levels":
+        upper_layer = level_data["p"] < pb.broadcast_like(level_data["p"])
+        lower_layer = ~upper_layer
 
-        # Save preprocessed data
-        filename = f"{datetime.strftime('%Y-%m-%d')}_fluxes_storages.nc"
-        output_path = config.preprocessed_data_folder / filename
+    # Vertically integrate state over two layers
+    s_lower = cw.where(lower_layer).sum(dim="level")
+    s_upper = cw.where(upper_layer).sum(dim="level")
 
-        if is_new_day:
-            comp = dict(zlib=True, complevel=8)
-            encoding = {var: comp for var in ds.data_vars}
-            time_encoding = {"units": "seconds since 1900-01-01"}
-            encoding["time"] = time_encoding
-            ds.to_netcdf(
-                output_path, unlimited_dims=["time"], mode="w", encoding=encoding
-            )
+    # Determine the fluxes
+    fx = level_data["u"] * cw  # eastward atmospheric moisture flux (kg m-1 s-1)
+    fy = level_data["v"] * cw  # northward atmospheric moisture flux (kg m-1 s-1)
 
-        else:
-            append_to_netcdf(output_path, ds, expanding_dim="time")
+    # Vertically integrate fluxes over two layers
+    fx_lower = fx.where(lower_layer).sum(dim="level")  # kg m-1 s-1
+    fy_lower = fy.where(lower_layer).sum(dim="level")  # kg m-1 s-1
+    fx_upper = fx.where(upper_layer).sum(dim="level")  # kg m-1 s-1
+    fy_upper = fy.where(upper_layer).sum(dim="level")  # kg m-1 s-1
 
-
-def group_timestamps_by_day(daterange: xr.CFTimeIndex) -> dict[int, xr.CFTimeIndex]:
-    """Groups the date range by day, to align with the daily output files.
-
-    Args:
-        daterange: Datetimes to be preprocessed.
-
-    Returns:
-        dictionary with the days as key (formatted YYYYMMDD), and the corresponding
-            datetimes as value.
-    """
-    return daterange.groupby(
-        [date.year * 10000 + date.month * 100 + date.day for date in daterange]
-    )
-
-
-def parallel_preprocess(
-    day_groups: dict[int, xr.CFTimeIndex], data_source: str, config: Config
-):
-    """Preprocess WAM2layers with parallel processes.
-
-    The output data will be written per day, so we can split up the preprocessing
-    over multiple processes where each process analyses one day of data and writes
-    away the result.
-
-    This preprocessor will be a lot more memory and CPU intensive, but will speed
-    up preprocessing significantly.
-    """
-    pool = Pool(config.parallel_processes)
-    args = product(day_groups.values(), (data_source,), (config,))
-    pool.starmap(preprocess, args)
+    # Combine everything into one dataset
+    ds = xr.Dataset(
+        {
+            "fx_upper": fx_upper,
+            "fy_upper": fy_upper,
+            "fx_lower": fx_lower,
+            "fy_lower": fy_lower,
+            "s_upper": s_upper,
+            "s_lower": s_lower,
+            "evap": surface_data["evap"],
+            "precip": surface_data["precip"],
+        }
+    ).astype("float32")
+    return shift_longitude(ds)
 
 
 def shift_longitude(ds: xr.Dataset) -> xr.Dataset:

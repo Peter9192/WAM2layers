@@ -5,19 +5,10 @@ from pathlib import Path
 
 import cmocean
 import matplotlib.pyplot as plt
-import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.tracking.io import (
-    input_path,
-    load_data,
-    load_tagging_region,
-    output_path,
-    write_output,
-)
-from wam2layers.tracking.shared import initialize_tagging_region
-from wam2layers.utils.grid import get_boundary, get_grid_info
+from wam2layers.tracking.io import input_path, load_tagging_region, output_path
 
 logger = logging.getLogger(__name__)
 
@@ -64,37 +55,21 @@ def _plot_input(config: Config, ax):
     backtrack = precipitation
     forwardtrack = evaporation
     """
-    # Load config and some useful stuf.
-    if isinstance(config.tagging_region, Path):
-        region = load_tagging_region(config)
-
-    else:
-        t = config.tracking_end_date
-        grid = load_data(t, config, "states").coords
-        lat, lon = grid["latitude"], grid["longitude"]
-        bbox = config.tagging_region
-        region = xr.DataArray(
-            initialize_tagging_region(bbox, lat, lon),
-            coords={"latitude": lat, "longitude": lon},
-            dims=["latitude", "longitude"],
-        )
-
     # Load data
     start = config.tagging_start_date
     end = config.tagging_end_date
-    dates = pd.date_range(
-        start=start,
-        end=end,
-        freq=config.output_frequency,
-        inclusive="left",
+    days = xr.date_range(
+        start.replace(hour=0, minute=0), end, freq="1D", use_cftime=True
     )
-
-    input_files = []
-    for date in dates[:-1]:
-        input_files.append(
-            input_path(date, config.preprocessed_data_folder)
-        )  # takes current directory but needs a better fix
-    ds = xr.open_mfdataset(input_files, combine="nested", concat_dim="time")
+    input_files = [input_path(day, config.preprocessed_data_folder) for day in days]
+    ds = xr.open_mfdataset(
+        input_files,
+        combine="nested",
+        concat_dim="time",
+        data_vars="minimal",
+        decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
+    )
+    region = load_tagging_region(config.tagging_region, ds, config.output_folder)
     if config.tracking_direction == "backward":
         subset = ds.precip.sel(time=slice(start, end))
     else:
@@ -115,40 +90,25 @@ def _plot_output(config: Config, ax):
     forwardtrack = precipitation
     backtrack = evaporation
     """
-    if isinstance(config.tagging_region, Path):
-        region = load_tagging_region(config)
-    else:
-        t = config.tracking_end_date
-        grid = load_data(t, config, "states").coords
-        lat, lon = grid["latitude"], grid["longitude"]
-        bbox = config.tagging_region
-        region = xr.DataArray(
-            initialize_tagging_region(bbox, lat, lon),
-            coords={"latitude": lat, "longitude": lon},
-            dims=["latitude", "longitude"],
-        )
-    # original code
-    # region = load_tagging_region(config)
-
-    # Load data
-    dates = xr.cftime_range(
-        start=config.tracking_start_date,
-        end=config.tracking_end_date,
-        freq=config.output_frequency,
-        inclusive="left",
+    # All output files within the tracking period
+    first, last = (
+        output_path(date, config)
+        for date in (config.tracking_start_date, config.tracking_end_date)
     )
+    pattern = Path(first).name.split("_")[0] + "_*.nc"
+    output_files = [
+        path
+        for path in sorted(Path(config.output_folder).glob(pattern))
+        if Path(first).name <= path.name <= Path(last).name
+    ]
+    if not output_files:
+        raise FileNotFoundError(f"No output files found in {config.output_folder}.")
 
-    if config.tracking_direction == "backward":
-        output_files = [output_path(date, config) for date in dates[:-1]]
-    else:
-        output_files = [output_path(date, config) for date in dates[1:]]
+    ds = xr.open_mfdataset(
+        output_files, combine="nested", concat_dim="time", data_vars="minimal"
+    )
+    region = load_tagging_region(config.tagging_region, ds, config.output_folder)
 
-    if not all([Path(file).exists() for file in output_files]):
-        raise FileNotFoundError(f"Could not find all files: {output_files}.")
-    elif len(output_files) == 0:
-        raise ValueError("Too few output files to visualize.")
-
-    ds = xr.open_mfdataset(output_files, combine="nested", concat_dim="time")
     if config.tracking_direction == "backward":
         out_track = ds.e_track.sum("time")
     else:

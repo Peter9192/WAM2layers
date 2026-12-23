@@ -12,22 +12,22 @@ import logging
 import shutil
 import sys
 from datetime import datetime
+from itertools import repeat
+from multiprocessing.pool import Pool
 from pathlib import Path
 from typing import Union
 
 import click
+import yaml
 
 from wam2layers import __version__
 from wam2layers.analysis import visualization
+from wam2layers.bmi import compose, coupler
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
-from wam2layers.preprocessing.shared import prep_experiment
-from wam2layers.tracking.backtrack import run_experiment as run_backtrack_experiment
-from wam2layers.tracking.forwardtrack import (
-    run_experiment as run_forwardtrack_experiment,
-)
+from wam2layers.utils.calendar import validate_calendar_type
 
 logger = logging.getLogger(__name__)
 
@@ -86,11 +86,32 @@ def cli(ctx, debug):
     ctx.obj["debug"] = debug
 
 
+def _start(ctx, config_file, folder_setting: str, message: str) -> Config:
+    """Do what all commands start with."""
+    config = Config.from_yaml(config_file)
+    folder = getattr(config, folder_setting)
+    setup_logging(folder, ctx.obj["debug"])
+    _copy_config_yaml(config_file, folder)
+    logger.info("Welcome to WAM2layers.")
+    logger.info(message)
+    return config
+
+
+engine_option = click.option(
+    "--engine",
+    default=compose.PYTHON_ENGINE,
+    show_default=True,
+    help="""The component that does the tracking: a Python class, a compiled library, or
+            the address of a server (grpc://localhost:PORT or http://localhost:PORT)""",
+)
+
+
 # Command line setup for tracking
 @cli.command()
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))
-def track(ctx, config_file):
+@engine_option
+def track(ctx, config_file, engine):
     """Run WAM2layers tracking experiment.
 
     CONFIG_FILE: Path to WAM2layers experiment configuration file.
@@ -100,16 +121,36 @@ def track(ctx, config_file):
         \b
         - wam2layers track path/to/cases/era5_2021.yaml
     """
-    config = Config.from_yaml(config_file)
-    log_path = config.output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info(f"Starting {config.tracking_direction} tracking experiment.")
-    if config.tracking_direction == "backward":
-        run_backtrack_experiment(config_file)
-    else:
-        run_forwardtrack_experiment(config_file)
+    config = _start(ctx, config_file, "output_folder", "Starting tracking experiment.")
+    coupler.run(compose.tracking(config, engine), config.output_folder / "components")
+    logger.info("Experiment complete.")
+
+
+@cli.command("compose")
+@click.argument("config_file", type=click.Path(exists=True))
+@engine_option
+def print_composition(config_file, engine):
+    """Print the components of a tracking experiment, to edit and `run` yourself.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+    """
+    composition = compose.tracking(Config.from_yaml(config_file), engine)
+    click.echo(yaml.safe_dump(composition, sort_keys=False), nl=False)
+
+
+@cli.command("run")
+@click.pass_context
+@click.argument("composition_file", type=click.Path(exists=True))
+@click.option("--folder", default="components", help="Where to write configuration files")
+def run_composition(ctx, composition_file, folder):
+    """Run any set of BMI components.
+
+    COMPOSITION_FILE: yaml file with components and links, see `wam2layers compose`.
+    """
+    level = logging.DEBUG if ctx.obj["debug"] else logging.INFO
+    logging.basicConfig(level=level, format="%(message)s")
+    composition = yaml.safe_load(Path(composition_file).read_text())
+    coupler.run(composition, Path(folder))
 
 
 @cli.command(hidden=True)
@@ -147,6 +188,26 @@ def preproc_cli():
     pass
 
 
+def _preprocess(ctx, config_file, source):
+    message = f"Starting preprocessing {source} data."
+    config = _start(ctx, config_file, "preprocessed_data_folder", message)
+    if source == "CMIP":
+        validate_calendar_type(config)
+
+    if not config.parallel_preprocess:
+        _preprocess_part(config, source)
+        return
+    with Pool(config.parallel_processes) as pool:
+        parts = compose.one_day_each(config)
+        pool.starmap(_preprocess_part, zip(parts, repeat(source)))
+
+
+def _preprocess_part(config, source):
+    name = f"components_{config.preprocess_start_date:%Y%m%d}"
+    folder = config.preprocessed_data_folder / name
+    coupler.run(compose.preprocessing(config, source), folder)
+
+
 @preproc_cli.command()
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))
@@ -160,12 +221,7 @@ def era5(ctx, config_file):
         \b
         - wam2layers preprocess era5 path/to/cases/era5_2021.yaml
     """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing ERA5 data.")
-    prep_experiment(config_file, data_source="ERA5")
+    _preprocess(ctx, config_file, "ERA5")
 
 
 @preproc_cli.command()
@@ -195,12 +251,7 @@ def cmip(ctx, config_file):
         \b
         - wam2layers preprocess cmip path/to/cases/cmip_2021.yaml
     """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing CMIP data.")
-    prep_experiment(config_file, data_source="CMIP")
+    _preprocess(ctx, config_file, "CMIP")
 
 
 @preproc_cli.command()
@@ -216,12 +267,7 @@ def arco_era5(ctx, config_file):
         \b
         - wam2layers preprocess arco-era5 path/to/cases/era5_2021.yaml
     """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing ARCO-ERA5 data.")
-    prep_experiment(config_file, data_source="ARCO")
+    _preprocess(ctx, config_file, "ARCO")
 
 
 # Command line setup for visualization
@@ -244,11 +290,7 @@ def input(ctx, config_file):
         \b
         - wam2layers visualize input path/to/cases/era5_2021.yaml
     """
-    log_path = Config.from_yaml(config_file).output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting visualizing input data.")
+    _start(ctx, config_file, "output_folder", "Starting visualizing input data.")
     visualization.visualize_input_data(config_file)
 
 
@@ -265,11 +307,7 @@ def output(ctx, config_file):
         \b
         - wam2layers visualize output path/to/cases/era5_2021.yaml
     """
-    log_path = Config.from_yaml(config_file).output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting visualizing output data.")
+    _start(ctx, config_file, "output_folder", "Starting visualizing output data.")
     visualization.visualize_output_data(config_file)
 
 
@@ -278,11 +316,7 @@ def output(ctx, config_file):
 @click.argument("config_file", type=click.Path(exists=True))
 def both(ctx, config_file):
     """Visualize both input and output data for experiment."""
-    log_path = Config.from_yaml(config_file).output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting visualizing both input and output data.")
+    _start(ctx, config_file, "output_folder", "Starting visualizing both input and output data.")
     visualization.visualize_both(config_file)
 
 
