@@ -10,19 +10,20 @@
     answer.figure().savefig("doubt.png")
 
 `ask` runs the values themselves, and every combination of the two ends of each range:
-changing one assumption at a time misses what they do together. Two doubts are added to
-the ends of the range, instead of combined:
+changing one assumption at a time misses what they do together. The doubts that have
+nothing to do with these choices are added to the ends of the range instead:
 
 - cells: the grid smears the tag. With cells of half the size, half of that is gone (the
   scheme is of first order). So the way to very small cells is twice the change that we
-  see. We take three times, because the change isn't measured at each end with all layers.
+  see. We take three times, because twice wasn't enough in 13% of 108 made-up storms with
+  a known truth; three times wasn't in 4%.
+- longest_step: the largest change with shorter or longer steps.
 - noise: errors in the weather, as large as the data themselves show.
 
 A range is about *these* assumptions. It isn't a probability, and it can't contain what
 nobody thought of: errors that all runs share, such as those in rain and in large winds.
 """
 
-import dataclasses
 import hashlib
 import inspect
 import itertools
@@ -33,8 +34,9 @@ import numpy as np
 import xarray as xr
 
 from ..flow import CODE, Flow, budget, misplaced
+from ..flow import budget as budget_in_kg
 from ..forcing import described, made_up, to_layers
-from ..moves import carry, forward, ratio
+from ..moves import carry, ratio
 
 SMEARING, MARGIN = 2, 3  # times the change with half cells: by theory, and in the range
 DRAWS = 3  # noise is random, so try it a few times; the largest change counts
@@ -281,7 +283,7 @@ class Assumptions(dict):
     """
 
     NEEDED = ("mixing", "layers", "longest_step", "unexplained", "cells")
-    ADDED = ("cells", "noise")  # added to the range, not combined with the others
+    ADDED = ("cells", "longest_step", "noise")  # to the range, not combined with others
 
     def __init__(self, **assumed):
         ours = [n for n in inspect.signature(Flow).parameters if n not in ("forcing", "keep")]
@@ -338,10 +340,9 @@ class Cause:
     assumed: Assume
 
     def __str__(self):
-        a, b = self.assumed.between
-        ends = f"{a} to {b}"
+        ends = ends_in_words(self.assumed)
         return (
-            f"{self.name:13}{ends:18}{self.moved:6.1%} of the map moves, "
+            f"{self.name:13}{ends:14}{self.moved:6.1%} of the map moves, "
             f"found {100 * self.found:+5.1f} points. {self.assumed.because}"
         )
 
@@ -368,31 +369,30 @@ class Answer:
         self.runs = [runner(key) for key in self.keys]
         self.central = self.runs[0]
 
-    def _added(self, i, name):
-        """Run i again with one of the two doubts that are added.
+    def _added(self, name, i=0):
+        """Run i again with one of the doubts that are added.
 
         With the usual layers: many layers on fine cells would take hours.
         Returns the changed runs, and the one to compare them with.
         """
-        far = max(self.assume[name].between)
-        layers = dict(layers=self.assume["layers"].value)
-        key = self.keys[i] | layers
-        seeds = range(1, DRAWS + 1) if name == "noise" else [1]
-        return [self._runner(key | {name: far, "seed": n}) for n in seeds], self._runner(key)
+        usual = self.keys[i] | dict(layers=self.assume["layers"].value)
+        ends = [dict([(name, end)]) for end in self.assume[name].ends if end != usual[name]]
+        if name == "noise":
+            ends = [end | dict(seed=n) for end in ends for n in range(1, DRAWS + 1)]
+        return [self._runner(usual | end) for end in ends], self._runner(usual)
 
     def measure(self, what):
         """The range of any number: what(output) -> float."""
         values = [what(run) for run in self.runs]
         low, high, central = min(values), max(values), values[0]
-        ends = {0: central, values.index(low): low, values.index(high): high}
-        if len(self.assume["cells"].ends) > 1:
-            for i, value in ends.items():
-                [fine], whole = self._added(i, "cells")
-                further = value + MARGIN * (what(fine) - what(whole))
+        for i in {0, values.index(low), values.index(high)}:
+            others, whole = self._added("cells", i)
+            for fine in others:
+                further = values[i] + MARGIN * (what(fine) - what(whole))
                 low, high = min(low, further), max(high, further)
-        if "noise" in self.assume and len(self.assume["noise"].ends) > 1:
-            noisy, clean = self._added(0, "noise")
-            change = max(abs(what(run) - what(clean)) for run in noisy)
+        for name in ("longest_step", "noise"):
+            others, usual = self._added(name) if name in self.assume else ([], None)
+            change = max((abs(what(run) - what(usual)) for run in others), default=0)
             low, high = low - change, high + change
         return Range(low, central, high)
 
@@ -406,7 +406,10 @@ class Answer:
             kg = kg.sum("layer") if "layer" in kg.dims else kg
             return float((kg * run.area * where).sum() / budget(run).tagged)
 
-        return self.measure(part)
+        a = self.measure(part)
+        if name == "unexplained":  # the only one with a sign
+            return a
+        return Range(max(a.low, 0.0), a.central, a.high)  # added doubts can go below 0
 
     @property
     def found(self):
@@ -426,7 +429,7 @@ class Answer:
                 continue
             if name in Assumptions.ADDED:
                 times = SMEARING if name == "cells" else 1
-                others, usual = self._added(0, name)
+                others, usual = self._added(name)
                 pairs = [(usual, other) for other in others]
             else:
                 times, (a, b) = 1, assumed.ends
@@ -457,6 +460,87 @@ class Answer:
         votes = [important((r.found * r.area).values, part) for r in self.runs]
         return self.central.found.copy(data=np.mean(votes, axis=0)).rename("agreement")
 
+    def figure(self, land=None, title=None, second_opinion=None):
+        """One picture: where the runs agree, the ranges, the causes, and what it can't show.
+
+        Arguments:
+            land: optional mask [latitude, longitude], to draw a coast
+            second_opinion: optional output of another model; its values become crosses
+        """
+        import matplotlib.pyplot as plt  # only needed here
+        from matplotlib.colors import ListedColormap
+
+        ink, quiet, dark, pale = "#222222", "#777777", "#184f95", "#9ec5f4"
+        style = {"font.size": 9, "text.color": ink, "axes.edgecolor": quiet,
+                 "axes.labelcolor": ink, "hatch.color": dark, "hatch.linewidth": 0.6}  # fmt: skip
+        budget, causes, agreement = self.budget, self.causes, self.agreement()
+        with plt.rc_context(style):
+            figure = plt.figure(figsize=(11, 8.6), layout="constrained")
+            above, below, note = figure.subfigures(3, 1, height_ratios=[1.25, 1, 0.1])
+            ax = above.subplots()
+            x, y = agreement.longitude.values, agreement.latitude.values
+            everywhere, somewhere = agreement.values >= 1, agreement.values > 0
+            shade = np.where(everywhere, 2.0, np.where(somewhere, 1.0, np.nan))
+            ax.pcolormesh(x, y, shade, cmap=ListedColormap([pale, dark]), vmin=1, vmax=2)
+            unsure = np.ma.masked_where(~somewhere | everywhere, np.ones(shade.shape))
+            ax.contourf(x, y, unsure, levels=[0, 2], colors="none", hatches=["////"])
+            if land is not None:
+                ax.contour(
+                    x, y, np.asarray(land, float), levels=[0.5], colors=quiet, linewidths=0.6
+                )
+            tagged = self.central.tagged.values
+            if tagged.any():
+                ax.contour(x, y, tagged > 0, levels=[0.5], colors="#d03b3b", linewidths=1.5)
+            both = [plt.Rectangle((0, 0), 1, 1, color=dark),
+                    plt.Rectangle((0, 0), 1, 1, facecolor=pale, hatch="////", edgecolor=dark, lw=0),
+                    plt.Line2D([], [], color="#d03b3b")]  # fmt: skip
+            names = [
+                f"a main source in all {len(self.runs)} runs",
+                "only in some runs",
+                "the water that we follow",
+            ]
+            ax.legend(both, names, loc="upper left", framealpha=0.95, edgecolor="none")
+            ax.set_title(
+                f"{title or 'Where did the water come from?'}\nMain sources: the fewest cells "
+                "that together hold 80% of what is found", loc="left")  # fmt: skip
+            ax.set(xlabel="longitude", ylabel="latitude", aspect=1.4)
+
+            left, right = below.subplots(1, 2, width_ratios=[1, 1.1])
+            shown = dict(found="found", edge="came over the edge", in_air="in the air at the start",
+                         unexplained="unexplained")  # fmt: skip
+            left.axvline(0, color=quiet, lw=0.8)
+            for row, (name, words) in enumerate(shown.items()):
+                a = budget[name]
+                left.plot(
+                    [100 * a.low, 100 * a.high], [row, row], color=pale, lw=7, solid_capstyle="butt"
+                )
+                left.plot(100 * a.central, row, "o", color=dark, ms=7)
+                left.annotate(f"{100 * a.low:.0f} to {100 * a.high:.0f}%".replace("-", "\N{MINUS SIGN}"), (100 * a.high, row),
+                              (7, 0), textcoords="offset points", va="center")  # fmt: skip
+                if second_opinion is not None:
+                    kg = budget_in_kg(second_opinion)
+                    left.plot(100 * float(kg[name] / kg.tagged), row, "x", color=ink, ms=7)
+            left.set_yticks(range(len(shown)), list(shown.values()))
+            left.set_title("Origin of the water (dot: with our values)", loc="left")
+            left.set(xlabel="% of the tagged water", ylim=(len(shown) - 0.5, -0.5))
+            left.margins(x=0.2)
+
+            for row, cause in enumerate(causes):
+                right.barh(row, 100 * cause.moved, color=dark, height=0.5)
+                right.annotate(f"{100 * cause.moved:.1f}%", (100 * cause.moved, row), (4, 0),
+                               textcoords="offset points", va="center")  # fmt: skip
+            labels = [f"{WORDS[c.name]}\n{ends_in_words(c.assumed)}" for c in causes]
+            right.set_yticks(range(len(causes)), labels)
+            right.set_title("What matters most: part of the map that moves", loc="left")
+            right.set(xlabel="% of what is found", ylim=(len(causes) - 0.5, -0.5))
+            right.margins(x=0.15)
+            for a in (left, right):
+                a.spines[["top", "right", "left"]].set_visible(False)
+                a.tick_params(axis="y", length=0)
+            missing = "" if "noise" in self.assume else " Errors in the weather weren't tried."
+            note.text(0.01, 0.5, CANNOT_SHOW + missing, va="center", color=ink, wrap=True)
+        return figure
+
     def __str__(self):
         runs = f"{len(self.runs)} runs with every combination of the ends"
         text = f"{self.budget}\n\nWhat matters most ({runs}):\n{self.causes}\n"
@@ -465,6 +549,17 @@ class Answer:
         for name in self.untested:
             text += f"\nNot tried: other {name}, because the data have only one kind."
         return f"{text}\n{CANNOT_SHOW}"
+
+
+WORDS = dict(
+    mixing="mixing", layers="number of layers", unexplained="rule for unexplained water",
+    longest_step="time step (s)", cells="smearing by the grid", noise="noise in the weather",
+)  # fmt: skip
+
+
+def ends_in_words(assumed):
+    a, b = ("complete" if x == 1e6 else x for x in assumed.between)
+    return f"{a} to {b}"
 
 
 def part_found(run):
@@ -539,7 +634,9 @@ def identifier(name, *tags):
 
     The weather isn't part of it: use a folder for each dataset.
     """
-    text = hashlib.sha256(f"{name} {CODE}".encode() + Path(__file__).read_bytes())
+    ours = Doubted, Spread, run, between_sides, winds_for
+    ours = "".join(inspect.getsource(part) for part in ours)
+    text = hashlib.sha256(f"{name} {CODE} {ours}".encode())
     for tag in tags:
         text.update(np.asarray(0 if tag is None else tag, dtype=float).tobytes())
     return text.hexdigest()[:16]
