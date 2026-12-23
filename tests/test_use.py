@@ -1,6 +1,8 @@
 """What people do with the package: settings, figures, many runs, and mistakes."""
 
+import io
 import json
+from urllib.parse import unquote
 
 import matplotlib
 import matplotlib.pyplot as plt
@@ -245,3 +247,25 @@ def test_doubts_can_be_overruled_and_that_is_remembered(data, recwarn):
 @pytest.mark.parametrize("days", [("2021-07-07", "2021-07-08"), ("2021-07-13", "2021-07-14")])
 def test_good_data_gives_no_warnings(data, days):
     wam.track(data, EVENT["region"], days)
+
+
+def test_download_tries_again_after_half_an_answer(monkeypatch, tmp_path):
+    """The real server regularly sends an empty answer (without an error)."""
+    asked = []
+
+    def server(url, timeout):
+        asked.append(url)
+        hours = 24 if "[0:23]" in unquote(url) else 1
+        numbers = np.full(hours * 61 * 61, 1e-5, ">f4").tobytes()
+        full = b"Dataset {} \nData:\n" + bytes(8) + numbers
+        return io.BytesIO({1: full[:15], 2: full[:500]}.get(len(asked), full))
+
+    monkeypatch.setattr("wam2layers.data.urlopen", server)
+    monkeypatch.setattr("wam2layers.data.urlretrieve", None)  # not needed here
+    monkeypatch.setattr("wam2layers.data.clock.sleep", lambda seconds: None)
+    domain = [-10, 30, 20, 60]
+    data = wam.download_era5(tmp_path, domain, "2021-07-01", "2021-07-02")
+    assert dict(data.sizes) == {"time": 49, "latitude": 61, "longitude": 61}
+    assert len(asked) == 3 * 8 + 2  # 3 files with 8 variables, and 2 half answers
+    with pytest.raises(ValueError, match="another domain"):
+        wam.download_era5(tmp_path, [-20, 30, 10, 60], "2021-07-01", "2021-07-02")
