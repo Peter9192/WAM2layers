@@ -1,0 +1,12 @@
+[package]
+name = "wam2layers-engine"
+version = "0.1.0"
+edition = "2021"
+description = "The WAM2layers tracker as a compiled library with a BMI in C"
+
+[lib]
+name = "wam2layers_engine"
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3

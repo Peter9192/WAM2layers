@@ -70,7 +70,7 @@ class Link:
 
         self.buffer = np.empty(size, dtype=source.get_var_type(source_name))
         try:  # saves a copy
-            self.pointer = source.get_value_ptr(source_name)
+            self.pointer = np.ravel(source.get_value_ptr(source_name))  # still a view
         except NotImplementedError:
             self.pointer = None
 
@@ -82,6 +82,11 @@ class Link:
         if self.factor is not None:
             values = np.multiply(values, self.factor, out=self.buffer)
         self.target.set_value(self.target_name, values)
+
+
+def _to_yaml(config: dict) -> str:
+    """Write each list of numbers on one line, which is also easy to read in Rust or C."""
+    return yaml.dump(config, sort_keys=False, default_flow_style=None, width=np.inf)
 
 
 def _size(component: Bmi, name: str) -> int:
@@ -112,7 +117,7 @@ class Coupler:
             if "grid_from" in entry:
                 config.update(_coordinates(self.components[entry["grid_from"]]))
             config_file = (folder / f"{name}.yaml").absolute()
-            config_file.write_text(yaml.dump(config, sort_keys=False, width=np.inf))
+            config_file.write_text(_to_yaml(config))
 
             component = create(entry["class"])
             component.initialize(str(config_file))
