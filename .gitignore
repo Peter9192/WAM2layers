@@ -163,3 +163,5 @@ tests/tmp/
 
 # pages that the film wing writes
 /*.html
+# Results that wings/library.py keeps
+/library/
