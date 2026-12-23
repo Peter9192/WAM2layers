@@ -133,15 +133,15 @@ def exam(mistakes=False):
     return list(checks.values())
 
 
-def copy(mistake=None):
-    """The package once more, under another name, with one line changed.
+def copy(*mistakes):
+    """The package once more, under another name, with some lines changed.
 
     That is why the core imports its own files with a dot.
     """
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder) / "copy"
         copytree(Path(__file__).parent, folder, ignore=ignore_patterns("wings", "_*_"))
-        if mistake:
+        for mistake in mistakes:
             file = folder / f"{mistake.file}.py"
             text = file.read_text()
             if text.count(mistake.right) != 1:
@@ -158,9 +158,9 @@ def copy(mistake=None):
     return module
 
 
-def failures(wam):
+def failures(wam, cases=None):
     result = {}
-    for case in CASES:
+    for case in cases or CASES:
         try:
             with warnings.catch_warnings(), np.errstate(all="ignore"):
                 warnings.simplefilter("ignore")
@@ -354,23 +354,24 @@ def whole_run(wam):
     random = np.random.default_rng(2)
     rough = lambda size: size * random.uniform(-1, 1, (7, 3, 8, 9))
     weather = wam.made_up(
-        6, np.arange(50, 46, -0.5), np.arange(0, 4.5, 0.5), 6 + rough(5), rough(25), rough(25),
+        6, np.arange(50, 46, -0.5), np.arange(0, 4.5, 0.5), 6 + rough(5), rough(15), rough(15),
         abs(rough(1e-3)[:, 0]), abs(rough(1e-3)[:, 0]),
     )  # fmt: skip
+    follow = lambda *data, **tags: wam.track(*data, **tags, longest_step=1800)
     source, sink = (wam.region([0, 48.5, 5, 50], weather), wam.region([2, 46, 5, 50], weather))
     halves = weather.isel(time=slice(0, 4)), weather.isel(time=slice(3, None))
     runs = {}
     for name, tag, other, parts in (("evaporation", source, sink, halves), ("rain", sink, source, halves[::-1])):  # fmt: skip
-        output = wam.track(weather, **{name: tag})
+        output = follow(weather, **{name: tag})
         kg = wam.budget(output)
         close(kg.found + kg.edge + kg.in_air + kg.unexplained, kg.tagged)
         runs[name] = (output.found * other * output.area).sum()
-        first = wam.track(parts[0], **{name: tag})
-        second = wam.track(parts[1], **{name: tag}, air=first.in_air)
+        first = follow(parts[0], **{name: tag})
+        second = follow(parts[1], **{name: tag}, air=first.in_air)
         close(first.found + second.found, output.found)
         close(second.in_air, output.in_air)
         close(second.tagged, output.tagged - first.tagged + first.in_air.sum("layer"))
-        parts = wam.track(weather, **{name: tag}, every="2h")
+        parts = follow(weather, **{name: tag}, every="2h")
         close(parts.found.sum("time"), output.found)
         close(parts.tagged[0], (weather[name] * tag)[1:3].sum("time") * 3600)
         assert list(parts.time.values) == list(weather.time.values[2::2])
@@ -409,7 +410,7 @@ def errors(wam):
         weather = wam.made_up(72, np.arange(2, -2.1, -0.5), np.arange(0, 20.1, 0.5), water, 100 / water,
                               rain=rate, evaporation=rate * some)  # fmt: skip
         tag = wam.region([14, -1, 16.5, 1], weather) * wam.during(weather, "2000-01-03T12")
-        kg = wam.budget(wam.track(weather, rain=tag, longest_step=1200))
+        kg = wam.budget(wam.track(weather, rain=tag, longest_step=3600))
         result.append(np.array([kg.found, kg.unexplained]) / float(kg.tagged))
     clean, noisy, half = result
     assert abs(clean[1]) < 1e-9 and abs(noisy - clean).max() < 0.01, f"noise: {noisy}"

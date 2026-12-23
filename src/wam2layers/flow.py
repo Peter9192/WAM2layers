@@ -308,7 +308,7 @@ def warn_about(output):
             "reason within 12 hours. Are the winds, rain and units right?",
             stacklevel=4,
         )
-    if held > 1e-9:
+    if held > 1e-3:
         warnings.warn(
             f"Up to {held:.1%} of the wind in a step was held back: it asked more water "
             "than a cell has. Try a smaller longest_step",

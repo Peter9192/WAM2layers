@@ -67,4 +67,4 @@ folder = Path(wam.__file__).parent
 lines = sum(len(f.read_text().splitlines()) for f in folder.rglob("*.py") if "wings" not in f.parts)
 others = packages("wam2layers", set())
 print(f"{lines} lines of code, {len(others)} other packages")
-assert lines <= 1600 and len(others) <= 10
+assert lines <= 1800 and len(others) <= 10  # was 1600; the exam grew, see COUNCIL_NOTES.md

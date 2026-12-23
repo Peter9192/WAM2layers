@@ -1,0 +1,5 @@
+# The package has a ceiling in lines, so let a line hold a whole thought
+extend = "../pyproject.toml"
+line-length = 100
+format.skip-magic-trailing-comma = true
+lint.isort.split-on-trailing-comma = false

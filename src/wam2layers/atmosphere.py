@@ -140,10 +140,10 @@ def open_atmosphere(data, recipe, trust=()):
     if any(np.isnan(x).any() for x in wet.values()):
         raise DataError("Missing values in the humidity or the wind above the ground")
     fluxes = dict(rain=air.rain + air.dew, evaporation=air.evaporation)
-    return air[["p_top", "p_bottom", "ps"]].assign(wet | fluxes).assign_attrs(
-        water="with clouds (total water)" if has_total else "vapour only",
-        trusted=", ".join(trust),
-    )  # fmt: skip
+    atmosphere = air[["p_top", "p_bottom", "ps"]].assign(wet | fluxes)
+    water = "with clouds (total water)" if has_total else "vapour only"
+    atmosphere.attrs = dict(water=water, trusted=", ".join(trust))
+    return atmosphere
 
 
 def conventions(data):

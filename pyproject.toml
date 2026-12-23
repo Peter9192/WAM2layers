@@ -58,11 +58,7 @@ Documentation = "https://wam2layers.readthedocs.io/en/latest"
 version = {attr = "wam2layers.__version__"}
 
 [tool.ruff]
-line-length = 100
-extend-exclude = ["*.ipynb", "scripts/council"]  # the scripts have their own ceiling
-
-[tool.ruff.format]
-skip-magic-trailing-comma = true
+extend-exclude = ["*.ipynb", "scripts/council", "trailblaze"]  # the last is about the old package
 
 [tool.ruff.lint]
 extend-select = ["I"]  # also sort imports
@@ -70,9 +66,6 @@ extend-ignore = [
   "C408",    # allow dict(a=1)
   "RUF059",  # allow a, dy, dx = get_grid_info(F), also if we only need a
 ]
-
-[tool.ruff.lint.isort]
-split-on-trailing-comma = false
 
 [tool.uv]
 required-version = ">=0.14"  # e.g. 0.5 cannot read our uv.lock
