@@ -224,6 +224,20 @@ def imagine(forcing, rain=None, evaporation=None):
 
 # The page. Where tagged water goes in an hour, as parts of the water in each cell, rounded.
 
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
 MOST_ERROR = 0.001  # in the score, so 0.1 percentage point
 WAYS = ("east", "west", "south", "north", "up", "down", "rain", "edge")
 # way: (axis, how far to roll an array to see what is in the cell where the way leads)
@@ -316,10 +330,11 @@ def share(flow, courses, path):
     if error > MOST_ERROR:
         raise ValueError(f"The page would give scores that are {error:.2%} wrong")
     km = abs(lat[1] - lat[0]) * 111
+    days = times[0], times[-1]
     about = dict(
         shape=forcing.water.shape[1:], top=top.tolist(), times=times, courses=holes,
         lat=lat.round(4).tolist(), lon=lon.round(4).tolist(), error=error,
-        name=f"{times[0][:10]} to {times[-1][:10]}",
+        name=" to ".join(f"{int(t[8:10])} {MONTHS[int(t[5:7]) - 1]} {t[:4]}" for t in days),
         cells=f"The cells are {km:.0f} km high, and the air has {len(forcing.layer)} layers.",
         coast=coastline(lon, lat),
     )  # fmt: skip
@@ -362,8 +377,8 @@ def clip(ring, west, south, east, north):
 # the wind: only the first and the fourth are what you would expect in a belt of west winds.
 # name, box of the hole, km around it where you may not pour, first time, hours
 ROUND = [
-    ("Eastern Alps", [12, 44, 18, 48], 700, "2021-07-04", 48),
-    ("Slovakia", [18, 48, 24, 52], 700, "2021-07-02", 48),
+    ("Slovenia", [12, 44, 18, 48], 700, "2021-07-04", 48),
+    ("The Tatras", [18, 48, 24, 52], 700, "2021-07-02", 48),
     ("Out at sea", [-30, 52, -24, 56], 700, "2021-07-02", 72),
     ("Bay of Biscay", [-12, 44, -6, 48], 700, "2021-07-05", 48),
     ("The long shot: Galicia", [-12, 42, -6, 46], 1700, "2021-07-04", 48),
@@ -384,10 +399,15 @@ def fewer_cells(forcing, n):
 
 def main(folder, path="rain-golf.html"):
     """Make the round of ROUND from the daily files with 0.25 degrees, 2 to 7 July 2021."""
-    files = [sorted(Path(folder).glob(f"2021-07-{day:02}*.nc"))[0] for day in range(2, 8)]
+    files = [next(Path(folder).glob(f"2021-07-{day:02}*.nc")) for day in range(2, 8)]
     days = [fewer_cells(open_forcing([file]), 4) for file in files]
     forcing = xr.concat(days, "time", data_vars="minimal").sel(time=slice(None, "2021-07-07T00"))
-    flow = Flow(forcing.assign_attrs(days[0].attrs), longest_step=3600, keep=True)
+    make_round(forcing.assign_attrs(days[0].attrs), path)
+
+
+def make_round(forcing, path):
+    forcing = forcing.sel(latitude=slice(None, 34))  # Africa only makes the page larger
+    flow = Flow(forcing, longest_step=3600, keep=True)
     courses = []
     for name, box, km, start, hours in ROUND:
         hole = region(box, forcing)

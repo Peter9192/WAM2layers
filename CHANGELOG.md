@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
 - Rain and evaporation are those of the interval that ends at their time, instead of half
   an interval late. This changes the results
 - Forward and backward tracking agree exactly
+- Rain golf: a game in one page (`docs/_static/rain-golf.html`), and `wings/play.py` to pour water and
+  change the weather in Python
 - `exam()` checks known answers, and whether they notice mistakes in the code
 
 ## Before the new design

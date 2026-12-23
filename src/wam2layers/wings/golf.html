@@ -25,6 +25,7 @@
     padding: 18px 22px; border-radius: 16px; background: #101d2cee; border: 1px solid #45617d }
   #card h1 { margin: 0 0 6px; font-size: 28px } #card p { margin: 8px 0 } #card table { border-collapse: collapse; width: 100% }
   #card td { padding: 5px 4px; border-top: 1px solid #2b4158 } #card td:last-child { text-align: right; font-variant-numeric: tabular-nums }
+  @media (max-width: 600px) { footer { min-height: 150px; align-content: flex-start } #text { flex-basis: 100% } }
   details { color: #b9c8d8; font-size: 14px; margin-top: 10px } [hidden] { display: none !important }
 </style>
 <header><b id="hole"></b><span id="shots"></span><span id="clock"></span><span id="goal"></span></header>
@@ -95,13 +96,14 @@ const total = (a, mask) => { let s = 0; for (let c = 0; c < a.length; c++) s += 
 </script>
 <script id="data">const ABOUT = /*about*/null, PACKED = "/*packed*/";</script>
 <script id="game">
-const $ = id => document.getElementById(id), percent = x => (100 * x).toFixed(x < 0.0995 ? 1 : 0) + '%';
+const $ = id => document.getElementById(id), percent = x => (100 * x).toFixed(x < 0.0995 && x >= 0.0005 ? 1 : 0) + '%';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, SHOTS = 3;
 openMoves(PACKED, ABOUT).then(world => {
   const {nl, ny, nx, m, n} = world, {lat, lon, times, courses} = ABOUT, canvas = $('map'), pen = canvas.getContext('2d');
   const small = Object.assign(document.createElement('canvas'), {width: nx, height: ny}), dots = small.getContext('2d');
   const dayname = t => new Date(t + 'Z').toLocaleString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC'}) + ' UTC';
-  const name = c => `${Math.abs(lat[(c % m) / nx | 0])}°${lat[(c % m) / nx | 0] < 0 ? 'S' : 'N'} ${Math.abs(lon[c % nx])}°${lon[c % nx] < 0 ? 'W' : 'E'}`;
+  const place = (x, ways) => Math.abs(x).toFixed(nx * Math.abs(lon[1] - lon[0]) > 30 ? 0 : 1) + '°' + ways[x < 0 ? 1 : 0];
+  const name = c => place(lat[(c % m) / nx | 0], 'NS') + ' ' + place(lon[c % nx], 'EW');
   let hole = 0, course, mode = 'title', film = null, clock = 0, last = 0, layer = 0, shots = [], points = [], hints = null, cursor = null, spot = null, speed = 1;
 
   // --- The map: degrees to pixels. On a narrow screen the map is wider than the screen, and you can drag it.
@@ -111,7 +113,7 @@ openMoves(PACKED, ABOUT).then(world => {
     const box = $('stage').getBoundingClientRect(); D = Math.min(devicePixelRatio || 1, 2); W = box.width; H = box.height;
     canvas.width = W * D; canvas.height = H * D; squash = Math.cos((lat[0] + lat[ny - 1]) / 2 * Math.PI / 180);
     const wide = nx * Math.abs(lon[1] - lon[0]) * squash, high = ny * Math.abs(lat[1] - lat[0]);
-    scale = Math.max(Math.min(W / wide, H / high), Math.min(H / high, 1.9 * W / wide));  // pixels per degree of latitude
+    scale = Math.max(Math.min(W / wide, H / high), Math.min(H / high, 2.8 * W / wide));  // pixels per degree of latitude
     shift = middle * scale - W / 2; slide(0);
   }
   const cellWidth = () => Math.abs(lon[1] - lon[0]) * squash * scale, cellHeight = () => Math.abs(lat[1] - lat[0]) * scale;
@@ -231,7 +233,7 @@ openMoves(PACKED, ABOUT).then(world => {
     $('goal').textContent = `Make it rain inside the yellow line before ${dayname(times[course.stop])}. Best possible: ${percent(course.par)}.`;
     $('heights').hidden = mode !== 'aim' || nl < 2; $('next').hidden = mode !== 'landed'; $('hint').hidden = mode !== 'landed' || !!hints;
     $('card').hidden = mode !== 'title' && mode !== 'end';
-    if (mode === 'aim') $('text').innerHTML = shots.length ? 'Tap another place.' : 'The streaks are the wind, grey is rain. <b>Tap the map</b> to pour water in the air, outside the dashed line.';
+    if (mode === 'aim') $('text').innerHTML = shots.length ? 'Tap another place.' : '<b>Tap the map</b> outside the dashed line, to pour water in the air. Streaks are the wind, grey is rain.' + (nx * cellWidth() > W + 9 ? ' Drag to see more.' : '');
   }
   function pour(where, height) {
     if (mode !== 'aim') return null;
@@ -246,7 +248,7 @@ openMoves(PACKED, ABOUT).then(world => {
     if (out || part > .95) caddy();
     show();
     $('text').innerHTML = `<b>${word} ${percent(r.score)}</b>, best possible ${percent(r.par)}. Rain elsewhere ${percent(r.rain - r.score)}, blown off the map ${percent(r.edge)}, still in the air ${percent(r.air)}.` +
-      (hints ? ` Orange: where the caddy would pour. His best is ${name(course.tee)}, ${course.tee >= m ? 'high' : 'low'}.` : '');
+      (hints ? ` Orange: where the caddy would pour. The best place is ${name(course.tee)}, ${course.tee >= m ? 'high' : 'low'}.` : '');
     $('next').textContent = hints ? (hole + 1 < courses.length ? 'Next hole' : 'Your score') : `Shot ${shots.length + 1}`;
   }
   function caddy() { const c = course.chance, map = new Float64Array(m); for (let k = 0; k < n; k++) map[k % m] = Math.max(map[k % m], course.nearMask[k % m] ? 0 : c[k]); hints = {map, best: [course.par], tee: course.tee}; }
@@ -255,13 +257,13 @@ openMoves(PACKED, ABOUT).then(world => {
     if (!hints) { film = spot = null; mode = 'aim'; clock = 0; return show(); }
     points[hole] = Math.round(100 * Math.max(0, ...shots) / course.par);
     if (hole + 1 < courses.length) return tee(hole + 1);
-    mode = 'end'; film = hints = spot = null; show(); end();
+    mode = 'end'; film = hints = spot = null; show(); end(); $('hole').textContent = 'Rain golf'; $('goal').textContent = $('shots').textContent = $('text').textContent = '';
   };
   for (const [id, l] of [['low', 0], ['high', nl - 1]]) $(id).onclick = () => { layer = l; $('low').ariaPressed = l === 0; $('high').ariaPressed = l > 0; };
   function end() {
     const sum = points.reduce((a, b) => a + b, 0), most = 100 * courses.length, line = `Rain golf: ${sum} of ${most} (${points.join(', ')})`;
     $('card').innerHTML = `<h1>${sum} of ${most}</h1><table>${courses.map((c, k) => `<tr><td>${c.name}<td>${points[k]}`).join('')}</table>
-      <p>100 is a shot as good as the caddy's. He isn't clever: he plays the weather backward, and that gives the chance for every place at once.</p>
+      <p>100 is a shot as good as the caddy's. The caddy isn't clever, but plays the weather backward. That gives the chance for every place at once.</p>
       <button class="main" id="again">Play again</button> <button id="copy">Copy result</button>`;
     $('again').onclick = () => { points = []; tee(0); }; $('copy').onclick = () => navigator.clipboard?.writeText(line).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = line; });
   }
@@ -274,7 +276,7 @@ openMoves(PACKED, ABOUT).then(world => {
       <p>Real weather, ${courses.length > 1 ? courses.length + ' holes, ' : ''}${SHOTS} shots each.</p><button class="main" id="start">Play</button>
       <details><summary>How real is this?</summary><p>The weather is ERA5 (${ABOUT.name}). The moisture model WAM2layers worked out where all water went. This page only follows your part of it, by
       multiplying and adding. Your score is what the model itself says for the same shot: for all places on the map they differ by at most ${Math.ceil(ABOUT.error * 1e4) / 100} percentage points.</p>
-      <p>That doesn't make it true. ${ABOUT.cells} Water spreads out faster than in the real air. The wind streaks and falling drops are decoration, but they follow the same numbers.</p>
+      <p>That doesn't make it true. ${ABOUT.cells} Water spreads out faster than in the real air. Where the weather data lose water without a reason, your water stays behind in the air. The wind streaks and falling drops are decoration, but they follow the same numbers.</p>
       <p>Contains modified Copernicus Climate Change Service information. Coast: Natural Earth.</p></details>`;
     $('start').onclick = () => { points = []; tee(0); canvas.focus({preventScroll: true}); };
   }
