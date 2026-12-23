@@ -1,8 +1,9 @@
 """Made-up weather, for the demo and the tests: a globe, or any grid, without downloads.
 
 It isn't realistic, but it has what makes the calculation hard: jet streams across the
-dateline, wind over the poles, wind that stops at some places, rain, dew, and storage
-that changes faster than the wind can explain (so the vertical flux hits its limit).
+dateline, fast wind around the poles, places without any wind, dew, storms with more rain
+than there is water, and dry air above, so that the vertical flux hits its limit.
+`tests/test_scale.py` checks that all limits are reached.
 """
 
 import numpy as np
@@ -34,15 +35,28 @@ class Example:
         jet = 25 * np.sin(2 * np.abs(y)) ** 2 - 6 * np.cos(y) ** 8
         u = (0.4 + 1.5 * height) * jet * (1 + 0.3 * wave2) + 5 * wave
         v = (0.5 + height) * 12 * wave + 3 * height * np.cos(x + a[2])
+        # A vortex around both poles, that crosses more than half a cell in a time step
+        u = u + 80 * np.exp(-(((np.abs(y) - 1.45) / 0.1) ** 2)) * np.ones_like(x)
         still = (np.abs(y) < 0.2) & (np.abs(x) < 0.5)  # exactly no wind
         u, v = np.where(still, 0, u), np.where(still, 0, v)
         warm = np.cos(y) ** 2
         humid = (0.001 + 0.016 * warm) * (1 + 0.4 * wave2)
         q = humid * np.exp(-4 * height) * np.ones_like(u)
+        # Very dry above, at some places: there the vertical flux soon is at its limit
+        q = np.where((height > 0.2) & (wave > 0.7), q * 0.01, q)
         mountains = 30000 * np.exp(-((y - 0.6) ** 2 + (x - 1.5) ** 2) * 8)
         ps = 101000 - mountains + 1500 * wave
         rain = np.maximum(0, wave2 - 0.5) * warm * 4e-4
-        evaporation = 5e-5 * warm * (1 + np.sin(2 * np.pi * day + x)) - 2e-6
+        # Two storms with more rain than there is water, one of them at the dateline: soon
+        # all water in the cell is tracked, and the model has to throw some away. And a
+        # lake with too much evaporation, which does the same for forward tracking.
+        def spot(lat, lon):
+            east = 2 * np.sin((x - np.radians(lon)) / 2)
+            return np.exp(-30 * ((y - np.radians(lat)) ** 2 + east**2))
+
+        rain = rain + 2e-3 * (spot(11, 175) + spot(11, 40)) * (np.sin(day * 6) > 0)
+        lake = 2e-3 * spot(-30, -178)
+        evaporation = 5e-5 * warm * (1 + np.sin(2 * np.pi * day + x)) + lake - 2e-6
         from wam2layers.scale.sources import rain_and_evaporation
 
         rain, evaporation = rain_and_evaporation(rain, evaporation)

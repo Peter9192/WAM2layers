@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import numpy as np
-import xarray as xr
 
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 
@@ -22,5 +21,5 @@ def to_netcdf(results, folder, tracer=0):
         one.attrs = {"title": f"WAM2layers {results.direction} tracking"}
         path = folder / f"{kind}_{t.strftime('%Y-%m-%dT%H-%M')}.nc"
         partial = path.with_suffix(".partial")
-        xr.Dataset(one).to_netcdf(partial, engine="netcdf4")
+        one.to_netcdf(partial, engine="netcdf4")
         partial.rename(path)
