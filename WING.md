@@ -22,7 +22,7 @@ python scripts/council/explainer.py                                     # my scr
 6. **Why version 3 finds more looking back**, in one box with four numbers: 0.4 instead of 0.2 kg.
 
 All numbers come from the core. The page only adds them up. Before + all changes = after within 1e-12 of the largest value, and hiding any process is
-noticed. A test reads the numbers back from the file. With `playwright` installed, another one opens the page at phone width, taps on a box, and compares the
+noticed. A test reads the numbers back from the file. With `playwright` installed (it isn't in CI), another one opens the page at phone width, taps on a box, and compares the
 table with the film.
 
 Python: `film.py` 307 lines, `page/` 344. The page: 523 lines, without libraries. `docs/processes.md` makes its table of processes from the code.
@@ -31,6 +31,7 @@ Python: `film.py` 307 lines, `page/` 344. The page: 523 lines, without libraries
 
 - **Helped:** `m.reverse`, `changes` and `PROCESSES` are all that a film needs. No change in the core, no petition. Small made-up weather goes through the same
   functions, so the scenes are real runs. The other rule for vanished water took three lines (a subclass of `Flow`).
+- Outside my files I touched `pyproject.toml` (the page has to be in the installed package), `.gitignore`, `docs/index.md` and the changelog.
 - **Hurt:** the processes aren't separate functions. `film.CODE` finds their lines in `make_moves` by looking for pieces of text. A test fails if they move. And for
   the backward film I have to rename "rain" to "evaporation", and add the unexplained water myself: seven lines that a next film maker will also need.
 
@@ -39,7 +40,7 @@ Python: `film.py` 307 lines, `page/` 344. The page: 523 lines, without libraries
 - The film keeps everything in memory: fine for 41 x 41 cells and a day, not for Eiffel. The flood has only a frame every 4 hours, and no look inside.
 - Backward, drops get heavier (that is the price of the rule above). The page draws them larger, but that is hard to see.
 - The numbers 72% (the other rule) and 5 to 9% (version 3) are written in the text. They come from the council's experiments, not from this code.
-- Tested in Chromium only. No screen reader, no real phone, and no reader who isn't one of us.
+- Tested in Chromium only (light, dark, 1100 and 390 pixels wide). No screen reader, no real phone, and no reader who isn't one of us.
 - The page shows one layer below and one above; with more layers it shows the lowest two.
 
 ## What I'd keep if only a third could stay
