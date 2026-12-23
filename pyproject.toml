@@ -52,6 +52,10 @@ dependencies = [
 viz = [
     "cartopy",
 ]
+linear = [  # the linear model in JAX; on Linux with an NVIDIA GPU, add "jax[cuda13]"
+    "jax",
+    "lineax",
+]
 arco = [
     "zarr",
     "gcsfs",

@@ -127,12 +127,13 @@ def main():
     for key, value in everything.items():
         setattr(config, key, value)
     many = run.run(config, regions=boxes, dtype=dtype, write=False)
+    many = jax.tree.map(np.asarray, many["totals"])  # make room on the GPU
     t = time.perf_counter() - t
     area = np.asarray(grid.area)
-    evap = np.asarray(jax.vmap(lambda now: track.interpolate(data.evap, now))(steps.middle)).sum(0) * dt
-    transfer = transfer_matrix(np.asarray(many["totals"]["e_track"]) * area, boxes, evap * area)
+    evap = sum(np.asarray(track.interpolate(data.evap, now)) for now in steps.middle) * dt
+    transfer = transfer_matrix(many["e_track"] * area, boxes, evap * area)
     from_box = (boxes * evap * area).sum((1, 2))
-    rain = (np.asarray(many["totals"]["tagged_precip"]) * area).sum((1, 2))
+    rain = (many["tagged_precip"] * area).sum((1, 2))
     again = operators.cascade(transfer, np.clip(from_box / np.maximum(rain, 1e-9), 0, 1))
     direct, cascade = ((x * from_box).sum() / (evap * area).sum() for x in (transfer, again))
     say(f"4. Sources of the rain in {len(boxes)} regions at the same time: {t:.1f} s",
@@ -170,9 +171,9 @@ def config_for_region(config, args):
 
 
 def draw(path, lon, lat, region, e, difference, wind, boxes, transfer, many, area):
-    rain = (np.asarray(many["totals"]["tagged_precip"]) * area).sum((1, 2))
+    rain = (many["tagged_precip"] * area).sum((1, 2))
     with np.errstate(invalid="ignore", divide="ignore"):
-        sources = (np.asarray(many["totals"]["e_track"]) * area).sum((1, 2)) / rain
+        sources = (many["e_track"] * area).sum((1, 2)) / rain
     share = np.where(rain > 0, sources, np.nan)[np.argmax(boxes, axis=0)] * 100
     fig, axes = plt.subplots(2, 2, figsize=(13, 7.5), layout="constrained")
     panels = [
