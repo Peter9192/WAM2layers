@@ -179,8 +179,10 @@ def test_globe_like_main(tmp_path, direction, mode):
         for kind in ("preprocess", "tracking", "tagging")
         for side, when in (("start", first), ("end", last))
     }
+    # Steps of 1350 s pass the input times, and are long enough to reach the limit of the
+    # horizontal flux in the fast wind at 80 degrees north, inside the tagging region
     config = config_for(
-        tmp_path, "config_rhine.yaml", calendar="360_day", timestep=480,
+        tmp_path, "config_rhine.yaml", calendar="360_day", timestep=1350,
         tracking_direction=direction, tagging_region=[160, -40, -120, 80],
         periodic_boundary=True, **dated,
     )  # fmt: skip

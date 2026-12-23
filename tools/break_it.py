@@ -1,6 +1,6 @@
 """Break the code on purpose, and see if a test notices.
 
-    python tools/break_it.py          (about 40 minutes: numba compiles everything again)
+    python tools/break_it.py          (about 15 minutes: numba compiles everything again)
 
 Works on a copy, and checks that the tests really use that copy.
 """
@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
@@ -51,41 +52,43 @@ BREAKS = {
 }  # fmt: skip
 
 
+def attempt(item):
+    name, (file, old, new) = item
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder)
+        for part in ("src", "tests"):
+            ignore = shutil.ignore_patterns("__pycache__", "tmp")
+            shutil.copytree(ROOT / part, copy / part, ignore=ignore)
+        path = copy / "src/wam2layers/scale" / file
+        text = path.read_text()
+        if old:
+            assert text.count(old) == 1, f"{old!r} is {text.count(old)} times in {file}"
+        path.write_text(text.replace(old, new) if old else text)
+        env = {"PYTHONPATH": str(copy / "src"), "PATH": "/usr/bin:/bin"}
+        env["NUMBA_CACHE_DIR"] = str(copy / "numba")
+
+        def run(*args):
+            command = [sys.executable, "-W", "ignore", *args]
+            return subprocess.run(
+                command, cwd=copy, env=env, capture_output=True, text=True
+            ).stdout
+
+        used = run("-c", "import wam2layers; print(wam2layers.__file__)")
+        assert used.startswith(folder), f"the tests would use {used}"
+        out = run("-m", "pytest", "-q", "tests/test_scale.py", "-p", "no:cacheprovider")
+    assert " passed" in out, out
+    lines = [line for line in out.splitlines() if line.startswith("FAILED")]
+    failed = [line.split("::")[1].split(" - ")[0].split("[")[0] for line in lines]
+    result = f"{len(failed)} tests fail" if failed else "all tests pass"
+    return f"{name}\n    {result}: {', '.join(sorted(set(failed)))}"
+
+
 def main():
     only = sys.argv[1:]
-    for name, (file, old, new) in BREAKS.items():
-        if only and not any(word in name for word in only):
-            continue
-        with tempfile.TemporaryDirectory() as folder:
-            copy = Path(folder)
-            for part in ("src", "tests"):
-                ignore = shutil.ignore_patterns("__pycache__", "tmp")
-                shutil.copytree(ROOT / part, copy / part, ignore=ignore)
-            path = copy / "src/wam2layers/scale" / file
-            text = path.read_text()
-            if old:
-                assert (
-                    text.count(old) == 1
-                ), f"{old!r} is {text.count(old)} times in {file}"
-            path.write_text(text.replace(old, new) if old else text)
-            env = {"PYTHONPATH": str(copy / "src"), "PATH": "/usr/bin:/bin"}
-            env["NUMBA_CACHE_DIR"] = str(copy / "numba")
-            run = lambda *a: subprocess.run(  # noqa: E731
-                [sys.executable, "-W", "ignore", *a],
-                cwd=copy, env=env, capture_output=True, text=True,
-            )  # fmt: skip
-            used = run("-c", "import wam2layers; print(wam2layers.__file__)").stdout
-            assert used.startswith(folder), f"the tests would use {used}"
-            out = run(
-                "-m", "pytest", "-q", "tests/test_scale.py", "-p", "no:cacheprovider"
-            )
-        failed = [
-            line.split("::")[1].split(" - ")[0]
-            for line in out.stdout.splitlines()
-            if line.startswith("FAILED")
-        ]
-        result = f"{len(failed)} tests fail" if failed else "all tests pass"
-        print(f"{name}\n    {result}: {', '.join(failed[:4])}", flush=True)
+    items = [i for i in BREAKS.items() if not only or any(w in i[0] for w in only)]
+    with ThreadPoolExecutor(5) as pool:
+        for text in pool.map(attempt, items):
+            print(text, flush=True)
 
 
 if __name__ == "__main__":

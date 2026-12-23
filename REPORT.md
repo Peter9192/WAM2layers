@@ -5,7 +5,7 @@
 uv venv --python 3.12 && uv pip install -e '.[arco]'
 .venv/bin/python -m wam2layers.scale demo
 ```
-Half a minute, no downloads. Made-up weather on a globe, two months: three regions are tracked
+Less than a minute, no downloads. Made-up weather on a globe, two months: three regions are tracked
 at once; the run is killed (SIGKILL) at random moments and continued; it is split into periods;
 and a lost file is noticed. Results and a figure are in `runs/demo`.
 
@@ -80,7 +80,10 @@ or five; and after 4 kills while preparing plus 4 while tracking. A small-grid t
 process just before individual renames and disk syncs. Another number of workers or times per file
 gives the same bits too (tested on a small grid).
 
-**Breaking it on purpose** (`tools/break_it.py`): BREAKTABLE
+**Breaking it on purpose** (`tools/break_it.py`): 14 changes, such as removing the limits,
+skipping one time, leaving excess water where it is, and saving the checkpoint before the output.
+Each makes at least one test fail. My first tests missed two weak spots: evaporation left out of
+the repaired vertical flux wasn't noticed, and no test for tracked water reached the horizontal limit. Both are covered now.
 
 ## Speed and memory
 | | `main` | this branch |
@@ -147,6 +150,8 @@ Real data: two members of HadGEM3, 84 days from 1850, read anonymously from Goog
 360-day calendar, 8 levels, daily means at noon, and winds on a different grid than humidity. Members are
 simply separate processes. It runs and the balance closes, but I have **nothing to compare it with**. Daily means
 miss the covariance of wind and humidity within a day, so treat the result as a technical test.
+
+For all of this I downloaded 8.5 GB, and deleted it afterwards; `tools/mirror.py` gets it again.
 
 ## Size and dependencies
 2040 lines in `scale`, next to 2200 in `main`'s `preprocessing` and `tracking`; the step itself is 290.

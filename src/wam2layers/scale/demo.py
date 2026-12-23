@@ -38,20 +38,19 @@ def same(a, b):
     ) and np.array_equal(a.last_checkpoint()[1], b.last_checkpoint()[1])
 
 
-def killed(code, done, seconds):
+def killed(code, seconds, at_most=5):
     """Run code in a new process again and again, and kill it (SIGKILL, so it can't
-    clean up) at a random moment, until `done()`. Returns the number of kills."""
-    kills = 0
-    while True:
+    clean up) at a random moment, until it finishes. Returns the number of kills."""
+    for kills in range(at_most + 1):
         process = subprocess.Popen([sys.executable, "-W", "ignore", "-c", code])
         try:
-            process.wait(random.uniform(*seconds))
+            # the last time it may finish, also on a slow computer
+            process.wait(random.uniform(*seconds) if kills < at_most else None)
         except subprocess.TimeoutExpired:
             process.send_signal(signal.SIGKILL)
             process.wait()
-            kills += 1
             continue
-        if process.returncode or not done():
+        if process.returncode:
             raise RuntimeError("the run failed")
         return kills
 
@@ -86,7 +85,7 @@ def main(folder):
         "log=lambda line: None)"
     )
     # one run takes about as long as `whole`, plus a second or two to start
-    kills = killed(code, lambda: True, (1.5, 3.5))
+    kills = killed(code, (1.5, 3.5))
     crashed = track(store, run, folder / "killed", log=lambda line: None)
     print(
         f"  killed {kills} times; same result to the last bit: {same(whole, crashed)}"
