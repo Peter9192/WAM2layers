@@ -51,7 +51,10 @@ def track(data, rain=None, evaporation=None, number=200_000, seed=1, layers=2, m
         seed: another number gives other chances
         layers: 2 for the layers of version 3, another number for equal parts of the surface
             pressure, or "levels" to give each level of the data its own layer
-        mixing: as for wam.track: a number, or a function (water, net, seconds) -> kg
+        mixing: as for wam.track: a number, or a function (water, net, seconds) -> kg. Or "air":
+            no guess, but the vertical wind that follows from the mass of the air. Where it
+            carries more water than the water balance says, something else (showers,
+            turbulence) carried the difference back, so both happened
         step: seconds in which the weather is kept constant. Parcels may cross many cells in it
 
     Returns:
@@ -268,7 +271,7 @@ class Weather:
         self.area = RADIUS**2 * d_lon * (np.sin(sides[:-1]) - np.sin(sides[1:]))[:, None]
         self.wraps = bool(np.isclose(d_lon * len(lon), 2 * np.pi, rtol=1e-3))
         self.kept = {}
-        self.shape = self.at(0)[0].shape
+        self.shape = self.at(0)[0][0].shape
 
     def flat(self, name, i):
         """Rain or evaporation in kg/s, the mean of the interval before time i."""
@@ -276,43 +279,52 @@ class Weather:
         return field.values.astype(float) * self.area
 
     def at(self, i):
-        """At time i: water in kg, and kg/s through all west and east, north and south sides."""
-        if i in self.kept:
-            return self.kept[i]
-        now = self.data.isel(time=i)
-        if "water" in now:
-            now = now.transpose("layer", "latitude", "longitude", ...)
-            water, east, north = (now[n].values.astype(float) for n in ("water", "east", "north"))
-        else:
-            now = now.transpose("level", "latitude", "longitude", ...)
-            water, east, north = add_up(now, self.layers)
-        # The wind at a side is the mean of its two cells; at an outer side, that of one cell
+        """At time i, for the water, and also for the air if the mixing needs it: kg in each
+        cell, and kg/s through all west and east, and all north and south sides."""
+        if i not in self.kept:
+            now = self.data.isel(time=i)
+            if "water" not in now:
+                now = add_up(now, self.layers, self.mixing == "air")
+            elif self.mixing == "air" and "air" not in now:
+                raise ValueError("Mixing by the air needs an atmosphere, or parcels.layered")
+            names = [("water", "east", "north"), ("air", "air_east", "air_north")]
+            self.kept = {k: v for k, v in self.kept.items() if abs(k - i) == 1}
+            self.kept[i] = [
+                self.through_sides(*(now[n].transpose("layer", ...).values for n in three))
+                for three in names[: 2 if self.mixing == "air" else 1]
+            ]
+        return self.kept[i]
+
+    def through_sides(self, kg, east, north):
+        """The wind at a side is the mean of its two cells; at an outer side, that of one cell."""
+        kg, east, north = (a.astype(float) for a in (kg, east, north))
         x = np.pad(east, [(0, 0), (0, 0), (1, 1)], mode="wrap" if self.wraps else "edge")
         y = np.pad(north, [(0, 0), (1, 1), (0, 0)], mode="edge")
         x = (x[..., :-1] + x[..., 1:]) / 2 * self.height
         y = -(y[:, :-1] + y[:, 1:]) / 2 * self.width
-        self.kept = {k: v for k, v in self.kept.items() if abs(k - i) == 1}
-        self.kept[i] = water * self.area, x, y
-        return self.kept[i]
+        return kg * self.area, x, y
 
     def between(self, i, part, back):
         """The air at a moment between the times i and i + 1 (part: 0 to 1)."""
         old, new = self.at(i), self.at(i + 1)
-        water, x, y = (a + (b - a) * part for a, b in zip(old, new))
+        rates = [(b[0] - a[0]) / self.seconds[i] for a, b in zip(old, new)]
+        now = [[a + (b - a) * part for a, b in zip(*pair)] for pair in zip(old, new)]
+        water, x, y = now[0]
         rain, evaporation = (self.flat(n, i + 1) for n in ("rain", "evaporation"))
         column = water.sum(0)
         with np.errstate(divide="ignore", invalid="ignore"):
             share = np.where(column > 0, water / column, 1 / len(water))
-        # What each layer gains without a known reason, in kg/s
-        gain = (new[0] - old[0]) / self.seconds[i]
-        gain = gain - (x[..., :-1] - x[..., 1:] + y[:, :-1] - y[:, 1:]) + rain * share
-        gain[0] -= evaporation
-        # For the whole column there is no reason; the rest came from other layers. Nothing
-        # comes through the top, so what the layers above lose arrives below.
-        rest = gain.sum(0) * share
-        down = -np.cumsum((gain - rest)[::-1], axis=0)[::-1][1:]
-        if callable(self.mixing):
-            through_top = np.concatenate([down, 0 * down[:1]]) if len(down) else 0 * water
+        source = -rain * share
+        source[0] += evaporation
+        down, rest = closure(rates[0], x, y, source, share)
+        if self.mixing == "air":
+            air, *winds = now[1]
+            wind, _ = closure(rates[1], *winds, 0, air / air.sum(0))
+            wind *= np.where(wind > 0, (water / air)[1:], (water / air)[:-1])  # kg of water
+            other = down - wind  # what the resolved wind doesn't explain: showers, turbulence
+            draught = np.maximum(wind, 0) + np.maximum(other, 0) - np.maximum(down, 0)
+        elif callable(self.mixing):
+            through_top = np.concatenate([down, 0 * column[None]])
             draught = np.asarray(self.mixing(water, through_top, 1.0), float)[:-1]
         else:
             draught = self.mixing * abs(down)
@@ -334,26 +346,59 @@ class Weather:
         return Air(table, share, self.shape, self.wraps, back)
 
 
-def add_up(now, layers):
-    """Water (kg m-2) and its fluxes in layers, from the air on levels, the ground first."""
+def closure(rate, x, y, source, share):
+    """What the balance of each layer says about the exchange between them, in kg/s.
+
+    Returns the net flux down through the borders between the layers, and what is left in
+    each layer. A whole column that doesn't close has no known reason; that part is divided
+    over the layers by `share`. All other changes must come from the layers above or below.
+    """
+    gain = rate - (x[..., :-1] - x[..., 1:] + y[:, :-1] - y[:, 1:]) - source
+    rest = gain.sum(0) * share
+    # Nothing comes through the top, so what the layers above a border lose passes it
+    return -np.cumsum((gain - rest)[::-1], axis=0)[::-1][1:], rest
+
+
+def add_up(now, layers, air=False):
+    """Water (kg m-2) and its fluxes in layers, at one time, from the air on levels; the ground
+    first. air: also those of the air itself."""
+    now = now.transpose("level", "latitude", "longitude", ...)
     q, u, v, top, bottom = (
         now[n].values.astype(float) for n in ("q", "u", "v", "p_top", "p_bottom")
     )
-    water = q * np.maximum(bottom - top, 0) / G
-    if layers == "levels":
-        order = np.argsort(-bottom.mean((1, 2)))
-        return tuple(a[order] for a in (water, water * u, water * v))
     ps = now.ps.values.astype(float)
-    if layers == 2:  # as version 3: about 800 hPa at sea level
-        borders = [ps, 0.72878581 * ps + 7438.803, 0 * ps]
-    else:
+    if layers == "levels":  # from the ground up; the level bounds follow the surface pressure
+        order = np.argsort(-bottom.mean((1, 2)))
+        parts = [(np.arange(len(q)) == k)[:, None, None] * 1.0 for k in order]
+    else:  # 2 as version 3: a border at about 800 hPa at sea level
         borders = [ps * part for part in np.linspace(1, 0, layers + 1)]
-    found = []
-    for low, high in pairwise(borders):
-        inside = np.minimum(bottom, low) - np.maximum(top, high)
-        part = np.divide(inside.clip(0), bottom - top, out=0 * q, where=bottom > top)
-        found.append([(water * part * wind).sum(0) for wind in (1, u, v)])
-    return tuple(np.stack(a) for a in zip(*found))
+        if layers == 2:
+            borders[1] = 0.72878581 * ps + 7438.803
+        parts = []
+        for low, high in pairwise(borders):
+            inside = (np.minimum(bottom, low) - np.maximum(top, high)).clip(0)
+            parts.append(np.divide(inside, bottom - top, out=0 * q, where=bottom > top))
+    mass = np.maximum(bottom - top, 0) / G
+    names = {"water": q * mass, "east": q * mass * u, "north": q * mass * v}
+    if air:
+        names |= {"air": mass, "air_east": mass * u, "air_north": mass * v}
+    dims = ("layer", "latitude", "longitude")
+    return xr.Dataset(
+        {n: (dims, np.stack([(a * p).sum(0) for p in parts])) for n, a in names.items()}
+    )
+
+
+def layered(atmosphere, layers=8):
+    """The layers that `track` would make, with the air: to save memory in a long run."""
+    times = [
+        add_up(atmosphere.isel(time=i), layers, True).astype("float32")
+        for i in range(atmosphere.sizes["time"])
+    ]
+    data = xr.concat(times, atmosphere.time).assign_coords(
+        latitude=atmosphere.latitude, longitude=atmosphere.longitude
+    )
+    data = data.assign({n: atmosphere[n] for n in ("rain", "evaporation")})
+    return data.drop_vars("level", errors="ignore").assign_attrs(atmosphere.attrs)
 
 
 def describe(data, weather, tagged, books, in_air, back, settings):
@@ -385,4 +430,6 @@ def describe(data, weather, tagged, books, in_air, back, settings):
 
 
 def as_text(mixing):
-    return inspect.getsource(mixing) if callable(mixing) else str(float(mixing))
+    if callable(mixing):
+        return inspect.getsource(mixing)
+    return mixing if mixing == "air" else str(float(mixing))
