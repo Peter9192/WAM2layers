@@ -19,11 +19,6 @@ DAYS = {  # stored layers: the day, what to tag
 }
 
 
-@pytest.fixture(scope="module")
-def repaired():
-    return second_opinion.exam.copy(*second_opinion.REPAIR)
-
-
 @pytest.mark.parametrize("day", DAYS)
 def test_real_weather(day):
     """With the usual mixing, the limit on mixing never matters here."""
@@ -34,14 +29,8 @@ def test_real_weather(day):
 
 
 @pytest.mark.parametrize("case", second_opinion.CASES)
-def test_rough_weather(case, repaired):
-    assert second_opinion.difference(second_opinion.CASES[case](), repaired) < 1e-12
-
-
-def test_the_one_difference():
-    """The core swaps more than complete mixing. If this fails, the petition went in: then remove
-    REPAIR, and compare with the core itself."""
-    assert 1e-6 < second_opinion.difference(second_opinion.rough()) < 1e-2
+def test_rough_weather(case):
+    assert second_opinion.difference(second_opinion.CASES[case]()) < 1e-12
 
 
 def test_notices_mistakes():

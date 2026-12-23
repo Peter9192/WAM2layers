@@ -59,7 +59,8 @@ MISTAKES = [Mistake(*line) for line in [
     ('rest of a column left where it is', 'moves', 'need -= mean * ratio(need.sum(0), mean.sum(0))', 'need -= 0 * mean'),
     ('rest of a column spread evenly', 'moves', 'need -= mean * ratio(need.sum(0), mean.sum(0))', 'need -= need.mean(0)'),
     ('no mixing', 'moves', 'else mixing * abs(net)', 'else 0 * net'),
-    ('no limit on mixing', 'moves', 'swap = np.minimum(swap, room - abs(net))', 'swap = swap * 1'),
+    ('no limit on mixing', 'moves', 'swap = np.minimum(swap, np.minimum(mixed, room - abs(net)))', 'swap = swap * 1'),
+    ('draughts swap whole layers', 'moves', 'np.minimum(mixed, room - abs(net))', 'room - abs(net)'),
     ('middle layers mix twice', 'moves', 'room[1:-1] /= 2', 'room[1:-1] /= 1'),
     ('unexplained hidden', 'moves', 'appeared=np.maximum(rest, 0),', 'appeared=0 * rest,'),
     ('vanished water takes its tag', 'moves', 'carry(moves, ratio(kg, moves.kept[..., None]), tag)', 'carry(moves, ratio(kg, moves.before[..., None]), tag)'),
@@ -247,10 +248,10 @@ def leftover(wam):
     refused(still, wam, [0], [0], rain=1)
     refused(still, wam, [1, 10], [1, 1], rain=4)  # 2 kg from each layer
     refused(still, wam, [10, 10], [1, 10], evaporation=2)
-    # Mixing at most empties a layer; the one in the middle gives half to each side.
+    # At most completely mixed: a * b / (a + b). The layer in the middle gives half to each side.
     moves = still(wam, [10, 10, 10], [10, 10, 10], rain=1, evaporation=1, mixing=1000)
-    _, up, swap = (moves.between[n][1] for n in ("wind east-west", "exchange", "mixing"))
-    close((up + swap).ravel(), [(10 - 1 / 3) / 2, (10 - 1 / 3) / 2, 0])
+    half = (10 - 1 / 3) / 2  # below it 9 is free: 10 - 1 of evaporation; above it 2 * half
+    close(moves.between["mixing"][1].ravel(), [9 * half / (9 + half), 2 * half / 3, 0])
 
 
 def leak(wam):

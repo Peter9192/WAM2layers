@@ -79,7 +79,7 @@ def test_code_of_a_process(name):
     }  # fmt: skip
     text = cinema.code(name)
     assert marks[name.split()[0]] in text
-    assert len(text.splitlines()) <= 12
+    assert len(text.splitlines()) <= 14
     compile(text, name, "exec")
 
 

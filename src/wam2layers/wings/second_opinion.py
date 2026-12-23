@@ -58,23 +58,9 @@ CASES = {
 }
 
 
-# The one difference that this comparison found; WING.md has the numbers.
-# The core lets draughts swap ALL water of two layers. That is more than mixing: the tag changes
-# places. Completely mixed is when both have the same tagged part: a * b / (a + b).
+# This comparison found one mistake in the core: strong mixing could swap all water of two layers,
+# instead of mixing them completely. It was repaired on 23 December 2026.
 exam = sys.modules["wam2layers.exam"]  # wam.exam is the function
-REPAIR = [
-    exam.Mistake(
-        "swap no more than complete mixing (1)", "moves",
-        "room = np.minimum(room, np.roll(room, -1, 0))",
-        "mixed = room * ratio(np.roll(room, -1, 0), room + np.roll(room, -1, 0))\n"
-        "    room = np.minimum(room, np.roll(room, -1, 0))",
-    ),
-    exam.Mistake(
-        "swap no more than complete mixing (2)", "moves",
-        "up, down = np.maximum(-net, 0), np.maximum(net, 0)",
-        "swap = np.minimum(swap, mixed)\n    up, down = np.maximum(-net, 0), np.maximum(net, 0)",
-    ),
-]  # fmt: skip
 
 
 def missed(mistakes):
@@ -82,7 +68,7 @@ def missed(mistakes):
     result = []
     for mistake in mistakes:
         try:
-            broken = exam.copy(*REPAIR, mistake)
+            broken = exam.copy(mistake)
             if max(difference(case(), broken) for case in CASES.values()) < 1e-9:
                 result.append(mistake.name)
         except (ValueError, ArithmeticError, LookupError):
@@ -92,12 +78,9 @@ def missed(mistakes):
 
 def main():
     warnings.simplefilter("ignore")
-    repaired = exam.copy(*REPAIR)
     print("Largest difference with the table, as part of the tagged water")
-    print(f"{'':24}{'the core':>10}{'with complete mixing at most':>32}")
     for name, case in CASES.items():
-        weather = case()
-        print(f"  {name:22}{difference(weather):10.0e}{difference(weather, repaired):32.0e}")
+        print(f"  {name:22}{difference(case()):10.0e}")
     if "--mistakes" not in sys.argv:
         return
     mistakes = [m for m in exam.MISTAKES if m.file in ("moves", "flow")]

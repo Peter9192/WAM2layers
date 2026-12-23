@@ -147,11 +147,13 @@ def make_moves(before, after, east, south, rain, evaporation, mixing=3, seconds=
     # middle has two neighbours, so each gets half; otherwise thin layers go negative.
     room = np.maximum(np.minimum(give - out, take - into), 0)
     room[1:-1] /= 2
-    room = np.minimum(room, np.roll(room, -1, 0))
+    above = np.roll(room, -1, 0)
+    mixed = room * ratio(above, room + above)  # then both have the same tagged part
+    room = np.minimum(room, above)
     room[-1] = 0
     net = np.clip(net, -room, room)
     swap = mixing(mean, net, seconds) if callable(mixing) else mixing * abs(net)
-    swap = np.minimum(swap, room - abs(net))  # it can't do more than mix completely
+    swap = np.minimum(swap, np.minimum(mixed, room - abs(net)))
     up, down = np.maximum(-net, 0), np.maximum(net, 0)
 
     between = winds | {"exchange": (UP, up, down), "mixing": (UP, swap, swap)}
