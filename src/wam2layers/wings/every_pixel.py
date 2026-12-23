@@ -1,6 +1,6 @@
 """Every cell its own tag: one table that answers every question about a region.
 
-    python -m wam2layers.wings.every_pixel make <layers folder> <table folder>
+    python -m wam2layers.wings.every_pixel make <table folder> --layers '<layers folder>/*.nc'
     python -m wam2layers.wings.every_pixel page <table folder>
     python -m wam2layers.wings.every_pixel serve <table folder>
 

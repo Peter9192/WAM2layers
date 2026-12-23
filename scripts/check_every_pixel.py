@@ -1,6 +1,6 @@
 """Is the table of all Eiffel cells what the core says? One region at a time, both directions.
 
-    python scripts/check_every_pixel.py <layers folder> <table folder>
+    python scripts/check_every_pixel.py <layers folder> <table folder> [coarsen]
 
 Takes about 2 minutes and 2 GB. Also prints what the table says about the whole map.
 """
@@ -45,6 +45,13 @@ def facts():
 
 def check():
     forcing = wam.open_forcing(str(Path(sys.argv[1]) / "*.nc"))
+    size = int(sys.argv[3]) if len(sys.argv) > 3 else 1  # the same as for `make`
+    if size > 1:
+        forcing = (
+            forcing.coarsen(latitude=size, longitude=size, boundary="trim")
+            .mean()
+            .load()
+        )
     box = wam.region([5.5, 49.5, 7.5, 51], forcing)
     atlantic = wam.region([-50, 33, -40, 40], forcing)
     flow = wam.Flow(forcing, longest_step=600)
