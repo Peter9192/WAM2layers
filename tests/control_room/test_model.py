@@ -74,11 +74,17 @@ def make_data(folder, change=None, wind=120.0, spacing=2.0, west=-20.0, seed=1):
         "precip": noise(0, 4e-3),
     }
     ds = xr.Dataset(
-        {name: (("time", "latitude", "longitude"), values) for name, values in fields.items()},
+        {
+            name: (("time", "latitude", "longitude"), values)
+            for name, values in fields.items()
+        },
         coords={
             "time": xr.date_range("2001-01-01", periods=9, freq="1h", use_cftime=True),
             "latitude": (("latitude",), (30 - spacing * np.arange(NLAT)).astype("f4")),
-            "longitude": (("longitude",), (west + spacing * np.arange(NLON)).astype("f4")),
+            "longitude": (
+                ("longitude",),
+                (west + spacing * np.arange(NLON)).astype("f4"),
+            ),
         },
     )
     if change:
@@ -238,7 +244,9 @@ def test_broken_model_is_noticed(page, tmp_path, name):
     assert source.count(old) == 1
     page.route(
         re.compile("model-shaders.js"),
-        lambda route: route.fulfill(body=source.replace(old, new), content_type="text/javascript"),
+        lambda route: route.fulfill(
+            body=source.replace(old, new), content_type="text/javascript"
+        ),
     )
     actual, _ = run_browser(page, config)
     with pytest.raises(AssertionError):
@@ -258,8 +266,6 @@ def test_no_wind(page, tmp_path, monkeypatch, direction):
     no_calm(monkeypatch)
     actual, _ = run_browser(page, config)
     assert_same(run_python(config), actual)
-
-
 
 
 @pytest.mark.parametrize("direction", ["backward", "forward"])

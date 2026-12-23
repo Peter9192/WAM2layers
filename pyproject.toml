@@ -62,6 +62,7 @@ dev = [
     "isort",
     "ipdb",
     "pytest",
+    "playwright",  # tests of the control room in a browser
     "pre-commit",
     "flake8",
     "mypy",
@@ -84,6 +85,7 @@ wam2layers = "wam2layers.cli:cli"
 
 [tool.setuptools.package-data]
 "wam2layers.preprocessing" = ["*.csv"]
+"wam2layers.control_room" = ["static/**/*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}

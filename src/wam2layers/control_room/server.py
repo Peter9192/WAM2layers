@@ -40,7 +40,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if not self._is_local():
             return
-        path = [unquote(part) for part in urlsplit(self.path).path.strip("/").split("/")]
+        path = [
+            unquote(part) for part in urlsplit(self.path).path.strip("/").split("/")
+        ]
         if path == ["favicon.ico"]:
             return self._send(b"")
         if path[0] != "data":
@@ -76,7 +78,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if length != 2 * 4 * 4 * case.region.size:
                     self.close_connection = True
                     return self.send_error(400, "Wrong size")
-                filename, content = case.to_netcdf(self.rfile.read(length), float(seconds))
+                filename, content = case.to_netcdf(
+                    self.rfile.read(length), float(seconds)
+                )
                 self._send(content, "application/x-netcdf", filename)
             case _:
                 self.close_connection = True
@@ -84,7 +88,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _is_local(self) -> bool:
         """Refuse requests that another website sends through the browser of the user."""
-        port = self.server.server_address[1]
+        port = self.connection.getsockname()[1]
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         origin = self.headers.get("Origin")
         if self.headers.get("Host") in hosts and (
@@ -95,13 +99,17 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_error(403)
         return False
 
-    def _send(self, content: bytes | str, kind="application/octet-stream", filename=None):
+    def _send(
+        self, content: bytes | str, kind="application/octet-stream", filename=None
+    ):
         content = content.encode() if isinstance(content, str) else content
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(content)))
         if filename:
-            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header(
+                "Content-Disposition", f'attachment; filename="{filename}"'
+            )
         self.end_headers()
         self.wfile.write(content)
 

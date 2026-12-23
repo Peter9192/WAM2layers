@@ -421,8 +421,10 @@ class App {
   showStatus() {
     const n = this.frames.length;
     const now = performance.now();
-    if (now - (this.statusAt ?? 0) < 400) return;
+    const key = `${this.run.id} ${this.run.done}`; // never leave an old text when the drawing stops
+    if (now - (this.statusAt ?? 0) < 400 && key === this.statusKey) return;
     this.statusAt = now;
+    this.statusKey = key;
     this.fps = n > 10 ? (1000 * (n - 1)) / (this.frames[n - 1] - this.frames[0]) : null;
     const { run, input } = this;
     const loaded = input.present.reduce((a, b) => a + b, 0);

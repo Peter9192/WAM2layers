@@ -27,7 +27,9 @@ def open_case(page, url, case="2-rhine", play=0):
 
 def wait_until_done(page):
     """The run is done, and the page shows that."""
-    page.wait_for_function("window.controlRoom?.result && controlRoom.clock.until === null")
+    page.wait_for_function(
+        "window.controlRoom?.result && controlRoom.clock.until === null"
+    )
     settle(page)
 
 
@@ -43,8 +45,7 @@ def settle(page):
 
 def look(page):
     """What the page shows, and what the model has."""
-    return page.evaluate(
-        """() => {
+    return page.evaluate("""() => {
           const a = controlRoom, r = a.run;
           return {
             id: r.id, step: a.clock.step, stateStep: a.state.step, playing: a.clock.playing,
@@ -54,13 +55,14 @@ def look(page):
             story: document.getElementById("answer").textContent, tip: a.tip,
             message: document.getElementById("message").textContent,
           };
-        }"""
-    )
+        }""")
 
 
 def numbers(page):
     """All numbers of the state that is on the screen."""
-    return np.array(page.evaluate("() => [...controlRoom.run.read(controlRoom.state)]"), "f4")
+    return np.array(
+        page.evaluate("() => [...controlRoom.run.read(controlRoom.state)]"), "f4"
+    )
 
 
 def position(page, lat, lon):
@@ -78,7 +80,9 @@ def position(page, lat, lon):
 def rain_on(region):
     """Tagged rain of the Rhine case in km3, calculated from the input file."""
     case = Case(CASES[1])
-    path = "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
+    path = (
+        "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
+    )
     with xr.open_dataset(path) as ds:
         precip = ds.precip.values.astype("f8")
         area = get_grid_info(ds)[0][:, None]
@@ -99,9 +103,14 @@ def test_opens_with_a_result(page, url):
     open_case(page, url)
     now = look(page)
     assert now["solved"] == now["steps"] == 138
-    assert now["result"]["total"] == pytest.approx(rain_on(Case(CASES[1]).region), rel=1e-4)
+    assert now["result"]["total"] == pytest.approx(
+        rain_on(Case(CASES[1]).region), rel=1e-4
+    )
     parts = now["result"]
-    assert parts["sea"] + parts["land"] + parts["left"] + parts["lost"] == pytest.approx(parts["total"], rel=1e-4)
+    assert "138 steps in" in page.locator("#status").inner_text()
+    assert parts["sea"] + parts["land"] + parts["left"] + parts[
+        "lost"
+    ] == pytest.approx(parts["total"], rel=1e-4)
     assert f"{1000 * parts['total']:.0f} million m³" in now["story"]
     # Works without internet
     assert all(r.startswith((url, "data:", "blob:")) for r in requests)
@@ -123,7 +132,9 @@ def test_play_pause_and_rewind(page, url):
 
     # Further, and then back to exactly the same moment
     page.click("#play")
-    page.wait_for_function("step => controlRoom.clock.step > step + 10", arg=paused["step"])
+    page.wait_for_function(
+        "step => controlRoom.clock.step > step + 10", arg=paused["step"]
+    )
     assert not np.array_equal(numbers(page), before)
     page.click("#rewind")
     at = look(page)["step"]
@@ -138,7 +149,9 @@ def test_play_pause_and_rewind(page, url):
     # Rewind stops at the start, where nothing has been tracked yet
     page.select_option("#speed", "4")
     page.click("#rewind")
-    page.wait_for_function("controlRoom.clock.step === 0 && controlRoom.clock.playing === 0")
+    page.wait_for_function(
+        "controlRoom.clock.step === 0 && controlRoom.clock.playing === 0"
+    )
     settle(page)
     assert look(page)["time"] == "31 Aug 2022, 23:00"
     assert not numbers(page).any()
@@ -154,13 +167,17 @@ def test_click_another_region(page, url):
     region = np.reshape(new["region"], (41, 41))
     row, column = (55 - 48) * 4, 8 * 4
     assert new["id"] > old["id"] and region[row, column] == 1
-    assert 150 < region.sum() < 180  # 1.5 degrees around the place, in cells of 0.25 degree
+    assert (
+        150 < region.sum() < 180
+    )  # 1.5 degrees around the place, in cells of 0.25 degree
     # Nothing is left of the previous run
     assert new["result"]["runId"] == new["id"]
     assert new["result"]["total"] == pytest.approx(rain_on(region), rel=1e-4)
     assert new["result"]["total"] != pytest.approx(old["result"]["total"], rel=0.01)
     assert new["story"] != old["story"]
-    assert [b["step"] for b in new["balance"]][0] == 0 and len(new["balance"]) == len(old["balance"])
+    assert [b["step"] for b in new["balance"]][0] == 0 and len(new["balance"]) == len(
+        old["balance"]
+    )
     assert not np.array_equal(numbers(page), old_numbers)
 
     # And back to the original region: exactly the old result
@@ -177,7 +194,9 @@ def test_click_while_playing_starts_again(page, url):
     page.mouse.click(*position(page, 50.0, 6.0))
     page.wait_for_timeout(200)
     now = look(page)
-    assert now["playing"] == 1 and now["step"] < 20 and now["stateStep"] <= now["solved"]
+    assert (
+        now["playing"] == 1 and now["step"] < 20 and now["stateStep"] <= now["solved"]
+    )
 
 
 def test_drag_a_region(page, url):
@@ -231,7 +250,9 @@ def test_choose_a_layer(page, url):
     open_case(page, url)
     page.click("text=Upper >> nth=0")
     settle(page)
-    most = {k: max(b[k] for b in look(page)["balance"]) for k in ("maxUpper", "maxLower")}
+    most = {
+        k: max(b[k] for b in look(page)["balance"]) for k in ("maxUpper", "maxLower")
+    }
     upper = look(page)["scales"]["air"]
     image = page.locator("#view").screenshot()
     page.click("text=Lower >> nth=0")
@@ -250,7 +271,9 @@ def test_numbers_under_the_pointer(page, url):
     settle(page)
     tip = look(page)["tip"]
     assert tip["cell"] == [28, 24]
-    path = "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
+    path = (
+        "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
+    )
     with xr.open_dataset(path) as ds:
         cell = ds.isel(time=12).sel(latitude=49, longitude=7)
         assert tip["rain"] == pytest.approx(float(cell.precip) * 3600, rel=1e-3)
@@ -327,7 +350,9 @@ def test_save(page, url, tmp_path):
         assert "WAM2Layers_config" in ds.attrs
 
 
-@pytest.mark.parametrize("header", [{"Host": "example.com"}, {"Origin": "http://example.com"}])
+@pytest.mark.parametrize(
+    "header", [{"Host": "example.com"}, {"Origin": "http://example.com"}]
+)
 def test_other_websites_are_refused(url, header):
     connection = http.client.HTTPConnection(url.removeprefix("http://"))
     connection.request("GET", "/data/cases")
@@ -340,7 +365,12 @@ def test_other_websites_are_refused(url, header):
 
 def test_unknown_data_is_not_found(url):
     connection = http.client.HTTPConnection(url.removeprefix("http://"))
-    for path in ("/data/nothing/meta", "/data/2-rhine/slice/24", "/data/2-rhine/slice/-1", "/../case.py"):
+    for path in (
+        "/data/nothing/meta",
+        "/data/2-rhine/slice/24",
+        "/data/2-rhine/slice/-1",
+        "/../case.py",
+    ):
         connection.request("GET", path)
         answer = connection.getresponse()
         answer.read()

@@ -19,7 +19,12 @@ source = Path(sys.argv[1])
 target = Path(__file__).parent / "eiffel-light"
 target.mkdir(exist_ok=True)
 
-data = xr.open_mfdataset(sorted(source.glob("preprocessed_data/*.nc")), data_vars="minimal", coords="minimal", compat="override")
+data = xr.open_mfdataset(
+    sorted(source.glob("preprocessed_data/*.nc")),
+    data_vars="minimal",
+    coords="minimal",
+    compat="override",
+)
 data = data.drop_vars(["latitude_bnds", "longitude_bnds"])
 data = data.sel(time=slice("2021-07-08T00:00", "2021-07-15T00:00"))
 
@@ -27,7 +32,9 @@ data = data.sel(time=slice("2021-07-08T00:00", "2021-07-15T00:00"))
 # States and fluxes: the value at that time.
 surface = data[["precip", "evap"]].rolling(time=3, center=True, min_periods=1).mean()
 light = data.assign(surface).isel(time=slice(None, None, 3))
-light = light.coarsen(latitude=2, longitude=2, boundary="trim").mean().astype("f4").load()
+light = (
+    light.coarsen(latitude=2, longitude=2, boundary="trim").mean().astype("f4").load()
+)
 
 region = xr.open_dataarray(source / "region-eiffel.nc")
 region = region.coarsen(latitude=2, longitude=2, boundary="trim").mean().astype("f4")

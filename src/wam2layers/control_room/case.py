@@ -67,12 +67,16 @@ class Case:
         self.times = [first + i * step for i in range(count)]
         self.step_seconds = step.total_seconds()
 
-        self.grid = self._read(self.times[0]).drop_vars(["latitude_bnds", "longitude_bnds"], errors="ignore")
+        self.grid = self._read(self.times[0]).drop_vars(
+            ["latitude_bnds", "longitude_bnds"], errors="ignore"
+        )
         self.shape = (self.grid.sizes["latitude"], self.grid.sizes["longitude"])
         if isinstance(config.tagging_region, Path):
             region = load_tagging_region(config)
             if region.ndim != 2:
-                raise ValueError("The control room can't handle regions that change in time")
+                raise ValueError(
+                    "The control room can't handle regions that change in time"
+                )
             region = region.fillna(0).values
         else:
             region = initialize_tagging_region(
@@ -80,7 +84,9 @@ class Case:
             )
         self.region = region.astype("<f4")
         if self.region.shape != self.shape:
-            raise ValueError(f"Region {self.region.shape} and data {self.shape} differ in shape")
+            raise ValueError(
+                f"Region {self.region.shape} and data {self.shape} differ in shape"
+            )
 
     def meta(self) -> dict:
         config = self.config
@@ -116,7 +122,9 @@ class Case:
     def time_slice(self, index: int) -> bytes:
         """Input at one time: two images with four channels (see CHANNELS)."""
         ds = self._read(self.times[index])
-        images = [np.stack([ds[v].values for v in names], axis=-1) for names in CHANNELS]
+        images = [
+            np.stack([ds[v].values for v in names], axis=-1) for names in CHANNELS
+        ]
         return np.stack(images).astype("<f4").tobytes()
 
     def state_to_dataset(self, state: bytes) -> xr.Dataset:
@@ -126,7 +134,10 @@ class Case:
         for image, names in zip(images, STATE_CHANNELS[self.config.tracking_direction]):
             for channel, name in enumerate(names):
                 if name:
-                    output[name] = (("latitude", "longitude"), image[..., channel].copy())
+                    output[name] = (
+                        ("latitude", "longitude"),
+                        image[..., channel].copy(),
+                    )
         return output
 
     def to_netcdf(self, state: bytes, seconds: float) -> tuple[str, bytes]:
@@ -143,7 +154,7 @@ class Case:
 
     def _read(self, time) -> xr.Dataset:
         """Read one time. The file stays open: opening takes longer than reading."""
-        path = input_path(time, self.config.preprocessed_data_folder)
+        path = input_path(time, self.config.preprocessed_data_folder)  # type: ignore[arg-type]
         with self._lock:
             if self._open_file is None or self._open_file[0] != path:
                 if self._open_file:
@@ -169,7 +180,9 @@ def _load_config(config_file) -> Config:
         if any((base / Path(folder).expanduser()).glob("*_fluxes_storages.nc")):
             with chdir(base):
                 return Config.from_yaml(config_file)
-    raise FileNotFoundError(f"No preprocessed data in {folder}, needed by {config_file}")
+    raise FileNotFoundError(
+        f"No preprocessed data in {folder}, needed by {config_file}"
+    )
 
 
 def _first_comment(config_file) -> str:
