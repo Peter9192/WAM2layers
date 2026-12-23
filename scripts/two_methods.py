@@ -114,19 +114,18 @@ def run(name, raw, out):
         return wam.track(data, rain=tag, mixing=mixing)
     cut = int(method.split("/")[1])
     output = Finer(data, cut, mixing=mixing).track(rain=finer(tag, cut))
+    return coarser(output, data, cut)
+
+
+def coarser(output, data, cut):
+    """The output of the finer grid on the grid of `data`, with the same water."""
     kg = output.drop_vars("area") * output.area
-    kg = kg.assign_coords(latitude=np.arange(len(kg.latitude)) // cut)
-    kg = kg.groupby("latitude").sum()
-    kg = (
-        kg.assign_coords(longitude=np.arange(len(kg.longitude)) // cut)
-        .groupby("longitude")
-        .sum()
-    )
-    kg = kg.assign_coords(
-        latitude=data.latitude.values, longitude=data.longitude.values
-    )
-    area = xr.DataArray(
-        wam.Flow(data).area * np.ones(kg.sizes["longitude"]), kg.tagged.coords
+    for name in ("latitude", "longitude"):
+        kg = kg.assign_coords({name: np.arange(kg.sizes[name]) // cut})
+        kg = kg.groupby(name).sum().assign_coords({name: data[name].values})
+    kg = kg.transpose(..., "latitude", "longitude")
+    area = kg.tagged.copy(
+        data=wam.Flow(data).area * np.ones((1, kg.sizes["longitude"]))
     )
     return (kg / area).assign_coords(area=area).assign_attrs(output.attrs)
 
