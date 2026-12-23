@@ -27,9 +27,9 @@ $$\partial_t m_l + \nabla\cdot(\rho_l\mathbf F_l) = D\rho_u - U\rho_l + T E - P_
 
 and the same for `u` without $E$. The term $[r_l]$ needs a choice, because we don't know what water the residual is:
 
-- **conserve**: $[r]=0$. Tagged mass is conserved, the residual dilutes or concentrates it. This is `main`.
-- **scale**: $[r]=r\rho$. The residual leaves the fraction alone.
-- **unknown**: $[r]=-r^-\rho$. What appears is untagged water of unknown origin, what disappears takes tagged water along.
+- **surroundings**: $[r]=r\rho$. It has the same composition as the water it joins or leaves. The fraction doesn't notice, the tagged amount does.
+- **untagged**: $[r]=0$. It isn't tagged. The tagged amount doesn't notice, but the fraction is diluted or concentrated. This is forward tracking in `main`.
+- **unknown**: $[r]=-r^-\rho$. What appears is not tagged, what disappears takes tagged water along. This counts all noise in the balance as exchange with an unknown source, so it is an upper limit.
 
 With (1), the fraction follows the flow: $S_l(\partial_t\rho_l + \mathbf v_l\cdot\nabla\rho_l) = D(\rho_u-\rho_l) + E(T-\rho_l) + \dots$ with $\mathbf v = \mathbf F/S$. Rain does not change the fraction.
 
@@ -39,12 +39,14 @@ Backward tracking asks: which part $\lambda_k(x,t)$ of the water at $(x,t)$ will
 
 $$S_l(\partial_\tau\lambda_l - \mathbf v_l\cdot\nabla\lambda_l) = U(\lambda_u-\lambda_l) + P_l(T-\lambda_l) + \{r\} \tag{3}$$
 
-and the evaporation that becomes tagged rain is $E\lambda_l$. In flux form, with $m=\lambda S$, this is the forward equation with all fluxes reversed: $P T$ comes in, $E\lambda_l$ goes out. $\{r\}$ is $+r\lambda$ for *conserve*, 0 for *scale* and $-r^-\lambda$ for *unknown*.
+and the evaporation that becomes tagged rain is $E\lambda_l$. In flux form, with $m=\lambda S$, this is the forward equation with all fluxes reversed: $P_kT$ comes in, $E\lambda_l$ goes out. The adjoint of the three choices is $\{r\} = +r\lambda$ for *surroundings* (now the tagged *amount* doesn't notice), $0$ for *untagged* (now the *fraction* doesn't notice), and $-r^-\lambda$ for *unknown*.
+
+**`main` conserves the tagged amount in both directions. That is *untagged* forward, but *surroundings* backward: these are not each other's mirror image.**
 
 Consequences that can be tested:
-- **Bounds.** For *scale* and *unknown*, $0\le\rho,\lambda\le1$ always. For *conserve* it isn't true: where the input loses water ($r<0$ forward, $r>0$ backward), the fraction can rise above 1, and the code has to clip.
-- **Duality.** For *scale* and *unknown*, the evaporation of A that rains out in B is the same forward and backward. For *conserve* it is not, unless $r=0$.
-- **Uniform state.** If all water is tagged and stays tagged, $\rho=1$ must remain 1.
+- **Duality.** With the same choice, the evaporation of A that rains out in B is the same forward and backward.
+- **Bounds.** $0\le\rho\le1$ for *surroundings* and *unknown*, not for *untagged*. $0\le\lambda\le1$ for *untagged* and *unknown*. For *surroundings* $\lambda$ can be above 1, and that is right: if the analysis adds water on the way, 1 kg here can become more than 1 kg of rain. So cutting off at 1 is not part of the equations.
+- **Uniform state.** If all water is tagged and stays tagged, the fraction remains 1 if the residual doesn't change it.
 
 ## 4. Parcels
 
@@ -68,6 +70,6 @@ A finer grid then divides cells without changing the flow, the divergence or $F_
 | $\lvert F_v\rvert\Delta t\le \min(S_u,S_l)/(k_v+1)$ | the layers no longer balance where this acts |
 | donor cell scheme | adds diffusion $K=\tfrac12\lvert v\rvert\Delta x(1-C)$ with $C=\lvert v\rvert\Delta t/\Delta x$ |
 | all terms in one forward Euler step | first order in time |
-| $\rho$ is cut off at 1; excess goes to the other layer, what still doesn't fit is lost | not in the equations; needed because of the choice *conserve* and of the limits above |
+| $\rho$ is cut off at 1; excess goes to the other layer, what still doesn't fit is lost | not in the equations, see section 3 |
 | $E$ and $P$ of hour $(t-1,t)$ are used as values *at* $t$ | half an hour too late, and smeared over two hours |
 | a degree is 111 089.56 m, but the area uses a radius of 6371 km (111 194.93 m) | transport 0.1% too slow |

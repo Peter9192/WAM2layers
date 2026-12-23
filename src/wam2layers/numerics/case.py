@@ -175,3 +175,35 @@ def load_case(config_path, root=None, data=None) -> Case:
         periodic=bool(config.get("periodic_boundary", False)),
         timestep=float(config["timestep"]),
     )
+
+
+def coarser_input(case: Case, hours=1, cells=1) -> Case:
+    """The same case, as if the input had a coarser resolution.
+
+    States and fluxes are taken every `hours` steps; rain and evaporation are the mean over the
+    interval before. In space all fields are means over cells x cells.
+    """
+    case = case.but()
+    if hours > 1:
+        last = (len(case.s) - 1) // hours * hours + 1
+        for name in ("s", "fx", "fy"):
+            setattr(case, name, getattr(case, name)[:last:hours])
+        for name in ("evap", "precip"):
+            x = getattr(case, name)[:last]
+            mean = x[1:].reshape((-1, hours) + x.shape[1:]).mean(axis=1)
+            setattr(case, name, np.concatenate([x[:1], mean]))
+        case.interval *= hours
+    if cells > 1:
+        ny, nx = (size // cells * cells for size in case.tag.shape)
+        weight = case.area[:ny, None]
+
+        def mean(x):
+            y = (x[..., :ny, :nx] * weight).reshape(x.shape[:-2] + (ny // cells, cells, nx // cells, cells))
+            w = np.broadcast_to(weight, (ny, nx)).reshape(ny // cells, cells, nx // cells, cells)
+            return (y.sum(axis=(-3, -1)) / w.sum(axis=(1, 3))).astype(x.dtype)
+
+        for name in ("s", "fx", "fy", "evap", "precip", "tag"):
+            setattr(case, name, mean(getattr(case, name)))
+        case.lat = case.lat[:ny].reshape(-1, cells).mean(axis=1)
+        case.lon = case.lon[:nx].reshape(-1, cells).mean(axis=1)
+    return case

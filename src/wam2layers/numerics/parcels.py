@@ -151,7 +151,12 @@ def fields_for_parcels(case: Case, t0, t1, residual, rain_by_interval=True, kvf=
         jump[0], jump[1] = down / s[0], up / s[1]
         sink[:] = rain / (s[0] + s[1])
     gone = -total / (s[0] + s[1])  # rate at which unexplained water leaves (> 0) or enters
-    extra = {"conserve": 0 * gone, "scale": gone, "unknown": np.maximum(gone, 0)}[residual]
+    if residual == "surroundings":  # it has the composition of the water around it
+        extra = 0 * gone if case.backward else gone
+    elif residual == "untagged":  # the tagged amount doesn't notice
+        extra = gone if case.backward else 0 * gone
+    elif residual == "unknown":
+        extra = np.maximum(gone, 0)
     extra = np.stack([extra, extra])
     return u, v, water, jump, sink, extra
 
@@ -160,7 +165,7 @@ def track_parcels(
     case: Case,
     number=200_000,
     timestep=None,
-    residual="scale",
+    residual="surroundings",
     rain_by_interval=True,
     kvf=None,
     seed=1,

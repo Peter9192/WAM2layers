@@ -143,6 +143,7 @@ def stabilize_fluxes(F, S, progress_tracker: ProgressTracker, config: Config, t)
         fx_abs = np.abs(fx)
         fy_abs = np.abs(fy)
         ft_abs = fx_abs + fy_abs
+        ft_abs = ft_abs.where(ft_abs > 0, 1)  # without wind: no flux, and no division by zero
 
         # TODO: make 1/2 configurable?
         fx_limit = 1 / 2 * fx_abs / ft_abs * s.values
@@ -152,10 +153,6 @@ def stabilize_fluxes(F, S, progress_tracker: ProgressTracker, config: Config, t)
         fy_stable = np.minimum(fy_abs, fy_limit)
 
         progress_tracker.track_stability_correction(fy_stable, fy_abs, config, t)
-
-        # Get rid of any nan values
-        fx_stable.fillna(0)
-        fy_stable.fillna(0)
 
         # Re-instate the sign and convert back to flux instead of accumulation
         F["fx_" + level] = np.sign(fx) * fx_stable / config.timestep

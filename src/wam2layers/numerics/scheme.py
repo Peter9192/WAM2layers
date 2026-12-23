@@ -21,14 +21,12 @@ from numba import njit, prange
 
 from wam2layers.numerics.case import Case
 
-CONSERVE, SCALE, UNKNOWN = 0, 1, 2  # what the residual does with tagged water
-RESIDUAL = {"conserve": CONSERVE, "scale": SCALE, "unknown": UNKNOWN}
 OUT = ["track", "tagged", "edge", "residual"]
 
 
 @njit(cache=True)
 def vertical_flux(u, v, w0, w1, evap, rain):
-    """Close the water balance (equation 1).
+    """Close the water balance (equation 1). rain: per layer.
 
     Returns the net downward flux through the interfaces [layer - 1, y, x], and the
     residual per layer (positive: the input gains water that nothing explains).
@@ -43,7 +41,7 @@ def vertical_flux(u, v, w0, w1, evap, rain):
             gain = np.empty(nz)  # what each layer gets from the layers around it, plus residual
             for k in range(nz):
                 divergence = u[k, j, i + 1] - u[k, j, i] + v[k, j + 1, i] - v[k, j, i]
-                gain[k] = w1[k, j, i] - w0[k, j, i] + divergence + part[k] * rain[j, i]
+                gain[k] = w1[k, j, i] - w0[k, j, i] + divergence + rain[k, j, i]
             gain[nz - 1] -= evap[j, i]
             residual[:, j, i] = part * gain.sum()
             below = 0.0
@@ -51,6 +49,20 @@ def vertical_flux(u, v, w0, w1, evap, rain):
                 below += residual[k, j, i] - gain[k]
                 fz[k, j, i] = below
     return fz, residual
+
+
+def what_leaves_with_residual(r, residual, backward):
+    """Water that takes tagged water along when it leaves (or brings it, if negative).
+
+    r: residual, positive if water disappears in the direction of tracking.
+    """
+    if residual == "unknown":  # in both directions: new water has no tag
+        return np.maximum(r, 0)
+    if (residual == "surroundings") != backward:
+        return r  # the fraction doesn't change
+    if residual in ("surroundings", "untagged"):
+        return 0 * r  # the tagged amount doesn't change
+    raise ValueError(f"unknown option {residual!r}")
 
 
 @njit(cache=True)
@@ -234,7 +246,7 @@ def track(
     case: Case,
     timestep=None,
     order=3,
-    residual="scale",
+    residual="surroundings",
     refine=1,
     rain_by_interval=True,
     rain_layers="mixed",
@@ -246,14 +258,13 @@ def track(
     """Track tagged water. Returns accumulated fields [kg m-2], and the last state m.
 
     order: 1 (donor cell) or 3 for the horizontal transport.
-    residual: what the unexplained part of the water balance does, see the equations.
+    residual: where water comes from (or goes to) that nothing explains, see the equations.
     refine: divide every cell in refine x refine cells, for the same flow.
     rain_layers: "mixed" (in proportion to the water), "upper" or "lower": where rain comes from.
     m0: tagged water to start with [kg m-2]. use_fz: function to change the vertical flux.
     """
     dt = timestep or case.timestep
     kvf = case.kvf if kvf is None else kvf
-    mode = RESIDUAL[residual]
     nz, ny, nx = case.s.shape[1:]
     area = case.area[:, None]
     outside = np.zeros((ny, nx), dtype=bool)
@@ -276,15 +287,15 @@ def track(
         u, v = case.face_fluxes(case.at("fx", th), case.at("fy", th))
         u, v = u * dt, v * dt
         rain, evap = (x * dt * area for x in case.rain_and_evap(th, rain_by_interval))
-        fz, r = vertical_flux(u, v, w0, w1, evap, rain)
+        if rain_layers == "mixed":
+            part = (w0 + w1) / (w0 + w1).sum(axis=0)
+        else:
+            part = np.zeros_like(w0)
+            part[{"upper": 0, "lower": -1}[rain_layers]] = 1.0
+        fz, r = vertical_flux(u, v, w0, w1, evap, part * rain)
         if use_fz is not None:
             fz = use_fz(fz)
         unexplained += r.sum(axis=0)
-        part = (w0 + w1) / (w0 + w1).sum(axis=0)
-        if rain_layers == "upper":
-            part = np.eye(nz)[0][:, None, None] * np.ones_like(part)
-        if rain_layers == "lower":
-            part = np.eye(nz)[-1][:, None, None] * np.ones_like(part)
         tag = case.tag * case.is_tagged(t0, t1)
         source, sink = np.zeros_like(w0), np.zeros_like(w0)
         if case.backward:
@@ -296,7 +307,7 @@ def track(
             source[-1] = evap * tag
             sink[:] = part * rain
         # In the direction of tracking, r > 0 now is water that disappears
-        extra = {CONSERVE: 0 * r, SCALE: r, UNKNOWN: np.maximum(r, 0)}[mode]
+        extra = what_leaves_with_residual(r, residual, case.backward)
 
         if n > 1:
             u, v = refine_faces(u, n, -1), refine_faces(v, n, -2)
