@@ -1,0 +1,16 @@
+[workspace]
+members = ["core", "cli", "python", "web"]
+resolver = "3" # pick versions of dependencies that work with `rust-version`
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.84"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+wam2layers-core = { path = "core" }
+
+[profile.release]
+lto = "thin"
