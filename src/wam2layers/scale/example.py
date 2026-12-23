@@ -47,6 +47,7 @@ class Example:
         mountains = 30000 * np.exp(-((y - 0.6) ** 2 + (x - 1.5) ** 2) * 8)
         ps = 101000 - mountains + 1500 * wave
         rain = np.maximum(0, wave2 - 0.5) * warm * 4e-4
+
         # Two storms with more rain than there is water, one of them at the dateline: soon
         # all water in the cell is tracked, and the model has to throw some away. And a
         # lake with too much evaporation, which does the same for forward tracking.

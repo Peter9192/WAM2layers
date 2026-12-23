@@ -104,7 +104,11 @@ def test_pressure_levels_like_main():
     upper = level["p"] < split.broadcast_like(level["p"])
     out = two_layers(raw, Example.boundary)
     for layer, inside in ((0, upper), (1, ~upper)):
-        for k, wind in ((kernel.S, 1), (kernel.FX, level["u"]), (kernel.FY, level["v"])):
+        for k, wind in (
+            (kernel.S, 1),
+            (kernel.FX, level["u"]),
+            (kernel.FY, level["v"]),
+        ):
             expected = (water * wind).where(inside).sum("level")
             assert_close(out[k + layer], expected, 1e-6)
 
@@ -118,7 +122,9 @@ def test_pressure_levels_like_main():
 )
 def test_tracking_like_main(tmp_path, name, mode, day):
     (tmp_path / "pre").mkdir()
-    shutil.copy(VERIFY / f"preprocessed_data/{day}_fluxes_storages.nc", tmp_path / "pre")
+    shutil.copy(
+        VERIFY / f"preprocessed_data/{day}_fluxes_storages.nc", tmp_path / "pre"
+    )
     config = config_for(tmp_path, name)
     mode.run_experiment(config)
     store = from_main(tmp_path / "pre", tmp_path / "two_layers.zarr")
@@ -185,7 +191,9 @@ def test_globe_like_main(tmp_path, direction, mode):
     compare_with_main(results, tmp_path / "out", expected_files=8)
 
     totals = results.to_xarray()
-    assert totals.losses[:, 0, 1:-1].max() > 1e-3, "the limit of the storage isn't reached"
+    assert (
+        totals.losses[:, 0, 1:-1].max() > 1e-3
+    ), "the limit of the storage isn't reached"
     assert (totals.s_track_lower_restart.isel(longitude=0) > 0).any(), "not at dateline"
 
 
@@ -524,8 +532,12 @@ def test_other_grids():
     """Longitudes from 0 to 360 and wind on another grid."""
     lat, lon = np.linspace(-88, 88, 45), np.arange(2.5, 360, 5)
     tidy = sources.Tidy(lat, lon)
-    field = lambda y, x: np.cos(np.radians(y))[:, None] * np.sin(np.radians(x))  # noqa: E731
-    np.testing.assert_allclose(tidy(field(lat, lon)), field(tidy.lat, tidy.lon), atol=1e-9)
+    field = lambda y, x: np.cos(np.radians(y))[:, None] * np.sin(
+        np.radians(x)
+    )  # noqa: E731
+    np.testing.assert_allclose(
+        tidy(field(lat, lon)), field(tidy.lat, tidy.lon), atol=1e-9
+    )
     other = sources.Tidy(np.linspace(-90, 90, 46), np.arange(0, 360, 5))
     moved = sources.regridder(other, tidy)(field(other.lat, other.lon))
     np.testing.assert_allclose(moved, field(tidy.lat, tidy.lon), atol=3e-3)

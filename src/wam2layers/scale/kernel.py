@@ -54,7 +54,9 @@ class Work:
         self.ratio = array(2, ny, nx + 2)  # tracked part of the storage, per tracer
 
 
-def winds(work, at_start, halfway, at_end, area, dx, dy, dt, kvf, sign, periodic, old_fz):
+def winds(
+    work, at_start, halfway, at_end, area, dx, dy, dt, kvf, sign, periodic, old_fz
+):
     """Fill `work` with the fields for one step, and return the part of the cells where
     the horizontal fluxes were limited.
 

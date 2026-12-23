@@ -1,9 +1,9 @@
 """Checks on the global grid of 0.25 degrees (needs runs/arco/two_layers.zarr, data/arco).
 
-    python tools/global_checks.py bitwise   threads, one or many regions
-    python tools/global_checks.py crash     kill preparing and tracking, compare every bit
-    python tools/global_checks.py timestep  how many cells reach the limit of the flux
-    python tools/global_checks.py bits      rounding the two-layer data to save space
+python tools/global_checks.py bitwise   threads, one or many regions
+python tools/global_checks.py crash     kill preparing and tracking, compare every bit
+python tools/global_checks.py timestep  how many cells reach the limit of the flux
+python tools/global_checks.py bits      rounding the two-layer data to save space
 """
 
 import random
@@ -86,7 +86,9 @@ def crash():
     path = fresh("killed.zarr")
     kills = kill_until_done(["do_prepare", str(path)], (3.0, 6.0))
     a, b = Store(ARCO), Store(path)
-    files = [(a.file(i).read_bytes(), b.file(i).read_bytes()) for i in range(a.n_pieces)]
+    files = [
+        (a.file(i).read_bytes(), b.file(i).read_bytes()) for i in range(a.n_pieces)
+    ]
     left = len(list(path.rglob("*.partial")))
     print(
         f"preparing: killed {kills} times; {len(files)} files, all the same: "
@@ -120,11 +122,19 @@ def bits():
     run = global_run(store, 5)
     exact = track.track(store, run, fresh("exact"), quiet).group["e_track"][:].sum(0)
     raw = store.data[:]
-    size = lambda s: sum(s.file(i).stat().st_size for i in range(s.n_pieces)) / s.n / 1e6  # noqa: E731
+    size = (
+        lambda s: sum(s.file(i).stat().st_size for i in range(s.n_pieces)) / s.n / 1e6
+    )  # noqa: E731
     print(f"all bits: {size(store):.1f} MB per time")
     for keep in (15, 12, 10, 8, 6):
         other = Store.create(
-            fresh("bits.zarr"), store.lat, store.lon, store.times, store.calendar, None, keep
+            fresh("bits.zarr"),
+            store.lat,
+            store.lon,
+            store.times,
+            store.calendar,
+            None,
+            keep,
         )
         for i in range(store.n):
             other.write(i, raw[i : i + 1])

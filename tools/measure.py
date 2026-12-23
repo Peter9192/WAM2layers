@@ -31,8 +31,17 @@ ARCO = Path("runs/arco/two_layers.zarr")
 
 def step():
     """Milliseconds per step for winds and for one tracer."""
-    print(f"{'grid':>12}{'cells':>10}{'threads':>9}{'winds':>9}{'tracer':>9}{'ns/cell':>9}")
-    for ny, nx in [(32, 64), (145, 192), (181, 360), (361, 720), (721, 1440), (1441, 2880)]:
+    print(
+        f"{'grid':>12}{'cells':>10}{'threads':>9}{'winds':>9}{'tracer':>9}{'ns/cell':>9}"
+    )
+    for ny, nx in [
+        (32, 64),
+        (145, 192),
+        (181, 360),
+        (361, 720),
+        (721, 1440),
+        (1441, 2880),
+    ]:
         source = Example(ny, nx, 1, 1)
         before, after = (two_layers(source.read(i), source.boundary) for i in (0, 1))
         area, dx, dy = grid.cell_sizes(source.lat, source.lon)
@@ -73,7 +82,9 @@ def one_run(folder, n, threads):
     store = Store(ARCO)
     shutil.rmtree(folder, ignore_errors=True)
     t = time.perf_counter()
-    results = track.track(store, global_run(store, n), folder, lambda _: None, 1, threads)
+    results = track.track(
+        store, global_run(store, n), folder, lambda _: None, 1, threads
+    )
     seconds = time.perf_counter() - t
     memory = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6  # peak
     return seconds, str(results.timer), memory
@@ -91,7 +102,9 @@ def processes():
     context = multiprocessing.get_context("spawn")
     for n in (1, 2, 4, 8):
         with context.Pool(n) as pool:
-            pool.starmap(one_run, [(f"runs/measure-{i}", 1, 1) for i in range(n)])  # warm
+            pool.starmap(
+                one_run, [(f"runs/measure-{i}", 1, 1) for i in range(n)]
+            )  # warm
             out = pool.starmap(one_run, [(f"runs/measure-{i}", 1, 1) for i in range(n)])
         slowest, memory = max(o[0] for o in out), sum(o[2] for o in out)
         print(
@@ -136,19 +149,24 @@ def prepare_global():
     levels = [100, 200, 300, 400, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875]
     levels += [900, 925, 950, 975, 1000]
     calendar = "proleptic_gregorian"
-    first, last = (
-        clock.seconds(f"2021-07-14T{h}:00", calendar) for h in ("00", "12")
-    )
+    first, last = (clock.seconds(f"2021-07-14T{h}:00", calendar) for h in ("00", "12"))
     for workers in (1, 2, 4):
         shutil.rmtree(ARCO, ignore_errors=True)
         ARCO.parent.mkdir(parents=True, exist_ok=True)
         t = time.perf_counter()
         prepare(ARCO, sources.CloudERA5, ("data/arco", levels), first, last, workers)
-        print(f"{workers} workers: {(time.perf_counter() - t) / 13:.2f} s per time", flush=True)
+        print(
+            f"{workers} workers: {(time.perf_counter() - t) / 13:.2f} s per time",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
     commands = dict(
-        step=step, month=month, regions=regions, processes=processes, prepare=prepare_global
+        step=step,
+        month=month,
+        regions=regions,
+        processes=processes,
+        prepare=prepare_global,
     )
     commands[sys.argv[1]]()

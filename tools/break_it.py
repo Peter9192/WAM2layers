@@ -64,7 +64,9 @@ def main():
             path = copy / "src/wam2layers/scale" / file
             text = path.read_text()
             if old:
-                assert text.count(old) == 1, f"{old!r} is {text.count(old)} times in {file}"
+                assert (
+                    text.count(old) == 1
+                ), f"{old!r} is {text.count(old)} times in {file}"
             path.write_text(text.replace(old, new) if old else text)
             env = {"PYTHONPATH": str(copy / "src"), "PATH": "/usr/bin:/bin"}
             env["NUMBA_CACHE_DIR"] = str(copy / "numba")
@@ -74,7 +76,9 @@ def main():
             )  # fmt: skip
             used = run("-c", "import wam2layers; print(wam2layers.__file__)").stdout
             assert used.startswith(folder), f"the tests would use {used}"
-            out = run("-m", "pytest", "-q", "tests/test_scale.py", "-p", "no:cacheprovider")
+            out = run(
+                "-m", "pytest", "-q", "tests/test_scale.py", "-p", "no:cacheprovider"
+            )
         failed = [
             line.split("::")[1].split(" - ")[0]
             for line in out.stdout.splitlines()

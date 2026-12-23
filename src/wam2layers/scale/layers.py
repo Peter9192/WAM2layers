@@ -9,7 +9,7 @@ needed, and the result is the same.
 import numpy as np
 from numba import njit, prange
 
-from wam2layers.scale.kernel import E, FIELDS, FX, FY, LOWER, P, S, UPPER
+from wam2layers.scale.kernel import FIELDS, FX, FY, LOWER, UPPER, E, P, S
 
 GRAVITY = 9.80665
 

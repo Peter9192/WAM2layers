@@ -1,9 +1,9 @@
 """Longer runs with real data on coarse grids (see tools/mirror.py for the downloads).
 
-    python tools/real_data.py tail     how long to follow each period? One year of ERA5 at
-                                       5.6 degrees, every 6 hours, in periods of 30 days
-    python tools/real_data.py coarse   12 days of ERA5 at 1.5 degrees, every hour
-    python tools/real_data.py cmip     two members of HadGEM3 (historical, 1850), daily
+python tools/real_data.py tail     how long to follow each period? One year of ERA5 at
+                                   5.6 degrees, every 6 hours, in periods of 30 days
+python tools/real_data.py coarse   12 days of ERA5 at 1.5 degrees, every hour
+python tools/real_data.py cmip     two members of HadGEM3 (historical, 1850), daily
 """
 
 import shutil
@@ -44,9 +44,13 @@ def make_run(store, direction, timestep, start=None, end=None):
 def tail():
     calendar = "proleptic_gregorian"
     path = Path("runs/era5-5p6deg.zarr")
-    first, last = (clock.seconds(t, calendar) for t in ("2021-01-01", "2021-12-31T18:00"))
+    first, last = (
+        clock.seconds(t, calendar) for t in ("2021-01-01", "2021-12-31T18:00")
+    )
     t = time.time()
-    store = prepare(path, sources.CloudERA5, ("data/era5-5p6deg", None, False), first, last, 4)
+    store = prepare(
+        path, sources.CloudERA5, ("data/era5-5p6deg", None, False), first, last, 4
+    )
     print(f"two-layer data for a year: {time.time() - t:.0f} s")
     area = grid.cell_sizes(store.lat, store.lon)[0][:, None]
     for direction in ("backward", "forward"):
@@ -60,21 +64,26 @@ def tail():
         reference = whole.group[name][:].sum(0).astype("f8")
         tagged = (whole.group[into][:].sum(0).astype("f8") * area).sum((1, 2))
         print(f"{direction}: whole year at once {time.time() - t:.0f} s, one thread")
-        print(f"  {'tail':>8}{'steps':>8}{'time':>7}  leftover per region (% of tagged);"
-              "  largest difference in a cell (% of the maximum), summed over the year")
+        print(
+            f"  {'tail':>8}{'steps':>8}{'time':>7}  leftover per region (% of tagged);"
+            "  largest difference in a cell (% of the maximum), summed over the year"
+        )
         for days in (0, 5, 10, 15, 20, 30, 45, 60, 90, 360):
             t = time.time()
             total, left = periods.track_periods(
                 path, run, folder / f"{days}", 30 * DAY, days * DAY, 6, log=quiet
             )
-            steps = sum(r.end - r.start for r in periods.split(run, 30 * DAY, days * DAY))
+            steps = sum(
+                r.end - r.start for r in periods.split(run, 30 * DAY, days * DAY)
+            )
             leftover = (left * area).sum((1, 2, 3)) / tagged * 100
             out = total.group[name][:].sum(0).astype("f8")
             worst = np.abs(out - reference).max((1, 2)) / reference.max((1, 2)) * 100
             print(
                 f"  {days:>5} d {steps / (run.end - run.start):>7.2f}{time.time() - t:>6.0f}s  "
                 + " ".join(f"{x:8.4f}" for x in leftover)
-                + "  | " + " ".join(f"{x:8.4f}" for x in worst),
+                + "  | "
+                + " ".join(f"{x:8.4f}" for x in worst),
                 flush=True,
             )
 
@@ -82,13 +91,17 @@ def tail():
 def coarse():
     calendar = "proleptic_gregorian"
     path = Path("runs/era5-1p5deg.zarr")
-    first, last = (clock.seconds(t, calendar) for t in ("2021-07-01", "2021-07-12T23:00"))
+    first, last = (
+        clock.seconds(t, calendar) for t in ("2021-07-01", "2021-07-12T23:00")
+    )
     t = time.time()
     store = prepare(path, sources.CloudERA5, ("data/era5-1p5deg",), first, last, 2)
     print(f"two-layer data: {time.time() - t:.0f} s")
     for direction in ("backward", "forward"):
         shutil.rmtree("runs/coarse", ignore_errors=True)
-        results = track.track(store, make_run(store, direction, 1200), "runs/coarse", quiet)
+        results = track.track(
+            store, make_run(store, direction, 1200), "runs/coarse", quiet
+        )
         print(direction, results.timer)
         show_balance(results)
 
@@ -108,7 +121,10 @@ def cmip():
         for text in pool.map(member, ("r2i1p1f3", "r3i1p1f3")):
             print(text)
     print(f"two members: {time.time() - t:.0f} s")
-    a, b = (track.Results(f"runs/cmip-{m}").group["e_track"][:].sum(0) for m in ("r2i1p1f3", "r3i1p1f3"))
+    a, b = (
+        track.Results(f"runs/cmip-{m}").group["e_track"][:].sum(0)
+        for m in ("r2i1p1f3", "r3i1p1f3")
+    )
     for i, name in enumerate(BOXES):
         r = np.corrcoef(a[i].ravel(), b[i].ravel())[0, 1]
         print(f"  {name}: correlation between the maps of the two members {r:.2f}")

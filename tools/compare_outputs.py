@@ -1,4 +1,5 @@
 """Worst difference over all output files: compare_outputs.py <folder of main> <folder>"""
+
 import sys
 from pathlib import Path
 

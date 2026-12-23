@@ -76,7 +76,9 @@ class Run:
         begin = self.start if sign > 0 else self.end
         times = [begin + sign * self.timestep * n for n in range(1, steps + 1)]
         return [
-            t for n, t in enumerate(times, 1) if t % self.output_every == 0 or n == steps
+            t
+            for n, t in enumerate(times, 1)
+            if t % self.output_every == 0 or n == steps
         ]
 
 
@@ -297,7 +299,13 @@ class Results:
                 with np.load(self.folder / name) as saved:
                     if str(saved["fingerprint"]) == self.fingerprint:
                         return int(saved["step"]), saved["water"]
-            except (FileNotFoundError, zipfile.BadZipFile, ValueError, KeyError, EOFError):
+            except (
+                FileNotFoundError,
+                zipfile.BadZipFile,
+                ValueError,
+                KeyError,
+                EOFError,
+            ):
                 continue
         return 0, None
 
@@ -312,7 +320,9 @@ class Results:
                 except Exception as error:
                     bad, reason = True, f"damaged ({error})"
                 if bad:
-                    found.append(f"{name} at {clock.text(int(t), self.calendar)}: {reason}")
+                    found.append(
+                        f"{name} at {clock.text(int(t), self.calendar)}: {reason}"
+                    )
         return found
 
     def to_xarray(self) -> xr.Dataset:

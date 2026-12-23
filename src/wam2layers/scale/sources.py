@@ -159,7 +159,9 @@ class CMIP:
         tidy, regrid = self.grids[name]
         array = regrid(tidy(array))
         if not np.isfinite(array).all():
-            raise ValueError(f"{name} has missing values at time {index} in {self.path}")
+            raise ValueError(
+                f"{name} has missing values at time {index} in {self.path}"
+            )
         return array
 
     def read(self, index):
@@ -237,7 +239,9 @@ class Tidy:
 
 def regridder(source, target):
     """Bilinear interpolation between two global grids of nearly the same size."""
-    if np.array_equal(source.lat, target.lat) and np.array_equal(source.lon, target.lon):
+    if np.array_equal(source.lat, target.lat) and np.array_equal(
+        source.lon, target.lon
+    ):
         return lambda array: array
     # np.interp needs increasing coordinates
     y = np.interp(-target.lat, -source.lat, np.arange(len(source.lat)))

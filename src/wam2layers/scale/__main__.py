@@ -47,7 +47,9 @@ def prepare(config_file, workers, yes):
 @config
 @click.option("--threads", type=int, help="Default: 1 for a region, 4 for a large grid")
 @click.option("--period", help="Split in periods of this length, e.g. 30D")
-@click.option("--tail", default="30D", show_default=True, help="Follow each period after")
+@click.option(
+    "--tail", default="30D", show_default=True, help="Follow each period after"
+)
 @workers
 @click.option("--like-main", is_flag=True, help="Repeat known bugs, to compare")
 @click.option("--netcdf", is_flag=True, help="Also write the netCDF files of main")
@@ -62,7 +64,9 @@ def track(config_file, threads, period, tail, workers, like_main, netcdf):
     run = settings.run(store, like_main)
     if period:
         if settings.config.tracking_domain is not None:
-            raise click.ClickException("--period doesn't work with a tracking_domain yet")
+            raise click.ClickException(
+                "--period doesn't work with a tracking_domain yet"
+            )
         results, leftover = periods.track_periods(
             settings.store_path, run, settings.folder,
             clock.length(period), clock.length(tail), workers, threads or 1,

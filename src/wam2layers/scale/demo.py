@@ -88,10 +88,14 @@ def main(folder):
     # one run takes about as long as `whole`, plus a second or two to start
     kills = killed(code, lambda: True, (1.5, 3.5))
     crashed = track(store, run, folder / "killed", log=lambda line: None)
-    print(f"  killed {kills} times; same result to the last bit: {same(whole, crashed)}")
+    print(
+        f"  killed {kills} times; same result to the last bit: {same(whole, crashed)}"
+    )
     print(f"  missing or damaged files: {crashed.problems() or 'none'}")
 
-    print("\nThe same run in periods of 15 days, two at a time, each with a tail of 15 days")
+    print(
+        "\nThe same run in periods of 15 days, two at a time, each with a tail of 15 days"
+    )
     day = 86400
     total, leftover = periods.track_periods(
         path, run, folder / "periods", 15 * day, 15 * day, 2, log=lambda line: None

@@ -1,6 +1,6 @@
 """Simple or clever? The same step with numpy, numpy in bands of rows, Dask, and numba.
 
-    python tools/engines.py        (needs runs/arco/two_layers.zarr, and dask)
+python tools/engines.py        (needs runs/arco/two_layers.zarr, and dask)
 """
 
 import time
@@ -23,10 +23,14 @@ def numpy_step(before, after, water, tag, area, dx, dy, north_edge, south_edge):
     """One backward step for a band of rows, that has one extra row on each side
     (except at the poles). Returns the new water for the inner rows."""
     a, width = area[:, None], dx[:, None]
-    at = lambda w, i: pad(before[i : i + 2] + w * (after[i : i + 2] - before[i : i + 2]))  # noqa: E731
+    at = lambda w, i: pad(
+        before[i : i + 2] + w * (after[i : i + 2] - before[i : i + 2])
+    )  # noqa: E731
     s0, s1 = at(0.1, 4), at(0.2, 4)
     fx, fy = at(0.15, 0) * dy, at(0.15, 2) * width
-    rain, evap = pad(before[6] + 0.15 * (after[6] - before[6])), pad(before[7] + 0.15 * (after[7] - before[7]))
+    rain, evap = pad(before[6] + 0.15 * (after[6] - before[6])), pad(
+        before[7] + 0.15 * (after[7] - before[7])
+    )
     total = (np.abs(fx) + np.abs(fy)) * DT
     room = 0.5 * s1 * a
     factor = np.where(total > room, room / np.where(total > 0, total, 1), 1)
@@ -49,15 +53,22 @@ def numpy_step(before, after, water, tag, area, dx, dy, north_edge, south_edge):
     v = SIGN * 0.5 * (fy[:, :-1] + fy[:, 1:])
     flow_x = np.where(u > 0, u * ratio[..., :-1], u * ratio[..., 1:])
     flow_y = np.where(v > 0, v * ratio[:, 1:], v * ratio[:, :-1])
-    down = np.where(f >= 0, f * ratio[0], f * ratio[1]) + KVF * np.abs(f) * (ratio[0] - ratio[1])
+    down = np.where(f >= 0, f * ratio[0], f * ratio[1]) + KVF * np.abs(f) * (
+        ratio[0] - ratio[1]
+    )
     new = water.copy()
     gain = tag * (rain * s1 / s1.sum(0))[..., 1:-1]
     gain[1] -= (evap * ratio[1])[..., 1:-1]
     gain[0] -= down[..., 1:-1]
     gain[1] += down[..., 1:-1]
     new[:, 1:-1] += DT * (
-        (flow_x[:, 1:-1, :-1] - flow_x[:, 1:-1, 1:] + (flow_y[:, 1:] - flow_y[:, :-1])[..., 1:-1])
-        / a[1:-1] + gain[:, 1:-1]
+        (
+            flow_x[:, 1:-1, :-1]
+            - flow_x[:, 1:-1, 1:]
+            + (flow_y[:, 1:] - flow_y[:, :-1])[..., 1:-1]
+        )
+        / a[1:-1]
+        + gain[:, 1:-1]
     )
     if north_edge:
         new[:, 0] = 0
@@ -71,7 +82,10 @@ def numpy_step(before, after, water, tag, area, dx, dy, north_edge, south_edge):
 
 def bands(ny, n):
     edges = np.linspace(0, ny, n + 1).astype(int)
-    return [(max(a - 1, 0), min(b + 1, ny), a == 0, b == ny) for a, b in zip(edges, edges[1:])]
+    return [
+        (max(a - 1, 0), min(b + 1, ny), a == 0, b == ny)
+        for a, b in zip(edges, edges[1:])
+    ]
 
 
 def main():
@@ -96,17 +110,32 @@ def main():
     def slab(water, band):
         a, b, north, south = band
         r = slice(a, b)
-        return numpy_step(before[:, r], after[:, r], water[:, r], tag[r], area[r], dx[r], dy, north, south)
+        return numpy_step(
+            before[:, r],
+            after[:, r],
+            water[:, r],
+            tag[r],
+            area[r],
+            dx[r],
+            dy,
+            north,
+            south,
+        )
 
     whole = report("numpy", lambda w: slab(w, (0, ny, True, True)))
     for n in (16, 64):
-        out = report(f"numpy, {n} bands", lambda w: np.concatenate([slab(w, b) for b in bands(ny, n)], 1))
+        out = report(
+            f"numpy, {n} bands",
+            lambda w: np.concatenate([slab(w, b) for b in bands(ny, n)], 1),
+        )
         assert np.array_equal(out, whole)
         for threads in (4, 8):
             with ThreadPoolExecutor(threads) as pool:
                 out = report(
                     f"numpy, {n} bands, {threads} threads",
-                    lambda w: np.concatenate(list(pool.map(lambda b: slab(w, b), bands(ny, n))), 1),
+                    lambda w: np.concatenate(
+                        list(pool.map(lambda b: slab(w, b), bands(ny, n))), 1
+                    ),
                 )
             assert np.array_equal(out, whole)
 
@@ -116,24 +145,47 @@ def main():
     for n, threads in ((16, 4), (16, 8), (64, 8)):
         with dask.config.set(scheduler="threads", num_workers=threads):
             edges = np.diff(np.linspace(0, ny, n + 1).astype(int))
-            chunk = lambda a: da.from_array(a, chunks=(*a.shape[:-2], tuple(edges), nx))  # noqa: E731
+            chunk = lambda a: da.from_array(
+                a, chunks=(*a.shape[:-2], tuple(edges), nx)
+            )  # noqa: E731
             fields = [chunk(before), chunk(after)]
-            rows = [da.from_array(np.broadcast_to(x[:, None], (ny, nx)).copy(), chunks=(tuple(edges), nx)) for x in (area, dx)]
+            rows = [
+                da.from_array(
+                    np.broadcast_to(x[:, None], (ny, nx)).copy(),
+                    chunks=(tuple(edges), nx),
+                )
+                for x in (area, dx)
+            ]
             tags = chunk(tag)
 
             def block(b, a, w, t, ar, wi, block_info=None):
                 j = block_info[0]["chunk-location"][-2]
                 north, south = j == 0, j == n - 1
                 r = slice(1 if north else 0, -1 if south else None)
-                out = numpy_step(b[:, r], a[:, r], w[:, r], t[0, r], ar[0, r, 0], wi[0, r, 0], dy, north, south)
+                out = numpy_step(
+                    b[:, r],
+                    a[:, r],
+                    w[:, r],
+                    t[0, r],
+                    ar[0, r, 0],
+                    wi[0, r, 0],
+                    dy,
+                    north,
+                    south,
+                )
                 return out
 
             def step(w):
                 w = da.from_array(w, chunks=(2, tuple(edges), nx))
                 stack = [x[None] for x in (tags, *rows)]
                 deep = {0: 0, 1: 1, 2: 0}
-                args = [da.overlap.overlap(x, deep, {0: "none", 1: 0, 2: "none"}) for x in (*fields, w, *stack)]
-                return da.map_blocks(block, *args, dtype="f8", chunks=((2,), tuple(edges), (nx,))).compute()
+                args = [
+                    da.overlap.overlap(x, deep, {0: "none", 1: 0, 2: "none"})
+                    for x in (*fields, w, *stack)
+                ]
+                return da.map_blocks(
+                    block, *args, dtype="f8", chunks=((2,), tuple(edges), (nx,))
+                ).compute()
 
             out = report(f"dask, {n} bands, {threads} threads", step)
             assert np.array_equal(out, whole)
@@ -150,7 +202,9 @@ def main():
             return w
 
         out = report(f"numba, {threads} threads", step)
-        print(f"    difference with numpy: {np.abs(out - whole).max() / whole.max():.0e}")
+        print(
+            f"    difference with numpy: {np.abs(out - whole).max() / whole.max():.0e}"
+        )
 
 
 if __name__ == "__main__":

@@ -40,9 +40,7 @@ SURFACE = [
 ]
 VARIABLES = {
     # main also asks for the 2m temperature, although it doesn't use it
-    "arco": LEVELS
-    + SURFACE
-    + ["2m_temperature", "total_precipitation", "evaporation"],
+    "arco": LEVELS + SURFACE + ["2m_temperature", "total_precipitation", "evaporation"],
     "era5-1p5deg-1h": LEVELS
     + SURFACE
     + ["total_precipitation", "mean_surface_latent_heat_flux"],
@@ -86,7 +84,9 @@ def main():
     # Position of the times, from the units ("hours since ..."); all stores are regular
     import xarray as xr
 
-    fetch(fs, root, args.target, [f"{c}/{i}" for c in coords for i in chunks(arrays[c])])
+    fetch(
+        fs, root, args.target, [f"{c}/{i}" for c in coords for i in chunks(arrays[c])]
+    )
     raw = xr.open_zarr(args.target, chunks=None, decode_times=False)["time"]
     first, last = (
         cftime.date2num(
@@ -119,7 +119,9 @@ def main():
         csv.writer(f).writerow(
             [args.store, args.start, args.end, f"{total:.3f}", f"{seconds:.0f}"]
         )
-    print(f"{total:.2f} GB in {seconds:.0f} s ({total * 8000 / max(seconds, 1):.0f} Mbit/s)")
+    print(
+        f"{total:.2f} GB in {seconds:.0f} s ({total * 8000 / max(seconds, 1):.0f} Mbit/s)"
+    )
 
 
 def cmip(member, target, days, model="MOHC/HadGEM3-GC31-LL"):
@@ -151,7 +153,13 @@ def cmip(member, target, days, model="MOHC/HadGEM3-GC31-LL"):
             fetch(fs, root, to, keys)
     with Path("data/downloads.csv").open("a") as f:
         csv.writer(f).writerow(
-            [f"cmip {model} {member}", 0, days, f"{total:.3f}", f"{time.time() - t0:.0f}"]
+            [
+                f"cmip {model} {member}",
+                0,
+                days,
+                f"{total:.3f}",
+                f"{time.time() - t0:.0f}",
+            ]
         )
     print(f"{member}: {total:.2f} GB")
 
