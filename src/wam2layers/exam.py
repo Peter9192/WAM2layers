@@ -38,57 +38,85 @@ class Mistake:
 
 
 MISTAKES = [Mistake(*line) for line in [
-    ("on and back swapped", "moves", "on, back = np.maximum(rest, 0), np.maximum(-rest, 0)", "on, back = np.maximum(-rest, 0), np.maximum(rest, 0)"),
-    ("no wind back", "moves", "real_back = back *", "real_back = 0 * back *"),
-    ("rain halved", "moves", "rains = held *", "rains = held / 2 *"),
-    ("rain from the lowest layer", "moves", "rains = held * ratio(rain, column)", "rains = np.zeros_like(before)\n    rains[0] = rain"),
-    ("rain by the water at the start", "moves", "held = np.minimum(before, after)", "held = before * 1.0"),
-    ("evaporation on top", "moves", "evaporates[0] = evaporation", "evaporates[-1] = evaporation"),
-    ("evaporation halved", "moves", "evaporates[0] = evaporation", "evaporates[0] = evaporation / 2"),
-    ("no wind limit", "moves", "if (out > give).any() or (into > take).any():", "if False:"),
-    ("limit on giving only", "moves", "real_on = on * np.minimum(may_give, next_takes)", "real_on = on * may_give"),
-    ("held back not reported", "moves", "held_back=held_back", "held_back=0.0"),
-    ("west and north edge not booked", "moves", "edge_out[start] += np.maximum(-first, 0) * may_give[start]", "pass"),
-    ("inflow from west and north not booked", "moves", "edge_in[start] += np.maximum(first, 0) * may_take[start]", "pass"),
-    ("exchange turned", "moves", "up, down = np.maximum(-net, 0), np.maximum(net, 0)", "up, down = np.maximum(net, 0), np.maximum(-net, 0)"),
-    ("no limit on the exchange", "moves", "net = np.clip(net, -room, room)", "room = np.maximum(room, abs(net))"),
-    ("rest of a column left where it is", "moves", "need -= mean * ratio(need.sum(0), mean.sum(0))", "need -= 0 * mean"),
-    ("rest of a column spread evenly", "moves", "need -= mean * ratio(need.sum(0), mean.sum(0))", "need -= need.mean(0)"),
-    ("no mixing", "moves", "else mixing * abs(net)", "else 0 * net"),
-    ("no limit on mixing", "moves", "swap = np.minimum(swap, room - abs(net))", "swap = swap * 1"),
-    ("middle layers mix twice", "moves", "room[1:-1] /= 2", "room[1:-1] /= 1"),
-    ("unexplained hidden", "moves", "appeared=np.maximum(rest, 0),", "appeared=0 * rest,"),
-    ("vanished water takes its tag", "moves", "carry(moves, ratio(kg, moves.kept[..., None]), tag)", "carry(moves, ratio(kg, moves.before[..., None]), tag)"),
-    ("backward: wrong water", "moves", "earlier = ratio(cells, moves.kept[..., None])", "earlier = ratio(cells, moves.after[..., None])"),
-    ("backward: rain not swapped", "moves", "rain=self.evaporation,", "rain=self.rain,"),
-    ("backward: vanished not booked", "moves", 'books["vanished"] +=', 'books["edge"] += 0 *'),
-    ("edge lost", "moves", 'result["edge"] = -moves.edge_out', 'result["edge"] = -0 * moves.edge_out'),
-    ("south wind turned", "flow", "south = -(north[:, 1:]", "south = (north[:, 1:]"),
-    ("south wind halved", "flow", "north[:, :-1]) / 2", "north[:, :-1]) / 4"),
-    ("east wind halved", "flow", "east[..., :-1]) / 2", "east[..., :-1]) / 4"),
-    ("side measured at the wrong latitude", "flow", "np.cos(sides)", "np.cos(np.append(sides[1:], sides[-1]))"),
-    ("no wind through the north and south edge", "flow", '(1, 1), (0, 0)], mode="edge"', "(1, 1), (0, 0)]"),
-    ("no wind through the east and west edge", "flow", '(0, 0), (1, 1)], mode="edge"', "(0, 0), (1, 1)]"),
-    ("cell area ignored", "flow", "self.forcing[n].values[i + 1].astype(float) * self.area", "self.forcing[n].values[i + 1].astype(float) * self.area.mean()"),
-    ("rain of the hour before", "flow", "self.forcing[n].values[i + 1]", "self.forcing[n].values[i]"),
-    ("tag of the wrong hour", "flow", "tag[i + 1]", "tag[i]"),
-    ("no short steps", "flow", "if step.held_back and not last:", "if False:"),
-    ("wind of the start of the hour", "flow", "(j + 0.5) / parts", "0"),
-    ("east and west not joined", "flow", "self.wraps = bool(", "self.wraps = 0 * bool("),
-    ("backward: first step first", "flow", "reversed(steps) if back else steps", "steps"),
-    ("in the air at the wrong end", "flow", "end = 0 if back else n", "end = n"),
-    ("humidity factor", "atmosphere", "611.21", "622.21"),
-    ("dew forgotten", "atmosphere", "rain=air.rain + air.dew", "rain=air.rain"),
-    ("rain around its label", "atmosphere", "np.array([end[0] - (end[1] - end[0]), *end[:-1]])", "end - (end[1] - end[0]) / 2"),
-    ("latitudes not turned", "atmosphere", '.sortby("latitude", ascending=False)', ""),
-    ("total water ignored", "atmosphere", 'water * air.total / water.sum("level")', "water"),
-    ("negative water thrown away", "atmosphere", "values[:, k + 1] += lack", "pass"),
-    ("amount per hour, not per interval", "atmosphere", "factor / intervals(values.time).min()", "factor / 3600"),
-    ("levels up to the next one", "atmosphere", "bottom = (p + below) / 2", "bottom = below"),
-    ("order of the layers", "forcing", "for low, high in pairwise(borders)", "for low, high in list(pairwise(borders))[::-1]"),
-    ("border of the layers", "forcing", "0.72878581 * ps + 7438.803", "0.72878581 * ps"),
-    ("east and north swapped", "forcing", '("east", atmosphere.u)', '("east", atmosphere.v)'),
-    ("levels not split at a border", "forcing", "np.maximum(atmosphere.p_top, high)", "atmosphere.p_top"),
+    ('on and back swapped', 'moves', 'on, back = np.maximum(rest, 0), np.maximum(-rest, 0)', 'on, back = np.maximum(-rest, 0), np.maximum(rest, 0)'),
+    ('no wind back', 'moves', 'real_back = back *', 'real_back = 0 * back *'),
+    ('rain halved', 'moves', 'rains = held *', 'rains = held / 2 *'),
+    ('rain from the lowest layer', 'moves', 'rains = held * ratio(rain, column)', 'rains = np.zeros_like(before)\n    rains[0] = rain'),
+    ('rain by the water at the start', 'moves', 'held = np.minimum(before, after)', 'held = before * 1.0'),
+    ('evaporation on top', 'moves', 'evaporates[0] = evaporation', 'evaporates[-1] = evaporation'),
+    ('evaporation halved', 'moves', 'evaporates[0] = evaporation', 'evaporates[0] = evaporation / 2'),
+    ('no wind limit', 'moves', 'if (out > give).any() or (into > take).any():', 'if False:'),
+    ('limit on giving only', 'moves', 'real_on = on * np.minimum(may_give, next_takes)', 'real_on = on * may_give'),
+    ('held back not reported', 'moves', 'held_back=held_back', 'held_back=0.0'),
+    ('west and north edge not booked', 'moves', 'edge_out[start] += np.maximum(-first, 0) * may_give[start]', 'pass'),
+    ('inflow from west and north not booked', 'moves', 'edge_in[start] += np.maximum(first, 0) * may_take[start]', 'pass'),
+    ('exchange turned', 'moves', 'up, down = np.maximum(-net, 0), np.maximum(net, 0)', 'up, down = np.maximum(net, 0), np.maximum(-net, 0)'),
+    ('no limit on the exchange', 'moves', 'net = np.clip(net, -room, room)', 'room = np.maximum(room, abs(net))'),
+    ('rest of a column left where it is', 'moves', 'need -= mean * ratio(need.sum(0), mean.sum(0))', 'need -= 0 * mean'),
+    ('rest of a column spread evenly', 'moves', 'need -= mean * ratio(need.sum(0), mean.sum(0))', 'need -= need.mean(0)'),
+    ('no mixing', 'moves', 'else mixing * abs(net)', 'else 0 * net'),
+    ('no limit on mixing', 'moves', 'swap = np.minimum(swap, room - abs(net))', 'swap = swap * 1'),
+    ('middle layers mix twice', 'moves', 'room[1:-1] /= 2', 'room[1:-1] /= 1'),
+    ('unexplained hidden', 'moves', 'appeared=np.maximum(rest, 0),', 'appeared=0 * rest,'),
+    ('vanished water takes its tag', 'moves', 'carry(moves, ratio(kg, moves.kept[..., None]), tag)', 'carry(moves, ratio(kg, moves.before[..., None]), tag)'),
+    ('backward: wrong water', 'moves', 'earlier = ratio(cells, moves.kept[..., None])', 'earlier = ratio(cells, moves.after[..., None])'),
+    ('backward: rain not swapped', 'moves', 'rain=self.evaporation,', 'rain=self.rain,'),
+    ('backward: vanished not booked', 'moves', 'books["vanished"] +=', 'books["edge"] += 0 *'),
+    ('edge lost', 'moves', 'result["edge"] = -moves.edge_out', 'result["edge"] = -0 * moves.edge_out'),
+    ('exchange by the water at the start', 'moves', 'mean = (before + after) / 2', 'mean = before * 1.0'),
+    ('joined, and also open at the edge', 'moves', 'if axis == SOUTH or not wraps:', 'if True:'),
+    ('north-south joined', 'moves', 'if axis == SOUTH or not wraps:', 'if axis == EAST and not wraps:'),
+    ('appeared not booked', 'moves', 'books["appeared"] += (moves.appeared[..., None] * chance).sum(0)', 'pass'),
+    ('mixing function ignored', 'moves', 'mixing(mean, net, seconds) if callable(mixing) else mixing * abs(net)', '(3 if callable(mixing) else mixing) * abs(net)'),
+    ('mixing function gets the net without limit', 'moves', 'mixing(mean, net, seconds) if callable(mixing)', 'mixing(mean, 2 * net, seconds) if callable(mixing)'),
+    ('rain from an empty column lost', 'moves', ' or (rain[column <= 0] > 0).any()', ''),
+    ('south wind turned', 'flow', 'south = -(north[:, 1:]', 'south = (north[:, 1:]'),
+    ('south wind halved', 'flow', 'north[:, :-1]) / 2', 'north[:, :-1]) / 4'),
+    ('east wind halved', 'flow', 'east[..., :-1]) / 2', 'east[..., :-1]) / 4'),
+    ('side measured at the wrong latitude', 'flow', 'np.cos(sides)', 'np.cos(np.append(sides[1:], sides[-1]))'),
+    ('no wind through the north and south edge', 'flow', '(1, 1), (0, 0)], mode="edge"', '(1, 1), (0, 0)]'),
+    ('no wind through the east and west edge', 'flow', '(0, 0), (1, 1)], mode="edge"', '(0, 0), (1, 1)]'),
+    ('cell area ignored', 'flow', 'self.forcing[n].values[i + 1].astype(float) * self.area', 'self.forcing[n].values[i + 1].astype(float) * self.area.mean()'),
+    ('rain of the hour before', 'flow', 'self.forcing[n].values[i + 1]', 'self.forcing[n].values[i]'),
+    ('tag of the wrong hour', 'flow', 'tag[i + 1]', 'tag[i]'),
+    ('no short steps', 'flow', 'if step.held_back and not last:', 'if False:'),
+    ('wind of the start of the hour', 'flow', '(j + 0.5) / parts', '0'),
+    ('east and west not joined', 'flow', 'self.wraps = bool(', 'self.wraps = 0 * bool('),
+    ('backward: first step first', 'flow', 'reversed(steps) if back else steps', 'steps'),
+    ('in the air at the wrong end', 'flow', 'end = 0 if back else n', 'end = n'),
+    ('water jumps in the last step', 'flow', '(j + 1) / parts', '(j + 0.9) / parts'),
+    ('poles not cut off', 'flow', 'sides.clip(-90, 90)', 'sides'),
+    ('held back not in the output', 'flow', 'max(self.held_back.values())', '0.0'),
+    ('air not weighted by area', 'flow', 'many))) * area', 'many))) * area.mean()'),
+    ('air of the end not booked', 'flow', 'books["tagged"][-1 if back else 0] += air.sum(0)', 'pass'),
+    ('alarm without sign', 'flow', '(s.appeared - s.vanished)', '(s.appeared + s.vanished)'),
+    ('alarm adds up nothing', 'flow', 'abs(sum(self._rest[i] for i in range(k, k + size))).sum()', 'abs(self._rest[k]).sum()'),
+    ('steps too long', 'flow', 'int(np.ceil(', 'int(np.floor('),
+    ('periods one off', 'flow', 'np.searchsorted(last.values, order)', "np.searchsorted(last.values, order, side='right').clip(max=len(last) - 1)"),
+    ('cells on their side', 'flow', 'np.deg2rad(dlon)\n', 'np.deg2rad(dlat.mean())\n'),
+    ('humidity factor', 'atmosphere', '611.21', '622.21'),
+    ('dew forgotten', 'atmosphere', 'rain=air.rain + air.dew', 'rain=air.rain'),
+    ('rain around its label', 'atmosphere', 'np.array([end[0] - (end[1] - end[0]), *end[:-1]])', 'end - (end[1] - end[0]) / 2'),
+    ('latitudes not turned', 'atmosphere', '.sortby("latitude", ascending=False)', ''),
+    ('total water ignored', 'atmosphere', 'water * air.total / water.sum("level")', 'water'),
+    ('negative water thrown away', 'atmosphere', 'values[:, k + 1] += lack', 'pass'),
+    ('amount per hour, not per interval', 'atmosphere', 'factor / intervals(values.time).min()', 'factor / 3600'),
+    ('levels up to the next one', 'atmosphere', 'bottom = (p + below) / 2', 'bottom = below'),
+    ('air below the ground counts', 'atmosphere', 'p_bottom=bottom.where(above, ps)', 'p_bottom=bottom'),
+    ('longitudes not turned', 'atmosphere', '(data.longitude + 180) % 360 - 180', 'data.longitude'),
+    ('bounds ignored', 'atmosphere', 'if "begin" in rate.coords:', 'if False:'),
+    ('dew after the mean', 'atmosphere', 'over_intervals(-evaporation.clip(max=0), times', 'over_intervals(evaporation * 0, times'),
+    ('no top of the atmosphere', 'atmosphere', 'fillna(p[0] / 2)', 'fillna(p[0])'),
+    ('heat of ice', 'atmosphere', 'LATENT_HEAT = 2.45e6', 'LATENT_HEAT = 2.83e6'),
+    ('size not checked', 'atmosphere', 'if problem and name not in trust:', 'if False:'),
+    ('order of the layers', 'forcing', 'for low, high in pairwise(borders)', 'for low, high in list(pairwise(borders))[::-1]'),
+    ('border of the layers', 'forcing', '0.72878581 * ps + 7438.803', '0.72878581 * ps'),
+    ('east and north swapped', 'forcing', '("east", atmosphere.u)', '("east", atmosphere.v)'),
+    ('levels not split at a border', 'forcing', 'np.maximum(atmosphere.p_top, high)', 'atmosphere.p_top'),
+    ('equal layers wrong', 'forcing', 'ps * (1 - k / layers)', 'ps * (1 - k / (layers + 1))'),
+    ('version 3: north and east swapped', 'forcing', '"east": "fx", "north": "fy"', '"east": "fy", "north": "fx"'),
+    ('version 3: layers swapped', 'forcing', '(f"{old}_lower", f"{old}_upper")', '(f"{old}_upper", f"{old}_lower")'),
+    ('negative rain accepted', 'forcing', 'values.min() < 0', 'False'),
 ]]  # fmt: skip
 
 
@@ -149,6 +177,15 @@ def close(got, expected, within=1e-9):
     assert wrong <= within, f"{got.ravel()[:4]} instead of {expected.ravel()[:4]}"
 
 
+def refused(function, *args, word="", **kwargs):
+    try:
+        function(*args, **kwargs)
+    except ValueError as error:
+        assert word in str(error), f"the message doesn't name {word}: {error}"
+    else:
+        raise AssertionError("wrong data were accepted")
+
+
 def step(function, moves, state, tag):
     books = defaultdict(float)
     return function(moves, state, tag, books), books
@@ -183,15 +220,16 @@ def paper(wam):
 
 def column(wam):
     """Still air: evaporation below, rain from both layers, exchange and mixing."""
-    moves = still(wam, [10, 10], [10, 10], rain=1, evaporation=1)
-    kg, low, high, rain, fell = np.zeros((2, 1, 1, 1)), 0, 0, 0, 0
-    for _ in range(20):
-        kg, books = step(wam.moves.forward, moves, kg, np.ones((1, 1, 1)))
-        rain += books["found"].sum()
-        up, down = low * 2 / 10, high * 1.5 / 10  # half goes up, 3 times that is mixed
-        fell += (low + high) * 0.05
-        low, high = low * 0.95 - up + down + 1, high * 0.95 + up - down
-    close([*kg.ravel(), rain], [low, high, fell])
+    for mixing, more in ((3, 1.5), (lambda water, net, seconds: 5 * abs(net), 2.5)):
+        moves = still(wam, [10, 10], [10, 10], rain=1, evaporation=1, mixing=mixing)
+        kg, low, high, rain, fell = np.zeros((2, 1, 1, 1)), 0, 0, 0, 0
+        for _ in range(20):
+            kg, books = step(wam.moves.forward, moves, kg, np.ones((1, 1, 1)))
+            rain += books["found"].sum()
+            up, down = low * (0.5 + more) / 10, high * more / 10  # 0.5 goes up
+            fell += (low + high) * 0.05
+            low, high = low * 0.95 - up + down + 1, high * 0.95 + up - down
+        close([*kg.ravel(), rain], [low, high, fell])
 
 
 def leftover(wam):
@@ -200,6 +238,7 @@ def leftover(wam):
     close(moves.vanished.ravel(), [3 * 7 / 11, 3 * 4 / 11])
     close(moves.between["exchange"][1].ravel(), [3 * 4 / 11, 0])  # up, for the upper one
     close(still(wam, [12, 6], [9, 6], rain=1).rain.ravel(), [0.6, 0.4])  # as 9 to 6
+    refused(still, wam, [0], [0], rain=1)
 
 
 def leak(wam):
@@ -218,6 +257,8 @@ def strong_wind(wam):
     water, none = np.full((1, 3, 5), 8.0), np.zeros((3, 5))
     winds = np.full((1, 3, 6), 24.0), np.zeros((1, 4, 5))
     close(wam.make_moves(water, water, *winds, none, none).held_back, 2 / 3)
+    weather = wam.made_up(1, east=16 * 3 * METRES / 3600)  # also in 16 short steps
+    close(wam.track(weather, rain=0, longest_step=3600).held_back, 2 / 3, 1e-4)
 
 
 def puff(wam):
@@ -239,6 +280,13 @@ def puff(wam):
         up = (kg * lat[:, None]).sum() / kg.sum() - 50
         right = (kg * (lon - 15)).sum(1) @ np.cos(np.deg2rad(lat)) / kg.sum()
         close([up, right], np.array([north, east]) * far / METRES, 0.015)
+
+
+def alarm(wam):
+    """Rain without evaporation adds up over 12 hours; water that comes and goes doesn't."""
+    water = 20 + np.arange(25)[:, None, None, None] % 2
+    weather = wam.made_up(24, water=water, rain=1e-4)
+    close(wam.Flow(weather).unexplained_weather(), 1e-4 * 12 * 3600 / 20, 1e-6)
 
 
 def outer_sides(wam):
@@ -324,19 +372,21 @@ def whole_run(wam):
         close(second.tagged, output.tagged - first.tagged + first.in_air.sum("layer"))
         parts = wam.track(weather, **{name: tag}, every="2h")
         close(parts.found.sum("time"), output.found)
+        close(parts.tagged[0], (weather[name] * tag)[1:3].sum("time") * 3600)
         assert list(parts.time.values) == list(weather.time.values[2::2])
     close(runs["evaporation"], runs["rain"])
 
 
 def rain_in(wam):
     """Tagged rain is the rain in the data, label for label; still in the air: known."""
-    lat, flux = np.arange(70, 39.9, -1.0), 1e-4 * np.arange(7)[:, None, None]
-    weather = wam.made_up(6, lat, range(5), rain=flux, evaporation=flux)
+    lat, flux = np.arange(90, 59.9, -1.0), 1e-4 * np.arange(7)[:, None, None]
+    weather = wam.made_up(6, lat, range(0, 10, 2), rain=flux, evaporation=flux)
     when = wam.during(weather, "2000-01-01T02", "2000-01-01T04")
-    output = wam.track(weather, rain=when)
+    output = wam.track(weather, rain=when, longest_step=1000)
+    assert output.steps == 6 * 4, "steps are longer than asked"
     close(output.tagged, 1e-4 * 7 * 3600)
-    area = np.sin(np.deg2rad(lat + 0.5)) - np.sin(np.deg2rad(lat - 0.5))
-    close(output.area[:, 0], np.deg2rad(1) * 6.371e6**2 * area)
+    area = np.sin(np.deg2rad(np.minimum(lat + 0.5, 90))) - np.sin(np.deg2rad(lat - 0.5))
+    close(output.area[:, 0], np.deg2rad(2) * 6.371e6**2 * area)
     # The part that was there at the start is exp(-sum of rain / water).
     r = 1e-4 * 3600 * np.arange(7) / 20
     old = sum(np.exp(-r[1:k].sum()) * (1 - np.exp(-r[k])) for k in (3, 4)) / r[3:5].sum()
@@ -377,8 +427,8 @@ def on_levels(wam):
         values = np.broadcast_to(values, [len(x) for x in coords.values()])
         return xr.DataArray(values.copy(), coords, attrs={"units": units})
 
-    p = {"time": time, "plev": [900.0, 700.0, 500.0, 300.0]}
-    level = lambda *x: np.reshape(x, (4, 1, 1))
+    p = {"time": time, "plev": [1100.0, 900.0, 700.0, 500.0, 300.0]}  # one in the ground
+    level = lambda *x: np.reshape([np.nan, *x], (5, 1, 1))
     south = np.reshape([1.0, 2.0], (2, 1))  # the second latitude is the northern one
     dew = np.reshape([3.0, -1.0, 2.0, 2.0], (4, 1, 1))
     data = xr.Dataset({
@@ -391,6 +441,7 @@ def on_levels(wam):
     fluxes = xr.Dataset({"pr": variable(np.reshape([1.0, 3, 2, 6], (4, 1, 1)), "mm", time=fine),
                          "e": variable(dew, "mm", time=fine)})  # fmt: skip
     recipe = wam.Recipe("q", "u", "v", "pr", "e", "ps", dict(q="qs", u="us", v="vs"), "all")
+    refused(wam.open_atmosphere, [data, fluxes], recipe, word="'q'")  # it has negative water
     air = wam.open_atmosphere([data, fluxes], recipe, trust=["q"])
     # Halfway: 1000-950 (ground), 950-800, 800-600, 600-400, 400-150 hPa. The negative
     # water of the top level is taken from the one below: 2 * 200 - 1 * 250 = 150.
@@ -401,8 +452,18 @@ def on_levels(wam):
     close(layers.east[0, :, 1, 0], (kg * [[5, 10, 20], [20, 30, 40]]).sum(1))
     close(layers.north, -5 * layers.water)
     close(layers.longitude, [-1, 0])
-    close(layers.rain[1:, 0, 0], np.array([5, 8]) / 21600)  # with 1 mm of dew
-    close(layers.evaporation[1:, 0, 0], np.array([3, 4]) / 21600)
+    rates = fluxes.assign(pr=fluxes.pr / 3 * 24, e=fluxes.e * 2.45e6 / 10800)
+    rates["pr"].attrs["units"], rates["e"].attrs["units"] = "mm/day", "W m-2"
+    begin = rates.time - np.timedelta64(90, "m")  # now the labels are the starts, with bounds
+    rates["span"] = xr.concat([begin, begin + np.timedelta64(3, "h")], "n").T.drop_vars("time")
+    rates = rates.assign_coords(time=begin.values)
+    rates["time"].attrs["bounds"] = "span"
+    for source in (fluxes, rates):
+        air = wam.open_atmosphere([data, source], recipe, trust=["q"])
+        close(air.rain[1:, 0, 0], np.array([5, 8]) / 21600)  # with 1 mm of dew
+        close(air.evaporation[1:, 0, 0], np.array([3, 4]) / 21600)
+    five = wam.to_layers(air, 5).water[0, :, 1, 0]  # 200 hPa each
+    close(five, np.array([10 * 50 + 8 * 150, 4 * 200, 150, 0, 0]) * 0.1 / 9.80665)
     two = wam.to_layers(air).water[0, :, 1, 0]  # the border at 803.17384 hPa
     close(two[0], (10 * 50 + 8 * (950 - 803.17384)) * 0.1 / 9.80665)
     data["all"] = variable(30.0, "kg m**-2", time=time)
@@ -415,7 +476,21 @@ def dew_point(wam):
     close(wam.humidity(293.15, 1e5), 0.622 * 2339 / (1e5 - 0.378 * 2339), 2e-3)
 
 
+def old_files(wam):
+    """Layers from version 3 have other names; what is missing or impossible is refused."""
+    new = wam.made_up(2, water=[20, 10], east=[1, 2], north=[3, 4], rain=1e-4, evaporation=2e-4)
+    names = {"s": "water", "fx": "east", "fy": "north"}
+    old = {
+        f"{o}_{x}": new[n][:, i] for o, n in names.items() for i, x in enumerate(["lower", "upper"])
+    }
+    old = xr.Dataset(old | {"precip": new.rain, "evap": new.evaporation})
+    for name, values in wam.open_forcing(old).items():
+        close(values, new[name])
+    refused(wam.open_forcing, old.drop_vars("evap"), word="evap")
+    refused(wam.open_forcing, old.assign(precip=-old.precip), word="rain")
+
+
 CASES = [
-    paper, column, leftover, leak, strong_wind, puff, outer_sides, both_ways, whole_run, rain_in,
-    globe, errors, on_levels, dew_point,
+    paper, column, leftover, leak, strong_wind, puff, alarm, outer_sides, both_ways, whole_run, rain_in,
+    globe, errors, on_levels, dew_point, old_files,
 ]  # fmt: skip

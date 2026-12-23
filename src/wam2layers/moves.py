@@ -143,7 +143,6 @@ def make_moves(before, after, east, south, rain, evaporation, mixing=3, seconds=
     mean = (before + after) / 2
     need -= mean * ratio(need.sum(0), mean.sum(0))
     net = np.cumsum(need, axis=0)  # downward through the top of each layer
-    net[-1] = 0
     # Both ways together can at most empty the smaller of the two layers. A layer in the
     # middle has two neighbours, so each gets half; otherwise thin layers go negative.
     room = np.maximum(np.minimum(give - out, take - into), 0)
