@@ -160,3 +160,4 @@ cython_debug/
 
 # Output of test runs
 tests/tmp/
+uv.lock

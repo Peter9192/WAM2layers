@@ -4,8 +4,21 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- All parts of the model have a Basic Model Interface. `wam2layers compose` prints the parts of an experiment and `wam2layers run` runs any set of them, including models of others
+- A land surface component, to follow moisture over more than one precipitation cycle
+- `wam2layers track --engine`, to track with another engine, such as the one in `engines/rust`
+
+### Changed
+- Tracking is about five times as fast (Eiffel example)
+- The area of grid cells is calculated in double precision: results change by up to 5e-5 of their largest value
+- The field with the stability correction is no longer written to the debug folder
 
 ### Fixed
+- Continuing a run with `restart: true`
+- The last output file was missing in the figure
+- Vertical flux at the first and last longitude with `periodic_boundary`
+- Cells without any wind gave NaN
+- `visualize input`, which failed on the dates and when output is written more than once a day
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 
 ## Release v3.3.1 (2026-03-20)

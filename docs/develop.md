@@ -294,29 +294,28 @@ wam2layers = "wam2layers.cli:cli"
 ```
 
 tells your computer that the command `wam2layers` should look for a function
-called `cli` in the folder `wa2layers`, find the file `cli.py`. This function,
-copied below, does nothing, but you will see that the docstring corresponds to
-what is shown on the command line when you call `wam2layers`. The `@click.group`
-decorator tells click that this function has subcommands, which are defined
-below it. For example, the subcommand `backtrack` points to `backtrack_cli`,
-which is an alias for the function called `cli` in
-`wam2layers/tracking/backtrack.py` imported at the top of the file:
+called `cli` in the folder `wam2layers`, in the file `cli.py`. This function does
+nothing, but its docstring is what you see on the command line when you call
+`wam2layers`. The `@click.group` decorator tells click that it has subcommands,
+which are defined below it.
 
-```py
-import click
-from wam2layers.tracking.backtrack import cli as backtrack_cli
+### Components
 
-@click.group()
-def cli():
-    """Command line interface to WAM2layers."""
-    pass
+A subcommand such as `track` makes a *composition*: a list of components, and how
+they are connected. Try `wam2layers compose <config file>` to see it. The *coupler*
+then runs these components together. All of them, and the coupler too, only talk
+through the [Basic Model Interface](https://bmi.readthedocs.io) (BMI).
 
-cli.add_command(backtrack_cli, name="backtrack")
+```text
+forcing ──┐
+          ├──> tracker ──> output
+tagging ──┘
 ```
 
-If you look at that function, you will see that it prints a welcome message and
-then calls the function `run_experiment`. Note that it takes `config_file` an
-input argument.
+To add a component, make a subclass of `wam2layers.bmi.component.Component`. List its
+variables, and write `setup` and `step`. The rest of BMI is there already. An input is
+connected to the output of another component with the same name, unless the
+composition has a link that says otherwise. `wam2layers/bmi/land.py` is an example.
 
 ### Config file
 

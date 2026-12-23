@@ -42,9 +42,12 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
-import wam2layers
-config_file = "path_to/example_data/floodcase_2021.yaml"
-wam2layers.tracking.backtrack.run_experiment(config_file)
+from wam2layers.bmi.experiment import Experiment
+
+model = Experiment()
+model.initialize("path_to/example_data/floodcase_2021.yaml")
+while model.get_current_time() < model.get_end_time():
+    model.update()
 ```
 
 You can also import specific functions. However, you should be conscious that
@@ -53,12 +56,9 @@ intuitive, and you might run into unexpected behaviour. Moreover, in maintaining
 the model, we cannot guarantee backward compatibility for this type of use. So
 use it at your own risk.
 
-```{admonition} Idea
-Perhaps, at some point, it would be nice to build a more user-friendly Python
-API, for example following the ["basic model
-interface"](https://bmi.readthedocs.io/en/stable/):
-
-```python
+`Experiment` follows the [basic model
+interface](https://bmi.readthedocs.io/en/stable/), so you can use its functions to look
+at the results after each update.python
 from wam2layers import BacktrackModel
 
 config_file = "path_to/example_data/floodcase_2021.yaml"
