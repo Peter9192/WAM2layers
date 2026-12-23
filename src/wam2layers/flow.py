@@ -19,8 +19,8 @@ MOST_PARTS = 16  # an interval is split in at most this many times more steps
 
 # A checksum of the files that decide the numbers: other results have another one
 CODE = hashlib.sha256()
-for name in ("moves", "flow", "forcing", "atmosphere"):
-    CODE.update(Path(__file__).with_name(f"{name}.py").read_bytes())
+for name in ("moves", "flow", "forcing", "atmosphere", "recipes/era5", "recipes/cmip6"):
+    CODE.update((Path(__file__).parent / f"{name}.py").read_bytes())
 CODE = CODE.hexdigest()[:12]
 
 PLACES = {  # name: what it means backward; what it means forward
@@ -286,8 +286,8 @@ def written_down(mixing):
         return str(float(mixing))
     if not inspect.isfunction(mixing) or mixing.__closure__ or mixing.__defaults__:
         raise ValueError("The mixing hides values: write the numbers in the function")
-    names = mixing.__code__.co_names
-    hidden = [n for n in names if isinstance(mixing.__globals__.get(n), (int, float))]
+    around = {n: mixing.__globals__.get(n) for n in mixing.__code__.co_names}
+    hidden = [n for n, x in around.items() if not (x is None or inspect.ismodule(x))]
     if hidden:
         raise ValueError(f"The mixing hides {hidden}: write the numbers in the function")
     return inspect.getsource(mixing)
