@@ -73,3 +73,6 @@ t0 < t1 and fluxes in the middle, also when tracking backward.
 - C on Eiffel, measured by performance with C's own core: 72.2% unexplained, 17.5% found. C is the fastest prototype for one region (30 s; A 70 to 83, B 50 to 129).
 - 17:15 Pixel tables, 0.25 degrees, wind limit 0.8: backward/forward +5.3% (limit 0.5: +8.9%), 3.4% with another pair; +1% within 100 km, +12% at 2000 to 4000 km.
 - The cause is shown (experiments/cause.py, all pixels at 1 degree): in version 3, water that appears from nowhere keeps a tag going back, but has none going forward. Give it no tag in both ("net"): +5.66% becomes +0.003%, and with the same rain division and wind limit both ways exactly 0. The wind limit adds to it at 0.25 degrees, because wind that is held back also becomes unexplained water.
+- **Memory (23 December, 19:25: the computer went down).** A script that ran changed code with six workers outside heavy.sh grew to 15 GB. Everybody lost their
+  running jobs. So: anything that runs changed or random code, more than three processes, or more than 1 GB goes through `heavy.sh`. Everything else that isn't
+  trivial goes through `_shared/light.sh <command>` (at most 3 GB per process, no waiting). Don't raise MAX_MB: make the run smaller instead.

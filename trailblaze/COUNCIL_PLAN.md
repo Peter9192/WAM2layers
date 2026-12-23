@@ -1,6 +1,6 @@
 # Third round: a council of archetypes designs and builds WAM2layers
 
-Approved by Peter on 23 December 2026. Not started yet.
+Approved by Peter on 23 December 2026, and carried out the same day: see `COUNCIL.md`.
 
 **First steps for the session that runs this:** read `COMPARISON.md` (last round) and
 `~/wam2layers/expedition2/_shared/` (`STATUS.md`, `FACTS.md`, `heavy.sh`, `compare.py`, `briefs/`, the Eiffel

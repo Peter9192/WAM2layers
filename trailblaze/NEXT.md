@@ -12,8 +12,8 @@ of this page are in git.
 - Never tried: Zarr for stores and output, and BMI.
 
 ## What comes next
-**Start here: `COUNCIL_PLAN.md`**, the third round (approved on 23 December 2026). The second round,
-described below, is done.
+**Start here: `COUNCIL.md`**, the result of the third round (23 December 2026). The second round,
+described below, is done too: see `COMPARISON.md`.
 
 **No structured implementation yet.** `WRAPUP.md` describes how to turn this into a new
 `PLAN.md` (v3.x, then v4). Peter decided on 22 December to do another round first, and to
