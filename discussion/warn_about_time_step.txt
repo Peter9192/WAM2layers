@@ -1,0 +1,13 @@
+Rhine, one day          1200 s | found   1.4% | cells limited  73.4% | tracked movement withheld   7.35% | elsewhere   5.3%
+Rhine, one day           600 s | found   1.4% | cells limited  46.2% | tracked movement withheld   0.28% | elsewhere   0.8%
+Rhine, one day           240 s | found   1.4% | cells limited   7.9% | tracked movement withheld   0.00% | elsewhere   0.3%
+Amazon, one day         1200 s | found   1.7% | cells limited   7.0% | tracked movement withheld   0.49% | elsewhere   0.9%
+Amazon, one day          600 s | found   1.7% | cells limited   0.0% | tracked movement withheld   0.00% | elsewhere   0.4%
+Amazon, one day          240 s | found   1.8% | cells limited   0.0% | tracked movement withheld   0.00% | elsewhere   0.1%
+Arctic, one day         1200 s | found  12.0% | cells limited  90.9% | tracked movement withheld  63.93% | elsewhere  17.6%
+Arctic, one day          600 s | found  12.5% | cells limited  71.2% | tracked movement withheld  37.75% | elsewhere  10.5%
+Arctic, one day          240 s | found  14.1% | cells limited  20.8% | tracked movement withheld   5.46% | elsewhere   2.1%
+Eiffel, two weeks       1200 s | found  56.1% | cells limited  53.7% | tracked movement withheld  33.29% | elsewhere  26.6%
+Eiffel, two weeks        600 s | found  43.6% | cells limited  16.2% | tracked movement withheld   8.52% | elsewhere   5.8%
+Eiffel, two weeks        480 s | found  42.3% | cells limited   8.2% | tracked movement withheld   3.26% | elsewhere   2.3%
+Eiffel, two weeks        240 s | found  41.6% | cells limited   0.0% | tracked movement withheld   0.00% | elsewhere   0.1%

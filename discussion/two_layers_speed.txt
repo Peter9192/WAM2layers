@@ -1,0 +1,4 @@
+main []: 5.09 s, 1711 MB extra, mean 8.1454 kg/m2
+numpy []: 1.53 s, 373 MB extra, mean 8.1454 kg/m2
+numba []: 0.08 s, 42 MB extra, mean 8.1454 kg/m2
+numba ['4']: 0.04 s, 42 MB extra, mean 8.1454 kg/m2

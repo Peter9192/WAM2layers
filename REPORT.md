@@ -74,6 +74,8 @@ example script.
    here. I didn't run the tracking of `main` with such data, so I don't know how bad it is.
 5. Small: the area is calculated in single precision (2e-5 off, no visible effect), and the length
    and the area of a cell use a different radius of the earth (0.2%). Both kept.
+   *Correction: I also changed something without reporting it. `main` uses the longitude spacing for
+   the height of a cell in its area, my `describe_grid` the latitude spacing (found by scale).*
 
 ## Speed and memory
 
@@ -128,7 +130,9 @@ Code without empty lines, comments and docstrings (between brackets: all lines).
 - **Reading the forcing over the internet (OPeNDAP)** needs no code: give the address to
   `open_mfdataset`. Six hours of tracking gave the same as with a downloaded file.
 - **Global domains** work without an option: the model sees that the longitudes go around.
-- **Testing.** 26 tests in 8 seconds, many of them with made-up weather.
+- **Testing.** 26 tests in 8 seconds, many of them with made-up weather. *Correction: they miss two
+  mistakes, no limit on the vertical flux and excess water that stays in its layer. The model does
+  both right (`discussion/storm.py`).*
 
 ## What got harder
 

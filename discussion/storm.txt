@@ -1,0 +1,3 @@
+as it is: backward 2e-06, forward 2e-06
+no limit on the vertical flux: backward 2e+00, forward 1e+01
+excess stays in its layer: backward 8e-01, forward 2e+00
