@@ -74,6 +74,7 @@ areas are 50% too large on the grid of HadGEM3 (1.25 x 1.875 degrees).
 in 19% of the cells between 30 and 60 degrees latitude, and in 30% between 60 and 75. For ten regions
 over 12 hours, up to 15% of the tracked water ends up in another place than with 60 s. With 240 s it is
 0.5%. For Eiffel, 480 s puts 2% in another place, and up to 10% of the maximum in one cell.
+These are differences, not errors: 60 s isn't the truth, as short steps spread water slightly more.
 
 **The same to the last bit** (tested at 0.25° and in the tests): 1, 3, 4 or 16 threads; one region
 or five; and after 4 kills while preparing plus 4 while tracking. A small-grid test also kills the
