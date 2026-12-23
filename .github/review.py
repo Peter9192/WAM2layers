@@ -227,8 +227,9 @@ def about_the_physics(base, old, new, files, card):
     if failing:
         card.repair(f"A known answer is wrong: {said(failing)}")
     exam = PACKAGE + "exam.py"
-    if exam in files:  # moving the goalposts?
-        if gone := set(run(old / "src", LISTED)) - set(run(new / "src", LISTED)):
+    if exam in files and (old / exam).exists() and (new / exam).exists():  # moving the goalposts?
+        after = run(new / "src", LISTED)
+        if gone := set(run(old / "src", LISTED)) - set([] if isinstance(after, str) else after):
             card.decide(f"The exam no longer has: {', '.join(sorted(gone))}")
         ours = (new / exam).read_text()
         shutil.copy(old / exam, new / exam)
