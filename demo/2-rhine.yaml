@@ -1,0 +1,22 @@
+# The backward test case of WAM2layers: rain in the Rhine basin on one day.
+preprocessed_data_folder: tests/test_data/verify_output/preprocessed_data
+output_folder: tests/tmp/output_data
+tracking_direction: backward
+preprocess_start_date: "2022-08-31T00:00"
+preprocess_end_date: "2022-08-31T23:00"
+tracking_start_date: "2022-08-31T00:00"
+tracking_end_date: "2022-08-31T23:00"
+tagging_region: tests/test_data/region_rhine.nc
+tagging_start_date: "2022-08-31T12:00"
+tagging_end_date: "2022-08-31T23:00"
+input_frequency: "1h"
+timestep: 600
+output_frequency: "6h"
+
+filename_template: "not used, the data is preprocessed already"
+level_type: model_levels
+levels: [137]
+periodic_boundary: false
+restart: false
+kvf: 3
+

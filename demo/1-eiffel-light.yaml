@@ -1,0 +1,23 @@
+# The rain of the July 2021 flood in the Eifel (Germany, Belgium): where did it evaporate?
+# Simplified input, to keep it small: see make_eiffel_light.py.
+preprocessed_data_folder: demo/eiffel-light
+output_folder: tests/tmp/output_data
+tracking_direction: backward
+preprocess_start_date: "2021-07-08T00:00"
+preprocess_end_date: "2021-07-15T00:00"
+tracking_start_date: "2021-07-08T00:00"
+tracking_end_date: "2021-07-15T00:00"
+tagging_region: demo/eiffel-light/region.nc
+tagging_start_date: "2021-07-13T00:00"
+tagging_end_date: "2021-07-15T00:00"
+input_frequency: "3h"
+timestep: 600
+output_frequency: "1D"
+
+filename_template: "not used, the data is preprocessed already"
+level_type: model_levels
+levels: [137]
+periodic_boundary: false
+restart: false
+kvf: 3
+

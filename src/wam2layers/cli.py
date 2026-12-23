@@ -112,6 +112,38 @@ def track(ctx, config_file):
         run_forwardtrack_experiment(config_file)
 
 
+# Command line setup for the interactive view
+@cli.command()
+@click.argument("cases", type=click.Path(exists=True, path_type=Path), nargs=-1)
+@click.option("--port", default=8765, show_default=True, help="0 picks a free one")
+@click.option("--browser/--no-browser", default=True, help="Open the page in a browser")
+def control_room(cases, port, browser):
+    """Track moisture interactively, in the browser.
+
+    CASES: configuration files of experiments with preprocessed data, or folders with
+    such files. Without cases, it shows the examples in the folder `demo` of the
+    repository.
+
+    Usage examples:
+
+        \b
+        - wam2layers control-room
+        - wam2layers control-room path/to/example-input-eiffel
+    """
+    from wam2layers.control_room.server import run
+
+    config_files = []
+    for path in cases or [Path("demo")]:
+        found = sorted(path.glob("*.yaml")) if path.is_dir() else [path]
+        if not found or not path.exists():
+            raise click.UsageError(
+                f"No configuration files in {path.absolute()}. Run this in the root of "
+                "the WAM2layers repository, or give a configuration file."
+            )
+        config_files.extend(found)
+    run(config_files, port, browser)
+
+
 @cli.command(hidden=True)
 def backtrack():
     msg = (
