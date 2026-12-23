@@ -21,7 +21,7 @@ and `grpc://localhost:50051` or `http://localhost:50051` for one that runs elsew
 import importlib
 import logging
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 import numpy as np
 import xarray as xr
@@ -126,6 +126,14 @@ class Coupler:
         self._set_initial_values(composition.get("initial_values", []))
         self.links = self._connect(composition.get("links", []))
 
+        components = self.components.values()
+        self.time = 0.0
+        self.end_time = min(c.get_end_time() for c in components)
+        self.due = {
+            name: c.get_current_time() + c.get_time_step()
+            for name, c in self.components.items()
+        }
+
     def _set_initial_values(self, entries):
         """Set variables of a component to what is in a netCDF file, for a restart."""
         for entry in entries:
@@ -156,9 +164,9 @@ class Coupler:
         outputs = {k: c.get_output_var_names() for k, c in self.components.items()}
         for target, component in self.components.items():
             for var in component.get_input_var_names():
-                sources = [k for k in outputs if k != target and var in outputs[k]]
-                if (target, var) in done:
-                    continue
+                if (target, var) in done or var in outputs[target]:
+                    continue  # a variable that is input and output is its own state
+                sources = [k for k in outputs if var in outputs[k]]
                 if len(sources) > 1:
                     raise ValueError(
                         f"{target} can get {var} from {sources}: add a link to choose"
@@ -166,34 +174,33 @@ class Coupler:
                 if sources:
                     source = self.components[sources[0]]
                     links[target].append(Link(source, var, component, var))
-                elif var not in outputs[target]:  # else, it is its own state
+                else:
                     logger.warning(f"Nothing provides {var} to {target}")
         return links
 
-    def run(self, after_step: Optional[Callable] = None):
-        """Run until the first component has reached its end.
+    def update(self):
+        """Update the component(s) that are the first to complete their time step.
 
         Each component keeps its own time step. It is updated when the clock of the
         coupler reaches the end of that step, with the inputs of that moment.
         Components that are due at the same time run in the order in which they are listed.
         """
-        components = self.components
-        end = min(c.get_end_time() for c in components.values())
-        due = {k: c.get_current_time() + c.get_time_step() for k, c in components.items()}
+        self.time = min(self.due.values())
+        for name, component in self.components.items():
+            if self.due[name] > self.time + EPSILON:
+                continue
+            for link in self.links[name]:
+                link.transfer()
+            component.update()
+            now = component.get_current_time()
+            # At its end, a component has nothing left to do
+            at_end = now >= component.get_end_time() - EPSILON
+            self.due[name] = np.inf if at_end else now + component.get_time_step()
 
-        while (time := min(due.values())) <= end + EPSILON:
-            for name, component in components.items():
-                if due[name] > time + EPSILON:
-                    continue
-                for link in self.links[name]:
-                    link.transfer()
-                component.update()
-                now = component.get_current_time()
-                # At its end, a component has nothing left to do
-                at_end = now >= component.get_end_time() - EPSILON
-                due[name] = np.inf if at_end else now + component.get_time_step()
-            if after_step:
-                after_step(time)
+    def run(self):
+        """Run until the first component has reached its end."""
+        while min(self.due.values()) <= self.end_time + EPSILON:
+            self.update()
 
     def finalize(self):
         for component in self.components.values():

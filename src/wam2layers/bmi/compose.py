@@ -5,7 +5,8 @@ from datetime import timedelta
 
 import pandas as pd
 
-from wam2layers.bmi.variables import TRACKED_STATES
+from wam2layers.bmi.land import REGION, Land
+from wam2layers.bmi.variables import FLUXES, TAG, TRACKED_STATES
 from wam2layers.config import Config
 from wam2layers.preprocessing import arco, era5
 from wam2layers.tracking.io import output_path
@@ -80,6 +81,30 @@ def tracking(config: Config, engine: str = PYTHON_ENGINE) -> dict:
         }
         composition["initial_values"] = [restart]
     return composition
+
+
+def with_land(composition: dict, **settings) -> dict:
+    """Add a land surface to a forward tracking experiment."""
+    components = dict(composition["components"])
+    tracker, output = components.pop("tracker"), components.pop("output")
+    period = {key: tracker["config"][key] for key in ("timestep", "end_time")}
+    land = {
+        "class": "wam2layers.bmi.land:Land",
+        "grid_from": "forcing",
+        "config": {**period, **settings},
+    }
+    tag, evap = TAG["tag"].name, FLUXES["evap"].name
+    links = [
+        {"from": f"tagging.{tag}", "to": f"land.{REGION['region'].name}"},
+        {"from": f"land.{tag}", "to": f"tracker.{tag}"},
+        {
+            "from": f"land.{Land.outputs['evap_actual'].name}",
+            "to": f"tracker.{evap}",
+        },
+    ]
+    # The order matters: see the documentation of Land
+    components.update(land=land, tracker=tracker, output=output)
+    return {**composition, "components": components, "links": links}
 
 
 def preprocessing(config: Config, source: str) -> dict:
