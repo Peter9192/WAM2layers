@@ -157,3 +157,7 @@ cython_debug/
 
 # WSL
 .identifier
+
+# Downloads and results of the global runs
+/data/
+/runs/
