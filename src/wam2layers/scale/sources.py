@@ -51,9 +51,14 @@ def open_group(path):
 
 
 class CloudERA5:
-    """ERA5 on pressure levels from ARCO-ERA5 or WeatherBench 2, or a local copy."""
+    """ERA5 on pressure levels from ARCO-ERA5 or WeatherBench 2, or a local copy.
 
-    def __init__(self, path=ARCO, levels=None):
+    dewpoint: False to use the humidity of the lowest level at the surface. The dewpoint
+        in the 5.6 degree data of WeatherBench 2 has nothing but missing values.
+    """
+
+    def __init__(self, path=ARCO, levels=None, dewpoint=True):
+        self.dewpoint = dewpoint
         self.path, self.levels = str(path), levels
         self.group = open_group(path)
         lat, lon = self.group["latitude"][:], self.group["longitude"][:]
@@ -93,7 +98,10 @@ class CloudERA5:
             raw[short] = self.tidy(self.variable(name, index)[self.keep])
         raw["p"] = self.hpa[self.keep] * 100.0  # Pa, not integer
         raw["ps"] = get("surface_pressure").astype("f8")
-        raw["qs"] = humidity(get("2m_dewpoint_temperature"), raw["ps"])
+        if self.dewpoint:
+            raw["qs"] = humidity(get("2m_dewpoint_temperature"), raw["ps"])
+        else:
+            raw["qs"] = raw["q"][-1]
         raw["us"] = get("10m_u_component_of_wind")
         raw["vs"] = get("10m_v_component_of_wind")
         raw["tcw"] = get("total_column_water")

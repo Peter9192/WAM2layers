@@ -3,12 +3,14 @@
     python tools/measure.py step        time of a step, for several grids and threads
     python tools/measure.py regions     1 to 50 regions at once
     python tools/measure.py processes   several runs next to each other
+    python tools/measure.py month       a month at 0.25 degrees
     python tools/measure.py prepare     global two-layer data with 1 to 6 workers
 
 `step` uses made-up weather. The others need runs/arco/two_layers.zarr or data/arco.
 """
 
 import multiprocessing
+import resource
 import shutil
 import sys
 import time
@@ -16,7 +18,6 @@ from pathlib import Path
 
 import numba
 import numpy as np
-import psutil
 
 from wam2layers.scale import clock, grid, kernel, sources, track
 from wam2layers.scale.example import Example
@@ -74,7 +75,7 @@ def one_run(folder, n, threads):
     t = time.perf_counter()
     results = track.track(store, global_run(store, n), folder, lambda _: None, 1, threads)
     seconds = time.perf_counter() - t
-    memory = psutil.Process().memory_info().rss / 1e9
+    memory = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6  # peak
     return seconds, str(results.timer), memory
 
 
@@ -88,7 +89,7 @@ def regions():
 def processes():
     one_run("runs/measure", 1, 1)
     context = multiprocessing.get_context("spawn")
-    for n in (1, 2, 4, 8, 12):
+    for n in (1, 2, 4, 8):
         with context.Pool(n) as pool:
             pool.starmap(one_run, [(f"runs/measure-{i}", 1, 1) for i in range(n)])  # warm
             out = pool.starmap(one_run, [(f"runs/measure-{i}", 1, 1) for i in range(n)])
@@ -100,6 +101,35 @@ def processes():
         )
     for path in Path("runs").glob("measure*"):
         shutil.rmtree(path)
+
+
+def month():
+    """30 days in one go: the same 12 hours again and again (links to the same files), to
+    see if a long run is as fast per step as a short one."""
+    import os
+
+    short, path = Store(ARCO), Path("runs/month.zarr")
+    shutil.rmtree(path, ignore_errors=True)
+    times = short.start + short.step * np.arange(30 * 24 + 1)
+    store = Store.create(path, short.lat, short.lon, times, short.calendar)
+    for i in range(store.n):
+        store.file(i).parent.mkdir(parents=True)
+        os.link(short.file(i % 12), store.file(i))
+    for n in (1, 10):
+        run = global_run(store, n)
+        run.output_every = 86400
+        shutil.rmtree("runs/measure", ignore_errors=True)
+        t = time.perf_counter()
+        results = track.track(store, run, "runs/measure", lambda _: None)
+        seconds = time.perf_counter() - t
+        memory = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
+        size = sum(f.stat().st_size for f in Path("runs/measure").rglob("*")) / 1e6
+        print(
+            f"{n} region(s): {seconds:.0f} s for 5400 steps, {seconds / 5.4:.1f} ms per "
+            f"step, {memory:.2f} GB, {size / 30:.1f} MB per day; {results.timer}",
+            flush=True,
+        )
+    shutil.rmtree(path)
 
 
 def prepare_global():
@@ -119,6 +149,6 @@ def prepare_global():
 
 if __name__ == "__main__":
     commands = dict(
-        step=step, regions=regions, processes=processes, prepare=prepare_global
+        step=step, month=month, regions=regions, processes=processes, prepare=prepare_global
     )
     commands[sys.argv[1]]()

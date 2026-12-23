@@ -1,0 +1,29 @@
+# 12 hours of global data at 0.25 degrees, from a copy in data/arco:
+#   python tools/mirror.py arco data/arco 2021-07-14T00 2021-07-14T12       (4.7 GB)
+#   python -m wam2layers.scale prepare configs/global-12h.yaml
+#   python -m wam2layers.scale track configs/global-12h.yaml
+# Or without the copy: `source: arco` downloads while it prepares, and keeps only the
+# two-layer data (0.3 GB).
+preprocessed_data_folder: runs/global-12h/pre
+output_folder: runs/global-12h/out
+filename_template: none
+calendar: proleptic_gregorian
+preprocess_start_date: "2021-07-14T00:00"
+preprocess_end_date: "2021-07-14T12:00"
+level_type: pressure_levels
+levels: [100, 200, 300, 400, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000]
+tracking_direction: backward
+tracking_domain: null
+tracking_start_date: "2021-07-14T00:00"
+tracking_end_date: "2021-07-14T12:00"
+tagging_region: [100, -80, -100, 80]  # a wide region across the dateline
+tagging_start_date: "2021-07-14T00:00"
+tagging_end_date: "2021-07-14T12:00"
+input_frequency: "1h"
+timestep: 480
+output_frequency: "6h"
+restart: False
+periodic_boundary: true
+kvf: 3
+scale:
+  source: {cloud: data/arco}

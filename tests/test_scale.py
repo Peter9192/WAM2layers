@@ -401,6 +401,21 @@ def test_damaged_checkpoint_and_results(globe, tmp_path):
     assert len(results.problems()) == 1 and "missing" in results.problems()[0]
 
 
+@pytest.mark.parametrize("keepbits", [6, 12])
+def test_rounding_to_save_space(globe, tmp_path, keepbits):
+    store = prepare(
+        tmp_path / "s.zarr", Example, (46, 72, 1, 4), log=quiet, keepbits=keepbits
+    )
+    exact, rounded = globe.data[:], store.data[:]
+    assert not np.array_equal(exact, rounded)
+    # (almost: the smallest floats, below 1e-37, have fewer digits)
+    limit = np.abs(exact.astype("f8")) * 2.0 ** -(keepbits + 1) + 1e-37
+    error = np.abs(rounded.astype("f8") - exact) <= limit
+    assert error.all()
+    size = [sum(f.stat().st_size for f in s.path.rglob("0")) for s in (store, globe)]
+    assert size[0] < 0.8 * size[1]
+
+
 def test_other_settings_in_the_same_folder(globe, tmp_path):
     track.track(globe, run_for(globe), tmp_path / "run", log=quiet)
     with pytest.raises(ValueError, match="other settings"):

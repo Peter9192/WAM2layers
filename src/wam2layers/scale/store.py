@@ -201,7 +201,8 @@ def round_bits(data, keepbits):
     from numcodecs import BitRound
 
     data = np.ascontiguousarray(data, "f4")
-    return np.asarray(BitRound(keepbits).encode(data), "f4").reshape(data.shape)
+    # `encode` returns the bits as integers: look at them as floats, don't convert them
+    return BitRound(keepbits).encode(data).view("f4").reshape(data.shape)
 
 
 def from_main(folder, path, **options) -> Store:

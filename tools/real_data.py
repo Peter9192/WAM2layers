@@ -46,7 +46,7 @@ def tail():
     path = Path("runs/era5-5p6deg.zarr")
     first, last = (clock.seconds(t, calendar) for t in ("2021-01-01", "2021-12-31T18:00"))
     t = time.time()
-    store = prepare(path, sources.CloudERA5, ("data/era5-5p6deg",), first, last, 4)
+    store = prepare(path, sources.CloudERA5, ("data/era5-5p6deg", None, False), first, last, 4)
     print(f"two-layer data for a year: {time.time() - t:.0f} s")
     area = grid.cell_sizes(store.lat, store.lon)[0][:, None]
     for direction in ("backward", "forward"):
