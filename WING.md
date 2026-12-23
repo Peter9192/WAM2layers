@@ -1,6 +1,6 @@
 # The toolmaker's wing: many sources, moving regions
 
-**Try it**, in about 100 seconds (600 MB of memory; the second time 5, from `weather/`), without an account: `pip install -e '.[arco]'`, then `python scripts/council/storm.py`. It writes `storm.png`;
+**Try it**, in about 100 seconds (600 MB of memory; the second time 8, from `weather/`), without an account: `pip install -e '.[arco]'`, then `python scripts/council/storm.py`. It writes `storm.png`;
 a copy is in `scripts/council/storm.png`. The question takes one line per source: `questions.ask(weather, lambda f: questions.around(storm, f, km=700))`.
 
 **What it shows.** Where did the rain within 700 km of typhoon Merbok (September 2022) evaporate, while it moved from 27 N to Alaska across
