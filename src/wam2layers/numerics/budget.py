@@ -81,6 +81,20 @@ def refinements():
     }
 
 
+def layer_experiments(n):
+    """More layers. With `kvf` 0 only the net vertical flux of the water balance moves water up or
+    down; the others add mixing: everywhere like main, or in 3 hours below the boundary of main
+    (about 850 hPa), and in 24 hours above it."""
+    runs = {f"layers {n}: kvf 0": BEST | dict(kvf=0.0)}
+    if n > 1:
+        runs[f"layers {n}: kvf 3"] = dict(BEST)
+    if n == 8:
+        low, high = 1 / (3 * 3600), 1 / (24 * 3600)
+        runs["layers 8: kvf 0, lowest 4 mixed in 3h"] = BEST | dict(kvf=0.0, mixing=[0] * 4 + [low] * 3)
+        runs["layers 8: kvf 0, all mixed in 24h"] = BEST | dict(kvf=0.0, mixing=[high] * 4 + [low] * 3)
+    return runs
+
+
 def run(case: Case, settings):
     settings = dict(settings)
     model = settings.pop("model")

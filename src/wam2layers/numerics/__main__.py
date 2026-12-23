@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 os.environ.setdefault("NUMBA_NUM_THREADS", "4")  # more is slower on grids of this size
 
@@ -19,6 +20,7 @@ from wam2layers.numerics import balance, budget, exact, figures
 from wam2layers.numerics.case import load_case
 from wam2layers.numerics.main_scheme import track_main
 from wam2layers.numerics.measures import land_mask, misplaced, summary
+from wam2layers.numerics.more_layers import BOUNDARIES, with_layers
 from wam2layers.numerics.scheme import track
 
 MODELS = {
@@ -64,6 +66,8 @@ SOURCES = [
     ("vertical mixing: kvf 0 instead of 3", OPEN, "best: kvf 0", "best"),
     ("vertical mixing: kvf 1", OPEN, "best: kvf 1", "best"),
     ("vertical mixing: kvf 10", OPEN, "best: kvf 10", "best"),
+    ("8 layers, kvf 3", OPEN, "layers 8: kvf 3", "best"),
+    ("8 layers, other mixing (see report)", OPEN, "layers 8: kvf 0, all mixed in 24h", "best"),
     ("residual: no tagged water", OPEN, "best: residual untagged", "best"),
     ("rain only from the upper layer", OPEN, "best: rain from upper", "best"),
     ("rain only from the lower layer", OPEN, "best: rain from lower", "best"),
@@ -79,6 +83,8 @@ def sources_of_error(case, results):
     rows = []
     print("\nOne change at a time" + f"{'misplaced %':>40}{'on land':>9}{'found':>9}{'km':>7}")
     for label, kind, name, other in SOURCES:
+        if name not in results:  # optional
+            continue
         a, b = results[name], results[other]
         here = case
         cells = case.tag.shape[0] // a["track"].shape[0]
@@ -144,7 +150,7 @@ def small_case(folder, processes):
     fields = {"main": results["main"], "better scheme": results["best"], "parcels": results["parcels"]}
     figures.maps(
         case, {k: r["track"] for k, r in fields.items()}, folder / "rhine.png",
-        ("better scheme minus main", "better scheme", "main"),
+        ("better minus main", "better scheme", "main"),
     )  # fmt: skip
 
 
@@ -156,6 +162,14 @@ def eiffel(args):
     if args.refine:
         runs |= budget.refinements()
     results = budget.run_all(case, folder / "eiffel", runs, args.processes)
+    if args.layers:
+        days = pd.date_range(args.first_day, periods=int(np.ceil(len(case.s) / 24)))
+        for n in (1, 4, 8):
+            print(f"Reading raw data for {n} layers")
+            other = with_layers(case, args.folder, BOUNDARIES[n], [f"{d:%Y-%m-%d}" for d in days])
+            # each process counts about 0.25 GB per layer
+            runs = budget.layer_experiments(n)
+            results |= budget.run_all(other, folder / "eiffel", runs, 3 if n == 8 else 2)
     print_balance(case)
     print()
     print_table(case, results, "best")
@@ -182,6 +196,8 @@ def main():
     parser.add_argument("--config", default="config-eiffel.yaml")
     parser.add_argument("--output", default="my_output", help="results of runs are kept here")
     parser.add_argument("--processes", type=int, default=4, help="about 0.8 GB each for Eiffel")
+    parser.add_argument("--layers", action="store_true", help="also other numbers of layers")
+    parser.add_argument("--first-day", default="2021-07-01", help="of the raw data, for --layers")
     parser.add_argument("--refine", action="store_true", help="also finer grids: slow")
     args = parser.parse_args()
     if args.what == "eiffel":
