@@ -4,8 +4,7 @@
 //! need the netCDF and HDF5 libraries in C, and reading also works in a browser.
 //!
 //! Writing: netCDF 3 (64-bit offset), without compression. That format is so simple that it takes
-//! less than 100 lines, and all software can read it. The files are larger, but much faster to
-//! write: most of the time of the Python preprocessor goes into compression.
+//! about 150 lines, and all software can read it. The files are larger, but need no compression.
 
 use crate::calendar::{Calendar, Time, SECOND};
 use crate::files::Files;

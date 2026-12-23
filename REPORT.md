@@ -56,7 +56,7 @@ Largest difference divided by the largest value:
 |---|---|---|
 | preprocessed fields, model levels | 1.6e-7 | 7e-7 |
 | tracked evaporation or rain | 1.8e-5 | 1.2e-5 |
-| tracked moisture in the air | 4.8e-5 | 1.6e-5 |
+| tracked moisture in the air, losses | 4.8e-5 | 4.3e-5 |
 | all tracking output, with the area of version 3 | **1.0e-6** | below 1.5e-6 |
 
 What is left, and why:
@@ -86,7 +86,7 @@ Numbers of `main` come from the reference logs.
 | preprocess | 48 s, 350 MB | **2.7 s, 56 MB** (4.1 s if the files are not in the disk cache) | 6.4 s, 28 MB | not measured |
 | track, same input | 71 s, 233 MB | **2.0 s, 28 MB** | 2.9 s, 19 MB | 4.6 to 6.7 s |
 | track, own uncompressed input | | 1.6 s, 27 MB | | |
-| of which stepping | about 60 s (estimate) | 1.1 s | 1.1 s | |
+| of which stepping | about 60 s (from a profile of one day) | 1.1 s | 1.1 s | |
 
 - SIMD made a step about 2x faster. Compiling for AVX2 gives another 2x per step, but only 0.4 s
   for the whole run, so I left it out.
@@ -130,11 +130,13 @@ Numbers of `main` come from the reference logs.
 
 ## Dead ends
 
-- One loop per row with everything in it: the compiler didn't use SIMD. Splitting it into small
-  functions helped, but only together with removing the tiny numbers and double interpolation.
+- Splitting the big loop over a row into small loops, for SIMD: no faster. What made the difference
+  was to tell the compiler that all fields in the loop have the same length. I kept the small
+  loops because they read better.
 - 22 threads by default: slower than 4 for small grids. The engine now gives a thread at least 10,000
   cells, but it doesn't choose the number of threads.
 - Looking at assembly with link-time optimization on: it looks as if nothing is vectorized.
+- A fresh clone failed at first: `wasm-pack` gives a misleading error if its cache folder doesn't exist.
 
 ## Doesn't work (yet)
 
@@ -159,14 +161,15 @@ person, treat the page as a demo next to the Python model, tested against it, an
 
 ## What I'd take to WAM2layers
 
-1. **The made-up test cases and the list of 31 mistakes** (1 day). They protect limits that no
+1. **Compression level 1 instead of 8** in preprocessed files (two numbers): the files get 2% larger,
+   and writing one day of Eiffel takes 0.4 s instead of 2.0 s. For all files that would save about 22 of
+   the 48 seconds of preprocessing (estimate from one day, written at once).
+2. **The made-up test cases and the list of 31 mistakes** (1 day). They protect limits that no
    test reaches now, whatever the language.
-2. **The corrected vertical flux and the other fixes** (hours each, but the first changes results by 2%).
-3. **One step for both directions, on plain arrays** (days): half the code, and 5 to 10 times faster
+3. **The corrected vertical flux and the other fixes** (hours each, but the first changes results by 2%).
+4. **One step for both directions, on plain arrays** (days): half the code, and 5 to 10 times faster
    in numpy (expected).
-4. **"Water at the edge is gone" as a rule** (hours): it removes the special cases for the edge and
+5. **"Water at the edge is gone" as a rule** (hours): it removes the special cases for the edge and
    for padding.
-5. **Less compression** in preprocessed files (minutes): compression is a large part of
-   preprocessing (expected; I didn't measure it separately).
 6. **The web page as a separate demo** (1 to 2 weeks, plus some care every year), if somebody wants
    to own it.

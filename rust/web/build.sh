@@ -4,6 +4,7 @@ set -e
 cd "$(dirname "$0")"
 # Tools that wasm-pack downloads stay in this repository
 export WASM_PACK_CACHE="$PWD/../target/wasm-pack-cache"
+mkdir -p "$WASM_PACK_CACHE" # without this, the first download fails
 export RUSTFLAGS="-C target-feature=+simd128" # calculate 4 cells at the same time
 wasm-pack --quiet build --release --no-typescript --no-pack --target web --out-dir dist/engine --out-name wam2layers
 cp page/* dist/

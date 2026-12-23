@@ -18,7 +18,7 @@
 //!
 //! The formulas are in functions for a single cell. The functions that loop over a row take what
 //! they change as separate arguments, so that the compiler knows that these don't overlap, and can
-//! calculate several cells at the same time (SIMD). That makes the model 3 times faster.
+//! calculate several cells at the same time (SIMD). That makes a step about twice as fast.
 //!
 //! Water at the edge of the domain has left it: it is counted as lost, and cells at the edge
 //! never hold tracked water. That is why the flow through the outer edge needs no special care.
