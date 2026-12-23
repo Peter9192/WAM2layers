@@ -73,13 +73,7 @@ def track(
 
     # Time is counted in seconds since the start of the data, for any calendar
     clock = Clock(data)
-    event_start, event_end = clock.period(event)
-    checks.check_event(event_start, event_end, clock)
-    event_end = min(event_end, clock.last)  # the last hour of the last day is often missing
-    if backward:
-        first, last = clock.before(event_start, lead), event_end
-    else:
-        first, last = event_start, clock.after(event_end, lead)
+    event_start, event_end, first, last = clock.tracking_period(event, lead, backward)
     checks.check_lead(first, last, event_start, event_end, lead, backward)
     periodic = goes_around_the_world(data)
     checks.check_region(mask, periodic)
@@ -148,7 +142,7 @@ def track(
         "limited_percent": round(100 * float(np.mean(limited)), 3),
     }
     result = _to_dataset(sorted(results, key=lambda r: r[0]), clock, mask, grid, backward)
-    result.attrs = to_attrs(used, describe_data(data), extra)
+    result.attrs = to_attrs(used, describe_data(clock.part(data, first, last)), extra)
     return result
 
 
@@ -194,7 +188,8 @@ def track_each(data, region, every, start, end, folder, lead="10D", **options):
         every: length of the events, such as "1D" or "MS" (months)
         start, end: first and last day
         folder: where the runs are kept
-        lead, options: see track()
+        lead, options: see track(). All runs get the same time step: without `timestep`,
+            the one that suits the first run
 
     Returns:
         dataset with an extra dimension `event`, and one map in total for each run
@@ -219,9 +214,11 @@ def track_each(data, region, every, start, end, folder, lead="10D", **options):
         files.append(path)
         if path.exists():
             _same_settings(path, dict(options, region=region, event=event), data)
+            options["timestep"] = settings(path)["track"]["timestep"]
             continue
         print(event[0][:10], end=" ", flush=True)
         result = track(data, region, event, **options).squeeze("time", drop=True)
+        options["timestep"] = settings(result)["track"]["timestep"]
         # Write under another name first: a file with the real name is always complete
         unfinished = path.with_suffix(f".unfinished-{os.getpid()}")
         result.to_netcdf(unfinished, encoding={v: {"zlib": True} for v in result.data_vars})
@@ -241,18 +238,23 @@ def track_each(data, region, every, start, end, folder, lead="10D", **options):
     )
     kept = settings(runs)
     kept["track"]["event"] = [edges[0], edges[-1]]
-    runs.attrs = to_attrs(kept["track"], kept["data"], {"every": every, "folder": str(folder)})
+    runs.attrs = to_attrs(
+        kept["track"], describe_data(data), {"every": every, "folder": str(folder)}
+    )
     return runs
 
 
 def _same_settings(path, options, data):
     """Runs in one folder should differ in their event only."""
     kept = settings(path)
-    now = settings(to_attrs(options, describe_data(data)))
+    clock = Clock(data)
+    backward = options.get("direction", "backward") == "backward"
+    _, _, first, last = clock.tracking_period(options["event"], options["lead"], backward)
+    now = settings(to_attrs(options, describe_data(clock.part(data, first, last))))
     different = [
         f"{name} was {kept['track'].get(name)} and is now {value}"
         for name, value in now["track"].items()
-        if value is not None and kept["track"].get(name) != value
+        if value is not None and name != "check" and kept["track"].get(name) != value
     ]
     if kept["data"]["fingerprint"] != now["data"]["fingerprint"]:
         different.append("the data is different")
@@ -290,6 +292,21 @@ class Clock:
             raise ValueError(f"The event ends before it starts: {event[0]} to {event[1]}.")
         return start, end
 
+    def tracking_period(self, event, lead, backward):
+        """Start and end of the event, and of the time that we follow the water."""
+        start, end = self.period(event)
+        checks.check_event(start, end, self)
+        end = min(end, self.last)  # the last hour of the last day is often missing
+        lead = _seconds(lead) if lead else np.inf  # as far as the data goes
+        if backward:
+            return start, end, max(0.0, start - lead), end
+        return start, end, start, min(self.last, end + lead)
+
+    def part(self, data, first, last):
+        """The data that is used between two moments."""
+        i = np.searchsorted(self.seconds, first, side="right") - 1
+        return data.isel(time=slice(i, np.searchsorted(self.seconds, last) + 1))
+
     def _parse(self, time, is_end):
         # Always year-month-day: is 03-04 in March or in April?
         parts = re.fullmatch(
@@ -308,12 +325,6 @@ class Clock:
     def days(self, start, end):
         first, after = self.period((str(start)[:10], str(end)[:10]))
         return self.label(first), self.label(after - 86400)
-
-    def before(self, start, lead):
-        return max(0.0, start - _seconds(lead)) if lead else 0.0
-
-    def after(self, end, lead):
-        return min(self.last, end + _seconds(lead)) if lead else self.last
 
     def output_periods(self, first, last, output):
         """Edges of the output periods, for instance each midnight."""

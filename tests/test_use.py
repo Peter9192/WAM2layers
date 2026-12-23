@@ -154,6 +154,21 @@ def test_continue_after_a_crash(data, tmp_path, capsys):
         wam.track_each(data, start="2021-07-10", end="2021-07-12", **options, kvf=0)
 
 
+def test_add_years_later(data, tmp_path):
+    """More data at the end: the old runs still count, and the new ones get the same time step."""
+    options = dict(region=EVENT["region"], every="1D", folder=tmp_path, lead="2D")
+    half = data.sel(time=slice(None, "2021-07-08"))
+    wam.track_each(half, start="2021-07-05", end="2021-07-06", **options, timestep=600)
+    runs = wam.track_each(data, start="2021-07-05", end="2021-07-08", **options)
+    assert runs.sizes["event"] == 4
+    steps = {wam.settings(file)["track"]["timestep"] for file in tmp_path.glob("*.nc")}
+    assert steps == {600}
+
+    changed = data.assign(precip=data.precip * 1.1)
+    with pytest.raises(ValueError, match="the data is different"):
+        wam.track_each(changed, start="2021-07-05", end="2021-07-08", **options)
+
+
 def test_data_on_disk_gives_the_same(data, result, tmp_path):
     for day, part in data.groupby(data.time.dt.strftime("%Y-%m-%d")):
         part.to_netcdf(tmp_path / f"{day}.nc")
