@@ -3,10 +3,15 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.tracking.backtrack import run_experiment
+from wam2layers import forcing
+from wam2layers.config import Config
+from wam2layers.track import run as run_tracking
+from wam2layers.track import simulation
+from wam2layers.track.simulation import Simulation
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -15,16 +20,25 @@ REGION_FILE = Path("tests/test_data/region_rhine.nc")
 
 
 def track(output_folder: Path, **options) -> xr.DataArray:
-    """Run the Rhine case with other options and return e_track at all output times."""
+    """Run the Rhine case with other options and return e_track at all output times.
+
+    By default from the preprocessed data of the reference output; forcing_data in
+    the options replaces that.
+    """
     config = yaml.safe_load(CONFIG_FILE.read_text())
-    config["preprocessed_data_folder"] = str(INPUT_DIR)
-    config["output_folder"] = str(output_folder)
+    config["forcing_data"] = {"source": str(INPUT_DIR)}
+    config["output_data"] = str(output_folder)
     config.update(options)
 
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
-    run_experiment(str(config_file))
-    return xr.open_mfdataset(str(output_folder / "backtrack_*.nc")).e_track.load()
+    run_tracking(Config.from_yaml(config_file))
+    return xr.open_mfdataset(
+        str(output_folder / "backtrack_*.nc"),
+        data_vars="minimal",
+        coords="minimal",
+        compat="override",
+    ).e_track.load()
 
 
 def test_moving_tagging_region(tmp_path):
@@ -39,7 +53,7 @@ def test_moving_tagging_region(tmp_path):
     result = track(tmp_path / "moving", tagging_region=str(tmp_path / "region.nc"))
 
     assert expected.sum() > 0
-    np.testing.assert_allclose(result, expected, rtol=1e-5)
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-20)
 
 
 def test_periodic_boundary(tmp_path):
@@ -56,14 +70,22 @@ def test_periodic_boundary(tmp_path):
     result = track(
         tmp_path / "shifted",
         periodic_boundary=True,
-        preprocessed_data_folder=str(tmp_path / "input"),
+        forcing_data={"source": str(tmp_path / "input")},
         tagging_region=str(tmp_path / "region.nc"),
     )
 
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
 
 
-def test_restart(tmp_path):
+def test_latitude_order(tmp_path):
+    """With increasing latitude, moisture would move in the wrong direction."""
+    ds = xr.open_dataset(INPUT_DIR / INPUT_FILE).sortby("latitude")
+    ds.to_netcdf(tmp_path / INPUT_FILE)
+    with pytest.raises(ValueError, match="latitude should be decreasing"):
+        track(tmp_path / "output", forcing_data={"source": str(tmp_path)})
+
+
+def test_restart(tmp_path, caplog):
     """Tracking in two parts should give the same result as tracking in one go.
 
     Backward tracking starts at the end date, so the second part continues from
@@ -73,6 +95,65 @@ def test_restart(tmp_path):
     expected = track(tmp_path / "one_go")
 
     track(tmp_path / "two_parts", tracking_start_date=halfway)
-    result = track(tmp_path / "two_parts", tracking_end_date=halfway, restart=True)
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        result = track(tmp_path / "two_parts", tracking_end_date=halfway, restart=True)
 
     np.testing.assert_allclose(result, expected, rtol=1e-5)
+    # All moisture should be accounted for, including what was tagged before the restart
+    assert caplog.text.count("Tagging closure") == 2
+    assert caplog.text.count("Tagging closure: 100.00%") == 2
+
+
+def test_split_timestep(tmp_path, monkeypatch):
+    """A timestep that is split in three is the same as three smaller timesteps."""
+    expected = track(tmp_path / "small", timestep=200)
+    not_split = track(tmp_path / "large", timestep=600)
+    monkeypatch.setattr(Simulation, "substeps", lambda self, start, end: 3)
+    result = track(tmp_path / "split", timestep=600)
+
+    assert not np.allclose(not_split, expected, rtol=1e-3)
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-20)
+
+
+def test_fixed_timestep(tmp_path, caplog):
+    """A fixed timestep is never split, and gives a warning when it is too long."""
+    caplog.set_level("INFO")
+    split = track(tmp_path / "split", timestep=3600)
+    assert "stability correction" not in caplog.text
+    assert "Timesteps were split" in caplog.text
+
+    caplog.clear()
+    fixed = track(tmp_path / "fixed", timestep=3600, fixed_timestep=True)
+    assert "Use a shorter timestep" in caplog.text
+    assert "Timesteps were split" not in caplog.text
+    assert not np.allclose(fixed, split, rtol=1e-3)
+
+
+def test_max_substeps(tmp_path, monkeypatch, caplog):
+    """Beyond the maximum number of parts, the fluxes are reduced instead."""
+    fixed = track(tmp_path / "fixed", timestep=3600, fixed_timestep=True)
+    monkeypatch.setattr(simulation, "MAX_SUBSTEPS", 1)
+    capped = track(tmp_path / "capped", timestep=3600)
+
+    assert "timesteps needed more than 1 parts" in caplog.text
+    np.testing.assert_allclose(capped, fixed, rtol=1e-5, atol=1e-20)
+
+
+@pytest.mark.parametrize("domain", [None, [0, 50, 10, 55]])
+def test_on_the_fly(tmp_path, domain):
+    """Integrating the layers when needed gives exactly the same as preprocessing."""
+    config = yaml.safe_load(CONFIG_FILE.read_text())
+    config["forcing_data"] = {"store": str(tmp_path / "preprocessed")}
+    config["output_data"] = str(tmp_path / "preprocess")
+    forcing.preprocess(Config(**config))
+
+    options = {"tracking_domain": domain}
+    preprocessed = {"forcing_data": {"source": str(tmp_path / "preprocessed")}}
+    expected = track(tmp_path / "files", **options | preprocessed)
+
+    # Without a store, so that the run can only use the raw data
+    result = track(tmp_path / "on_the_fly", **options | {"forcing_data": {}})
+
+    assert expected.sum() > 0
+    np.testing.assert_array_equal(result, expected)

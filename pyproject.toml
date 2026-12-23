@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]  # first version that supports our license notation
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,9 +7,8 @@ name = "wam2layers"
 description = "Atmospheric moisture tracking model"
 readme = "README.md"
 dynamic = ["version"]
-license = { text = "Apache 2.0" }
+license = "Apache-2.0"
 classifiers = [
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python",
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
@@ -33,18 +32,18 @@ dependencies = [
     "xarray>=2025.1.1",
     "netcdf4",
     "cftime",
-    "scipy",
     "click",
     "pydantic",
     "dask",
     "distributed",
     "psutil",
     "regionmask",
+    "geopandas",
     "matplotlib",
     "cmocean",
     "seaborn",
     "threddsclient",
-    "pyshp",
+    "requests",
     "shapely",
 ]
 
@@ -61,14 +60,13 @@ dev = [
     "ipdb",
     "pytest",
     "pre-commit",
-    "mypy",
     "wam2layers[viz]",  # So plotting tests won't fail
 ]
 docs = [
     "myst-nb",
+    "sphinxcontrib-mermaid",
     "sphinx_rtd_theme",
     "sphinx",
-    "myst-nb",
 ]
 complete = ["wam2layers[viz,arco,dev,docs]"]
 
@@ -80,13 +78,13 @@ Documentation = "https://wam2layers.readthedocs.io/en/latest"
 wam2layers = "wam2layers.cli:cli"
 
 [tool.setuptools.package-data]
-"wam2layers.preprocessing" = ["*.csv"]
+"wam2layers.atmosphere" = ["*.csv"]
 
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}
 
 [tool.ruff]
-extend-exclude = ["*.ipynb"]
+extend-exclude = ["*.ipynb", "trailblaze/council"]  # the council: a record, not code to maintain
 
 [tool.ruff.lint]
 extend-select = ["I"]  # also sort imports
@@ -94,9 +92,6 @@ extend-ignore = [
   "C408",    # allow dict(a=1)
   "RUF059",  # allow a, dy, dx = get_grid_info(F), also if we only need a
 ]
-
-[tool.mypy]
-ignore_missing_imports = true
 
 [tool.uv]
 required-version = ">=0.14"  # e.g. 0.5 cannot read our uv.lock

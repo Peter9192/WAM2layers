@@ -12,19 +12,19 @@ grid if that isn't the case already.
 ## Built-in preprocessing functionality
 
 WAM2layers comes with built-in preprocessing functionality for ERA5, ARCO-ERA5 and CMIP
-data. You can use the following commands:
+data: set `dataset` under `raw_data` in the config. The tracking can integrate the raw
+data into layers when it needs them (on the fly), so preprocessing is optional. To keep
+the forcing data for next time, set a `store` under `forcing_data`; the tracking then
+fills it as it goes. To fill it without tracking:
 
 ```
-# Preprocess data using the wam2layers built-in functionality
-wam2layers preprocess era5 config_file.yaml
-wam2layers preprocess arco-era5 config_file.yaml
-wam2layers preprocess cmip config_file.yaml
+wam2layers preprocess config_file.yaml
 ```
 
-where `config_file.yaml` is the path to your configuration file. This file
-should have settings on the date range for which you want to run the
-preprocessing, and also about the location where the raw data are stored and
-what filename pattern they follow. For more information, see [](./config) or
+where `config_file.yaml` is the path to your configuration file. It says where the raw
+data are stored and what filename pattern they follow (`raw_data.location`), and for
+which period to preprocess (`forcing_data.start_date` and `end_date`, by default the
+tracking period). For more information, see [](./config) or
 have a look at the example config file
 [here](https://github.com/WAM2layers/WAM2layers/blob/main/example_config.yaml).
 
@@ -56,21 +56,17 @@ The configuration for ARCO-ERA5 data is largely the same as for ERA5 data.
 You can base your configuration file off the [ERA5 example config](https://github.com/WAM2layers/WAM2layers/blob/main/example_config.yaml).
 
 However, there are three differences.
-The `filename_template` config entry is not used by the ARCO-ERA5 preprocessor
-as the raw data is retrieved from the internet and is not stored on disk.
-Only ARCO-ERA5 pressure layer data is currently implemented, so you will have
-to set this in the configuration file:
+The `location` is by default the Zarr store of Google, and the raw data is retrieved
+from the internet. Only ARCO-ERA5 pressure level data is currently implemented, and it
+is on the Proleptic Gregorian calendar:
 
 ```yml
-level_type: pressure_levels
-levels: [100, 200, 300, 400, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000]
-```
-
-Lastly, the ARCO-ERA5 data is on the Proleptic Gregorian calendar,
-which you have to set in your configuration file:
-
-```yml
-calendar: proleptic_gregorian
+raw_data:
+  dataset: arco-era5
+  calendar: proleptic_gregorian
+  input_frequency: 1h
+  level_type: pressure_levels
+  levels: [100, 200, 300, 400, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000]
 ```
 
 ### CMIP6
@@ -94,32 +90,43 @@ that can also be used, you can use tools like ESMValTool and our [ESGF searcher]
 ```
 
 #### Configuration
-The configuration for ARCO-ERA5 data is largely the same as for ERA5 data.
+The configuration for CMIP6 data is largely the same as for ERA5 data.
 You can base your configuration file off the [ERA5 example config](https://github.com/WAM2layers/WAM2layers/blob/main/example_config.yaml).
 
-However, for CMIP6 data you can format the 'preprocessing' section of the
-config file in the following way (note that the pressure levels can differ between
-different CMIP models);
+However, for CMIP6 data you can format the `raw_data` section of the config file in
+the following way (only the levels that humidity and both winds have are used):
 
 ```yml
-# Preprocessing
-filename_template: ./input_data/{variable}_*.nc
-preprocess_start_date: "2012-05-02T00:00"
-preprocess_end_date: "2012-08-01T00:00"
-level_type: pressure_levels
-levels: [5000, 25000, 50000, 60000, 70000, 85000, 92500]
-
-input_frequency: "6h"
-output_frequency: "1D"
+raw_data:
+  dataset: cmip6
+  location: ./input_data/{variable}_*.nc
+  calendar: standard  # or, for example, 'noleap'
+  input_frequency: 6h
+  level_type: pressure_levels
+forcing_data:
+  store: ./forcing_data
+  start_date: "2012-05-02T00:00"
+  end_date: "2012-08-01T00:00"
 ```
 
-If the data you use is not on a standard calendar (which is often the case
-for future scenario runs), you will also have to configure the calendar
-in the configuration file:
+Future scenario runs are often not on a standard calendar; WAM2layers warns if the
+calendar of the data differs from the one in the config.
 
-```yml
-calendar: standard  # or, for example, 'noleap'
-```
+### Negative humidity
+
+Reanalyses and climate models sometimes have slightly negative specific humidity, a side
+effect of their own numerics. In ERA5 it is rare and mostly in the upper troposphere: in
+the Eiffel example, 0.02% of the cells at model level 80. Summed into two thick layers,
+it cancels out. With thin layers (see `layer_boundaries`), a layer can hold negative
+moisture, and the tracking then creates moisture from nothing: it shows up as large
+gains in the log.
+
+So the built-in preprocessing removes negative humidity before it sums the levels into
+layers. In each column, going from the top down, a level with negative moisture is set
+to 0, and the deficit is taken from the level below. The column total stays the same.
+How much was moved is written to the log at the debug level. When you preprocess data
+yourself, do the same, or use thick layers. The tracking warns about negative moisture
+in the preprocessed data, with the number of cells in each layer.
 
 ## Preprocessing other datasets
 
@@ -161,12 +168,3 @@ out, for example through
 very grateful if you are willing to [contribute your code](../develop.md) so
 others can benefit from it as well.
 ```
-
-
-<!-- TODO: update this and make it work and look nice(r) -->
-<!-- ## Data checking utilities
-
-To aid in pre-processing, WAM2layers comes with some basic data checking
-utilities. Specifically, the function `check_input` takes a single input file
-(opened with `xarray`) as input and checks it against most of the requirements
-enumerated above. You can use this to get some reassurance (or detect issues). -->

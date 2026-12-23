@@ -1,15 +1,16 @@
 # Output
-preprocessed_data_folder: https://opendap.4tu.nl/thredds/dodsC/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1
-output_folder: ./output/volta
+forcing_data:
+  source: https://opendap.4tu.nl/thredds/dodsC/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1
+output_data: ./output/volta
 output_frequency: "1D"
 
 # Preprocessing
-filename_template: ./ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
-preprocess_start_date: "1998-07-01T00:00"
-preprocess_end_date: "1998-08-31T23:50"
-level_type: model_levels
-levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
-input_frequency: "1h"
+raw_data:
+  dataset: era5
+  location: ./ERA5_{year}-{month:02d}-{day:02d}{levtype}_{variable}.nc
+  level_type: model_levels
+  levels: [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]
+  input_frequency: 1h
 
 # Tracking
 tracking_direction: forward # forward or backward

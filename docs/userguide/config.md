@@ -15,9 +15,24 @@ Alternatively, checkout the configuration files for the example cases for
 [Eiffel](https://data.4tu.nl/datasets/f9572240-f179-4338-9e1b-82c5598529e2).
 
 
-<!-- This generates automatic documentation based on docstrings in src/wam2layers/config.py -->
+The config has three parts: `raw_data` (what the forcing data is made from),
+`forcing_data` (where it comes from, where it is kept, and its layers) and the settings
+of the run itself, at the top level.
+
+<!-- This generates automatic documentation based on docstrings in src/wam2layers/config/ -->
 ```{eval-rst}
 .. autoclass:: wam2layers.config.Config
     :members:
     :undoc-members:
+    :exclude-members: model_config, model_fields, model_computed_fields
+
+.. autoclass:: wam2layers.config.RawDataSettings
+    :members:
+    :undoc-members:
+    :exclude-members: model_config, model_fields, model_computed_fields
+
+.. autoclass:: wam2layers.config.ForcingSettings
+    :members:
+    :undoc-members:
+    :exclude-members: model_config, model_fields, model_computed_fields
 ```

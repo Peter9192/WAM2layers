@@ -7,6 +7,7 @@ extensions = [
     "sphinx_rtd_theme",
     "sphinx.ext.autodoc",
     "sphinx.ext.napoleon",
+    "sphinxcontrib.mermaid",
 ]
 
 # Options for autodoc
@@ -14,6 +15,10 @@ autodoc_class_signature = "separated"
 autodoc_member_order = "bysource"
 
 myst_enable_extensions = ["dollarmath"]
+
+# Markdown that code cells print can use directives, such as the diagrams in
+# how_it_works.md
+nb_render_markdown_format = "myst"
 
 html_logo = "_static/WAM_logo_v3.png"
 
@@ -28,8 +33,14 @@ project = "WAM2layers"
 # basic build settings
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "**.ipynb_checkpoints"]
 nitpicky = True
+# types in config.py that have no page to link to
+nitpick_ignore_regex = [
+    ("py:class", r"(cftime|pydantic|pathlib|wam2layers|xarray)\..*|file"),
+    ("py:obj", r"typing\.Annotated\[.*"),  # the dates in config.py
+]
 
 html_theme = "sphinx_rtd_theme"
+html_static_path = ["_static"]  # for the config form (config_form.js)
 
 # pages that work in a browser, but not for the automatic link checker
 linkcheck_ignore = [r"https://github.com/(join|.*/issues/new.*)"]

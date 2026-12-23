@@ -1,0 +1,23 @@
+forcing_data:
+  store: <scratch>/cmip7/run/preprocessed
+  level_layer_boundary: 70
+output_data: <scratch>/cmip7/run/output
+raw_data:
+  dataset: ukesm
+  location: <scratch>/cmip7/data/sub/{variable}_tpt-al-hxy-u.nc
+  calendar: 360_day
+  level_type: model_levels
+  levels: all
+  input_frequency: 6h
+tracking_direction: backward
+tracking_domain: [-50, 30, 30, 60]
+tracking_start_date: "2021-07-12T00:00"
+tracking_end_date: "2021-07-15T00:00"
+tagging_region: [5, 49.5, 8, 51.5]
+tagging_start_date: "2021-07-13T00:00"
+tagging_end_date: "2021-07-15T00:00"
+timestep: 900
+output_frequency: "1D"
+restart: False
+periodic_boundary: false
+kvf: 3

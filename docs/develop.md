@@ -320,11 +320,17 @@ files/folders:
 ├── pyproject.toml     --> Package metadata and dependencies. Used to `pip install` the package.
 ├── src/wam2layers/    --> This folder contains the source code of the model
 │   ├── __init__.py    --> Needed for standard package structure
-│   ├── analysis/      --> Code related to analyzing the input/output files
-│   ├── cli.py         --> Code for the command line interface - entry point of WAM2layers
-│   ├── preprocessing/ --> Code for preprocessing of raw input data
-│   ├── tracking/      --> Actual moisture tracking code
-│   └── utils/         --> Utilities that can be used in other parts of the code
+│   ├── atmosphere/    --> Atmosphere data: fetch and fix for each dataset (ERA5, CMIP6, ...)
+│   ├── forcing/       --> Forcing data: from levels to layers, in folders and on servers
+│   ├── output/        --> Output data: the tracked moisture, in folders and on servers
+│   ├── track/         --> From forcing to output: Simulation (the time loop), tagging
+│   ├── analyse/       --> Figures and movies of the output
+│   ├── model/         --> The numerics, numpy only: grid, state, step, solvers/
+│   ├── stores.py      --> Folders and servers: what the three kinds of data share
+│   ├── config/        --> All settings, a file per section
+│   ├── cli/           --> The command line interface, a file per command
+│   ├── conventions/   --> Names and attributes, the two-layer format, checks
+│   └── utils/         --> Calendars, and monitoring how a run goes
 ├── docs               --> Sphinx project to create beautiful documentation
 │   ├── _static        --> Place for e.g. images used in documentation
 │   ├── conf.py        --> Configuration of the Sphinx project
@@ -363,29 +369,29 @@ wam2layers = "wam2layers.cli:cli"
 ```
 
 tells your computer that the command `wam2layers` should call the function `cli`
-in the file `src/wam2layers/cli.py`. This function does very little, but you will
-see that its docstring corresponds to what is shown on the command line when you
+in the file `src/wam2layers/cli/__init__.py`. This function does very little, but you
+will see that its docstring corresponds to what is shown on the command line when you
 call `wam2layers`. The `@click.group` decorator tells click that this function has
-subcommands. These are defined below it, in the same file. For example, this is a
-simplified version of the subcommand `track`:
+subcommands. These are defined in the other files in `cli/`, one per command. For
+example, this is a simplified version of the subcommand `track`:
 
 ```py
-@cli.command()
+@click.command()
 @click.argument("config_file", type=click.Path(exists=True))
 def track(config_file):
     """Run WAM2layers tracking experiment."""
     config = Config.from_yaml(config_file)
-    if config.tracking_direction == "backward":
-        run_backtrack_experiment(config_file)
-    else:
-        run_forwardtrack_experiment(config_file)
+    track_run(config)
 ```
 
-The last two functions are both called `run_experiment` in the original files,
-`tracking/backtrack.py` and `tracking/forwardtrack.py`. That is where the actual
-tracking happens, so it is a good place to start reading. The subcommands
-`preprocess` and `visualize` are groups themselves, with their own subcommands such
-as `wam2layers preprocess era5`.
+The function `run` in `track/__init__.py` gets the forcing data (`forcing.from_config`),
+tracks the moisture through it (`track`), and saves the output. `track` gives the
+forcing data to a `Simulation`, defined in `track/simulation.py`. It doesn't read or
+write files itself: it asks the forcing data for each step (`ForcingData.during`) and
+takes one step after another. The calculations themselves are in the function `step` in
+`model/step.py`. These are good places to start reading. The subcommand
+`visualize` is a group itself, with its own subcommands such as `wam2layers visualize
+output`.
 
 ### Config file
 
@@ -491,26 +497,34 @@ directory. Avoid absolute paths because that breaks the portability of the
 example cases.
 
 Once uploaded, add the example case to the list in
-`src/wam2layers/example_cases.py`. All you need to add there is a descriptive
+`src/wam2layers/cli/download.py`. All you need to add there is a descriptive
 key (i.e. name) for your dataset, as well as the DOI. Then, open a pull request
 to add the example case for other users as well.
 
 ### Tests
 
-The folder tests is intended for test code. Currently the content is very
-minimal, but it would be good to add more tests in the future. Tests allow you
-to check whether your code still works after you make some (perhaps seemingly
-unrelated) changes. They can be set up to be run automatically when you make a pull request.
-
-[Pytest](https://docs.pytest.org/en/7.2.x/) is used to run the tests. For example
+Tests check whether the code still works after you make some (perhaps seemingly
+unrelated) changes. They run automatically when you make a pull request. You can run
+them with [pytest](https://docs.pytest.org/), from the base of the repository:
 
 ```
-pytest tests/
+pytest
 ```
 
-It is possible to run a single test (for example, when debugging). For example:
+There are different kinds of tests in the folder `tests`:
+
+- `test_workflow.py` runs the model from start to finish, and compares the results with
+  earlier results in `tests/test_data/verify_output`.
+- `test_physics.py` contains cases where we know what should happen, for example moisture
+  that moves with a constant wind.
+- `test_tracking_options.py` compares two runs that should give the same result, for
+  example with and without a restart.
+- The other files test smaller parts of the code.
+
+It is possible to run a single test (for example, when debugging):
+
 ```
-pytest tests/test_workflow.py::TestBacktrack::test_backtrack
+pytest tests/test_workflow.py::TestBacktrack::test_backtrack_result
 ```
 
 For more information, please have a look at the documentation of pytest.
@@ -531,17 +545,6 @@ Adding types to code can help in detecting issues early, document what the funct
 inputs should be, as well as make it easier for a developer's IDE to give useful
 suggestions.
 More info on typing can be found [here](https://docs.python.org/3/library/typing.html).
-
-To check if types are defined correctly, we use ["mypy"](https://mypy-lang.org/).
-Mypy will go through all the source files, as well as imported packages, and check for
-errors.
-To run mypy do:
-
-```sh
-mypy src/ --install-types --ignore-missing-imports
-```
-
-`install-types` only needs to be run the first time, afterwards this is not needed.
 
 If you are unsure about adding types, it is not required so you can leave them out.
 

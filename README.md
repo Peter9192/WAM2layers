@@ -26,7 +26,7 @@ The simplest experiment with WAM2layers could look like this
 pip install wam2layers[viz]
 wam2layers download example-input-eiffel
 cd example-input-eiffel
-wam2layers preprocess era5 config-eiffel.yaml
+wam2layers preprocess config-eiffel.yaml
 wam2layers track config-eiffel.yaml
 wam2layers visualize output config-eiffel.yaml
 ```

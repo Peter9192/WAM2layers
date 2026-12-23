@@ -2,8 +2,37 @@ import numpy as np
 import pytest
 import xarray as xr
 
+from wam2layers import stores
 from wam2layers.config import BoundingBox
-from wam2layers.tracking.io import select_subdomain
+from wam2layers.forcing.data import check, select_subdomain
+
+INPUT_FILE = (
+    "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
+)
+
+
+def damage_values(ds):
+    """Replace the values by zeros; in reality, they are random."""
+    return ds.assign(s_upper=ds.s_upper * 0, s_lower=ds.s_lower * 0)
+
+
+def damage_attributes(ds):
+    """Without its units, time consists of meaningless numbers."""
+    return ds.assign_coords(time=np.arange(ds.time.size))
+
+
+@pytest.mark.parametrize("damage", [damage_values, damage_attributes])
+def test_download_again_if_data_is_damaged(damage, monkeypatch):
+    """A server can return damaged data without any error."""
+    good_file = stores.open_file(INPUT_FILE).load()
+    downloads = iter([damage(good_file), good_file])
+    monkeypatch.setattr(stores, "open_file", lambda *args: next(downloads))
+    monkeypatch.setattr(stores.time, "sleep", lambda seconds: None)
+
+    result = stores.read_url("https://example.com/data.nc", check=check)
+
+    assert result.equals(good_file)
+    assert next(downloads, None) is None  # it did try twice
 
 
 @pytest.fixture

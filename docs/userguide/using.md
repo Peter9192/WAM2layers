@@ -42,33 +42,27 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
-from wam2layers.tracking.backtrack import run_experiment
+from wam2layers import forcing, track
+from wam2layers.config import Config
 
-config_file = "path_to/example_data/floodcase_2021.yaml"
-run_experiment(config_file)
+config = Config.from_yaml("path_to/example_data/floodcase_2021.yaml")
+data = forcing.from_config(config)  # the forcing data, as the config says
+
+sim = track.Simulation(data, config)
+sim.step()  # a single timestep
+sim.output.s_track_restart.sum("layer").plot()  # look at the current state
+
+output = track.track(data, config)  # a whole run, made as it is asked for
+output.save(config.output_data)  # write the output to files
 ```
+
+`track.run(config)` does the same as `wam2layers track`, and `forcing.preprocess(config)`
+the same as `wam2layers preprocess`. The page [](../how_it_works.md) shows how the
+three kinds of data (atmosphere, forcing and output data) and these functions fit
+together.
 
 You can also import specific functions. However, you should be conscious that
 the code was not designed to be used in this way, so it might not be the most
 intuitive, and you might run into unexpected behaviour. Moreover, in maintaining
 the model, we cannot guarantee backward compatibility for this type of use. So
 use it at your own risk.
-
-```{admonition} Idea
-Perhaps, at some point, it would be nice to build a more user-friendly Python
-API, for example following the ["basic model
-interface"](https://bmi.readthedocs.io/en/stable/):
-
-```python
-from wam2layers import BacktrackModel
-
-config_file = "path_to/example_data/floodcase_2021.yaml"
-
-model = BacktrackModel()
-model.initialize(config_file)
-
-while model.time < model.end_time:
-    model.update()
-
-model.get_value('s_upper')
-```
