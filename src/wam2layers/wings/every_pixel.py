@@ -229,17 +229,18 @@ class Table:
 
 # --------------------------------------------------------------- something to look at
 
-SIZE, DECADES = 4, 5  # for the page: 4 x 4 cells together, and 1e-5 of the largest
+DECADES = 5  # the page leaves out what is less than 1e-5 of the largest
+MOST_BLOCKS = 3000  # in the page; that makes it about 3 MB
 
 
-def blocks(field, size=SIZE):
+def blocks(field, size):
     """Sums of size x size cells, over the last two dimensions; the last ones are smaller."""
     for axis in (-2, -1):
         field = np.add.reduceat(field, range(0, field.shape[axis], size), axis)
     return field
 
 
-def coarse(table, size=SIZE):
+def coarse(table, size):
     """The whole table for blocks of cells: [block, block] in kg."""
     M, N = table.shape
     into = (np.arange(M)[:, None] // size) * -(-N // size) + np.arange(N) // size
@@ -255,7 +256,7 @@ def text(array, kind="f4"):
     return base64.b64encode(np.ascontiguousarray(array, kind).tobytes()).decode()
 
 
-def middles(x, size=SIZE):
+def middles(x, size):
     """The middle of each block, as if the last one had its full size."""
     step = float(x[1] - x[0])
     return [float(v) + step * (size - 1) / 2 for v in x[::size]]
@@ -263,7 +264,10 @@ def middles(x, size=SIZE):
 
 def write_page(table):
     """One page with the table for larger cells inside; it needs nothing else."""
-    whole = coarse(table)
+    size = 1
+    while blocks(table.area, size).size > MOST_BLOCKS:
+        size += 1
+    whole = coarse(table, size)
     largest = np.maximum(whole.max(1), 1e-30)
     part = np.log10(np.maximum(whole / largest[:, None], 1e-30))
     code = np.where(part > -DECADES, np.rint(255 + 254 * part / DECADES), 0)
@@ -280,10 +284,10 @@ def write_page(table):
         "questions below, for any region: a row says where water went, a column where it came from."
     )
     data = {
-        "about": about, "decades": DECADES, "largest": text(largest),
+        "about": about, "size": size, "decades": DECADES, "largest": text(largest),
         "table": base64.b64encode(zlib.compress(code.tobytes(), 9)).decode(),
-        "grid": {n: middles(getattr(table, n)) for n in ("latitude", "longitude")},
-    } | {name: text(blocks(field)) for name, field in fields.items()}  # fmt: skip
+        "grid": {n: middles(getattr(table, n), size) for n in ("latitude", "longitude")},
+    } | {name: text(blocks(field, size)) for name, field in fields.items()}  # fmt: skip
     here = Path(__file__)
     page = here.with_suffix(".html").read_text()
     coast = json.loads(here.with_name("every_pixel_coast.json").read_text())["lines"]
@@ -350,6 +354,7 @@ def main():
     parser.add_argument("table", help="folder of the table; at 121 x 321 cells 22 GB")
     parser.add_argument("--layers", help="files with the forcing, such as 'folder/*.nc'")
     parser.add_argument("--longest-step", type=float, default=600)
+    parser.add_argument("--coarsen", type=int, default=1, help="4: blocks of 4 x 4 cells as one")
     parser.add_argument("--piece", action="store_true", help="work for about 2 minutes")
     parser.add_argument("--block", type=int, default=2048, help="0.8 MB per tag for Eiffel")
     parser.add_argument("--port", type=int, default=8000)
@@ -359,6 +364,7 @@ def main():
         while not make_piece(args):
             if args.piece:
                 raise SystemExit(3)  # there is more to do
+        print(write_page(Table(args.table)))
     elif args.what == "page":
         print(write_page(Table(args.table)))
     else:
@@ -374,7 +380,10 @@ def make_piece(args):
         about = np.load(folder / "weather.npz")
         ready = "seconds" in about and about["next"] == len(about["seconds"])
     if not ready:
-        forcing = wam.open_forcing(args.layers)
+        forcing, size = wam.open_forcing(args.layers), args.coarsen
+        if size > 1:  # the mean of the weather; the cells in a block hardly differ in size
+            forcing = forcing.coarsen(latitude=size, longitude=size, boundary="trim")
+            forcing = forcing.mean().load()
         prepare(forcing, folder, 100, longest_step=args.longest_step)
     elif make(folder, args.block, most=1):
         turn(folder)

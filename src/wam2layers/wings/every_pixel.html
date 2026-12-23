@@ -80,7 +80,7 @@ async function ask(b) {
   if (mine != asked) return;
   shown = answer; draw();
   $("#time").textContent = `${answer.cells} cells, answered in ${Math.round(performance.now() - start)} ms ` +
-    (grid ? "from the full table on disk." : "from the table inside this page (4 x 4 cells taken together). `every_pixel serve` gives the full one.");
+    (grid ? "from the full table on disk." : "from the table inside this page." + (DATA.size > 1 ? ` It takes ${DATA.size} x ${DATA.size} cells together; "every_pixel serve" gives the full one.` : ""));
 }
 const GT = kg => (kg / 1e12).toPrecision(3) + " km³";
 function draw() {

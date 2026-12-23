@@ -114,7 +114,7 @@ def test_can_fail(both):
     assert abs(found - want).max() > 1e-3 * want.max()
 
 
-def test_page(both):
+def test_page(both, monkeypatch):
     """The numbers inside the page, read back from the file, against the table."""
     import base64
     import json
@@ -122,6 +122,7 @@ def test_page(both):
     import zlib
 
     _, table = both
+    monkeypatch.setattr(every_pixel, "MOST_BLOCKS", 8)  # so 4 x 4 cells together
     page = every_pixel.write_page(table).read_text()
     assert "/*DATA*/" not in page and "http" not in page.split("<script>")[0]
     data = json.loads(re.search(r"const DATA = (\{.*?\}), COAST", page).group(1))
@@ -132,9 +133,10 @@ def test_page(both):
     ).ravel()
     share = np.where(code > 0, 10 ** ((code - 255.0) / 254 * data["decades"]), 0)
     kg = share.reshape(len(largest), -1) * largest[:, None]
-    whole = every_pixel.coarse(table)
+    whole = every_pixel.coarse(table, 4)
     np.testing.assert_allclose(kg, whole, rtol=0.024, atol=2e-5 * whole.max())
-    rows = every_pixel.blocks(table.evaporation).size
+    assert data["size"] == 4
+    rows = every_pixel.blocks(table.evaporation, 4).size
     assert kg.shape == (rows, rows)
     assert len(data["grid"]["latitude"]) * len(data["grid"]["longitude"]) == rows
     # Blocks lose nothing, and block 1 is what we think it is
@@ -143,7 +145,7 @@ def test_page(both):
     region[:4, 4:8] = 1
     found, _ = table.origin(region)
     np.testing.assert_allclose(
-        whole[:, 1], every_pixel.blocks(found).ravel(), rtol=1e-5
+        whole[:, 1], every_pixel.blocks(found, 4).ravel(), rtol=1e-5
     )
 
 
