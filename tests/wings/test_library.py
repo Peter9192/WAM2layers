@@ -212,6 +212,15 @@ def test_changed_code(figure, tmp_path):
     assert "THE SAME, with its own code" in done.stdout
 
 
+def test_an_old_figure():
+    """Made on 23 December 2026, with 10% less mixing in moves.py. It must stay readable, whatever
+    happens to the package and to this wing."""
+    old = DATA.parents[1] / "scripts/council/mailed.png"
+    done = command("repeat", old, "--data", DATA, "--trust")
+    assert "Other code: moves.py" in done.stdout or "different here" in done.stderr
+    assert "THE SAME, with its own code" in done.stdout
+
+
 def test_script(lib, tmp_path):
     output = question(lib, mixing=twice)
     script = tmp_path / "again.py"
@@ -287,6 +296,9 @@ def test_shelf(lib, monkeypatch):
     monkeypatch.setattr(again, "call", None)  # it can't be calculated any more
     np.testing.assert_array_equal(again.data.found, record.data.found)
     assert again.about["budget"] == record.about["budget"]
+    third = question(library.Library(lib.folder))
+    third.keep()  # it is there already
+    assert third.about == record.about
 
 
 def test_catalogue(lib, tmp_path):

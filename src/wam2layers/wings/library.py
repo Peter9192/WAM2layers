@@ -246,9 +246,7 @@ class Record:
         shelf = self.library.folder / self.id
         if self._data is None and (shelf / "result.nc").exists():
             self._data = xr.load_dataset(shelf / "result.nc")
-            for one, said in json.loads((shelf / "recipe.json").read_text())["records"].items():
-                if one in self.library.records:
-                    self.library.records[one].about = said["about"]
+            self.remember(shelf)
         if self._data is None:
             function, settings = self.call
             settings = {k: opened(v) for k, v in settings.items()}
@@ -270,6 +268,13 @@ class Record:
             if isinstance(self._data, xr.Dataset) and "tagged" in self._data:
                 self.about["budget"] = shares(self._data)
         return self._data
+
+    def remember(self, shelf):
+        """What was written down when this result and those before it were calculated."""
+        for one, said in json.loads((shelf / "recipe.json").read_text())["records"].items():
+            record = self.library.records.get(one)
+            if record and record.files is None and not record.about:
+                record.about = said["about"]
 
     def check(self):
         """Do the files still have the checksums in the recipe?"""
@@ -293,7 +298,9 @@ class Record:
     def keep(self):
         """Put the result on the shelf. The folder only gets its name when it is complete."""
         goal = self.library.folder / self.id
-        if not goal.exists():
+        if goal.exists():
+            self.remember(goal)
+        else:
             data = self.data
             if not isinstance(data, xr.Dataset):
                 raise RecordError("Only datasets go on the shelf; use save for figures and pages")
@@ -317,7 +324,8 @@ class Record:
         if path.suffix == ".html":
             path.write_text(value)
         else:
-            value.text(0.995, 0.005, f"record {self.id}", ha="right", size=6, color="0.4")
+            shown = next((r for r in self.parents if isinstance(r.data, xr.Dataset)), self)
+            value.text(0.995, 0.005, f"record {shown.id}", ha="right", size=6, color="0.4")
             value.savefig(path)
         return self.stamp(path)
 

@@ -16,6 +16,7 @@ from wam2layers.wings.library import recorded as wam
 DATA = Path("tests/test_data")
 STORED = DATA / "verify_output/preprocessed_data"
 ERA5 = dict(source="ERA5, doi:10.24381/cds.143582cf", licence="Copernicus")
+PRESSURE = dict(source="ERA5, doi:10.24381/cds.bd0915c6 and cds.adbb2d47")
 OURS = dict(source="made from ERA5 by WAM2layers 3.3.1", licence="Copernicus")
 
 
@@ -39,7 +40,7 @@ def rhine():
             for mixing in (0, 10, swap_a_tenth):
                 yield wam.track(forcing, rain=rain, mixing=mixing)
             yield wam.track(forcing, rain=rain, longest_step=300)
-    levels = library.register(DATA / "era5_pl", **ERA5)
+    levels = library.register(DATA / "era5_pl", **(ERA5 | PRESSURE))
     forcing = wam.to_layers(wam.open_atmosphere(levels, wam.recipes.era5))
     rain = wam.region(shape, forcing) * wam.during(forcing, "2020-01-01T12")
     yield wam.track(forcing, rain=rain)
