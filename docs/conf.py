@@ -32,6 +32,9 @@ project = "WAM2layers"
 
 # basic build settings
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "**.ipynb_checkpoints"]
+# pages about version 3, to be rewritten; most of them run its code
+exclude_patterns += ["develop.md", "examples.md", "how_it_works.md", "quickstart.md"]
+exclude_patterns += ["numerical_*.md", "userguide"]
 nitpicky = True
 # types in config.py that have no page to link to
 nitpick_ignore_regex = [

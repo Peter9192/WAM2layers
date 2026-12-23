@@ -20,18 +20,20 @@ is tracked backward in time (right panel).
 
 ## How does it work
 
-The simplest experiment with WAM2layers could look like this
+This branch is a new design. The simplest experiment looks like this:
 
-```sh
-pip install wam2layers[viz]
-wam2layers download example-input-eiffel
-cd example-input-eiffel
-wam2layers preprocess config-eiffel.yaml
-wam2layers track config-eiffel.yaml
-wam2layers visualize output config-eiffel.yaml
+```python
+import wam2layers as wam
+
+atmosphere = wam.open_atmosphere("ERA5_2021-07-01_*.nc", wam.recipes.era5)
+forcing = wam.to_layers(atmosphere)
+rain = wam.region("Rhine.shp", forcing) * wam.during(forcing, "2021-07-01T12")
+origin = wam.track(forcing, rain=rain)  # evaporation=... goes forward
+origin.found.plot()
 ```
 
-See the [documentation](https://wam2layers.readthedocs.io/en/latest/) for a more detailed description. We also have a [video walkthrough](https://youtu.be/QudlILlZnOg)!
+The command line and the YAML files of version 3 are gone.
+For version 3, see the [documentation](https://wam2layers.readthedocs.io/en/latest/). We also have a [video walkthrough](https://youtu.be/QudlILlZnOg)!
 
 ## Finding help
 

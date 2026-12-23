@@ -7,6 +7,7 @@ import pytest
 import wam2layers as wam
 
 exam = sys.modules["wam2layers.exam"]  # wam.exam is the function
+pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
 
 @pytest.mark.parametrize("case", exam.CASES, ids=lambda case: case.__name__)

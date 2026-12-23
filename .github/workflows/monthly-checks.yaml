@@ -24,7 +24,7 @@ jobs:
           version: latest
       - run: uv sync --upgrade --no-editable --extra dev
       - run: uv pip list
-      - run: uv run --no-sync pytest
+      - run: uv run --no-sync pytest -n 4
 
   links:
     runs-on: ubuntu-latest

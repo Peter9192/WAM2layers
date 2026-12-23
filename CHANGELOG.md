@@ -1,7 +1,18 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
-## Unreleased
+## Unreleased: a new design
+
+- The package is a few functions from one xarray dataset to the next: `open_atmosphere`,
+  `to_layers`, `track`. The command line, the YAML files, downloads and OPeNDAP are gone.
+  Files with preprocessed data of version 3 can still be read
+- All water has an address: found, edge, in the air, or unexplained by the data
+- Rain and evaporation are those of the interval that ends at their time, instead of half
+  an interval late. This changes the results
+- Forward and backward tracking agree exactly
+- `exam()` checks known answers, and whether they notice mistakes in the code
+
+## Before the new design
 
 ### Added
 - `Simulation`, to run the model step by step in Python, and a page in the documentation about it. It replaces `run_experiment` in `backtrack.py` and `forwardtrack.py`. It gets the forcing data from outside (`io.from_disk`, `io.from_url` or any function of time), and gives its output back; `workflows.track` does what `wam2layers track` does
