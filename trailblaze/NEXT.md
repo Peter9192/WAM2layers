@@ -29,8 +29,8 @@ extreme, isolated from each other and from this branch, on branches `explore/<na
 8. `scale`: what if the data is the bottleneck?
 9. `researcher`: which API do users want?
 
-Then the agents discuss each other's results, with this branch as the tenth entry. The
-result will be `COMPARISON.md`: what they agree on, where they differ, and the tradeoffs.
+Then the agents discussed each other's results, with this branch as the tenth entry. The
+result is `COMPARISON.md`: what they agree on, where they differ, and the tradeoffs.
 Peter draws the conclusions for `PLAN.md`.
 
 ## Still open from this round
