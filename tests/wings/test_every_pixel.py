@@ -127,6 +127,9 @@ def test_page(both):
     data = json.loads(re.search(r"const DATA = (\{.*?\}), COAST", page).group(1))
     code = np.frombuffer(zlib.decompress(base64.b64decode(data["table"])), "u1")
     largest = np.frombuffer(base64.b64decode(data["largest"]), "f4")
+    code = np.cumsum(
+        code.reshape(int(len(code) ** 0.5), -1), axis=0, dtype="u1"
+    ).ravel()
     share = np.where(code > 0, 10 ** ((code - 255.0) / 254 * data["decades"]), 0)
     kg = share.reshape(len(largest), -1) * largest[:, None]
     whole = every_pixel.coarse(table)

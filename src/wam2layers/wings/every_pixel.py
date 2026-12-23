@@ -267,6 +267,8 @@ def write_page(table):
     largest = np.maximum(whole.max(1), 1e-30)
     part = np.log10(np.maximum(whole / largest[:, None], 1e-30))
     code = np.where(part > -DECADES, np.rint(255 + 254 * part / DECADES), 0)
+    # Neighbours look alike, so the difference with the row before it takes half the space
+    code = np.diff(code.astype("u1"), axis=0, prepend=np.uint8(0))
     in_air = np.fromfile(table.folder / "in_air.f8").reshape(table.shape)
     fields = {"area": table.area, "rain": table.rain, "evaporation": table.evaporation}
     fields |= table.others | {"in_air": in_air}
@@ -279,7 +281,7 @@ def write_page(table):
     )
     data = {
         "about": about, "decades": DECADES, "largest": text(largest),
-        "table": base64.b64encode(zlib.compress(code.astype("u1").tobytes(), 9)).decode(),
+        "table": base64.b64encode(zlib.compress(code.tobytes(), 9)).decode(),
         "grid": {n: middles(getattr(table, n)) for n in ("latitude", "longitude")},
     } | {name: text(blocks(field)) for name, field in fields.items()}  # fmt: skip
     here = Path(__file__)

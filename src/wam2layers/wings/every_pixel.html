@@ -45,7 +45,8 @@ let grid, coarse, shown, box, drag = null, asked = 0;
 // largest[row] * 10 ** ((b - 255) / 254 * DECADES), and 0 for less than that.
 async function unpack() {
   const stream = new Blob([bytes(DATA.table)]).stream().pipeThrough(new DecompressionStream("deflate"));
-  const table = new Uint8Array(await new Response(stream).arrayBuffer());
+  const table = new Uint8Array(await new Response(stream).arrayBuffer()), n = Math.sqrt(table.length);
+  for (let k = n; k < table.length; k++) table[k] += table[k - n];  // stored as the difference with the row before it
   const value = Float64Array.from({ length: 256 }, (_, b) => b ? 10 ** ((b - 255) / 254 * DATA.decades) : 0);
   coarse = { ...DATA.grid, table, value, largest: floats(DATA.largest) };
   for (const k of ["area", "rain", "evaporation", "edge", "air", "appeared", "in_air"]) coarse[k] = floats(DATA[k]);
