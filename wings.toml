@@ -1,0 +1,7 @@
+# No owner, no merge. A wing is a file or folder in src/wam2layers/wings, and this says who
+# keeps it alive. The owner answers the questions, and repairs it when it breaks; not the
+# maintainers of the core. Without an owner a wing lives on its own branch or repository.
+#
+# [film]
+# owner = "a login on GitHub"   # a person, not a group
+# needs = ["matplotlib"]        # packages that the core doesn't need; not in pyproject.toml

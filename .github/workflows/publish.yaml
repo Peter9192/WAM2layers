@@ -1,49 +1,112 @@
-name: Publish Python 🐍 distribution 📦 to PyPI
+name: Release
 
+# Press "Run workflow" and say what kind of release it is. Everything else happens here. The
+# name of this file and the environment "pypi" are registered at PyPI: don't change them.
 on:
-  release:
-    types: [created]
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "fix, feature, or results: the same question gets another answer"
+        type: choice
+        options: [fix, feature, results]
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    name: Build distribution 📦
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      MPLBACKEND: Agg
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - name: Set up Python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: "3.x"
-    - name: Install pypa/build
-      run: >-
-        python3 -m
-        pip install
-        build
-        --user
-    - name: Build a binary wheel and a source tarball
-      run: python3 -m build
-    - name: Store the distribution packages
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: python-package-distributions
-        path: dist/
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # with the tags
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+      - name: Test with the packages that users get today
+        run: |
+          uv sync --upgrade --no-editable --extra dev
+          uv run --no-sync pytest -n 4 --ignore=tests/wings
+      - name: Choose the number, and check that it is honest
+        id: version
+        env:
+          KIND: ${{ inputs.kind }}
+        run: |
+          version=$(uv run --no-sync python .github/release.py "$KIND")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: uv build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: |
+            dist/
+            src/wam2layers/__init__.py
 
-  publish-to-pypi:
-    name: >-
-      Publish Python 🐍 distribution 📦 to PyPI
-    needs:
-    - build
+  # The three jobs below only run in the main repository. A fork can try the part above.
+  pypi:
+    needs: prepare
+    if: github.repository == 'WAM2layers/WAM2layers'
     runs-on: ubuntu-latest
     environment:
       name: pypi
       url: https://pypi.org/p/wam2layers
     permissions:
-      id-token: write  # IMPORTANT: mandatory for trusted publishing
+      id-token: write  # mandatory for trusted publishing
     steps:
-    - name: Download all the dists
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: python-package-distributions
-        path: dist/
-    - name: Publish distribution 📦 to PyPI
-      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github:
+    needs: [prepare, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+      - name: Tag a commit with the new number, outside main, and describe it by the merged pull requests
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "Version $VERSION" src/wam2layers/__init__.py
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+          gh release create "v$VERSION" --verify-tag --generate-notes
+
+  # What the last boxes of the old checklist asked
+  arrived:
+    needs: [prepare, github]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+      - name: Install it as a user does, and check the known answers
+        run: |
+          sleep 120
+          uv run --no-project --with "wam2layers==$VERSION" python -c "
+          import wam2layers as wam
+          assert all(check.passes for check in wam.exam()) and wam.__version__ == '$VERSION'"
+      - name: Is it on Zenodo?
+        run: |
+          for i in $(seq 20); do
+            curl --silent --location https://zenodo.org/api/records/7010594/versions/latest | grep -q "\"version\": *\"v\?$VERSION\"" && exit 0
+            sleep 60
+          done
+          echo "::error::Not on Zenodo after 20 minutes. Only the owner of that connection can repair it: ask Ruud van der Ent"
+          exit 1

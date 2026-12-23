@@ -31,7 +31,46 @@ jobs:
       - name: Install WAM2Layers with locked dependencies
         run: uv sync --locked --no-editable --extra dev
       - name: Run tests
-        run: uv run --no-sync pytest -n 4
+        run: uv run --no-sync pytest -n 4 --ignore=tests/wings
+
+  # One card on the page of this run: do the results change, are the new lines checked, and
+  # what does it cost to keep? The contributor sees it first, so the maintainer needn't ask.
+  review:
+    name: Review card
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg
+      BASE: origin/${{ github.base_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # to compare with the branch that it goes to
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+      - run: uv sync --locked --no-editable --extra dev
+      - name: Compare, with the script of the base branch, so that a pull request can't change its own card
+        run: |
+          git show "$BASE:.github/review.py" > "$RUNNER_TEMP/review.py" || cp .github/review.py "$RUNNER_TEMP/review.py"
+          uv run --no-sync python "$RUNNER_TEMP/review.py" "$BASE" .
+
+  # Each with its own packages. A failure is for the owner, and doesn't stop a pull request.
+  wings:
+    name: Wings
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+      - run: uv sync --locked --no-editable --extra dev
+      - run: uv run --no-sync python .github/wings.py
 
   style:
     name: Check code style

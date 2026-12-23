@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/WAM2layers/WAM2layers/discussions
+    about: Other users can answer there too

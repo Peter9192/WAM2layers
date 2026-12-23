@@ -1,29 +1,27 @@
+# One pull request per quarter for everything: Python packages, actions and pre-commit
 version: 2
-updates:
-  - package-ecosystem: github-actions
-    directory: /
+
+multi-ecosystem-groups:
+  quarterly:
     schedule:
       interval: quarterly
-    cooldown:
-      default-days: 7  # skip brand new releases, which may be compromised
-    groups:
-      actions:
-        patterns: ["*"]
+
+updates:
   - package-ecosystem: uv
     directory: /
-    schedule:
-      interval: quarterly
+    patterns: ["*"]
+    multi-ecosystem-group: quarterly
+    cooldown:
+      default-days: 7  # skip brand new releases, which may be compromised
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: quarterly
     cooldown:
       default-days: 7
-    groups:
-      python:
-        patterns: ["*"]
   - package-ecosystem: pre-commit
     directory: /
-    schedule:
-      interval: quarterly
+    patterns: ["*"]
+    multi-ecosystem-group: quarterly
     cooldown:
       default-days: 7
-    groups:
-      pre-commit:
-        patterns: ["*"]
