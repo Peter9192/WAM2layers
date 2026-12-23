@@ -51,6 +51,7 @@ def pull_request(tmp_path):
             cwd=tmp_path,
             capture_output=True,
             text=True,
+            check=False,
         )
         assert done.stdout, done.stderr
         return done.returncode, done.stdout
