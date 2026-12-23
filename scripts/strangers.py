@@ -45,7 +45,9 @@ def main():
 
         def git(*words):
             name = ["-c", "user.name=stranger", "-c", "user.email=stranger@example.com"]
-            subprocess.run(["git", *name, *words], cwd=folder, check=True, capture_output=True)
+            subprocess.run(
+                ["git", *name, *words], cwd=folder, check=True, capture_output=True
+            )
 
         git("clone", ROOT, ".")
         git("branch", "target")
@@ -58,9 +60,13 @@ def main():
             git("commit", "-am", title)
             start = time.perf_counter()
             command = [sys.executable, ".github/review.py", "target"]
-            card = subprocess.run(command, cwd=folder, capture_output=True, text=True, check=False)
+            card = subprocess.run(
+                command, cwd=folder, capture_output=True, text=True, check=False
+            )
             seconds = time.perf_counter() - start
-            print(f"\n{'=' * 80}\n{title}   ({seconds:.0f} s)\n{'=' * 80}\n{card.stdout}{card.stderr}")
+            print(
+                f"\n{'=' * 80}\n{title}   ({seconds:.0f} s)\n{'=' * 80}\n{card.stdout}{card.stderr}"
+            )
 
 
 if __name__ == "__main__":
