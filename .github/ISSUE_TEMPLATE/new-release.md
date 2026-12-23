@@ -3,7 +3,7 @@ name: New release
 about: Release checklist
 title: Release vX.Y.Z
 labels: ''
-assignees: '' 
+assignees: ''
 ---
 
 ## Release checklist
@@ -26,5 +26,5 @@ name: New release
 about: Release checklist
 title: Release 2025.X.Y
 labels: ''
-assignees: '' 
+assignees: ''
 ---

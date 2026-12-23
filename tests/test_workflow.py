@@ -10,6 +10,7 @@ import xarray as xr
 from click.testing import CliRunner
 from matplotlib import pyplot as plt
 
+from wam2layers.analysis.visualization import _plot_output, get_projection
 from wam2layers.cli import cli
 from wam2layers.config import Config
 
@@ -32,8 +33,11 @@ REGRESSION_DATA_PRESSURE_LAYERS = (
     "tests/test_data/verify_output/preprocessed_data/2020-01-01_fluxes_storages.nc"
 )
 
-RTOL = 1e-5  # 0.001 %
-ATOL = 1e-7  # kg/m2 == 1e-7 mm (accumulated per timestep)
+PREPROCESSED_VARIABLES = ["precip", "evap", "s_upper", "s_lower"]
+PREPROCESSED_VARIABLES += ["fx_upper", "fy_upper", "fx_lower", "fy_lower"]
+STATE_VARIABLES = ["s_track_upper_restart", "s_track_lower_restart", "losses", "gains"]
+
+TOLERANCE = 1e-5  # 0.001 % of the largest value
 
 
 ## First we define fixtures to help us write the tests more concisely
@@ -200,13 +204,31 @@ def plot_difference(
     fig.savefig(fpath, dpi=200)
 
 
-def different_output_message(fig_path, output_path, expected_path):
-    return (
-        "Output results are different! Please verify your results. \n"
-        f"A difference plot is available under {fig_path}. \n"
-        "If you want to keep the new results and include it in your commit, \n"
-        "you can update the reference data with the following command: \n"
-        f"`cp {output_path} {expected_path}`"
+def assert_matches_reference(
+    output_path: Path, reference_path: Path, var: str, figures_directory: Path
+) -> None:
+    """Compare a variable to the reference data, and plot the difference if any."""
+    assert output_path.exists()
+    output = xr.open_dataset(output_path)[var]
+    expected_output = xr.open_dataset(reference_path)[var]
+
+    diff_figure = figures_directory / f"{output_path.stem}_{var}_diff.png"
+    atol = TOLERANCE * float(abs(expected_output).max())
+    if not numpy.allclose(output, expected_output, rtol=0, atol=atol):
+        plot_difference(expected_output.sum("time"), output.sum("time"), diff_figure)
+
+    numpy.testing.assert_allclose(
+        output.values,
+        expected_output.values,
+        err_msg=(
+            f"Results for {var} are different! Please verify your results. \n"
+            f"A difference plot is available under {diff_figure}. \n"
+            "If you want to keep the new results and include it in your commit, \n"
+            "you can update the reference data with the following command: \n"
+            f"`cp {output_path} {reference_path}`"
+        ),
+        rtol=0,
+        atol=atol,
     )
 
 
@@ -216,27 +238,11 @@ class TestPreprocess:
     def run_preprocess(self, preprocess):
         pass
 
-    def test_preprocess(self, preprocessed_dir: Path, figures_directory: Path):
+    @pytest.mark.parametrize("var", PREPROCESSED_VARIABLES)
+    def test_preprocess(self, preprocessed_dir: Path, figures_directory: Path, var):
         output_path = preprocessed_dir / "2022-08-31_fluxes_storages.nc"
-        assert output_path.exists()
-        # verify outputs
-        expected_path = Path(REGRESSION_DATA_MODEL_LAYERS)
-        expected_output = xr.open_dataset(expected_path)
-        output = xr.open_dataset(output_path)
-
-        diff_figure = figures_directory / "preprocess_precip_diff.png"
-        plot_difference(
-            expected_output["precip"].sum("time"),
-            output["precip"].sum("time"),
-            diff_figure,
-        )
-
-        numpy.testing.assert_allclose(
-            expected_output["precip"].values,
-            output["precip"].values,
-            err_msg=different_output_message(diff_figure, output_path, expected_path),
-            rtol=RTOL,
-            atol=ATOL,
+        assert_matches_reference(
+            output_path, REGRESSION_DATA_MODEL_LAYERS, var, figures_directory
         )
 
     def test_log_file(self, preprocessed_dir):
@@ -253,23 +259,12 @@ class TestPreprocessPl:
     def run_preprocess(self, preprocess_pl):
         pass
 
-    def test_preprocess(self, preprocessed_dir_pl: Path):
+    @pytest.mark.parametrize("var", PREPROCESSED_VARIABLES)
+    def test_preprocess(self, preprocessed_dir_pl: Path, figures_directory: Path, var):
         output_path = preprocessed_dir_pl / "2020-01-01_fluxes_storages.nc"
-        assert output_path.exists()
-
-        # verify outputs
-        expected_path = Path(REGRESSION_DATA_PRESSURE_LAYERS)
-        expected_output = xr.open_dataset(expected_path)
-        output = xr.open_dataset(output_path)
-
-        for var in expected_output.data_vars:
-            numpy.testing.assert_allclose(
-                expected_output[var].values,
-                output[var].values,
-                err_msg=f"{var} not close enough.",
-                rtol=RTOL,
-                atol=ATOL,
-            )
+        assert_matches_reference(
+            output_path, REGRESSION_DATA_PRESSURE_LAYERS, var, figures_directory
+        )
 
     def test_log_file(self, preprocessed_dir_pl):
         log_files = [i for i in preprocessed_dir_pl.glob("wam2layers_*.log")]
@@ -289,30 +284,10 @@ class TestBacktrack:
     def output_path(self, output_dir_backtrack: Path):
         return output_dir_backtrack / "backtrack_2022-08-31T18-00.nc"
 
-    def test_backtrack_result(self, output_path: Path, figures_directory: Path):
-        assert output_path.exists()
-
-        # verify outputs
-        expected_path = Path(
-            "tests/test_data/verify_output/backtrack_2022-08-31T18-00.nc"
-        )
-        expected_output = xr.open_dataset(expected_path)
-        output = xr.open_dataset(output_path)
-
-        diff_figure = figures_directory / "backtrack_diff.png"
-        plot_difference(
-            expected_output["e_track"].isel(time=0),
-            output["e_track"].isel(time=0),
-            diff_figure,
-        )
-
-        numpy.testing.assert_allclose(
-            expected_output["e_track"].values,
-            output["e_track"].values,
-            err_msg=different_output_message(diff_figure, output_path, expected_path),
-            rtol=RTOL,
-            atol=ATOL,
-        )
+    @pytest.mark.parametrize("var", ["e_track", "tagged_precip", *STATE_VARIABLES])
+    def test_backtrack_result(self, output_path: Path, figures_directory: Path, var):
+        reference_path = Path("tests/test_data/verify_output") / output_path.name
+        assert_matches_reference(output_path, reference_path, var, figures_directory)
 
     def test_time_coord(self, output_path: Path):
         expected_time = numpy.datetime64("2022-08-31T18:00:00")
@@ -332,7 +307,7 @@ class TestBacktrack:
 
     def test_log_file(self, output_dir_backtrack):
         log_files = [i for i in output_dir_backtrack.glob("wam2layers_*.log")]
-        len(log_files) >= 1
+        assert len(log_files) >= 1
 
     def test_config(self, output_dir_backtrack):
         config_path = output_dir_backtrack / "config_rhine.yaml"
@@ -348,30 +323,12 @@ class TestForwardtrack:
     def output_path(self, output_dir_forwardtrack: Path):
         return output_dir_forwardtrack / "forwardtrack_1979-07-01T23-00.nc"
 
-    def test_forwardtrack(self, output_path: Path, figures_directory: Path):
-        assert output_path.exists()
-        # verify outputs
-        expected_path = Path(
-            "tests/test_data/verify_output/forwardtrack_1979-07-01T23-00.nc"
-        )
-        expected_output = xr.open_dataset(expected_path)
-        output = xr.open_dataset(output_path)
-
-        for var in ["p_track_upper", "p_track_lower"]:
-            diff_figure = figures_directory / f"forwardtrack_diff_{var}.png"
-            plot_difference(
-                expected_output[var].isel(time=0), output[var].isel(time=0), diff_figure
-            )
-
-            numpy.testing.assert_allclose(
-                expected_output[var].values,
-                output[var].values,
-                err_msg=different_output_message(
-                    diff_figure, output_path, expected_path
-                ),
-                rtol=RTOL,
-                atol=ATOL,
-            )
+    @pytest.mark.parametrize(
+        "var", ["p_track_upper", "p_track_lower", "tagged_evap", *STATE_VARIABLES]
+    )
+    def test_forwardtrack(self, output_path: Path, figures_directory: Path, var):
+        reference_path = Path("tests/test_data/verify_output") / output_path.name
+        assert_matches_reference(output_path, reference_path, var, figures_directory)
 
     def test_time_coord(self, output_path: Path):
         expected_time = numpy.datetime64("1979-07-01T23:00:00.00")
@@ -403,41 +360,81 @@ class TestVisualize:
     def run_visualize(self, visualize_backward, visualize_forward):
         pass
 
-    def test_visualize_forward(self, output_dir_forwardtrack: Path):
-        output_path = output_dir_forwardtrack / "figures" / "cumulative_sources.png"
-        assert output_path.exists()
-        expected_output = Path(
-            "tests/test_data/verify_output/cumulative_sources_fw.png"
-        )
-        stdout = matplotlib.testing.compare.compare_images(
-            expected_output, output_path, tol=5
-        )
-        if stdout:
-            raise ValueError(
-                "Output figures are different! Please check the difference in the produced \n"
-                " `cumulative_sources-failed-diff.png` figure and verify your results. \n"
-                "If you want to keep the new results and include it in your commit, \n"
-                "you can update the reference figure with the following command: \n"
-                f"`cp {output_path} {expected_output}`"
+    @pytest.mark.parametrize(
+        "config_fixture, output_file, variables, reference_figure",
+        [
+            (
+                "test_config_backward",
+                "backtrack_2022-08-31T18-00.nc",
+                ["e_track"],
+                "cumulative_sources_bw.png",
+            ),
+            (
+                "test_config_forward",
+                "forwardtrack_1979-07-01T23-00.nc",
+                ["p_track_upper", "p_track_lower"],
+                "cumulative_sources_fw.png",
+            ),
+        ],
+        ids=["backward", "forward"],
+    )
+    def test_output_figure(
+        self,
+        request,
+        figures_directory: Path,
+        config_fixture,
+        output_file,
+        variables,
+        reference_figure,
+    ):
+        """Check the results, then the data in the figure, and then how it looks.
+
+        The first check that fails tells where the problem is.
+        """
+        config = Config.from_yaml(request.getfixturevalue(config_fixture))
+        reference_dir = Path("tests/test_data/verify_output")
+
+        # 1. Are the tracking results correct?
+        for var in variables:
+            assert_matches_reference(
+                config.output_folder / output_file,
+                reference_dir / output_file,
+                var,
+                figures_directory,
             )
 
-    def test_visualize_backward(self, output_dir_backtrack: Path):
-        output_path = output_dir_backtrack / "figures" / "cumulative_sources.png"
-        assert output_path.exists()
-        expected_output = Path(
-            "tests/test_data/verify_output/cumulative_sources_bw.png"
+        # 2. Does the figure show the sum of all output files?
+        ax = plt.figure().add_subplot(projection=get_projection())
+        _plot_output(config, ax)
+        expected_data = sum(
+            xr.open_dataset(file)[var].squeeze().values
+            for file in config.output_folder.glob("*track_*.nc")
+            for var in variables
         )
-        stdout = matplotlib.testing.compare.compare_images(
-            expected_output, output_path, tol=5
+        numpy.testing.assert_allclose(
+            ax.collections[0].get_array(),
+            expected_data,
+            rtol=1e-5,
+            err_msg=(
+                "The figure shows the wrong data! The tracking results are fine, so \n"
+                "the problem is in the plotting code."
+            ),
         )
-        if stdout:
-            raise ValueError(
-                "Output figures are different! Please check the difference in the produced \n"
-                " `cumulative_sources-failed-diff.png` figure and verify your results. \n"
-                "If you want to keep the new results and include it in your commit, \n"
-                "you can update the reference figure with the following command: \n"
-                f"`cp {output_path} {expected_output}`"
-            )
+
+        # 3. Does the figure look the same as before?
+        figure = config.output_folder / "figures" / "cumulative_sources.png"
+        difference = matplotlib.testing.compare.compare_images(
+            reference_dir / reference_figure, figure, tol=5
+        )
+        assert difference is None, (
+            "The figure looks different, but the tracking results and the data in the \n"
+            "figure are fine. This can be due to a change in the plotting code, or a new \n"
+            "version of e.g. matplotlib. It is also expected if you have just updated \n"
+            "the reference data of the tracking results. \n"
+            f"Please have a look at the new figure: {figure} \n"
+            "If it looks good, you can update the reference figure with: \n"
+            f"`cp {figure} {reference_dir / reference_figure}`"
+        )
 
     def test_log_file(self, output_dir_backtrack):
         log_files = [i for i in output_dir_backtrack.glob("wam2layers_*.log")]

@@ -5,8 +5,9 @@ on:
     branches:
     - main
   pull_request:
-    branches:
-    - main
+
+permissions:
+  contents: read
 
 jobs:
 
@@ -17,31 +18,22 @@ jobs:
       fail-fast: false
       matrix:
         os: ["ubuntu-latest"]
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.12", "3.15"]  # oldest and newest
     env:
       MPLBACKEND: Agg  # https://github.com/orgs/community/discussions/26434
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
           python-version: ${{ matrix.python-version }}
-      - name: Python info
-        shell: bash -l {0}
-        run: |
-          which python3
-          python3 --version
-      - name: Upgrade pip
-        run: |
-          python3 -m pip install --upgrade pip
-      - name: Install WAM2Layers
-        run: |
-          python3 -m pip install .[dev]
+      - name: Install WAM2Layers with locked dependencies
+        run: uv sync --locked --no-editable --extra dev
       - name: Run tests
-        run: |
-          python3 -m pytest --basetemp=tmp/
+        run: uv run --no-sync pytest --basetemp=tmp/
       - name: Upload test figures
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: diff-plots_py${{ matrix.python-version }}-${{ matrix.os }}
@@ -50,3 +42,14 @@ jobs:
             tmp/data[0-9]/output_*/figures/*.png
           if-no-files-found: error
           retention-days: 14
+
+  style:
+    name: Check code style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+      - run: uv run --locked --extra dev pre-commit run --all-files --show-diff-on-failure

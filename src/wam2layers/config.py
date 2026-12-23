@@ -1,7 +1,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import List, Literal, NamedTuple, Optional, Union
+from typing import Annotated, Literal, NamedTuple
 
 import yaml
 from pydantic import (
@@ -14,7 +14,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from typing_extensions import Annotated
 
 from wam2layers.utils.calendar import (
     CfDateTime,
@@ -93,7 +92,7 @@ class Config(BaseModel):
     for date 2022-07-15, variable u, and levtype "_ml" (note the underscore).
     """
 
-    preprocessed_data_folder: Union[HttpUrl, Path]
+    preprocessed_data_folder: HttpUrl | Path
     """Location where the pre-processed data should be stored.
 
     If it does not exist, it will be created during pre-processing.
@@ -132,9 +131,7 @@ class Config(BaseModel):
 
     """
 
-    tagging_region: Annotated[
-        Union[FilePath, BoundingBox], AfterValidator(validate_region)
-    ]
+    tagging_region: Annotated[FilePath | BoundingBox, AfterValidator(validate_region)]
     """Subdomain delimiting the tagging region from which in forward mode
     evaporation is tagged (i.e., a source region) or from which in backward mode
     precipitation is tagged (i.e., a sink region)
@@ -167,9 +164,9 @@ class Config(BaseModel):
         tagging_region: [0, 50, 10, 55]
     """
 
-    tracking_domain: Optional[
-        Annotated[BoundingBox, AfterValidator(validate_region)]
-    ] = None
+    tracking_domain: Annotated[BoundingBox, AfterValidator(validate_region)] | None = (
+        None
+    )
     """Subdomain delimiting the region considered during tracking.
 
     This is useful when you have global pre-processed data but you don't need
@@ -245,7 +242,7 @@ class Config(BaseModel):
         parallel_preprocess: True
     """
 
-    parallel_processes: Optional[int] = None
+    parallel_processes: int | None = None
     """The number of parallel processes to use (if parallel processing is enabled).
 
     If this is left empty, the number of processes is set to the number of
@@ -383,7 +380,7 @@ class Config(BaseModel):
 
     """
 
-    levels: "Union[List[int], Literal['All']]"
+    levels: "list[int] | Literal['All']"
     """Which levels to use from the raw input data.
 
     A list of integers corresponding to the levels in the input data, or a
@@ -582,7 +579,7 @@ class Config(BaseModel):
 
         return self
 
-    def to_file(self, fname: Union[str, Path]) -> None:
+    def to_file(self, fname: str | Path) -> None:
         """Export the configuration to a file.
 
         Note that any comments and formatting from an original yaml file is lost.

@@ -92,6 +92,26 @@ git clone git@github.com:WAM2layers/WAM2layers.git
 You can install your local copy of the code by following the steps for the
 [source installation](./userguide/installation.md).
 
+If you want to work on the code, we recommend to use
+[uv](https://docs.astral.sh/uv/getting-started/installation/) instead of pip. With a
+single command, it creates a new environment in the folder `.venv`, and installs your
+local copy of the code with exactly the same packages that we use in our automatic
+tests:
+
+```
+uv sync --extra dev
+```
+
+Use `uv run` to run something in this environment, for example:
+
+```
+uv run pytest
+uv run wam2layers --help
+```
+
+Alternatively, activate the environment with `source .venv/bin/activate`. Then you can
+leave out `uv run`.
+
 ### Create a new branch
 
 It is good practice to create a new "branch" for each feature you are adding.
@@ -121,19 +141,22 @@ below.
 ### Follow the style guide
 
 Try to follow the Python style guide
-([pep8](https://peps.python.org/pep-0008/)). This is where the developer tools
-come in handy:
+([pep8](https://peps.python.org/pep-0008/)). You don't have to do this by hand. We
+have configured a tool called [ruff](https://docs.astral.sh/ruff/) that formats the
+code, sorts the import statements, and warns about common mistakes such as unused
+variables. Together with a few other small checks, it is run by
+[pre-commit](https://pre-commit.com/), which makes sure that everyone uses the same
+version:
 
 ```
-# flake8 can check your code against PEP8
-flake8 .
+# check all files, and fix what can be fixed automatically
+pre-commit run --all-files
 
-# isort can automatically format import statements
-isort .
-
-# we use black for automatic formatting
-black .
+# optional: check the files you changed each time you make a commit
+pre-commit install
 ```
+
+The same checks run automatically when you open a pull request.
 
 ### Verify your changes
 
@@ -180,14 +203,6 @@ provides a more visual experience. Similarly, you could also use [Github
 desktop](https://desktop.github.com/).
 ```
 
-#### Pre-commit
-
-To help you make clean commits, we have configured this repository with pre-commit.
-This is completely optional, but we recommend you to give it a try. You can run
-pre-commit once by typing `pre-commit run` before committing some changes. If you
-like this, and you want to do it automatically with each commit, you can type
-`pre-commit install`.
-
 ### Open a (draft) pull request
 
 When you first push your changes to the remote and navigate to the repository on
@@ -233,6 +248,60 @@ These instructions are intended for core developers.
 - Follow the steps in this issue template
 - After the release close the associated issue
 
+### Routine maintenance
+
+Most changes to WAM2layers start with an idea or a bug report, and follow the
+workflow described above. But even if nobody touches our code, the world around
+it changes: WAM2layers depends on packages such as xarray and matplotlib, and a
+new version of those may behave differently. Routine maintenance means keeping up
+with these changes. This section is mainly intended for core developers.
+
+We have automated most of this work, with three tools:
+
+- **A lockfile.** The file `uv.lock` lists the exact version of every package
+  that we use in our automatic tests. It is managed by
+  [uv](https://docs.astral.sh/uv/). Thanks to this file, the tests on a pull
+  request only fail because of changes in that pull request, and not because
+  some package was updated that day. It does not affect users: with `pip install
+  wam2layers` they still get the newest versions.
+- **Dependabot.** We have configured a tool called
+  [Dependabot](https://docs.github.com/en/code-security/dependabot) that checks
+  every quarter whether there are new versions of the packages in the lockfile,
+  of the GitHub Actions that run our tests and publish our releases, and of the
+  pre-commit checks. If so, it
+  opens a pull request to update them. The tests run on these pull requests like
+  on any other, so you can see whether the update is safe to merge.
+- **Monthly checks.** Because users do get the newest versions, we want to know when
+  these cause problems. Therefore, we have configured a GitHub Actions workflow that
+  runs our tests with the newest versions on the first day of every month. It also
+  checks whether the links in this documentation still work. If something is wrong, it
+  automatically opens an issue called "Monthly checks failed".
+
+This means that you don't need to keep an eye on anything. We aim to spend at most
+an hour per month on routine maintenance, and an afternoon every quarter. It is no
+disaster to skip a round.
+
+Once a month, have a look at the new issues and pull requests. If there is an issue
+about the monthly checks, follow the link to see what went wrong. Sometimes it is
+harmless, for example when the text in a figure has moved a little, or when a link is
+broken. That can wait. But if the model crashes or gives different results, our users are affected as
+well, so try to fix it soon.
+
+Once every quarter, take some more time to catch up:
+
+- Review and merge the pull requests from Dependabot
+- Fix the remaining problems with the newest packages. You can reproduce them on
+  your own computer with `uv sync --upgrade --extra dev`, followed by `uv run pytest`
+- Check that the [monthly
+  checks](https://github.com/WAM2layers/WAM2layers/actions/workflows/monthly-checks.yaml)
+  are still active. GitHub switches them off when there has been no activity in the
+  repository for 60 days, but you can simply enable them again
+- If the changelog lists unreleased changes, consider [making a
+  release](#making-a-release)
+
+If you run into something that takes more time, open an issue for it, so that it
+can be planned like any other change.
+
 ## The inner workings of WAM2layers
 
 In this section we'll briefly go over some of the key insights required to
@@ -276,7 +345,7 @@ files/folders:
 The repository is set up to synchronize with Zenodo ([more
 info](https://docs.github.com/en/repositories/archiving-a-github-repository/referencing-and-citing-content))
 and ReadTheDocs ([more
-info](https://docs.readthedocs.io/en/stable/connected-accounts.html)). Zenodo is
+info](https://docs.readthedocs.com/platform/stable/intro/add-project.html)). Zenodo is
 used to get a DOI to make the software citable. Every release will get its own
 DOI, and there is also a "concept DOI" that applies to all versions. ReadTheDocs
 automatically builds and hosts this documentation site.
@@ -293,30 +362,30 @@ In `pyproject.toml` the following configuration:
 wam2layers = "wam2layers.cli:cli"
 ```
 
-tells your computer that the command `wam2layers` should look for a function
-called `cli` in the folder `wa2layers`, find the file `cli.py`. This function,
-copied below, does nothing, but you will see that the docstring corresponds to
-what is shown on the command line when you call `wam2layers`. The `@click.group`
-decorator tells click that this function has subcommands, which are defined
-below it. For example, the subcommand `backtrack` points to `backtrack_cli`,
-which is an alias for the function called `cli` in
-`wam2layers/tracking/backtrack.py` imported at the top of the file:
+tells your computer that the command `wam2layers` should call the function `cli`
+in the file `src/wam2layers/cli.py`. This function does very little, but you will
+see that its docstring corresponds to what is shown on the command line when you
+call `wam2layers`. The `@click.group` decorator tells click that this function has
+subcommands. These are defined below it, in the same file. For example, this is a
+simplified version of the subcommand `track`:
 
 ```py
-import click
-from wam2layers.tracking.backtrack import cli as backtrack_cli
-
-@click.group()
-def cli():
-    """Command line interface to WAM2layers."""
-    pass
-
-cli.add_command(backtrack_cli, name="backtrack")
+@cli.command()
+@click.argument("config_file", type=click.Path(exists=True))
+def track(config_file):
+    """Run WAM2layers tracking experiment."""
+    config = Config.from_yaml(config_file)
+    if config.tracking_direction == "backward":
+        run_backtrack_experiment(config_file)
+    else:
+        run_forwardtrack_experiment(config_file)
 ```
 
-If you look at that function, you will see that it prints a welcome message and
-then calls the function `run_experiment`. Note that it takes `config_file` an
-input argument.
+The last two functions are both called `run_experiment` in the original files,
+`tracking/backtrack.py` and `tracking/forwardtrack.py`. That is where the actual
+tracking happens, so it is a good place to start reading. The subcommands
+`preprocess` and `visualize` are groups themselves, with their own subcommands such
+as `wam2layers preprocess era5`.
 
 ### Config file
 
@@ -332,12 +401,14 @@ similar to using Python dataclasses, for example:
 ```python
 from dataclasses import dataclass
 
+
 @dataclass
 class Config:
     a: str
     b: int = 10
 
-config = Config(a='test')
+
+config = Config(a="test")
 print(config)
 # Config(a='test', b=10)
 
@@ -452,7 +523,7 @@ A simple example:
 
 ```py
 def add(a: int, b: int) -> float:
-   return float(a+b)
+    return float(a + b)
 ```
 The `add` function requires two arguments of the integer type, and will return a
 floating point number.
@@ -478,4 +549,4 @@ If you are unsure about adding types, it is not required so you can leave them o
 
 In WAM2layers we follow Numpy's version support policy ([NEP-29](https://numpy.org/neps/nep-0029-deprecation_policy.html)).
 
-This means that new releases will only support minor Python versions (e.g. 3.9, 3.10) which have been released within the last 42 months.
+This means that new releases will only support minor Python versions (e.g. 3.12, 3.13) which have been released within the last 42 months.

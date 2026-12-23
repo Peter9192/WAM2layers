@@ -1,6 +1,6 @@
 """Loading ERA5 data for preprocessing."""
 
-from datetime import datetime as pydt
+import datetime as pydt
 from functools import lru_cache
 from pathlib import Path
 
@@ -22,7 +22,7 @@ from wam2layers.utils.calendar import CfDateTime
 PREPROCESS_ATTRS = {
     "title": "ERA5 data preprocessed for use in WAM2layers",
     "history": (
-        f"created on {pydt.utcnow():%Y-%m-%dT%H:%M:%SZ} "
+        f"created on {pydt.datetime.now(pydt.UTC):%Y-%m-%dT%H:%M:%SZ} "
         f"using wam2layers version {__version__}."
     ),
     "source": (
@@ -132,7 +132,6 @@ def preprocess_precip_and_evap(
 
     # Transfer negative (originally positive) values of evap to precip
     precip = np.maximum(precip, 0) + np.maximum(evap, 0)
-    precip = precip
 
     # Change sign convention to all positive,
     evap = np.abs(np.minimum(evap, 0))

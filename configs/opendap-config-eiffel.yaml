@@ -12,7 +12,7 @@ levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,1
 
 # Tracking
 #tracking_domain: null  # use full domain of preprocessed data
-tracking_domain: [-50, 30, 30, 60]  # use subdomain of preprocessed data # west, south, east, north 
+tracking_domain: [-50, 30, 30, 60]  # use subdomain of preprocessed data # west, south, east, north
 tracking_start_date: "2021-07-01T00:00"
 tracking_end_date: "2021-07-15T00:00"
 
