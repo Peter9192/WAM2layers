@@ -325,6 +325,7 @@ impl<'a> Writer<'a> {
     }
 
     /// Add the fields for the next time, in the order in which they were announced.
+    #[allow(clippy::unnecessary_cast)] // necessary with the feature `double`
     pub fn append(&self, time: Time, bounds: (Time, Time), fields: &[&[Real]]) -> Result<()> {
         assert_eq!(fields.len(), self.fields, "the number of fields differs from the header");
         let seconds = |time: Time| time as f64 / SECOND as f64;
