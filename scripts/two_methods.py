@@ -22,12 +22,14 @@ from wam2layers.wings import parcels
 NUMBER = 300_000
 START, STOP, RAIN_FROM = "2021-07-01T00", "2021-07-15T00", "2021-07-13T00"
 MIXED = [(2, 3), (2, "air"), (8, 3), (8, "air"), (2, 0), (2, 10), (8, 0), (1, 0)]
-RUNS = {  # name: (method, layers, mixing), the most telling ones first
+# Eight layers in cells need 9 GB: the core keeps all steps of an hour, and thin layers need many
+RUNS = {"cells/2 2 3": ("cells/2", 2, 3)}  # each cell cut in 2 x 2
+RUNS |= {  # name: (method, layers, mixing), the most telling ones first
     f"{method} {layers} {mixing}": (method, layers, mixing)
     for layers, mixing in MIXED
     for method in ("cells", "parcels")
-    if not (method == "cells" and mixing == "air")
-} | {"cells/2 2 3": ("cells/2", 2, 3)}  # each cell cut in 2 x 2
+    if method == "parcels" or (mixing != "air" and layers < 8)
+}
 
 
 class Finer(wam.Flow):
@@ -159,7 +161,7 @@ def compare(out):
             "| " + " | ".join([name, *shares, f"{km:.0f}", other or " | "]) + " |"
         )
     pairs = [("cells 2 3", "cells/2 2 3")]
-    for layers, mixing in [(2, 3), (2, 0), (2, 10), (1, 0), (8, 3), (8, 0)]:
+    for layers, mixing in [(2, 3), (2, 0), (2, 10), (1, 0)]:
         pairs.append((f"cells {layers} {mixing}", f"parcels {layers} {mixing}"))
     for mixing in (0, 10):
         for method in ("cells", "parcels"):
@@ -250,10 +252,14 @@ def draw(runs, file):
         ("cells 2 3", "Smearing: cells minus parcels"),
         ("parcels 8 air", "Physics: eight layers with air minus two layers"),
     ]
+    most = max(
+        float(abs(share[n] - share["parcels 2 3"]).quantile(0.995))
+        for n, _ in pairs
+        if n in runs
+    )
     for ax, (name, title) in zip(axes[1], pairs):
         if name in runs:
             gap = share[name] - share["parcels 2 3"]
-            most = float(abs(gap).quantile(0.995))
             image = gap.plot(
                 ax=ax, vmin=-most, vmax=most, cmap="RdBu_r", add_colorbar=False
             )
@@ -275,7 +281,11 @@ def draw(runs, file):
             float(wam.budget(r)[name] / wam.budget(r).tagged) for r in runs.values()
         ]
         axes[1, 2].barh(
-            list(runs), part, left=left, color=colour, label=name.replace("_", " ")
+            [in_words(n) for n in runs],
+            part,
+            left=left,
+            color=colour,
+            label=name.replace("_", " "),
         )
         left += part
     axes[1, 2].invert_yaxis()
@@ -284,6 +294,12 @@ def draw(runs, file):
     )
     axes[1, 2].set_xlabel("part of the tagged rain")
     figure.savefig(file, dpi=110)
+
+
+def in_words(name):
+    method, layers, mixing = RUNS[name]
+    words = "vertical wind" if mixing == "air" else f"mixing {mixing}"
+    return f"{method}, {layers} layer{'s' if layers > 1 else ''}, {words}"
 
 
 def mark(ax, output, title):
