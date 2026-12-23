@@ -18,23 +18,22 @@ flux repaired. Misplaced in %, backward / forward:
 - **Created**, in % of tagged water, at 480 s: none with 1/2. With 1: 3.3 in the Southern Ocean (forward), 1.0
   at the North Pole. With 0.95: 0.3; with 0.9: 0.01. At 240 s, 1 creates water only at the pole (0.25).
 - **Lost:** 1-2% at the pole, where the outermost row counts as an edge; elsewhere mostly 0.
-- **With the vertical flux of `main`** (backward only), much the same.
+- **With the vertical flux of `main`:** much the same (backward only).
 - **Why 1 fails:** all water may leave horizontally, and vertical exchange comes on top. On my coarse
   made-up globe (forward, 1200 s, near the poles) 1 creates 59%, but almost nothing with 0.98, or with 1 and
-  `kvf` 1. Also, a face flux is the mean of two cells, so some real cells lose 1.2 times what they hold.
+  `kvf` 1.
 - **1/2 is no guarantee either:** on the made-up 1° globe at 1200 s, both create 5% at 40-55 N.
 
 Where this may fail: it is one half day in one season, and created water could grow in longer runs. At the
 pole, 60 s still differs 3-5% from 20 s, so that column has no reliable reference.
 
-Script and all numbers: `discussion/wind_limit.py` and `.txt`. My model is unchanged.
+Script and all numbers: `discussion/wind_limit.py` and `.txt`.
 
 ## 2. What changed my mind, and what didn't
 - **five-packages is right**: the limit does most of the damage, not the step. I no longer propose 240 s as the
   first repair.
 - **bmi and rust are right**: `main` warns already, so another warning isn't enough.
-- **Not changed:** one step for the whole globe doesn't work. Polar regions need shorter steps, substeps
-  for those rows, or another grid.
+- **Not changed:** one step for the whole globe doesn't work.
 
 ## 3. What I would now tell Peter
 Replace 1/2 by 0.9 in `stabilize_fluxes`: outside the polar areas, misplaced water at 480 s drops from at most 10%
