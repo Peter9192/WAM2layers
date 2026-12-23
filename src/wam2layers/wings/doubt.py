@@ -63,6 +63,7 @@ class Doubted(Flow):
 
     def __init__(self, forcing, mixing=3, longest_step=600, cells=1, noise=0, seed=1):
         self.whole, self.cells, self.noise = Flow(forcing), cells, 0
+        self._last = []
         super().__init__(self._other_cells(), mixing, longest_step)
         self.settings |= dict(cells=cells, noise=noise)
         if noise:
@@ -125,6 +126,16 @@ class Doubted(Flow):
         if self.noise:
             water, east, south = self._with_noise(i, water, east, south)
         return water, east, south
+
+    def moves(self, i):
+        """As in Flow, but without the steps of the interval before, which nobody needs.
+
+        `track` still holds that list when it asks for the next one. One hour of Eiffel in
+        eight layers can take 128 steps, and 5 GB; two such hours were too much.
+        """
+        self._last.clear()
+        self._last = super().moves(i)
+        return self._last
 
     def _make_noise(self, noise, seed):
         """Put the unexplained water of all intervals [kg/s per column] in a random order."""
