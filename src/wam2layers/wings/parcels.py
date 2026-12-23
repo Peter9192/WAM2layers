@@ -401,6 +401,27 @@ def layered(atmosphere, layers=8):
     return data.drop_vars("level", errors="ignore").assign_attrs(atmosphere.attrs)
 
 
+def mixing_by_air(data, layers=2, skip=1):
+    """The `mixing` that carries as much water as the vertical wind does, at each border.
+
+    That is the draughts of mixing="air" as a multiple of the net exchange, both added up over
+    all cells and every `skip`th interval. Draughts that the wind on the grid doesn't show, such as
+    showers and turbulence, are not in it, unless they work against the wind.
+    """
+    air, still = Weather(data, layers, "air"), Weather(data, layers, 0)
+    draughts = net = 0
+    for i in range(0, len(air.seconds), skip):
+        water = (still.at(i)[0][0] + still.at(i + 1)[0][0]) / 2
+        carried = []
+        for weather in (air, still):
+            table = weather.between(i, 0.5, back=False).table.reshape(*water.shape, -1)
+            carried.append((table[1:, ..., DOWN] * water[1:], table[:-1, ..., UP] * water[:-1]))
+        (down, up), (net_down, net_up) = carried
+        draughts = draughts + (down - net_down + up - net_up).sum((1, 2)) / 2
+        net = net + (net_down + net_up).sum((1, 2))
+    return draughts / net
+
+
 def describe(data, weather, tagged, books, in_air, back, settings):
     """The output dataset, with the names of the core."""
     grid, area = ("latitude", "longitude"), weather.area * np.ones(weather.shape[1:])

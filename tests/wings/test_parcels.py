@@ -25,7 +25,15 @@ def coast(p):
     """Steady wind, rain equal to evaporation: the part from land is 1 - exp(-E x / F)."""
     rate, water, wind = 4 / DAY, 25.0, 10.0
     places = np.arange(20) * 150 * KM
-    weather = wam.made_up(480, longitude=places, water=water, east=wind, rain=rate, evaporation=rate, every=6)
+    weather = wam.made_up(
+        480,
+        longitude=places,
+        water=water,
+        east=wind,
+        rain=rate,
+        evaporation=rate,
+        every=6,
+    )
     x = (np.arange(20) + 0.5) * 150e3
     theory = 1 - np.exp(-rate * x / (water * wind))
     output = p.track(weather, evaporation=1, number=20_000)
@@ -63,7 +71,9 @@ def squeeze(p):
     low, high, x = np.array([2.0]), np.array([1.0]), np.array([0.0])
     t, speed = p.time_to_side(x, low, high)
     assert np.allclose([t[0], speed[0]], [np.log(2), 2])
-    assert np.allclose(p.path(x, low, high, t), 1) and np.allclose(p.path(x, low, high, t / 2), 2 - 2**0.5)
+    assert np.allclose(p.path(x, low, high, t), 1) and np.allclose(
+        p.path(x, low, high, t / 2), 2 - 2**0.5
+    )
     assert np.isinf(p.time_to_side(x, low, -high)[0])  # turns around before the side
 
 
@@ -71,7 +81,9 @@ def column(p):
     """Two layers without wind, 10 kg each; water evaporates below and rains from both."""
     rate = 10 / DAY
     for mixing in (0, 2):
-        weather = wam.made_up(48, longitude=range(3), water=[10, 10], rain=rate, evaporation=rate)
+        weather = wam.made_up(
+            48, longitude=range(3), water=[10, 10], rain=rate, evaporation=rate
+        )
         # Half of the rain comes from above, so rate / 2 goes up, and the draughts go both ways
         up, down = rate * (0.5 + mixing / 2) / 10, rate * mixing / 2 / 10
         gone = rate / 2 / 10
@@ -82,40 +94,62 @@ def column(p):
                 below + dt * (rate - below * (up + gone) + above * down),
                 above + dt * (below * up - above * (down + gone)),
             )
-        got = p.track(weather, evaporation=1, number=20_000, mixing=mixing).in_air.mean(("latitude", "longitude"))
+        got = p.track(weather, evaporation=1, number=20_000, mixing=mixing).in_air.mean(
+            ("latitude", "longitude")
+        )
         assert np.allclose(got, [below, above], atol=0.12), mixing
 
 
 def upside_down(p):
     """Backward, the source of the upper layer lies below, and rain comes from both layers."""
-    weather = wam.made_up(24, longitude=range(3), water=[5, 15], rain=10 / DAY, evaporation=10 / DAY)
+    weather = wam.made_up(
+        24, longitude=range(3), water=[5, 15], rain=10 / DAY, evaporation=10 / DAY
+    )
     last = xr.zeros_like(weather.rain)
     last[-1] = 1
     # In the last hour a quarter of the rain came from below; no draughts, so 7.5 mm/day goes up
     # through the border. A parcel above comes down with 7.5 / 15 per day, and leaves below with 10 / 5.
     a, b, t = 7.5 / 15 / DAY, 10 / 5 / DAY, 23.5 * 3600
     above = 0.75 * np.exp(-a * t)
-    below = 0.25 * np.exp(-b * t) + 0.75 * a / (b - a) * (np.exp(-a * t) - np.exp(-b * t))
+    below = 0.25 * np.exp(-b * t) + 0.75 * a / (b - a) * (
+        np.exp(-a * t) - np.exp(-b * t)
+    )
     output = p.track(weather, rain=last, number=40_000, mixing=0)
-    kg = (output.in_air * output.area).sum(("latitude", "longitude")) / (output.tagged * output.area).sum()
+    kg = (output.in_air * output.area).sum(("latitude", "longitude")) / (
+        output.tagged * output.area
+    ).sum()
     assert np.allclose(kg, [below, above], atol=0.01)
 
 
 def leak(p):
     """Net: what appears takes its part; what vanishes leaves its tag, so parcels get heavier."""
     for rain, evaporation, gain in ((10, 0, 10), (5, 15, -10)):
-        weather = wam.made_up(24, longitude=range(3), water=20, rain=rain / DAY, evaporation=evaporation / DAY)
+        weather = wam.made_up(
+            24,
+            longitude=range(3),
+            water=20,
+            rain=rain / DAY,
+            evaporation=evaporation / DAY,
+        )
         last = xr.zeros_like(weather.rain)
         last[-1] = 1
         kg = wam.budget(p.track(weather, rain=last, number=5000))
         stays = np.exp(-(evaporation + gain) / 20 * 23.5 / 24)
         assert np.isclose(kg.in_air / kg.tagged, stays, rtol=1e-3)
-        assert np.isclose(kg.unexplained / kg.tagged, (1 - stays) * gain / (evaporation + gain), rtol=1e-3)
+        assert np.isclose(
+            kg.unexplained / kg.tagged,
+            (1 - stays) * gain / (evaporation + gain),
+            rtol=1e-3,
+        )
         assert (kg.appeared > 0) == (gain > 0) and (kg.vanished > 0) == (gain < 0)
         assert np.isclose(kg.found + kg.edge + kg.in_air + kg.unexplained, kg.tagged)
     # Forward nothing is unexplained: only rain takes
     kg = wam.budget(p.track(weather, evaporation=1, number=5000))
-    assert kg.appeared == 0 and kg.vanished == 0 and np.isclose(kg.found + kg.in_air, kg.tagged)
+    assert (
+        kg.appeared == 0
+        and kg.vanished == 0
+        and np.isclose(kg.found + kg.in_air, kg.tagged)
+    )
 
 
 def climbing_air(p):
@@ -125,14 +159,25 @@ def climbing_air(p):
     air, wind = np.full(size, 5000.0), np.zeros(size)
     air[1, 0] -= 36  # kg m-2 in an hour, 0.01 per second
     air[1, 1] += 36
-    weather = weather.assign(air=(dims, air), air_east=(dims, wind), air_north=(dims, wind))
+    weather = weather.assign(
+        air=(dims, air), air_east=(dims, wind), air_north=(dims, wind)
+    )
     now = p.Weather(weather, 2, "air").between(0, 0.5, False)
     jumps = now.table.reshape(2, 1, 3, -1)[..., [p.UP, p.DOWN]]
     carried = 0.01 * 15 / 5000  # kg of water m-2 s-1
     assert np.allclose(jumps[0, 0, :, 0], carried / 15, rtol=0.01)  # up from below
-    assert np.allclose(jumps[1, 0, :, 1], carried / 5, rtol=0.01)  # and as much down again
-    none = p.Weather(weather.assign(air=(dims, 0 * air + 5000)), 2, "air").between(0, 0.5, False)
+    assert np.allclose(
+        jumps[1, 0, :, 1], carried / 5, rtol=0.01
+    )  # and as much down again
+    none = p.Weather(weather.assign(air=(dims, 0 * air + 5000)), 2, "air").between(
+        0, 0.5, False
+    )
     assert not none.table.any()
+    # With rain and evaporation some water has to go up; the air carries more
+    rate = carried / 2
+    wet = weather.assign({n: weather.rain * 0 + rate for n in ("rain", "evaporation")})
+    net = rate / 4  # a quarter of the rain comes from above
+    assert np.isclose(p.mixing_by_air(wet, 2)[0], (carried - net) / net, rtol=0.01)
 
 
 ANSWERS = [coast, journey, squeeze, column, upside_down, leak, climbing_air]
@@ -167,7 +212,7 @@ def test_mistake_is_noticed(name):
     assert SOURCE.count(right) == 1, "this line has changed: update the list"
     broken = types.ModuleType("broken")
     broken.__file__ = parcels.__file__
-    exec(SOURCE.replace(right, wrong), vars(broken))
+    exec(SOURCE.replace(right, wrong), vars(broken))  # noqa: S102
     for answer in ANSWERS:
         try:
             answer(broken)
@@ -187,13 +232,19 @@ def test_shares_no_code():
 @pytest.fixture(scope="module")
 def rhine():
     forcing = wam.open_forcing(DATA + "verify_output/preprocessed_data/2022-08-31*.nc")
-    return forcing, wam.region(DATA + "region_rhine.nc", forcing) * wam.during(forcing, "2022-08-31T12")
+    return forcing, wam.region(DATA + "region_rhine.nc", forcing) * wam.during(
+        forcing, "2022-08-31T12"
+    )
 
 
 def test_chance_is_told(rhine):
     """Two seeds differ by as much as the sampling error says (times sqrt 2)."""
-    a, b = (parcels.track(rhine[0], rain=rhine[1], number=20_000, seed=s) for s in (1, 2))
-    assert 0.7 < wam.misplaced(a, b) / np.hypot(a.sampling_error, b.sampling_error) < 1.4
+    a, b = (
+        parcels.track(rhine[0], rain=rhine[1], number=20_000, seed=s) for s in (1, 2)
+    )
+    assert (
+        0.7 < wam.misplaced(a, b) / np.hypot(a.sampling_error, b.sampling_error) < 1.4
+    )
 
 
 def test_both_ways(rhine):
@@ -204,7 +255,9 @@ def test_both_ways(rhine):
     back = float((back.found * box * back.area).sum())
     # Forward doesn't count per hour, so take away what rains when nothing is tagged
     first = forcing.isel(time=slice(0, 13))
-    whole, early = (parcels.track(f, evaporation=box, number=50_000) for f in (forcing, first))
+    whole, early = (
+        parcels.track(f, evaporation=box, number=50_000) for f in (forcing, first)
+    )
     region = tag.max("time")
     there = float(((whole.found - early.found) * region * whole.area).sum())
     assert back > 0 and abs(there / back - 1) < 0.05
@@ -213,7 +266,10 @@ def test_both_ways(rhine):
 def test_next_to_the_core(rhine):
     """The same assumptions give the same budget. The maps differ, by the smearing of the core."""
     forcing, tag = rhine
-    mine, core = parcels.track(forcing, rain=tag, number=50_000), wam.track(forcing, rain=tag)
+    mine, core = (
+        parcels.track(forcing, rain=tag, number=50_000),
+        wam.track(forcing, rain=tag),
+    )
     a, b = wam.budget(mine), wam.budget(core)
     assert np.isclose(a.tagged, b.tagged)
     assert abs(a.found - b.found) / a.tagged < 0.003
