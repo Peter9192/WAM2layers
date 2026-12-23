@@ -148,7 +148,10 @@ def _period(start, end):
     last = str(np.datetime64(end[:10]) - np.timedelta64(1, "D"))
     if last == start[:10]:
         return f"on {_date(start)}"
-    return f"from {_date(start)} to {_date(last)} (whole days in UTC)"
+    first = _date(start)
+    if last[:7] == start[:7]:
+        first = first.split()[0]
+    return f"from {first} to {_date(last)} (whole days in UTC)"
 
 
 def _date(text):

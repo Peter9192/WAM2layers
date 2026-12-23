@@ -10,6 +10,8 @@ import warnings
 
 import numpy as np
 
+from wam2layers.grid import cell_area, cell_sides
+
 NEEDED = {
     "s_upper": ("water in the upper layer", "kg m-2"),
     "s_lower": ("water in the lower layer", "kg m-2"),
@@ -48,7 +50,9 @@ def check_data(data, check=True):
     if missing:
         lines = []
         for name in missing:
-            similar = difflib.get_close_matches(name, map(str, data.data_vars), 1, 0.6)
+            others = [str(other) for other in data.data_vars if other not in NEEDED]
+            similar = [other for other in others if other.startswith(name)]
+            similar += difflib.get_close_matches(name, others, 1, 0.6)
             hint = f" Did you mean '{similar[0]}'? Rename it." if similar else ""
             lines.append(f"  {name}: {NEEDED[name][0]} ({NEEDED[name][1]}).{hint}")
         raise DataError(
@@ -139,22 +143,63 @@ def _check_values(data):
                 f"There is hardly any water in {name}: at most {high:.2g} {units}. "
                 f"Are the units right? {OVERRULE}"
             )
+    _check_balance(data)
 
 
-def check_event(event, start, end, clock, check):
-    if start < 0 or end > clock.last:
-        if start < 0 or end - clock.last > clock.interval:
-            raise ValueError(
-                f"The event ({clock.label(start)} to {clock.label(end)}) isn't inside the data, "
-                f"which has {clock.times[0]} to {clock.times[-1]}. Choose another event, "
-                "or get more data."
-            )
+def _check_balance(data):
+    """Does the water that moves explain the rain? A quick test of units, signs and directions.
+
+    In every column, precipitation - evaporation = inflow - increase of the water. That never fits
+    exactly, but the best fit over many cells should be close to 1 x rain - 1 x evaporation.
+    In the data that we tried it was 0.6 to 1.2 for rain and 0.7 to 1.1 for evaporation.
+    """
+    cells = data.sizes["latitude"] * data.sizes["longitude"]
+    n = int(np.clip(1e7 // cells, 4, min(48, data.sizes["time"])))
+    start = (data.sizes["time"] - n) // 2
+    part = data[list(NEEDED)].isel(time=slice(start, start + n)).load()
+    if (n - 1) * cells < 35_000:
+        return  # too small to say anything
+    part = part.transpose("time", "latitude", "longitude").astype("float64")
+    dy, dx = cell_sides(data)
+    seconds = (part.indexes["time"] - part.indexes["time"][0]).total_seconds().values
+
+    water = (part.s_upper + part.s_lower).values
+    east = np.gradient((part.fx_upper + part.fx_lower).values * dy, axis=2)
+    north = np.gradient((part.fy_upper + part.fy_lower).values * dx[:, None], axis=1)
+    inflow = (north - east) / cell_area(data)[:, None]
+
+    def halfway(field):
+        return (field[1:] + field[:-1])[:, 1:-1, 1:-1] / 2
+
+    increase = np.diff(water, axis=0) / np.diff(seconds)[:, None, None]
+    observed = halfway(inflow) - increase[:, 1:-1, 1:-1]
+    rain, evap = halfway(part.precip.values), halfway(part.evap.values)
+    terms = np.stack([rain.mean(axis=0).ravel(), -evap.mean(axis=0).ravel()], axis=1)
+    if (terms.std(axis=0) == 0).any():
+        return
+    fit = np.linalg.lstsq(terms, observed.mean(axis=0).ravel(), rcond=None)[0]
+    if (fit < 0.33).any() or (fit > 2.5).any():
+        warn(
+            "The water balance of the data doesn't fit. The wind and the amount of water "
+            f"suggest {fit[0]:.2g} times this precipitation and {fit[1]:.2g} times this "
+            "evaporation. Both should be about 1. About 0.28 or 0.001 means wrong units (they "
+            "should be kg m-2 s-1, the same as mm per second). Negative or random numbers can mean "
+            "that the data is upside down, or that a flux has the wrong sign."
+        )
 
 
-def check_lead(first, last, start, end, lead, clock, backward):
+def check_event(start, end, clock):
+    if start < 0 or start >= clock.last or end - clock.last > clock.interval:
+        raise ValueError(
+            f"The event ({clock.label(start)} to {clock.label(end)}) isn't inside the data, "
+            f"which has {clock.times[0]} to {clock.times[-1]}. Choose another event, "
+            "or get more data."
+        )
+
+
+def check_lead(first, last, start, end, lead, backward):
     days = (start - first if backward else last - end) / 86400
-    wanted = float(np.timedelta64(1, "D") / np.timedelta64(1, "D")) * 5 if lead is None else None
-    if wanted and days < wanted:
+    if lead is None and days < 5:
         warn(
             f"There are only {days:.1f} days of data {'before' if backward else 'after'} the "
             "event. Water stays in the air for more than a week, so a large part will still be "
@@ -162,7 +207,7 @@ def check_lead(first, last, start, end, lead, clock, backward):
         )
 
 
-def check_region(mask, check):
+def check_region(mask):
     inside = mask.values > 0
     if inside[0].any() or inside[-1].any() or inside[:, 0].any() or inside[:, -1].any():
         warn(
@@ -171,7 +216,7 @@ def check_region(mask, check):
         )
 
 
-def check_result(tracked, limited, dt, clock, check):
+def check_result(limited, dt):
     if limited > 0.02:
         warn(
             f"The time step of {dt:g} s is too long: in {limited:.0%} of the cells the wind had "

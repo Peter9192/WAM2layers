@@ -1,6 +1,7 @@
 """Follow water through the atmosphere: track() for one event, track_each() for many."""
 
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -73,13 +74,14 @@ def track(
     # Time is counted in seconds since the start of the data, for any calendar
     clock = Clock(data)
     event_start, event_end = clock.period(event)
-    checks.check_event(event, event_start, event_end, clock, check)
+    checks.check_event(event_start, event_end, clock)
+    event_end = min(event_end, clock.last)  # the last hour of the last day is often missing
     if backward:
         first, last = clock.before(event_start, lead), event_end
     else:
         first, last = event_start, clock.after(event_end, lead)
-    checks.check_lead(first, last, event_start, event_end, lead, clock, backward)
-    checks.check_region(mask, check)
+    checks.check_lead(first, last, event_start, event_end, lead, backward)
+    checks.check_region(mask)
 
     grid = numerics.Grid(
         area=cell_area(data).astype("float32")[:, None], periodic=goes_around_the_world(data)
@@ -90,8 +92,8 @@ def track(
     if not steps or abs(steps * dt - (last - first)) > 1e-3:
         raise ValueError(
             f"The time step of {dt:g} s doesn't fit in the tracking period of "
-            f"{(last - first) / 3600:g} hours. Choose a divisor of {clock.interval:g} s, "
-            f"for example {clock.interval / np.ceil(clock.interval / dt):g}."
+            f"{(last - first) / 3600:g} hours. Choose for example "
+            f"{min(divisors(clock.interval), key=lambda d: abs(d - dt)):g} s, or leave it out."
         )
 
     periods = clock.output_periods(first, last, output)
@@ -129,7 +131,7 @@ def track(
             results.append((periods[period], periods[period + 1], stored))
             maps = None
 
-    checks.check_result(tracked, np.mean(limited), dt, clock, check)
+    checks.check_result(np.mean(limited), dt)
     used = {
         "region": region, "event": event, "direction": direction, "lead": lead,
         "timestep": dt, "kvf": kvf, "output": output, "check": check, "like_v3": like_v3,
@@ -276,6 +278,8 @@ class Clock:
     def _parse(self, time, is_end):
         text = str(time)
         try:
+            if not re.match(r"\d{4}-\d{2}-\d{2}", text):  # is 03-04 in March or in April?
+                raise ValueError
             t = pd.Timestamp(text)
             zero = self.times[0]
             if not isinstance(zero, pd.Timestamp):
@@ -291,20 +295,30 @@ class Clock:
         return self.label(first), self.label(after - 86400)
 
     def before(self, start, lead):
-        return max(0.0, start - pd.Timedelta(lead).total_seconds()) if lead else 0.0
+        return max(0.0, start - _seconds(lead)) if lead else 0.0
 
     def after(self, end, lead):
-        return min(self.last, end + pd.Timedelta(lead).total_seconds()) if lead else self.last
+        return min(self.last, end + _seconds(lead)) if lead else self.last
 
     def output_periods(self, first, last, output):
         """Edges of the output periods, for instance each midnight."""
         if output is None:
             return np.array([first, last])
-        length = pd.Timedelta(output).total_seconds()
+        length = _seconds(output)
         midnight = (self.times[0].floor("1D") - self.times[0]).total_seconds() if hasattr(
             self.times[0], "floor") else -(self.times[0].hour * 3600 + self.times[0].minute * 60)
         edges = np.arange(midnight, last + length, length)
         return np.unique(np.concatenate([[first], edges[(edges > first) & (edges < last)], [last]]))
+
+
+def _seconds(length):
+    try:
+        return pd.Timedelta(length).total_seconds()
+    except ValueError:
+        raise ValueError(
+            f"I can't read the length of time {length!r}. Write '10D' for ten days or '6h' for "
+            "six hours."
+        ) from None
 
 
 class Fields:
@@ -326,6 +340,13 @@ class Fields:
             loaded = self.data.isel(time=here).load()
             self.blocks = {k: v for k, v in self.blocks.items() if abs(k - number) <= 1}
             self.blocks[number] = {v: loaded[v].values.astype("float32") for v in VARIABLES}
+            for name, values in self.blocks[number].items():
+                if not np.isfinite(values.sum()):
+                    times = self.data.indexes["time"][here]
+                    raise checks.DataError(
+                        f"{name} has missing values (NaN) between {times[0]} and {times[-1]}. "
+                        "Fill them, or track a period without them."
+                    )
         return {name: field[i % self.block] for name, field in self.blocks[number].items()}
 
     def at(self, seconds, names):
@@ -364,7 +385,10 @@ def best_timestep(fields, grid, first, last, allowed=0.001, samples=12):
             fastest.append(through / (state[layer] * grid.area))
     longest = 0.5 / np.quantile(fastest, 1 - allowed)
     interval = float(np.diff(fields.seconds).min())
-    # A divisor of the interval, in whole minutes if possible
-    options = [m * 60 for m in range(1, int(interval // 60) + 1) if interval % (m * 60) == 0]
-    fitting = [option for option in options if option <= longest]
+    fitting = [option for option in divisors(interval) if option <= longest]
     return float(max(fitting)) if fitting else interval / np.ceil(interval / longest)
+
+
+def divisors(interval):
+    """Time steps in whole minutes that fit in the interval of the data."""
+    return [m * 60 for m in range(1, int(interval // 60) + 1) if interval % (m * 60) == 0]
