@@ -94,7 +94,7 @@ Numbers of `main` come from the reference logs.
   (641 x 1440) a step takes 12 ms with 1 thread and 4 ms with 8; with 22 it gets slower again.
 - Tracked water of less than 1e-20 mm is set to 0. Such tiny numbers made the run 25% slower.
 - **Most of the gain doesn't need Rust.** I also wrote the step in plain numpy and with numba, for
-  timing only: 2.7 and 1.0 ms per step, against 0.44 ms in Rust and roughly 25 ms in `main`.
+  timing only (`rust/step_in_python.py`, added later): 2.7 and 1.0 ms per step, against 0.44 ms in Rust and roughly 25 ms in `main`.
   `main` spends its time in xarray, not in arithmetic.
 
 ## Size and dependencies
@@ -144,7 +144,9 @@ Shapefiles, masks that change in time, CMIP, ARCO-ERA5, data over the internet (
 compressed output, plots, and the debug files about limited wind. `julian` calendar. The page has one thread and
 keeps all files in memory; ERA5 preprocessing in the page is only tested for the small case. Only tested on Linux
 (x86-64) and in Chromium. Same bytes on ARM or macOS are expected, not tested. Unknown options in
-a config are ignored without a warning. Global data were only tested for speed, with made-up fields.
+a config are ignored without a warning. *Added later: like version 3, the engine assumes
+that grid cells are as high as they are wide, so areas are wrong for other grids (1.5 times too large
+for 1.25 x 1.875 degrees).* Global data were only tested for speed, with made-up fields.
 
 ## Answer to my question
 
@@ -163,7 +165,8 @@ person, treat the page as a demo next to the Python model, tested against it, an
 
 1. **Compression level 1 instead of 8** in preprocessed files (two numbers): the files get 2% larger,
    and writing one day of Eiffel takes 0.4 s instead of 2.0 s. For all files that would save about 22 of
-   the 48 seconds of preprocessing (estimate from one day, written at once).
+   the 48 seconds of preprocessing (estimate from one day, written at once). *Correction: measured
+   for all files later, it saves about 14 seconds.*
 2. **The made-up test cases and the list of 31 mistakes** (1 day). They protect limits that no
    test reaches now, whatever the language.
 3. **The corrected vertical flux and the other fixes** (hours each, but the first changes results by 2%).
