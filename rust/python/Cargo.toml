@@ -1,7 +1,19 @@
 [package]
 name = "wam2layers-python"
+description = "WAM2layers as a Python package"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[lib]
+name = "wam2layers_rs"
+crate-type = ["cdylib"]
+doc = false
+
+[dependencies]
+wam2layers-core.workspace = true
+# abi3: one wheel works for all Python versions from 3.11
+pyo3 = { version = "0.25", features = ["abi3-py311", "extension-module"] }
+numpy = "0.25"

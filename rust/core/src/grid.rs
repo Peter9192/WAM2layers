@@ -159,3 +159,51 @@ impl Selection {
         selected
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A field in which the value of each cell tells where it is: latitude * 1000 + longitude.
+    fn check(latitude: &[f64], longitude: &[f64], part: Option<BoundingBox>) -> Grid {
+        let selection = Selection::new(latitude, longitude, part).unwrap();
+        let west = |lon: f64| if lon > 180.0 { lon - 360.0 } else { lon };
+        let value = |lat: f64, lon: f64| (lat * 1000.0 + west(lon)) as Real;
+        let field = |lats: &[f64], lons: &[f64]| -> Vec<Real> {
+            lats.iter().flat_map(|&lat| lons.iter().map(move |&lon| value(lat, lon))).collect()
+        };
+        let grid = selection.grid.clone();
+        let selected = selection.apply(&field(latitude, longitude));
+        assert_eq!(selected, field(&grid.latitude, &grid.longitude));
+        grid
+    }
+
+    #[test]
+    fn data_are_put_in_the_standard_order() {
+        let grid = check(&[0.0, 10.0, 20.0], &[0.0, 90.0, 190.0, 270.0], None);
+        assert_eq!(grid.latitude, [20.0, 10.0, 0.0]);
+        assert_eq!(grid.longitude, [-170.0, -90.0, 0.0, 90.0]);
+    }
+
+    #[test]
+    fn a_part_can_cross_the_antimeridian() {
+        let longitude: Vec<f64> = (-18..18).map(|i| i as f64 * 10.0).collect();
+        let part = BoundingBox(150.0, 10.0, -160.0, 30.0);
+        let grid = check(&[40.0, 30.0, 20.0, 10.0, 0.0], &longitude, Some(part));
+        assert_eq!(grid.latitude, [30.0, 20.0, 10.0]);
+        assert_eq!(grid.longitude, [150.0, 160.0, 170.0, -180.0, -170.0, -160.0]);
+    }
+
+    /// The Earth has an area of 4 pi r^2.
+    #[test]
+    fn areas_add_up_to_the_earth() {
+        let grid = check(
+            // Like ERA5: the first and last row are at the poles, and only half as high
+            &(0..181).map(|j| 90.0 - j as f64).collect::<Vec<_>>(),
+            &(0..360).map(|i| i as f64 - 180.0).collect::<Vec<_>>(),
+            None,
+        );
+        let total = 360.0 * grid.area.iter().sum::<f64>();
+        assert!((total / (4.0 * PI * EARTH_RADIUS * EARTH_RADIUS) - 1.0).abs() < 1e-12);
+    }
+}

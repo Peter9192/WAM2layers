@@ -54,6 +54,10 @@ impl Reader {
         Ok(values.iter().copied().collect())
     }
 
+    pub fn times(&self) -> &[Time] {
+        &self.times
+    }
+
     pub fn coordinates(&self) -> Result<(Vec<f64>, Vec<f64>)> {
         let latitude = self.variable(&["latitude", "lat"])?.name();
         let longitude = self.variable(&["longitude", "lon"])?.name();

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>WAM2layers in your browser</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>WAM2layers in your browser</h1>
+<p>Where did rain evaporate, or where does evaporation rain out? The model runs on your own
+computer, in this page. Your data stay here.</p>
+
+<section class="controls">
+  <label>Case
+    <select id="case">
+      <option value="rhine">Rain in the Rhine basin, backward</option>
+      <option value="west_africa">Evaporation from Lake Volta, forward</option>
+      <option value="own">My own files</option>
+    </select>
+  </label>
+  <button id="run" disabled>Track</button>
+  <label><input type="checkbox" id="preprocess" checked> first preprocess ERA5 data</label>
+  <label>Show
+    <select id="field">
+      <option value="tracked">tracked evaporation or rain</option>
+      <option value="air">tracked moisture in the air</option>
+    </select>
+  </label>
+</section>
+
+<div id="own" hidden>
+  <p>Choose a config file (.yaml) and the netCDF files that it needs: ERA5 or preprocessed data,
+  and the mask, if any. Folders in the config are ignored.</p>
+  <input type="file" id="files" multiple accept=".nc,.yaml,.yml">
+</div>
+
+<p id="status" role="status">Loading the model...</p>
+
+<figure>
+  <figcaption id="title"></figcaption>
+  <div id="map"><canvas id="canvas" width="900" height="600"></canvas><div id="tooltip" hidden></div></div>
+  <div id="legend"><span>0</span><canvas id="colors" width="256" height="10"></canvas><span id="most"></span></div>
+  <p class="hint">Drag a box on the map to tag another region, and track again.</p>
+</figure>
+
+<details><summary>Configuration</summary><textarea id="config" spellcheck="false" rows="34"></textarea></details>
+<details open><summary>Output files</summary>
+  <p class="hint">The fingerprint (SHA-256) is the same as for the files from the program and the
+  Python package, for the same configuration.</p>
+  <table><thead><tr><th>File</th><th>Summary</th><th>Fingerprint</th></tr></thead>
+  <tbody id="output"></tbody></table>
+</details>
+<p class="hint">Coastlines: Natural Earth (public domain). Example data: ERA5, Copernicus Climate
+Change Service.</p>
+<script type="module" src="page.js"></script>
+</body>
+</html>

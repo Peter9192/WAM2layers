@@ -626,3 +626,62 @@ fn fit_row(
         gains[i] += gained;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: Real, b: Real) -> bool {
+        (a - b).abs() < 1e-5
+    }
+
+    /// Without wind, rain and evaporation: 2 mm disappeared from the upper layer, and the lower
+    /// layer gained 1 mm. The missing 1 mm is an error in the data, that we divide over the layers
+    /// in proportion to the final moisture (8 and 7 mm): 1 + 7/15 mm went down.
+    #[test]
+    fn vertical_flux_closes_the_balance() {
+        let flux = vertical_flux([10.0, 6.0], [8.0, 7.0], [0.0; 2], 0.0, 0.0, 1.0, 0.0);
+        assert!(close(flux, 1.0 + 7.0 / 15.0), "{flux}");
+    }
+
+    /// Rain and evaporation as large as the moisture that disappears or appears: nothing needs to
+    /// go up or down. The rain comes from both layers in proportion to the mean moisture.
+    #[test]
+    fn rain_and_evaporation_count_in_the_balance() {
+        // Upper and lower layer both lose 10%
+        let flux = vertical_flux([10.0, 20.0], [9.0, 18.0], [0.0; 2], 0.0, 0.3, 10.0, 0.0);
+        assert!(close(flux, 0.0), "{flux}");
+        let flux = vertical_flux([10.0, 20.0], [10.0, 23.0], [0.0; 2], 0.3, 0.0, 10.0, 0.0);
+        assert!(close(flux, 0.0), "{flux}");
+    }
+
+    /// At most the mean moisture of the emptiest layer, divided by 1 + kvf.
+    #[test]
+    fn vertical_flux_is_limited() {
+        let down = vertical_flux([20.0, 2.0], [4.0, 6.0], [0.0; 2], 0.0, 0.0, 2.0, 3.0);
+        assert!(close(down, 4.0 / 4.0 / 2.0), "{down}");
+        let up = vertical_flux([2.0, 20.0], [6.0, 4.0], [0.0; 2], 0.0, 0.0, 2.0, 3.0);
+        assert!(close(up, -4.0 / 4.0 / 2.0), "{up}");
+    }
+
+    #[test]
+    fn exchange_takes_tracked_water_from_the_source_layer() {
+        assert!(close(exchange(2.0, [0.5, 0.1], 0.0), 1.0)); // down
+        assert!(close(exchange(-2.0, [0.5, 0.1], 0.0), -0.2)); // up
+        assert!(close(exchange(-2.0, [0.5, 0.1], 3.0), -0.2 + 3.0 * 2.0 * 0.4));
+        // mixing
+    }
+
+    #[test]
+    fn tracked_water_fits_in_the_cell() {
+        // Excess moves to the other layer
+        let (storage, losses, gains) = fit([5.0, 1.0], [3.0, 10.0]);
+        assert_eq!((storage, losses, gains), ([3.0, 3.0], 0.0, 0.0));
+        // What doesn't fit there either is lost
+        let (storage, losses, gains) = fit([5.0, 9.0], [3.0, 10.0]);
+        assert_eq!((storage, losses, gains), ([3.0, 10.0], 1.0, 0.0));
+        // Negative storage is filled up
+        let (storage, losses, gains) = fit([-1.0, 2.0], [3.0, 10.0]);
+        assert_eq!((storage, losses, gains), ([0.0, 2.0], 0.0, 1.0));
+    }
+}

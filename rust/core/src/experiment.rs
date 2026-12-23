@@ -24,7 +24,8 @@ pub struct Experiment {
     pub tracker: Tracker,
     files: Arc<dyn Files>,
     selection: Selection,
-    mask: Vec<Real>,
+    /// Which part of each cell to tag.
+    pub mask: Vec<Real>,
     /// The end of the last step: the start of the next one.
     pub time: Time,
     /// The last moments that were read.
@@ -134,6 +135,12 @@ impl Experiment {
                 return Ok(());
             }
         }
+    }
+
+    /// What was tracked in each cell since the start [kg m-2]: evaporation when tracking backward,
+    /// precipitation when tracking forward.
+    pub fn tracked_so_far(&self) -> Vec<Real> {
+        add_layers(&self.tracker.results().tracked, &self.totals.field)
     }
 
     fn state_at(&mut self, time: Time) -> Result<State> {
@@ -270,6 +277,13 @@ impl Experiment {
     }
 }
 
+/// The sum of both layers and an earlier total, which is empty at the start.
+fn add_layers(layers: &State, earlier: &[Real]) -> Vec<Real> {
+    let earlier = earlier.iter().copied().chain(std::iter::repeat(0.0));
+    let layers = layers[UPPER].iter().zip(&layers[LOWER]);
+    layers.zip(earlier).map(|((upper, lower), earlier)| upper + lower + earlier).collect()
+}
+
 /// Interpolate linearly: `weight` is 0 for `a`, and 1 for `b`.
 fn mix(a: &[Real], b: &[Real], weight: Real) -> Vec<Real> {
     a.iter().zip(b).map(|(a, b)| a + weight * (b - a)).collect()
@@ -282,6 +296,8 @@ fn mix_layers(a: &State, b: &State, weight: Real) -> State {
 /// Totals since the start of the experiment, weighted by area, to check the moisture balance.
 #[derive(Default)]
 struct Totals {
+    /// Tracked water in each cell, until the last output.
+    field: Vec<Real>,
     tagged: f64,
     tracked: f64,
     left_domain: f64,
@@ -305,6 +321,7 @@ impl Totals {
             }
         }
         let lost = total(&interior);
+        self.field = add_layers(&results.tracked, &self.field);
         self.tagged += total(&results.tagged);
         self.tracked += total(&results.tracked[UPPER]) + total(&results.tracked[LOWER]);
         self.left_domain += total(&results.losses) - lost;
