@@ -3,7 +3,7 @@
 The core lets water that vanishes leave its tag behind, so more than 100% can be found. Here, water
 that is missing in one column and too much in the next first moves between them: the smallest
 movements that do so, over at most about `reach`. Only what is left has no reason. Water that then
-vanishes takes its tag along, to the edge of the books: forward it counts as `edge`.
+vanishes takes its tag along: forward that counts as `edge`.
 
     flow = Repaired(forcing, reach=300e3)    # 300 km is a guess
     flow.track(rain=tag)                     # everything else as in the core
@@ -66,7 +66,7 @@ class Repaired(wam.Flow):
             stays = stays - np.maximum(on + np.roll(back, 1, axis), back + np.roll(on, 1, axis))
         stays = np.maximum(stays - np.maximum(m.rain + m.edge_out, m.evaporation + m.edge_in), 0)
         busy = sum(abs(x) + abs(np.roll(x, 1, axis)) for axis, x in flows.items())
-        free = np.minimum(1, stays / np.maximum(busy, 1e-300))
+        free = np.minimum(1, stays / np.maximum(busy, 1e-9))
         between = dict(m.between)
         for axis, x in flows.items():
             x = x * np.minimum(free, np.roll(free, -1, axis))

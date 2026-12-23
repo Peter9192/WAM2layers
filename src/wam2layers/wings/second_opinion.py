@@ -1,4 +1,6 @@
-"""Compare the core with table.py: `python -m wam2layers.wings.second_opinion` (about 20 s).
+"""Compare the core with table.py: `python -m wam2layers.wings.second_opinion`.
+
+With `--mistakes` it also repeats the comparison for each known mistake in the core (about a minute).
 
 Known answers are few and simple. This asks two models, written apart, the same question in rough
 random weather. It can't show mistakes that both make: both follow the same description.
@@ -56,7 +58,7 @@ CASES = {
 }
 
 
-# The one difference that this comparison found (petition: ~/wam2layers/council/petitions/purist.md).
+# The one difference that this comparison found; WING.md has the numbers.
 # The core lets draughts swap ALL water of two layers. That is more than mixing: the tag changes
 # places. Completely mixed is when both have the same tagged part: a * b / (a + b).
 exam = sys.modules["wam2layers.exam"]  # wam.exam is the function
@@ -96,6 +98,8 @@ def main():
     for name, case in CASES.items():
         weather = case()
         print(f"  {name:22}{difference(weather):10.0e}{difference(weather, repaired):32.0e}")
+    if "--mistakes" not in sys.argv:
+        return
     mistakes = [m for m in exam.MISTAKES if m.file in ("moves", "flow")]
     names = missed(mistakes)
     print(

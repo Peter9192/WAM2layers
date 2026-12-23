@@ -1,4 +1,4 @@
-"""The whole model again, in 100 lines of code: a second opinion that shares nothing with the core.
+"""The whole model again, in 100 lines of code: a second opinion that shares no code with the core.
 
 For each step there is one table of moved water: so many kg went from this place to that place. Places
 are numbers: the cells of the air, the ground under each column, OUTSIDE the domain, and NOWHERE: water
