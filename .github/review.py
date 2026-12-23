@@ -223,7 +223,7 @@ def about_the_physics(base, old, new, files, card):
         card.decide("The results change. Say in the description why the new ones are better, "
                     "and what a user will see. A scientist should agree")  # fmt: skip
     failing = run(new / "src", EXAM)
-    card.same = not changed and not undone_is_noticed(old, new)
+    card.same = not changed and not undone_is_noticed(old)
     if failing:
         card.repair(f"A known answer is wrong: {said(failing)}")
     exam = PACKAGE + "exam.py"
@@ -257,12 +257,12 @@ def about_the_physics(base, old, new, files, card):
                     "Add a known answer to `exam.py`, or say why it doesn't matter")  # fmt: skip
 
 
-def undone_is_noticed(old, new):
+def undone_is_noticed(old):
     """Do the tests of the pull request notice when its code is put back as it was?"""
     skip = [f"--ignore=tests/{x}" for x in ("wings", "test_exam.py", "test_ceilings.py")]
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", *skip],
-        cwd=new,
+        cwd=ROOT,
         env=os.environ | {"PYTHONPATH": str(old / "src")},
         capture_output=True,
         check=False,

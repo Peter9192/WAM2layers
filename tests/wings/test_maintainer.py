@@ -34,7 +34,7 @@ def pull_request(tmp_path):
             ["git", *name, *words], cwd=tmp_path, check=True, capture_output=True
         )
 
-    for name in ("src", "tests", ".github", "pyproject.toml", "wings.toml"):
+    for name in ("src", "tests", "scripts", ".github", "pyproject.toml", "wings.toml"):
         subprocess.run(["cp", "-r", ROOT / name, tmp_path / name], check=True)
     git("init", "-b", "target")
     git("add", "-A")
