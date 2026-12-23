@@ -8,6 +8,8 @@ NCEP-NCAR Reanalysis 1 data provided by the NOAA PSL, Boulder, Colorado, USA, fr
 https://psl.noaa.gov; cite Kalnay et al. (1996), doi:10.1175/1520-0477(1996)077<0437:TNYRP>2.0.CO;2.
 """
 
+from functools import cache
+
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -52,15 +54,20 @@ def atmosphere(start, stop, box=None):
     return open_atmosphere([*states, *ground, *fluxes], recipe)
 
 
+@cache  # the server needs up to a minute to open a file
+def year_of(path, year):
+    return xr.open_dataset(URL.format(path, year))
+
+
 def read(name, path, start, stop, box, margin=0):
     """One variable, as a dataset, with units that the reader knows."""
     parts = []
     for year in range(pd.Timestamp(start).year, pd.Timestamp(stop).year + 1):
-        with xr.open_dataset(URL.format(path, year)) as data:
-            old = next(n for n in data.data_vars if not n.endswith("bnds"))
-            part = data[old].sel(time=slice(start, stop))
-            if part.sizes["time"]:
-                parts.append(cut(part, box, margin).load())
+        data = year_of(path, year)
+        old = next(n for n in data.data_vars if not n.endswith("bnds"))
+        part = data[old].sel(time=slice(start, stop))
+        if part.sizes["time"]:
+            parts.append(cut(part, box, margin).load())
     values = xr.concat(parts, "time") if len(parts) > 1 else parts[0]
     values = values.squeeze(drop=True).rename(lat="latitude", lon="longitude")
     for x in (values, *values.coords.values()):

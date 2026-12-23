@@ -86,13 +86,12 @@ def like(moment, example):
 def combine(files, box=None):
     """One atmosphere from the variables, each a dataset with its own grid."""
     q, t, ps = files["hus"].hus, files["ta"].ta, files["ps"].ps
-    outside = dict(kwargs={"fill_value": "extrapolate"})  # lowest wind level: a few metres up
     around = np.unwrap(q.lon, period=360)
     q, t, ps = (x.assign_coords(lon=around) for x in (q, t, ps))
     u, v = (files[n][n] for n in ("ua", "va"))
     u, v = (x.assign_coords(lon=near(np.unwrap(x.lon, period=360), around)) for x in (u, v))
-    u = u.interp(lon=q.lon, **outside).interp(lat=q.lat, **outside).interp(lev=q.lev, **outside)
-    v = v.interp(lat=q.lat, **outside).interp(lon=q.lon, **outside).interp(lev=q.lev, **outside)
+    for name in ("lon", "lat", "lev"):
+        u, v = (between(x, name, q[name].values) for x in (u, v))
 
     # The borders of the levels lie at a height of a + b * the height of the ground
     ground = files["hus"].orog.assign_coords(lon=around)
@@ -105,7 +104,8 @@ def combine(files, box=None):
     bottom = top.shift(lev=1).fillna(ps)
     q.attrs, u.attrs, v.attrs, ps.attrs = (files[n][n].attrs for n in ("hus", "ua", "va", "ps"))
     data = xr.Dataset({"hus": q, "ua": u, "va": v, "ps": ps, "top": top, "bottom": bottom})
-    data = cut(data.reset_coords(drop=True).assign_coords(lon=around), box)
+    data = data.reset_coords(drop=True).assign_coords(lon=around)
+    data = cut(data, box).isel(lev=slice(None, None, -1))  # from the top down, see WING.md
     names = dict(lat="latitude", lon="longitude", lev="level")
     ready = data[["top", "bottom"]].rename(names)
     ready = ready.assign_coords(longitude=(ready.longitude + 180) % 360 - 180)
@@ -114,6 +114,15 @@ def combine(files, box=None):
     # `edges` gets only levels and surface pressure, but here the pressures need more
     known = replace(recipe, edges=lambda level, ps: (ready.top, ready.bottom))
     return open_atmosphere([data[["hus", "ua", "va", "ps"]], *fluxes], known)
+
+
+def between(values, name, new):
+    """Linear between the points of one coordinate, and in the same line just outside them."""
+    old = values[name].values
+    i = (np.searchsorted(old, new) - 1).clip(0, len(old) - 2)
+    part = xr.DataArray((new - old[i]) / (old[i + 1] - old[i]), dims=name)
+    low, high = (values.isel({name: k}).drop_vars(name) for k in (i, i + 1))
+    return (low + part * (high - low)).assign_coords({name: new})
 
 
 def near(x, example):
