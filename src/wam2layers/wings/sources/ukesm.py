@@ -5,6 +5,9 @@ What a recipe with names can't say, and this module does:
 - the levels are heights, so the pressure follows from temperature and humidity;
 - the names of the variables say how they were averaged, and the calendar has 360 days.
 
+NOT TRIED WITH REAL DATA: a download of two days over Europe was stopped after ten minutes, without
+a result. `combine` is tested with made-up files that have these names, grids and calendar.
+
 Rain and evaporation are daily means, so every 6 hours of a day get the same amount. A climate
 model has its own weather: compare climates with it, not events.
 Data under CC BY 4.0; cite the dataset as its files say (`further_info_url`).

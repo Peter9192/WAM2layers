@@ -47,7 +47,10 @@ def atmosphere(start, stop, box=None):
 
 def full(start, stop, box):
     """The original data. For at most some hours, see above."""
-    data = read(FULL, STATES | DEW_POINT | FULL_FLUXES, start, stop, box)
+    from zarr import config
+
+    with config.set({"async.concurrency": 1}):  # one piece in memory at a time
+        data = read(FULL, STATES | DEW_POINT | FULL_FLUXES, start, stop, box)
     return open_atmosphere(data, recipes.era5)
 
 
