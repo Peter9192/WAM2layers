@@ -156,6 +156,7 @@ export class Run {
   /** The state after `step` steps. Only steps that have been solved are available. */
   at(step) {
     if (step > this.solved) throw new Error(`Step ${step} has not been calculated yet`);
+    if (step === this.solved && this.head) return this.head; // while following the run
     let state = this.current;
     const nearest = this.kept.get(step) ?? this.kept.get(Math.floor(step / this.stride) * this.stride);
     if (state.step > step || state.step < nearest.step) state = nearest;
