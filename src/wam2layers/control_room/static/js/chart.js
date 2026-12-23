@@ -6,7 +6,7 @@ import { format, niceMax, PARTS } from "./palette.js";
 const BANDS = ["found", "lower", "upper", "lost"]; // from bottom to top
 
 /** Water in Gt is km3. Small amounts are easier to read in million m3. */
-export const unitFor = (gt) => (gt < 0.1 ? { name: "million m³", factor: 1000 } : { name: "km³", factor: 1 });
+export const unitFor = (gt) => (gt < 0.5 ? { name: "million m³", factor: 1000 } : { name: "km³", factor: 1 });
 
 export class Chart {
   constructor(canvas) {
@@ -29,6 +29,7 @@ export class Chart {
     const { canvas } = this;
     this.meta = run.input.meta;
     const { meta } = this;
+    this.backward = run.backward;
     const ratio = Math.max(1, devicePixelRatio);
     const [w, h] = [canvas.clientWidth, canvas.clientHeight];
     if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
@@ -51,6 +52,12 @@ export class Chart {
     c.fillStyle = "rgba(255, 219, 64, .10)";
     const [t0, t1] = [this.x(Math.max(meta.start, meta.tagStart)), this.x(Math.min(meta.end, meta.tagEnd))];
     c.fillRect(t0, top, t1 - t0, bottom - top);
+
+    c.fillStyle = "rgba(255, 226, 110, .75)";
+    c.textBaseline = "top";
+    // On the side where the run starts, because there the chart is still empty
+    c.textAlign = this.backward ? "right" : "left";
+    if (t1 - t0 > 130) c.fillText(this.backward ? "tagged rain" : "tagged evaporation", this.backward ? t1 - 8 : t0 + 8, top + 4);
 
     // Axes
     c.strokeStyle = "rgba(150, 175, 205, .16)";

@@ -20,9 +20,12 @@ const ICONS = { play: "M5 3l12 7-12 7z", pause: "M4 3h4v14H4zM12 3h4v14h-4z" };
 class App {
   async start() {
     this.canvas = $("view");
-    this.gl = createContext(this.canvas);
-    this.renderer = rendererName(this.gl);
-    this.software = isSoftware(this.renderer);
+    const probe = createContext(document.createElement("canvas"));
+    this.renderer = rendererName(probe);
+    probe.getExtension("WEBGL_lose_context")?.loseContext();
+    this.software = isSoftware(this.renderer); // then the processor draws: do less
+    document.body.classList.toggle("software", this.software);
+    this.gl = createContext(this.canvas, !this.software);
     this.map = await loadMap();
     this.scene = new Scene(this.gl, this.map, this.software);
     this.chart = new Chart($("chart"));
@@ -32,10 +35,10 @@ class App {
     };
     this.scales = { air: 1, found: 1 };
     this.radius = 1.5;
-    this.clock = { step: 0, playing: 0, speed: 1, follow: false };
+    this.clock = { step: 0, playing: 0, speed: 1, until: null }; // until: on the way to this step
     this.spin = [0, 0];
     this.frames = [];
-    this.quality = this.software ? 0.6 : 1;
+    this.quality = this.software ? 0.65 : 1;
     this.stepTime = 1; // ms, an estimate that is updated while running
 
     this.cases = await (await fetch("/data/cases")).json();
@@ -75,7 +78,7 @@ class App {
     this.home();
     this.run = new Run(this.gl, this.input, region, { correctFz: $("fix").checked });
     this.isOriginal = true;
-    this.clock = { ...this.clock, step: 0, playing: 0, follow: false };
+    this.clock = { ...this.clock, step: 0, playing: 0, until: null };
     $("case").value = id;
     $("about").textContent = meta.about;
     $("kvf").value = meta.kvf;
@@ -97,15 +100,17 @@ class App {
   }
 
   /** Everything that must be forgotten when the numbers of a new run come in. */
-  newRun() {
+  newRun(until = this.run.steps) {
     this.result = null;
     this.started = performance.now();
     this.solveTime = null;
     this.scales = { air: 1, found: 1 };
     this.scaledTo = null;
-    if (this.clock.playing > 0) this.clock.step = 0; // play the new run from its start
-    else if (!this.clock.playing && this.clock.step > 0) this.clock.follow = true; // show the result
-    this.clock.step = Math.min(this.clock.step, this.run.solved);
+    // Play the new run from its start, or go to its result as fast as possible
+    const { clock } = this;
+    if (clock.playing <= 0) Object.assign(clock, { playing: 0, until });
+    clock.step = 0;
+    this.scene.jump();
     this.say(null);
     this.showResult();
     this.dirty = true;
@@ -150,13 +155,13 @@ class App {
     if (direction > 0 && clock.step >= run.steps) this.seek(0);
     if (direction < 0 && clock.step <= 0) direction = 0;
     clock.playing = direction;
-    clock.follow = false;
+    clock.until = null;
     this.dirty = true;
   }
 
   seek(step) {
     this.clock.step = Math.min(this.run.solved, Math.max(0, step));
-    this.clock.follow = step >= this.run.steps && !this.run.done;
+    this.clock.until = step > this.run.solved ? Math.min(step, this.run.steps) : null;
     this.scene.jump();
     this.dirty = true;
   }
@@ -164,9 +169,9 @@ class App {
   tick(seconds) {
     const { clock, run } = this;
     const before = clock.step;
-    if (clock.follow) {
-      clock.step = run.solved;
-      if (run.done) { clock.follow = false; this.scene.jump(); }
+    if (clock.until !== null) {
+      clock.step = Math.min(run.solved, clock.until);
+      if (clock.step === clock.until) { clock.until = null; this.scene.jump(); }
     } else if (clock.playing) {
       clock.step += clock.playing * clock.speed * (run.steps / PLAY_SECONDS) * seconds;
       if (clock.step >= run.solved) {
@@ -182,17 +187,17 @@ class App {
   solve() {
     const { run } = this;
     if (run.done || !run.canStep(run.solved)) return false;
-    const start = performance.now(), budget = this.software ? 45 : 11;
-    const from = run.solved;
+    const budget = this.software ? 90 : 9; // ms
+    run.wait(); // for the previous image, to time only the steps
+    const start = performance.now();
     do {
-      // Up to the next kept state: that one is measured, so then the graphics card is ready
-      const next = run.stride - (run.solved % run.stride);
       const fits = Math.max(1, Math.floor(budget / this.stepTime));
-      if (!run.solve(Math.min(next, fits))) break;
-      if (next > fits) { run.readCell(run.head, 0, 0); break; } // wait for the graphics card
-    } while (performance.now() - start < budget);
-    const did = run.solved - from;
-    if (did) this.stepTime = 0.7 * this.stepTime + 0.3 * ((performance.now() - start) / did);
+      const before = performance.now();
+      const did = run.solve(fits);
+      if (!did) break;
+      run.wait();
+      this.stepTime = 0.6 * this.stepTime + 0.4 * ((performance.now() - before) / did);
+    } while (!run.done && performance.now() - start < budget);
     if (run.done) this.solveTime = performance.now() - this.started;
     return true;
   }
@@ -260,11 +265,13 @@ class App {
     }
   }
 
+  /** Draw fewer pixels when the images come too slowly. */
   adaptQuality() {
     const n = this.frames.length;
+    if (!this.run.done) { this.frames = []; return; }
     if (n < 20 || performance.now() - (this.adapted ?? 0) < 1500) return;
     const milliseconds = (this.frames[n - 1] - this.frames[0]) / (n - 1);
-    if (milliseconds > 45 && this.quality > 0.4) this.quality *= 0.85;
+    if (milliseconds > 45 && this.quality > 0.5) this.quality *= 0.85;
     else return;
     this.adapted = performance.now();
     this.frames = [];
@@ -284,7 +291,7 @@ class App {
     const across = (meta.nlon * meta.dlon * RAD * Math.cos(scene.centre[1])) / 2;
     const along = (meta.nlat * Math.abs(meta.dlat) * RAD) / 2;
     const distance = 1.12 * Math.max(across / (half * camera.aspect * (1 - (left + right) / w)), along / (half * (1 - bottom / h)));
-    const target = { x: 0, y: scene.centre[1], distance: Math.min(3.4, distance), tilt: 0.7, bearing: 0 };
+    const target = { x: 0, y: scene.centre[1], distance: Math.min(3.4, distance), tilt: 0.55, bearing: 0 };
     this.spin = [0, 0];
     if (animate) this.flight = target;
     else Object.assign(camera, target);
@@ -396,18 +403,19 @@ class App {
       return;
     }
     const share = (v) => { const p = (100 * v) / total; return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`; };
-    const amount = (v) => `${format(v * unit.factor, 3)}`;
+    const digits = Math.max(0, 2 - Math.floor(Math.log10(total * unit.factor)));
+    const amount = (v) => (v * unit.factor).toFixed(digits);
     const lines = [
       [PARTS.found, back ? "Evaporated from the sea" : "Rained on the sea", this.result.sea],
       ["#f2a57f", back ? "Evaporated from land" : "Rained on land", land],
-      [PARTS.lost, back ? "Came in over the edge of the map" : "Left over the edge of the map", end.lost],
-      [PARTS.lower, back ? "Older: in the air at the start of the data" : "Still in the air", left],
+      [PARTS.lost, back ? "Came in over the edge" : "Left over the edge", end.lost],
+      [PARTS.lower, back ? "In the air before the data starts" : "Still in the air", left],
     ];
     $("answer").innerHTML = `<p>${amount(total)} ${unit.name} of ${back ? "rain fell on" : "water evaporated from"} the yellow region, from ${period}.</p>
       <div class="bar">${lines.map(([c, , v]) => `<i style="background:${c};flex:${Math.max(0, v / total)}"></i>`).join("")}</div>
       <div class="parts">${lines.map(([c, name, v]) => `<i style="background:${c}"></i><span>${name}</span><b>${share(v)}</b><span>${amount(v)}</span>`).join("")}</div>`;
     const error = Math.abs(end.found + left + end.lost - total) / total;
-    $("note").textContent = `Click on the map to choose another region, or drag one with the shift key. All water is accounted for within ${format(Math.max(error * 100, 1e-5), 1)}%.`;
+    $("note").textContent = `Click on the map to choose another region, or drag one with the shift key. ${error < 1e-5 ? "The water balance closes." : `The water balance has an error of ${format(100 * error, 1)}%.`}`;
   }
 
   showStatus() {
@@ -523,8 +531,9 @@ class App {
     on("radius", "input", (e) => { this.radius = Number(e.target.value); this.kvfText(); });
     const changeModel = () => {
       this.kvfText();
+      const now = this.clock.until ?? Math.floor(this.clock.step); // stay at this moment
       this.run.restart(this.run.region, { kvf: Number($("kvf").value), correctFz: $("fix").checked });
-      this.newRun();
+      this.newRun(now);
     };
     on("kvf", "input", changeModel);
     on("fix", "change", changeModel);

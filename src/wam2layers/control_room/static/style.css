@@ -9,6 +9,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05080d; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; outline: none; }
 #view.dragging { cursor: grabbing; }
 .panel { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(10px); }
+.software .panel { backdrop-filter: none; background: rgba(11, 18, 32, .92); }
 h1 { font-size: 13px; font-weight: 600; margin: 0; letter-spacing: .02em; color: var(--soft); }
 h2 { font-size: 19px; line-height: 1.25; font-weight: 600; margin: 12px 0 6px; text-wrap: balance; }
 p { margin: 6px 0 0; color: var(--soft); }

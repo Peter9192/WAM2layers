@@ -86,34 +86,56 @@ uniform vec4 uDetail;     // place of the south-west corner of the detailed map,
 uniform float uMaxFound, uShowFound, uShowRain, uShowAll, uGraticule;
 uniform vec4 uBrush;      // place, radius [radians], visible
 uniform vec3 uRegionColour;
+uniform bool uOnlyOutline;
+uniform float uMaxAir;
+uniform vec2 uShadow;     // how much the upper and lower layer count for their shadow
 out vec4 colour;
 
 float inRegion(ivec2 c) {
   if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(uGridSize)))) return 0.;
   return texelFetch(uRegion, c, 0).x > 0. ? 1. : 0.;
 }
+// Outline of the region, along the edges of its cells
+float outline(vec2 cell, vec2 px) {
+  ivec2 c = ivec2(floor(cell + .5));
+  vec2 f = cell + .5 - vec2(c);
+  float here = inRegion(c), line = 0.;
+  line = max(line, abs(here - inRegion(c - ivec2(1, 0))) * (1. - smoothstep(1., 2., f.x / px.x)));
+  line = max(line, abs(here - inRegion(c + ivec2(1, 0))) * (1. - smoothstep(1., 2., (1. - f.x) / px.x)));
+  line = max(line, abs(here - inRegion(c - ivec2(0, 1))) * (1. - smoothstep(1., 2., f.y / px.y)));
+  line = max(line, abs(here - inRegion(c + ivec2(0, 1))) * (1. - smoothstep(1., 2., (1. - f.y) / px.y)));
+  return line;
+}
 float lineAt(float x, float width) { return 1. - smoothstep(0., 1., abs(x) / fwidth(x) - width); }
 
 void main() {
+  vec3 up = normalize(vUp), look = normalize(uEye - vPosition);
+  vec2 cell = placeToCell(vPlace), px = fwidth(cell);
+  vec2 outside = max(-.5 - cell, cell - (uGridSize - .5));
+  float away = max(outside.x, outside.y);  // in cells; negative inside the domain
+  bool inside = away < 0.;
+  if (uOnlyOutline) {
+    colour = inside && dot(up, look) > 0. ? vec4(uRegionColour, 1.) * outline(cell, px) * .8 : vec4(0.);
+    return;
+  }
+
   vec4 map = texture(uWorldMap, vec2((vPlace.x + uCentre.x) / 6.2831853 + .5, .5 - vPlace.y / 3.14159265));
   vec2 detail = (vPlace - uDetail.xy) / uDetail.zw;
   vec4 sharp = texture(uDetailMap, vec2(detail.x, 1. - detail.y));
   if (all(greaterThan(detail, vec2(0.))) && all(lessThan(detail, vec2(1.)))) map = sharp;
 
-  vec3 up = normalize(vUp), look = normalize(uEye - vPosition);
   float light = .78 + .3 * max(0., dot(up, normalize(uUp + .8 * uNorth - .7 * uEast)));
-  vec3 base = mix(vec3(.030, .058, .098), vec3(.115, .150, .190), map.r);
+  vec3 base = mix(vec3(.036, .082, .138), vec3(.205, .232, .255), map.r);
   base = mix(base, vec3(.045, .085, .135), map.b * .85 * map.r);
 
-  vec2 cell = placeToCell(vPlace);
-  vec2 outside = max(-.5 - cell, cell - (uGridSize - .5));
-  float away = max(outside.x, outside.y);  // in cells; negative inside the domain
-  bool inside = away < 0.;
   vec2 image = cellToImage(cell);
   vec4 water = texture(uWater, image), other = texture(uOther, image);
 
   // All water in the air, as a grey haze
   if (inside) base = mix(base, vec3(.62, .68, .75), uShowAll * smoothstep(12., 60., other.y) * .55);
+
+  // Shadow of the tracked water, to see where it is
+  if (inside) base *= 1. - .45 * smoothstep(.03, .3, scale(dot(water.xy, uShadow), uMaxAir));
 
   float covered = 0.;
   if (inside && uShowFound > 0.) {
@@ -138,17 +160,7 @@ void main() {
   if (!inside) base *= mix(.8, .45, smoothstep(0., 3., away));
   base = mix(base, vec3(.55, .66, .78), lineAt(away, .4) * .7);
 
-  // Outline of the region, along the edges of its cells
-  if (inside) {
-    ivec2 c = ivec2(floor(cell + .5));
-    vec2 f = cell + .5 - vec2(c), px = fwidth(cell);
-    float here = inRegion(c), line = 0.;
-    line = max(line, abs(here - inRegion(c - ivec2(1, 0))) * (1. - smoothstep(1., 2., f.x / px.x)));
-    line = max(line, abs(here - inRegion(c + ivec2(1, 0))) * (1. - smoothstep(1., 2., (1. - f.x) / px.x)));
-    line = max(line, abs(here - inRegion(c - ivec2(0, 1))) * (1. - smoothstep(1., 2., f.y / px.y)));
-    line = max(line, abs(here - inRegion(c + ivec2(0, 1))) * (1. - smoothstep(1., 2., (1. - f.y) / px.y)));
-    base = mix(base, uRegionColour, max(line, here * .10));
-  }
+  if (inside) base = mix(base, uRegionColour, max(outline(cell, px), inRegion(ivec2(floor(cell + .5))) * .10));
   if (uBrush.w > 0.) {
     vec2 h = vec2(uBrush.x - vPlace.x, uBrush.y - vPlace.y);
     float angle = 2. * asin(min(1., sqrt(pow(sin(h.y / 2.), 2.) + cos(vPlace.y) * cos(uBrush.y) * pow(sin(h.x / 2.), 2.))));
@@ -206,7 +218,7 @@ uniform float uOpacity;
 out vec4 colour;
 void main() {
   float t = scale(amount(vCell), uMaxAir);
-  float cover = smoothstep(.03, .32, t);
+  float cover = smoothstep(.04, .22, t);
   if (cover < .01) discard;
   // Light from the north-west, on the slopes of the surface
   float e = 1.;
@@ -317,14 +329,14 @@ void main() {
   vec3 pa = place(cellToPlace(a.xy), ha + .0008), pb = place(cellToPlace(b.xy), hb + .0008);
   vTracked = smoothstep(.02, .35, texture(uOther, cellToImage(a.xy)).w);
   float life = min(1., a.z / 12.) * min(1., (a.w - a.z) / 12.);
-  vAlpha = show * tail * life * mix(.30, .85, vTracked);
+  vAlpha = show * tail * life * mix(.13, .62, vTracked);
   gl_Position = ribbon(uMatrix * vec4(pa, 1.), uMatrix * vec4(pb, 1.), along, side, uWidth * mix(.35, 1., tail));
 }`;
 export const TRAIL_FRAGMENT = HEAD + `
 in float vAlpha; in float vTracked;
 out vec4 colour;
 void main() {
-  vec3 c = mix(vec3(.60, .70, .80), vec3(.90, .98, 1.), vTracked);
+  vec3 c = mix(vec3(.66, .76, .86), vec3(.85, .96, 1.), vTracked);
   colour = vec4(c * vAlpha, vAlpha);
 }`;
 
@@ -351,7 +363,7 @@ void main() {
   vec2 p = cellToPlace(cell);
   float low = uTop * max(0., 1. - fallen * 1.2), high = uTop * min(1., max(0., 1. - fallen * 1.2) + .16);
   float inside = step(.01, tagged);
-  vAlpha = mix(.05, .75, along == 1. ? 0. : 1.) * (1. - smoothstep(.8, 1., fallen)) * smoothstep(0., .1, fallen);
+  vAlpha = mix(.02, .55, along == 1. ? 0. : 1.) * (1. - smoothstep(.8, 1., fallen)) * smoothstep(0., .1, fallen);
   vColour = mix(vec3(.72, .86, 1.), uRegionColour, inside);
   gl_Position = ribbon(uMatrix * vec4(place(p, low), 1.), uMatrix * vec4(place(p, high), 1.), along, side, uWidth * (1. + .4 * inside));
 }`;

@@ -26,6 +26,7 @@ class Handler(SimpleHTTPRequestHandler):
     """
 
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True  # otherwise each answer waits for 40 ms
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
         ".js": "text/javascript",
@@ -40,6 +41,8 @@ class Handler(SimpleHTTPRequestHandler):
         if not self._is_local():
             return
         path = [unquote(part) for part in urlsplit(self.path).path.strip("/").split("/")]
+        if path == ["favicon.ico"]:
+            return self._send(b"")
         if path[0] != "data":
             return super().do_GET()
         try:

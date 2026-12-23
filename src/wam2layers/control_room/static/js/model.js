@@ -200,6 +200,9 @@ export class Run {
     return values;
   }
 
+  /** Wait until the graphics card has done everything that was asked. */
+  wait() { this.readCell(this.kept.get(0), 0, 0); }
+
   _advance(state) {
     const { gl, input, settings } = this;
     const { meta } = input;

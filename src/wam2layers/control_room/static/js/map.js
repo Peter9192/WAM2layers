@@ -51,7 +51,7 @@ export function paintMap(map, { west, east, south, north }, width, height, line)
   return canvas;
 }
 
-export function mapTexture(gl, canvas, repeat) {
+export function mapTexture(gl, canvas, repeat, sharper = true) {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
@@ -59,7 +59,7 @@ export function mapTexture(gl, canvas, repeat) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
+  const sharp = sharper && gl.getExtension("EXT_texture_filter_anisotropic");
   if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
   return texture;
 }

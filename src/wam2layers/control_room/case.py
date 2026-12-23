@@ -179,4 +179,5 @@ def _first_comment(config_file) -> str:
         if not line.startswith("#"):
             break
         lines.append(line.lstrip("# "))
-    return " ".join(lines)
+    text = " ".join(lines)
+    return text if text.endswith(".") else ""  # a heading is not a description

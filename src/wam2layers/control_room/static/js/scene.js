@@ -30,7 +30,7 @@ export class Scene {
     this.ramps = createTexture(gl, gl.RGBA8, 256, 2, { filter: gl.LINEAR });
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 2, gl.RGBA, gl.UNSIGNED_BYTE, rampPixels(["found", "air"]));
     const world = { west: -180, east: 180, south: -90, north: 90 };
-    this.worldMap = mapTexture(gl, paintMap(map, world, 4096, 2048, 1.3), true);
+    this.worldMap = mapTexture(gl, paintMap(map, world, 4096, 2048, 1.3), true, !software);
 
     const [w, h] = this.particleGrid;
     this.history = createTexture(gl, gl.RGBA32F, w, h, { layers: HISTORY });
@@ -59,7 +59,7 @@ export class Scene {
     this.unit = Math.min(height * RAD * 1.6, this.size); // for heights above the surface
 
     // A detailed map of the domain and a bit around it
-    const margin = Math.min(6, 0.35 * width);
+    const margin = Math.min(9, 0.9 * width);
     const [lon, lat] = this.centre.map((v) => v / RAD);
     const box = {
       west: lon - width / 2 - margin, east: lon + width / 2 + margin,
@@ -67,7 +67,7 @@ export class Scene {
     };
     const pixels = this.software ? 2048 : 4096;
     const detailHeight = Math.min(pixels, Math.round((pixels * (box.north - box.south)) / (box.east - box.west)));
-    this.detailMap = mapTexture(gl, paintMap(this.map, box, pixels, detailHeight, pixels / 1700), false);
+    this.detailMap = mapTexture(gl, paintMap(this.map, box, pixels, detailHeight, pixels / 1700), false, !this.software);
     this.detail = [(box.west - lon) * RAD, box.south * RAD, (box.east - box.west) * RAD, (box.north - box.south) * RAD];
     this.perCase = [this.water, this.wind, this.other, this.detailMap];
 
@@ -191,11 +191,12 @@ export class Scene {
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const mesh = [180, 90];
+    const mesh = this.software ? [96, 48] : [180, 90];
     this.globe.use().set({
       ...world, ...images, uMesh: mesh, uWorldMap: this.worldMap, uDetailMap: this.detailMap, uDetail: this.detail,
       uMaxFound: scales.found, uShowFound: view.found ? 1 : 0, uShowRain: view.rain ? 1 : 0,
-      uShowAll: view.all ? 1 : 0, uGraticule: 1, uBrush: view.brush ?? [0, 0, 0, 0],
+      uShowAll: view.all ? 1 : 0, uGraticule: 1, uMaxAir: scales.air,
+      uShadow: view.air ? [view.layer !== "lower" ? 1 : 0, view.layer !== "upper" ? 1 : 0] : [0, 0], uBrush: view.brush ?? [0, 0, 0, 0],
     });
     gl.drawArrays(gl.TRIANGLES, 0, mesh[0] * mesh[1] * 6);
 
@@ -203,7 +204,7 @@ export class Scene {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const lift = this.unit * view.lift;
-    const bases = { lower: 0.035 * this.unit + 0.10 * lift, upper: 0.055 * this.unit + 0.34 * lift };
+    const bases = { lower: 0.015 * this.unit + 0.02 * lift, upper: 0.02 * this.unit + 0.20 * lift };
     const relief = this.unit * 0.10;
     const height3d = { uMaxAir: scales.air, uRelief: relief };
 
@@ -216,7 +217,8 @@ export class Scene {
     }
     if (view.air) {
       gl.depthMask(true);
-      const sheetMesh = [Math.min(400, 2 * (meta.nlon - 1)), Math.min(300, 2 * (meta.nlat - 1))];
+      const fine = this.software ? 1 : 2;
+      const sheetMesh = [Math.min(200 * fine, fine * (meta.nlon - 1)), Math.min(150 * fine, fine * (meta.nlat - 1))];
       const flip = [Math.sin(camera.bearing) > 0 ? 1 : 0, Math.cos(camera.bearing) < 0 ? 1 : 0];
       for (const layer of ["lower", "upper"]) {
         if (view.layer !== "both" && view.layer !== layer) continue;
@@ -238,6 +240,11 @@ export class Scene {
       });
       gl.drawArraysInstanced(gl.TRIANGLES, 0, (HISTORY - 3) * 6, this.particleGrid[0] * this.particleGrid[1]);
     }
+    // Once more the outline of the region, on top of everything
+    gl.disable(gl.DEPTH_TEST);
+    this.globe.use().set({ ...images, uWorldMap: this.worldMap, uDetailMap: this.detailMap, uOnlyOutline: true });
+    gl.drawArrays(gl.TRIANGLES, 0, mesh[0] * mesh[1] * 6);
+    this.globe.set({ uOnlyOutline: false });
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }

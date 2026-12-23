@@ -7,9 +7,9 @@ void main() {
   gl_Position = vec4(p * 2. - 1., 0., 1.);
 }`;
 
-export function createContext(canvas) {
+export function createContext(canvas, antialias = true) {
   const gl = canvas.getContext("webgl2", {
-    antialias: true, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false,
+    antialias, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false,
   });
   if (!gl) throw new Error("This page needs WebGL2, and this browser doesn't offer it.");
   if (!gl.getExtension("EXT_color_buffer_float"))
