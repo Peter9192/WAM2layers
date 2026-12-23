@@ -20,6 +20,9 @@ from wam2layers.tracking import run
 from wam2layers.tracking.grid import cell_sizes
 
 
+acts = []
+
+
 def flows(part):
     """`main` has part = 1/2: |x| + |y| moves at most half of the water in a cell per step.
 
@@ -49,48 +52,49 @@ def flows(part):
     return horizontal_flows
 
 
-original = yaml.safe_load(Path(sys.argv[1]).read_text())
-if len(sys.argv) > 2:
-    original["preprocessed_data_folder"] = sys.argv[2]
-found, tagged = ["e_track"], "tagged_precip"
-if original["tracking_direction"] == "forward":
-    found, tagged = ["p_track_upper", "p_track_lower"], "tagged_evap"
-folder = Path("runs/wind_limit") / Path(sys.argv[1]).stem
-folder.mkdir(parents=True, exist_ok=True)
-results = {}
-print("step  limit     acts in        found   gained  misplaced  largest difference   time", flush=True)
-for step, name, part in [
-    (60, "1/2", 0.5),
-    (240, "1/2", 0.5),
-    (480, "1/2", 0.5),
-    (480, "1", 1.0),
-    (480, "outflow", None),
-    (600, "1/2", 0.5),
-    (600, "1", 1.0),
-    (600, "outflow", None),
-    (1200, "1/2", 0.5),
-    (1200, "1", 1.0),
-    (1200, "outflow", None),
-]:
-    acts = []
-    output = folder / f"{step}-{name.replace('/', '_')}"
-    config = folder / "config.yaml"
-    config.write_text(yaml.safe_dump(original | {"timestep": step, "output_folder": str(output)}))
-    run.horizontal_flows = flows(part)
-    start = time.time()
-    run.run_experiment(config)
-    seconds = time.time() - start
-    with xr.open_mfdataset(str(output / "*.nc")) as ds:
-        total = ds[[*found, tagged, "gains"]].sum("time").load()
-    area = cell_sizes(total)[0]
-    e = sum(total[name].values for name in found) * area
-    water = (total[tagged].values * area).sum()
-    gains = (total.gains.values * area).sum()
-    results[step, name] = e
-    best = results[60, "1/2"]
-    print(
-        f"{step:4}  {name:8} {np.mean(acts):7.2%} {e.sum() / water:13.1%} {gains / water:7.2%}"
-        f" {abs(e / e.sum() - best / best.sum()).sum() / 2:10.2%}"
-        f" {abs(e - best).max() / best.max():19.1%} {seconds:6.0f} s",
-        flush=True,
-    )
+if __name__ == "__main__":
+    original = yaml.safe_load(Path(sys.argv[1]).read_text())
+    if len(sys.argv) > 2:
+        original["preprocessed_data_folder"] = sys.argv[2]
+    found, tagged = ["e_track"], "tagged_precip"
+    if original["tracking_direction"] == "forward":
+        found, tagged = ["p_track_upper", "p_track_lower"], "tagged_evap"
+    folder = Path("runs/wind_limit") / Path(sys.argv[1]).stem
+    folder.mkdir(parents=True, exist_ok=True)
+    results = {}
+    print("step  limit     acts in        found   gained  misplaced  largest difference   time", flush=True)
+    for step, name, part in [
+        (60, "1/2", 0.5),
+        (240, "1/2", 0.5),
+        (480, "1/2", 0.5),
+        (480, "1", 1.0),
+        (480, "outflow", None),
+        (600, "1/2", 0.5),
+        (600, "1", 1.0),
+        (600, "outflow", None),
+        (1200, "1/2", 0.5),
+        (1200, "1", 1.0),
+        (1200, "outflow", None),
+    ]:
+        acts.clear()
+        output = folder / f"{step}-{name.replace('/', '_')}"
+        config = folder / "config.yaml"
+        config.write_text(yaml.safe_dump(original | {"timestep": step, "output_folder": str(output)}))
+        run.horizontal_flows = flows(part)
+        start = time.time()
+        run.run_experiment(config)
+        seconds = time.time() - start
+        with xr.open_mfdataset(str(output / "*.nc")) as ds:
+            total = ds[[*found, tagged, "gains"]].sum("time").load()
+        area = cell_sizes(total)[0]
+        e = sum(total[name].values for name in found) * area
+        water = (total[tagged].values * area).sum()
+        gains = (total.gains.values * area).sum()
+        results[step, name] = e
+        best = results[60, "1/2"]
+        print(
+            f"{step:4}  {name:8} {np.mean(acts):7.2%} {e.sum() / water:13.1%} {gains / water:7.2%}"
+            f" {abs(e / e.sum() - best / best.sum()).sum() / 2:10.2%}"
+            f" {abs(e - best).max() / best.max():19.1%} {seconds:6.0f} s",
+            flush=True,
+        )

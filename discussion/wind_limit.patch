@@ -1,0 +1,240 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 30fa1b2..8b5b4c3 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
+ 
+ ### Added
+ 
++### Changed
++- Tracking stops if the timestep is too long for the wind, unless you set `allow_long_timestep: true`
++
+ ### Fixed
++- The wind was slowed down more than needed, which put moisture in the wrong place, for instance 2% of the sources for the Eiffel case with steps of 480 s
+ - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
+ 
+ ## Release v3.3.1 (2026-03-20)
+diff --git a/src/wam2layers/config.py b/src/wam2layers/config.py
+index 5c67480..c6ea276 100644
+--- a/src/wam2layers/config.py
++++ b/src/wam2layers/config.py
+@@ -358,6 +358,20 @@ class Config(BaseModel):
+ 
+     """
+ 
++    allow_long_timestep: bool = False
++    """Continue, with a warning, if the timestep is too long for the wind.
++
++    By default the model stops if more than 1% of the movement of tracked moisture
++    is held back to keep the calculation stable.
++
++    For example:
++
++    .. code-block:: yaml
++
++        allow_long_timestep: true
++
++    """
++
+     output_frequency: Annotated[str, AfterValidator(fix_deprecated_frequency)]
+     """Frequency at which to write output to file.
+     TODO: clarify if this is used during preprocessing, tracking or both
+diff --git a/src/wam2layers/tracking/backtrack.py b/src/wam2layers/tracking/backtrack.py
+index c81d5f7..64e2b98 100644
+--- a/src/wam2layers/tracking/backtrack.py
++++ b/src/wam2layers/tracking/backtrack.py
+@@ -191,7 +191,7 @@ def run_experiment(config_file: Config):
+                 tagging_mask = load_tagging_region(config, t=t1)
+ 
+         # Apply a stability correction if needed
+-        stabilize_fluxes(F, S1, progress_tracker, config, t1)
++        stabilize_fluxes(F, S1, output, progress_tracker, config, t1)
+ 
+         # Determine the vertical moisture flux
+         F["f_vert"] = calculate_fz(F, S0, S1, config.timestep, config.kvf)
+@@ -207,6 +207,7 @@ def run_experiment(config_file: Config):
+         is_final_step = t0 < config.tracking_start_date
+         if is_output_time or is_final_step:
+             progress_tracker.print_progress(t1, output)
++            progress_tracker.check_timestep(config)
+             progress_tracker.store_intermediate_states(output)
+             write_output(output, t1, config)
+             # Flush previous outputs
+diff --git a/src/wam2layers/tracking/core.py b/src/wam2layers/tracking/core.py
+index ab99bda..755260c 100644
+--- a/src/wam2layers/tracking/core.py
++++ b/src/wam2layers/tracking/core.py
+@@ -14,6 +14,11 @@ pad_y_zero = partial(
+ pad_xy_zero = partial(np.pad, pad_width=1, mode="constant", constant_values=0)
+ 
+ 
++# The part of the water in a cell that the wind can move in one step. Less than 1, because
++# the vertical flux takes water as well; if a cell loses more than it has, water is created.
++MAX_COURANT = 0.8
++
++
+ def horizontal_advection(s, u, v, periodic_x=False) -> np.ndarray:
+     """Calculate advection on a staggered grid using a donor cell scheme.
+ 
+@@ -121,7 +126,7 @@ def vertical_dispersion(fv, s_lower, s_upper, kvf):
+     return kvf * np.abs(fv) * (s_upper - s_lower)
+ 
+ 
+-def stabilize_fluxes(F, S, progress_tracker: ProgressTracker, config: Config, t):
++def stabilize_fluxes(F, S, output, progress_tracker: ProgressTracker, config: Config, t):
+     """Stabilize the outfluxes / influxes.
+ 
+     CFL: Water cannot move further than one grid cell per timestep.
+@@ -129,6 +134,7 @@ def stabilize_fluxes(F, S, progress_tracker: ProgressTracker, config: Config, t)
+     Arguments:
+         F: xr.Dataset holding the fluxes
+         S: xr.Dataset holding the states
++        output: xr.Dataset with the tracked moisture
+         progress_tracker: ProgressTracker object for writing log messages
+         config: Config object with the configuration for this experiment
+         t: current time (for writing output)
+@@ -144,14 +150,15 @@ def stabilize_fluxes(F, S, progress_tracker: ProgressTracker, config: Config, t)
+         fy_abs = np.abs(fy)
+         ft_abs = fx_abs + fy_abs
+ 
+-        # TODO: make 1/2 configurable?
+-        fx_limit = 1 / 2 * fx_abs / ft_abs * s.values
++        fx_limit = MAX_COURANT * fx_abs / ft_abs * s.values
+         fx_stable = np.minimum(fx_abs, fx_limit)
+ 
+-        fy_limit = 1 / 2 * fy_abs / ft_abs * s.values
++        fy_limit = MAX_COURANT * fy_abs / ft_abs * s.values
+         fy_stable = np.minimum(fy_abs, fy_limit)
+ 
+         progress_tracker.track_stability_correction(fy_stable, fy_abs, config, t)
++        tracked = output[f"s_track_{level}_restart"].values / S["s_" + level].values
++        progress_tracker.track_held_back(tracked * ft_abs, tracked * (fx_stable + fy_stable))
+ 
+         # Get rid of any nan values
+         fx_stable.fillna(0)
+diff --git a/src/wam2layers/tracking/forwardtrack.py b/src/wam2layers/tracking/forwardtrack.py
+index c3cf2ae..cad62bf 100644
+--- a/src/wam2layers/tracking/forwardtrack.py
++++ b/src/wam2layers/tracking/forwardtrack.py
+@@ -199,7 +199,7 @@ def run_experiment(config_file: Config):
+                 tagging_mask = load_tagging_region(config, t=t0)
+ 
+         # Apply a stability correction if needed
+-        stabilize_fluxes(F, S0, progress_tracker, config, t0)
++        stabilize_fluxes(F, S0, output, progress_tracker, config, t0)
+ 
+         # Determine the vertical moisture flux
+         F["f_vert"] = calculate_fz(F, S0, S1, config.timestep, config.kvf)
+@@ -216,6 +216,7 @@ def run_experiment(config_file: Config):
+         is_final_step = t1 > config.tracking_end_date
+         if is_output_time or is_final_step:
+             progress_tracker.print_progress(t0, output)
++            progress_tracker.check_timestep(config)
+             progress_tracker.store_intermediate_states(output)
+             write_output(output, t0, config)
+             # Flush previous outputs
+diff --git a/src/wam2layers/utils/profiling.py b/src/wam2layers/utils/profiling.py
+index 1c2ef64..b11c41d 100644
+--- a/src/wam2layers/utils/profiling.py
++++ b/src/wam2layers/utils/profiling.py
+@@ -10,6 +10,9 @@ from wam2layers.config import Config
+ 
+ logger = logging.getLogger(__name__)
+ 
++# Stop if more than this part of the movement of tracked moisture is held back
++MAX_HELD_BACK = 0.01
++
+ 
+ class Profiler:
+     def __init__(self):
+@@ -42,6 +45,8 @@ class ProgressTracker:
+         self.profile = Profiler()
+         self.stability_correction_previous_grid = 0.0
+         self.stability_correction_previous_factor = 1.0
++        self.movement = 0.0
++        self.held_back = 0.0
+ 
+     def store_intermediate_states(self, output):
+         """Update moisture totals based on output since previous time step.
+@@ -124,6 +129,24 @@ class ProgressTracker:
+             f"Time since start: {time}s, RAM: {memory:.2f} MB"
+         )
+ 
++    def track_held_back(self, movement: xr.DataArray, allowed: xr.DataArray) -> None:
++        """Add up how much tracked moisture should move, and how much of that can't."""
++        self.movement += float(movement.sum())
++        self.held_back += float(movement.sum() - allowed.sum())
++
++    def check_timestep(self, config: Config) -> None:
++        """Stop if the timestep is so long that tracked moisture stays behind the wind."""
++        if self.held_back <= MAX_HELD_BACK * self.movement:
++            return
++        message = (
++            f"The timestep of {config.timestep} s is too long: {self.held_back / self.movement:.1%} of "
++            "the movement of tracked moisture is held back, so it ends up in the wrong place. "
++            "Use a shorter timestep, or set allow_long_timestep: true to continue anyway."
++        )
++        if not config.allow_long_timestep:
++            raise ValueError(message)
++        logger.warning(message)
++
+     def track_stability_correction(
+         self,
+         fy_corrected: xr.DataArray,
+diff --git a/tests/test_timestep.py b/tests/test_timestep.py
+new file mode 100644
+index 0000000..507cc8a
+--- /dev/null
++++ b/tests/test_timestep.py
+@@ -0,0 +1,51 @@
++"""Tests for the limit on the horizontal fluxes, and the check of the timestep."""
++
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++import xarray as xr
++
++from wam2layers.tracking.core import stabilize_fluxes
++from wam2layers.utils.grid import get_grid_info
++from wam2layers.utils.profiling import ProgressTracker
++
++COORDS = {"latitude": [1.0, 0.0, -1.0], "longitude": [0.0, 1.0, 2.0]}
++
++
++def stabilize(part, tmp_path, **options):
++    """Let the wind move this part of the 10 kg/m2 in each cell in one step."""
++    config = SimpleNamespace(timestep=600, output_folder=tmp_path, **options)
++    ten = xr.DataArray(np.full((3, 3), 10.0), COORDS, ("latitude", "longitude"))
++    S = xr.Dataset({"s_upper": ten, "s_lower": ten})
++    area = get_grid_info(S)[0][:, None]
++    F = xr.Dataset({f"f{x}_{z}": ten * area / 1200 * part for x in "xy" for z in ("upper", "lower")})
++    names = "e_track", "tagged_precip", "losses", "gains"
++    output = xr.Dataset({name: 0 * ten for name in names})
++    output["s_track_upper_restart"] = output["s_track_lower_restart"] = ten / 2
++    tracker = ProgressTracker(output)
++    time = SimpleNamespace(strftime=lambda _: "now")
++    stabilize_fluxes(F, S, output, tracker, config, time)
++    moved = (abs(F.fx_upper) + abs(F.fy_upper)) * 600 / (ten * area)
++    return moved.values, tracker, config
++
++
++@pytest.mark.parametrize("part, expected", [(0.3, 0.3), (0.75, 0.75), (3, 0.8)])
++def test_limit_on_wind(tmp_path, part, expected):
++    """Only wind that would (nearly) empty a cell in one step is reduced."""
++    moved, _, _ = stabilize(part, tmp_path)
++    np.testing.assert_allclose(moved, expected, rtol=1e-6)
++
++
++def test_timestep_fits(tmp_path):
++    _, tracker, config = stabilize(0.75, tmp_path, allow_long_timestep=False)
++    tracker.check_timestep(config)
++
++
++def test_timestep_too_long(tmp_path, caplog):
++    _, tracker, config = stabilize(1.0, tmp_path, allow_long_timestep=False)
++    with pytest.raises(ValueError, match="600 s is too long: 20.0%"):
++        tracker.check_timestep(config)
++    config.allow_long_timestep = True
++    tracker.check_timestep(config)
++    assert "too long" in caplog.text

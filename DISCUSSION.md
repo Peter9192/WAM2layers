@@ -70,7 +70,7 @@ FACTS.md got new bugs during the expedition, so for the first two I can't tell w
 
 1. **Tests for the limits**, as in bmi, on the functions of `main`. Results don't change; 2 and 3 become safer.
 2. **Limit the wind to 1 instead of 1/2, and stop with an error (that you can overrule) if it still acts
-   in many cells.** Two numbers and a check.
+   in many cells.** Two numbers and a check. (Now 0.8: see REPLY.md.)
 3. **Precipitation and evaporation in the vertical flux.** One line, new reference data.
 
 ## Open choices for Peter

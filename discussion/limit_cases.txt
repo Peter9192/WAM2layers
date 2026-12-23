@@ -1,0 +1,10 @@
+water created in the middle, for limit                0.5   0.75    1.0
+uniform wind, uniform water                            0%     0%     0%
+wind blows away from the middle                        0%    50%   100%
+uniform wind, 10 times drier in the middle           175%   313%   450%
+uniform wind, all water goes to the upper layer        0%     0%     6%
+
+Wind that moves 90% of a cell per step: how far does the water move in one step?
+limit  0.5: 0.50 cells
+limit 0.75: 0.75 cells
+limit  1.0: 0.90 cells
