@@ -60,7 +60,7 @@ Largest difference, relative to the maximum of the field, with the scheme of `ma
 | Small, backward (Rhine) | 2e-7 | 7e-7 |
 | Small, forward (West Africa) | 3e-7 | |
 | Small, pressure levels | not tracked | 6e-3; 2e-6 if I imitate the integer bug of `main` |
-| Eiffel (the 3 of 14 output files that I compared) | 6e-7 | 0 (the one day that I compared) |
+| Eiffel (all 14 output files, all 15 days) | 6e-7 | 0 |
 
 The area must be calculated in the same order as in `main`, otherwise rounding gives 1e-5. The stored
 preprocessed Rhine file has slightly different rain than what `main` makes now (sum: 2e-5).
@@ -137,7 +137,7 @@ instead of 8; the files are 2% larger). Many regions gain about a factor 4 per r
   boxes (429 here) does work: any region made of boxes is then a sum.
 - **Letting unexplained losses take tagged water along**, without closing the balance. Correct on paper, but ERA5 noise then
   "explains" 72% of the Eiffel rain.
-- **Steady state with average winds.** Solving takes under a second, but it gives 33% from evaporation for a box in France,
+- **Steady state with average winds.** Solving takes under a second, but it gives 33% from evaporation for a box around eastern France,
   where the real sequence of weather, repeated forever, gives 38%. Averages lose the link between wind and rain.
 - **splineax.** KLU and scipy give the same answer; scipy was as fast. `uv` installs a combination
   that fails on import with JAX 0.12, KLU is CPU only, and its Hippocratic licence is not a standard open source licence.
