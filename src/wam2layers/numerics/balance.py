@@ -50,3 +50,27 @@ def table(case: Case, blocks=((1, 1), (6, 1), (24, 1), (1, 8), (24, 8), (24, 40)
         row = {name: np.sqrt((x**2).mean()) for name, x in averaged.items()}
         rows.append({"hours": hours, "cells": cells} | row | {"mean": averaged["residual"].mean()})
     return rows
+
+
+def vertical_exchange(case: Case, step=1):
+    """Per hour: size of the net vertical flux and of what doesn't close [mm/day], domain mean."""
+    from wam2layers.numerics.scheme import vertical_flux
+
+    rows = {"fv": [], "residual": [], "mean residual": []}
+    area = case.area[:, None]
+    for t in range(0, len(case.s) - 1, step):
+        t0, t1 = t * case.interval, (t + 1) * case.interval
+        th = 0.5 * (t0 + t1)
+        w0, w1 = case.at("s", t0) * area, case.at("s", t1) * area
+        u, v = case.face_fluxes(case.at("fx", th), case.at("fy", th))
+        rain, evap = (x * case.interval * area for x in case.rain_and_evap(th, True))
+        part = (w0 + w1) / (w0 + w1).sum(axis=0)
+        fz, r = vertical_flux(
+            u * case.interval, v * case.interval, w0, w1, evap, part * rain
+        )
+        per_day = 86400 / case.interval / area
+        inner = np.s_[1:-1, 1:-1]
+        rows["fv"].append(abs(fz[0] * per_day)[inner].mean())
+        rows["residual"].append(abs(r.sum(axis=0) * per_day)[inner].mean())
+        rows["mean residual"].append((r.sum(axis=0) * per_day)[inner].mean())
+    return {k: np.array(x) for k, x in rows.items()}

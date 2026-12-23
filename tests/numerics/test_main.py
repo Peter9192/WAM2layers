@@ -93,17 +93,22 @@ def test_vertical_flux_never_moves_more_than_there_is(kvf):
     assert np.allclose(moved * (1 + kvf), 5.5)  # the gross flux empties the smallest layer
 
 
-def test_excess_water_goes_to_the_other_layer():
-    """The lower layer is fully tagged and shrinks: tagged water must not get lost."""
+@pytest.mark.parametrize("backward", [True, False])
+@pytest.mark.parametrize("full", [0, 1])
+def test_excess_water_goes_to_the_other_layer(full, backward):
+    """One layer is fully tagged and shrinks: tagged water must not get lost.
+
+    The water goes away with the residual, so nothing takes the tagged water along.
+    """
     lat, lon = exact.grid(0, 0, 5, 5, 1.0)
-    case = exact.steady_case(lat, lon, 1.0, 0.0, 0.0, hours=1, timestep=3600.0, kvf=0.0)
-    case.s[0] = np.array([10.0, 10.0])[:, None, None]
-    # the column loses water that nothing explains: the residual concentrates tagged water
-    case.s[1] = np.array([9.0, 9.0])[:, None, None]
-    m0 = np.zeros((2, 5, 5))
-    m0[1, 1:-1, 1:-1] = 10.0
-    result = track_with_wam2layers(case, m0)
+    case = exact.steady_case(
+        lat, lon, 10.0, 0.0, 0.0, hours=1, timestep=3600.0, kvf=0.0, backward=backward
+    )
+    case.s[0 if backward else 1, full] = 9.0
     inner = np.s_[..., 1:-1, 1:-1]
-    assert np.allclose(result["m"][1][inner], 9.0)
-    assert np.allclose(result["m"][0][inner], 1.0)
+    m0 = np.zeros((2, 5, 5))
+    m0[full][inner] = 10.0
+    result = track_with_wam2layers(case, m0)
+    assert np.allclose(result["m"][full][inner], 9.0)
+    assert np.allclose(result["m"][1 - full][inner], 1.0)
     assert np.allclose(result["losses"][inner], 0.0)

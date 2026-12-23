@@ -27,6 +27,7 @@ requires-python = ">=3.11, <3.14"
 
 dependencies = [
     "numpy",
+    "numba",
     "pyyaml",
     "scipy",
     "pandas",
@@ -84,6 +85,7 @@ wam2layers = "wam2layers.cli:cli"
 
 [tool.setuptools.package-data]
 "wam2layers.preprocessing" = ["*.csv"]
+"wam2layers.numerics" = ["*.npz"]
 
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}

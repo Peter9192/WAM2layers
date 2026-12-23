@@ -1,10 +1,10 @@
 """Run many variants of one case, one change at a time, and keep the results on disk."""
 
-import os
 import time
 from multiprocessing import get_context
 from pathlib import Path
 
+import numba
 import numpy as np
 
 from wam2layers.numerics.case import Case, coarser_input
@@ -73,7 +73,7 @@ def refinements():
     """Finer grids for the same flow: slow."""
     return {
         f"best: refine {n}{', donor cell' if order == 1 else ''}": BEST | dict(refine=n, order=order)
-        for n in (2, 3)
+        for n in (2, 4)
         for order in (3, 1)
     }
 
@@ -97,6 +97,7 @@ def _path(folder, name):
 
 def _run_and_save(args):
     name, settings, folder = args
+    numba.set_num_threads(1)
     result = run(_CASE, settings)
     np.savez_compressed(_path(folder, name), **result)
     return name, result["seconds"]
@@ -108,7 +109,6 @@ def run_all(case: Case, folder, runs, processes=4):
     _CASE = case  # shared with the processes, without a copy
     Path(folder).mkdir(parents=True, exist_ok=True)
     todo = [(n, s, folder) for n, s in runs.items() if not _path(folder, n).exists()]
-    os.environ.setdefault("NUMBA_NUM_THREADS", "1")
     with get_context("fork").Pool(processes, maxtasksperchild=1) as pool:
         for name, seconds in pool.imap_unordered(_run_and_save, todo, chunksize=1):
             print(f"  {name}: {seconds:.0f} s", flush=True)
