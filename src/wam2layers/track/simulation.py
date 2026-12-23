@@ -148,7 +148,7 @@ class Simulation:
                 )
             with self.profile("calculating"):
                 dt, kvf = self.dt.total_seconds() / n, self.config.kvf
-                tagging = self.tagging_mask(self.time)
+                tagging = self.tagging_mask(self.time + self.dt / n / 2)
                 scheme = self.config.advection_scheme
                 self.state = step(
                     self.state, forcing, tagging, self.grid, dt, kvf, scheme
@@ -175,7 +175,11 @@ class Simulation:
         return max(1, math.ceil(courant[:, away_from_poles].max()))
 
     def tagging_mask(self, time):
-        """Return which part of each grid cell is tagged at this time, from 0 to 1."""
+        """Return which part of each grid cell is tagged at this time, from 0 to 1.
+
+        A step asks for its middle, like the fluxes. With the start of the step, the
+        step that begins where the tagging period ends would be tagged as well.
+        """
         if not self.config.tagging_start_date <= time <= self.config.tagging_end_date:
             return 0
         if "time" in self.tagging_region.dims:

@@ -1,7 +1,10 @@
+from itertools import pairwise
+
 import numpy as np
 import pytest
 
 from wam2layers.model.grid import Grid, face_fluxes
+from wam2layers.model.solvers import SOLVERS
 from wam2layers.model.state import State, StepForcing
 from wam2layers.model.step import courant_number, fit_in_column, step
 
@@ -91,3 +94,58 @@ def test_empty_layer():
         for field in state:
             assert np.isfinite(field).all()
         assert state.gains.max() < 1e-12
+
+
+@pytest.mark.parametrize("scheme", list(SOLVERS))
+@pytest.mark.parametrize("periodic", [False, True])
+@pytest.mark.parametrize("dt", [600, -600])
+def test_extreme_weather(scheme, periodic, dt):
+    """In a storm that is far too strong for the timestep, the safeguards must hold.
+
+    Real data hardly ever reach them, so the comparison with stored output doesn't
+    notice if one is missing. Here, every step reaches all of them: moisture is never
+    negative, never more than the total, and nothing disappears without being counted.
+    """
+    random = np.random.default_rng(seed=3)
+    shape = (12, 15)
+    states = random.uniform(1, 30, size=(6, 2, *shape))
+    grid = Grid.create(1e8, 1e4, 1e4, shape, periodic)
+    state = State.start(np.zeros((2, *shape)))
+    for s0, s1 in pairwise(states):
+        fx, fy = face_fluxes(*random.normal(0, 3000, size=(2, 2, *shape)), grid)
+        precip, evap = random.exponential(5e-3, size=(2, *shape))
+        forcing = StepForcing(s0, s1, fx, fy, precip, evap)
+        assert courant_number(forcing, grid, dt).max() > 1
+        new = step(state, forcing, np.ones(shape), grid, dt, kvf=3, scheme=scheme)
+
+        s_end = s1 if dt > 0 else s0
+        assert (new.s_track >= 0).all()
+        assert (new.s_track <= s_end * (1 + 1e-9)).all()
+        assert new.correction.min() < 1
+        # Moisture is only lost where the whole column is full, or at the edge
+        lost = (new.losses - state.losses > 1e-9) & ~grid.boundary
+        column, full = new.s_track.sum(axis=0), s_end.sum(axis=0)
+        np.testing.assert_allclose(column[lost], full[lost])
+        state = new
+    total_tagged = state.tagged.sum() + state.gains.sum()
+    gone = state.tracked.sum() + state.losses.sum()
+    np.testing.assert_allclose(state.s_track.sum() + gone, total_tagged)
+    assert state.losses[1:-1, 1:-1].sum() > 0
+
+
+@pytest.mark.parametrize("dt", [600, -600])
+def test_vertical_flux_takes_no_more_than_there_is(dt):
+    """However fast the layers change, their exchange creates no moisture.
+
+    Without wind and rain, only the cap on the vertical flux protects a layer that
+    gives water to the other. (Wind, rain and exchange together can still take too
+    much in a storm like the one above; that is counted as gains.)
+    """
+    shape = (12, 15)
+    s0, s1 = np.random.default_rng(seed=4).uniform(1, 30, size=(2, 2, *shape))
+    grid, none = Grid.create(1e8, 1e4, 1e4, shape), np.zeros((2, *shape))
+    forcing = StepForcing(s0, s1, none, none, none[0], none[0])
+    start = State.start(s0 if dt > 0 else s1)
+    end = step(start, forcing, np.zeros(shape), grid, dt, kvf=3)
+    assert abs(end.s_track - start.s_track).max() > 1
+    assert end.gains.max() < 1e-9

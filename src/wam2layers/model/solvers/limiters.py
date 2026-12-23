@@ -41,7 +41,9 @@ def limited_correction(s, flux, mass, dt, axis, limiter):
     upwind = np.where(forward, s, next_)
     downwind = np.where(forward, next_, s)
     further_upwind = np.where(forward, previous, after_next)
-    courant = abs(flux) * dt / np.where(forward, mass, np.roll(mass, -1, axis))
+    # Moving east-west first can leave a cell exactly empty; nothing leaves it then
+    upwind_mass = np.where(forward, mass, np.roll(mass, -1, axis))
+    courant = abs(flux) * dt / np.where(upwind_mass > 0, upwind_mass, np.inf)
     difference = downwind - upwind
     r = (upwind - further_upwind) / np.where(difference == 0, 1, difference)
     return 0.5 * np.maximum(1 - courant, 0) * LIMITERS[limiter](r) * difference

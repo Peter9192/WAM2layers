@@ -44,7 +44,7 @@ def track(output_folder: Path, **options) -> xr.DataArray:
 def test_moving_tagging_region(tmp_path):
     """A region that disappears is the same as a shorter tagging period."""
     region = xr.open_dataarray(REGION_FILE).drop_vars("time")
-    times = xr.date_range("2022-08-31T00:00", "2022-08-31T23:00", freq="10min")
+    times = xr.date_range("2022-08-31T00:05", "2022-08-31T22:55", freq="10min")
     moving_region = region.expand_dims(time=times)
     moving_region = moving_region.where(moving_region.time >= times[18 * 6], 0)
     moving_region.to_netcdf(tmp_path / "region.nc")

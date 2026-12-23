@@ -24,6 +24,8 @@ All notable changes to this project will be documented in this file.
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
 - For CMIP data, tracked moisture moved north instead of south and vice versa. Please preprocess your data again
 - With more than two layers, a layer between two others could lose more moisture to the layers above and below than it held, which created moisture from nothing over mountains. The vertical flux limit now shares such a layer between its two sides
+- Tagging went on for one timestep after the end (forward) or before the start (backward) of the tagging period. This changes the results, by 5% for the West Africa example in the tests
+- The schemes with a flux limiter gave NaN where the wind emptied a grid cell exactly
 - Negative humidity in the input could create tracked moisture from nothing when the layers are thin. Preprocessing now moves it to the level below, keeping the column total, and the tracking handles layers without moisture
 - For CMIP data, dew was subtracted from precipitation instead of added
 - The area of grid cells was wrong if they have a different size in latitude and longitude. This changes the results for such grids
