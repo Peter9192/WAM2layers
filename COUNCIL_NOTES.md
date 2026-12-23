@@ -7,7 +7,7 @@ The package of `LAYOUT.md`, working. 23 December 2026.
 ```sh
 uv venv --python 3.12 && uv pip install -e '.[dev]'
 .venv/bin/python scripts/council/purist.py    # one question, both directions, known answers
-.venv/bin/pytest -n 4                         # 157 tests in 6 s
+.venv/bin/pytest -n 4                         # 159 tests in 6 s
 ```
 
 ## What works
@@ -15,7 +15,7 @@ uv venv --python 3.12 && uv pip install -e '.[dev]'
 - Raw ERA5 on model levels or pressure levels, CMIP6 by its names, layers of version 3, made-up weather.
 - Any number of layers, any number of tags, both directions, runs in parts (`air`), totals per period (`every`), another engine.
 - Of the nine scripts, **purist**, **maintainer** and **toolmaker** run. The other six stop at the import of their wing.
-- `exam()` has 17 known answers in about 1 s. `exam(mistakes=True)` repeats them for 83 broken lines: 72 s on one core.
+- `exam()` has 17 known answers in about 1 s. `exam(mistakes=True)` repeats them for 85 broken lines: 72 s on one core.
   The tests run the same mistakes in parallel.
 
 ## Results
@@ -52,9 +52,9 @@ at the times of the data instead of in each step, and left out its other rules (
 |---|---|---|
 | Eiffel, tracking | 24 to 37 s, 1.3 GB (all layers in memory) | 37 s, 0.35 GB (one day in memory) |
 | Eiffel, 16 days raw to layers | 58 s, 3.0 GB for this and reading them back | not measured |
-| lines of code | 1780, of which 531 for the exam | 5138 (from the layout) |
+| lines of code | 1782, of which 534 for the exam | 5138 (from the layout) |
 | other packages needed | 9 | 20 direct ones |
-| tests | 157 in 6 s with `-n 4` | |
+| tests | 159 in 6 s with `-n 4` | |
 
 
 
@@ -75,7 +75,7 @@ at the times of the data instead of in each step, and left out its other rules (
 
 ## Where the layout was wrong
 
-1. **The exam is 531 lines, not 330.** So the package has 1780 lines, not 1600. The rest has 1249, and may have 1270 as in the layout.
+1. **The exam is 534 lines, not 330.** So the package has 1782 lines, not 1600. The rest has 1248, and may have 1270 as in the layout.
    Most of the growth is the gaps above. I raised the number in `scripts/council/maintainer.py` to 1800, openly.
    Lines may be 100 characters wide in `src` (`src/ruff.toml`); with 88 it would be more lines.
 2. `flow.py` needs 316 lines instead of 260 (warnings, attributes, errors), `atmosphere.py` 284 instead of 270, `regions.py` 115 instead of 110.
