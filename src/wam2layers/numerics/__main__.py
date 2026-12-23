@@ -50,6 +50,52 @@ def known_answers(folder):
     figures.convergence(tables, folder / "convergence.png")
 
 
+# Source of error: (label, kind, with the error, without it)
+NUMERICS, OPEN, INPUT = "numerics of main", "not known from the input", "resolution of the input"
+SOURCES = [
+    ("donor cell: numerical diffusion", NUMERICS, "best: donor cell", "best"),
+    ("wind limit", NUMERICS, "main: short step, limits as before", "main: short step, no wind limit"),
+    ("E and P missing in vertical flux", NUMERICS, "main", "main: balance corrected"),
+    ("rain and evaporation half an hour late", NUMERICS, "main", "main: rain at its own time"),
+    ("time step of 480 s", NUMERICS, "main", "main: short step, limits as before"),
+    ("length of a degree", NUMERICS, "main", "main: exact geometry"),
+    ("clipping", NUMERICS, "main", "main: no clipping"),
+    ("limit on vertical flux", NUMERICS, "main", "main: no limit on Fv"),
+    ("vertical mixing: kvf 0 instead of 3", OPEN, "best: kvf 0", "best"),
+    ("vertical mixing: kvf 1", OPEN, "best: kvf 1", "best"),
+    ("vertical mixing: kvf 10", OPEN, "best: kvf 10", "best"),
+    ("residual: no tagged water", OPEN, "best: residual untagged", "best"),
+    ("rain only from the upper layer", OPEN, "best: rain from upper", "best"),
+    ("rain only from the lower layer", OPEN, "best: rain from lower", "best"),
+    ("input every 3 hours", INPUT, "best: input 3h", "best"),
+    ("input every 6 hours", INPUT, "best: input 6h", "best"),
+    ("input on 0.5 degree", INPUT, "best: input 0.5 deg", "best"),
+    ("input on 1 degree", INPUT, "best: input 1 deg", "best"),
+]
+
+
+def sources_of_error(case, results):
+    """For each source of error: what it changes, with everything else the same."""
+    rows = []
+    print("\nOne change at a time" + f"{'misplaced %':>40}{'on land':>9}{'found':>9}{'km':>7}")
+    for label, kind, name, other in SOURCES:
+        a, b = results[name], results[other]
+        here = case
+        cells = case.tag.shape[0] // a["track"].shape[0]
+        track_b = b["track"]
+        if cells > 1:
+            here = budget.coarser_input(case, cells=cells)
+            track_b = budget.coarser_input(case.but(precip=track_b[None]), cells=cells).precip[0]
+        x, y = summary(here, a), summary(case, b)
+        moved = misplaced(here, a["track"], track_b)
+        rows.append((label, kind, moved, x["land"] - y["land"]))
+        print(
+            f"{label:42}{moved:18.2f}{x['land'] - y['land']:+9.2f}{x['found'] - y['found']:+9.2f}"
+            f"{x['distance'] - y['distance']:+7.0f}"
+        )
+    return rows
+
+
 def print_table(case, results, reference):
     """One row per experiment, all with the same measures."""
     print(
@@ -113,6 +159,7 @@ def eiffel(args):
     print_balance(case)
     print()
     print_table(case, results, "best")
+    figures.bars(sources_of_error(case, results), folder / "budget.png")
     figures.maps(
         case,
         {

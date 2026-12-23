@@ -280,7 +280,7 @@ def track(
     kvf=None,
     m0=None,
     substeps=None,
-    max_substeps=20,
+    max_substeps=12,
     mixing=None,
 ):
     """Track tagged water. Returns accumulated fields [kg m-2], and the last state m.
@@ -317,7 +317,10 @@ def track(
         u, v = case.face_fluxes(case.at("fx", th), case.at("fy", th))
         u, v = u * dt, v * dt
         flux = abs(u).sum() + abs(v).sum()
+        sign = -1 if case.backward else 1  # water leaves in the direction of tracking
+        u, v = sign * u, sign * v
         limited += limit_outflow(u, v, w0, w1, 0.95 * max_substeps)
+        u, v = sign * u, sign * v
         moved += flux
         rain, evap = (x * dt * area for x in case.rain_and_evap(th, rain_by_interval))
         if rain_layers == "mixed":

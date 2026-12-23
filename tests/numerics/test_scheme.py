@@ -104,6 +104,17 @@ def test_limiter():
         assert min(west, here, east) - 1e-12 < left < max(west, here, east) + 1e-12
 
 
+@pytest.mark.parametrize("backward", [True, False])
+def test_one_dry_cell_does_not_decide_the_time_step(backward):
+    case = rhine().but(backward=backward, end=3600.0, timestep=1200.0, tag_start=0.0)
+    case = case.but(s=case.s.copy())
+    case.s[:, 0, 20, 20] = 1e-4
+    result = track(case, max_substeps=5)
+    assert 5 <= result["substeps"] / 3 <= 6
+    assert 0 < result["limited"] < 1e-3
+    assert result["m"].min() >= -1e-15 and result["track"].sum() > 0
+
+
 def test_bounds_in_wild_wind():
     """Random wind from cell to cell and strong rain: the fraction stays between 0 and 1."""
     rng = np.random.default_rng(1)
