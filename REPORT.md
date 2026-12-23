@@ -115,6 +115,7 @@ of 40 years takes most of a day or more and about 80 GB.
 
 - Reading the 4TU server through xarray. It regularly sends an empty answer, after which the netCDF library kept failing.
   I now read the answers directly, ask again, and otherwise take the whole file (120 MB per day). It happened for up to half of the days.
+  *Correction after the discussion: plain xarray, in a new process for each day, failed for only 3 of 28 days, so my own reader is hardly needed (`discussion/opendap.py`).*
 - A linear colour scale. It hid the Atlantic, which gives 13% of the rain, in white. Hence steps of 1, 2, 5.
 - My own test environment. It still had scipy from `main`; only a really new one showed that it was missing.
 - Checking units by the size of the numbers only: metres per hour is just a factor 3.6 away. So your own data must say its units.
