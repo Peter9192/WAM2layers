@@ -48,11 +48,6 @@ MISTAKES = {
         "phi = min(phi, 2.0 / (1.0 - c), 2.0 * ratio / c if c > 0 else phi)",
         "pass",
     ),
-    "scheme: ignore that water leaves on both sides": (
-        [NUMERICS + "scheme.py"],
-        "this = order if back >= 0 else 1",
-        "this = order",
-    ),
     "scheme: always the same order of x and y": (
         [NUMERICS + "scheme.py"],
         "reverse_order = not reverse_order",

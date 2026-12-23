@@ -36,6 +36,8 @@ def experiments(dt):
         "main: no clipping": main(clip=False),
         "main: short step, limits as before": main(timestep=SHORT, wind_limit=dt),
         "main: short step, no wind limit": main(timestep=SHORT, wind_limit=False),
+        "main: step 240 s": main(timestep=240.0),
+        "main: step 1200 s": main(timestep=1200.0),
         # All changes, one after the other
         "path 1: balance": main(bug_area=False),
         "path 2: + rain and geometry": main(**correct),

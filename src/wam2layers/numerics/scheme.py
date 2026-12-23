@@ -115,10 +115,8 @@ def _sweep_x(m, w, u, periodic, order):
             if periodic:
                 up, before, down = up % nx, before % nx, down % nx
             before = min(max(before, 0), nx - 1)
-            back = u[k, j, up] if water > 0 else -u[k, j, up + 1]  # through the opposite face
-            this = order if back >= 0 else 1  # water leaves on both sides
             flux[f] = water * _face_value(
-                rho[before], rho[up], rho[down], abs(water) / w[k, j, up], this
+                rho[before], rho[up], rho[down], abs(water) / w[k, j, up], order
             )
         for i in range(nx):
             m[k, j, i] += flux[i] - flux[i + 1]
@@ -139,14 +137,12 @@ def _sweep_y(m, w, v, order):
             step = 1 if water > 0 else -1
             up = f - 1 if water > 0 else f
             before, down = min(max(up - step, 0), ny - 1), up + step
-            back = v[k, up, i] if water > 0 else -v[k, up + 1, i]
-            this = order if back >= 0 else 1
             flux[k, f, i] = water * _face_value(
                 m[k, before, i] / w[k, before, i],
                 m[k, up, i] / w[k, up, i],
                 m[k, down, i] / w[k, down, i],
                 abs(water) / w[k, up, i],
-                this,
+                order,
             )
     for kj in prange(nz * ny):
         k, j = kj // ny, kj % ny

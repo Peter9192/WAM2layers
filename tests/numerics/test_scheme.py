@@ -5,7 +5,7 @@ import pytest
 
 from helpers import rhine
 from wam2layers.numerics import exact
-from wam2layers.numerics.scheme import track, vertical_flux
+from wam2layers.numerics.scheme import _face_value, track, vertical_flux
 
 
 def orders(make, spacings, **settings):
@@ -79,6 +79,29 @@ def test_nothing_gets_lost_or_negative(backward, residual, kvf):
     if residual != ("surroundings" if backward else "untagged"):
         end = case.at("s", case.start if backward else case.end)
         assert (result["m"] / end).max() < 1 + 1e-12
+
+
+def test_bounds_with_fast_exchange():
+    """More water moves between the layers in one step than there is: still between 0 and 1."""
+    case, m0, right = exact.sheared_column(
+        d=2.0, speeds=(0.0, 0.0), rain=100.0, hours=36, timestep=12 * 3600.0, kvf=20.0
+    )
+    fraction = track(case, m0=m0, substeps=1)["m"] / case.s[0]
+    assert fraction.min() >= 0 and fraction.max() <= 1
+    # and the layers are mixed, like in the exact solution
+    assert np.allclose(fraction[0, 1:-1], fraction[1, 1:-1], rtol=0.2)
+
+
+def test_limiter():
+    """Water that leaves through both sides at once: what is left has no new extremes."""
+    rng = np.random.default_rng(4)
+    for _ in range(2000):
+        west, here, east = rng.random(3) ** 3
+        to_east, to_west = rng.dirichlet([1, 1, 1])[:2] * 0.95
+        left = here - to_east * _face_value(west, here, east, to_east, 3)
+        left -= to_west * _face_value(east, here, west, to_west, 3)
+        left /= 1 - to_east - to_west
+        assert min(west, here, east) - 1e-12 < left < max(west, here, east) + 1e-12
 
 
 def test_bounds_in_wild_wind():

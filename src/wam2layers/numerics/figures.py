@@ -22,6 +22,8 @@ def convergence(tables, path):
         for ax, (title, (spacings, errors)) in zip(axes, tables.items()):
             for (name, values), color, marker in zip(errors.items(), COLORS, "osD^"):
                 ax.loglog(spacings, 100 * np.array(values), color=color, marker=marker, lw=2, label=name)
+            if errors["main"][0] < 2 * errors["main, balance corrected"][0]:
+                ax.text(0.03, 0.97, "the first three coincide", transform=ax.transAxes, va="top", color=SOFT)
             for order in (1, 3):
                 x = np.array([spacings[-1], spacings[-1] * 2])
                 y = {1: 4.0, 3: 0.02}[order] * (x / x[0]) ** order
@@ -41,9 +43,11 @@ def convergence(tables, path):
 def maps(case, fields, path, difference, land=None):
     """fields: {title: evaporation that ends as tagged rain [mm]}; difference: (title, a, b)."""
     with plt.rc_context(STYLE):
-        rows = int(np.ceil((len(fields) + 1) / 2))
+        columns = 2 if len(case.lon) > 1.5 * len(case.lat) else 4
+        rows = int(np.ceil((len(fields) + 1) / columns))
+        height = 2.35 * rows if columns == 2 else 3.4
         fig, axes = plt.subplots(
-            rows, 2, figsize=(9.5, 2.35 * rows), layout="constrained", sharex=True, sharey=True
+            rows, columns, figsize=(9.5, height), layout="constrained", sharex=True, sharey=True, squeeze=False
         )
         top = np.percentile(next(iter(fields.values())), 99.7)
         title, a, b = difference
@@ -57,7 +61,10 @@ def maps(case, fields, path, difference, land=None):
             ax.contour(case.lon, case.lat, case.tag, [0.5], colors=INK, linewidths=1.2)
             ax.set(title=title)
             ax.set_aspect(1 / np.cos(np.radians(case.lat.mean())))
-            fig.colorbar(im, ax=ax, label="mm", extend="both" if low < 0 else "max", shrink=0.9)
+            fig.colorbar(
+                im, ax=ax, label="mm", extend="both" if low < 0 else "max", shrink=0.9,
+                location="right" if columns == 2 else "bottom",
+            )  # fmt: skip
         for ax in axes.ravel()[len(panels):]:
             ax.axis("off")
         for ax in axes[-1]:
