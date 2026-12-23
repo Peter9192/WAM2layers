@@ -89,7 +89,7 @@ of 40 years takes most of a day or more and about 80 GB.
 
 ## Size and dependencies
 
-- Lines of Python in `src`: 5115 in `main`, 2159 here. That isn't a fair comparison: this does less. Tests: 865 and 691.
+- Lines of Python in `src`: 5115 in `main`, 2159 here. That isn't a fair comparison: this does less. Tests: 865 and 748.
 - Dependencies: 19 to 8. Removed: cartopy, scipy, pydantic, pyyaml, click, regionmask, seaborn, cmocean, distributed,
   psutil, threddsclient, cftime (still there through netCDF4). None added.
 - Data in the package: 2.3 MB example and 0.3 MB coastlines (Natural Earth, public domain), so maps work offline.
@@ -98,7 +98,7 @@ of 40 years takes most of a day or more and about 80 GB.
 
 - From nothing to a map in a few seconds. In `main` the example needs 2 GB and three commands with a YAML file of 20 entries.
 - **A flood of your own without an account**: 1941 to 2024, half a degree, about 4 s per day.
-- Errors say what to do. I provoked 37 mistakes. A regression between the water balance terms even finds data that is upside down
+- Errors say what to do. I provoked more than 30 mistakes. A regression between the water balance terms even finds data that is upside down
   or in metres per hour, which no other check sees. It was right for all five datasets that we have.
 - `settings("figure1.png")` gives what you need to repeat the run, and a fingerprint of the input data.
 - The sentence and the map mention what isn't known (54% came from outside the domain).
