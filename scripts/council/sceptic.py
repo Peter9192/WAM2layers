@@ -1,13 +1,18 @@
 """Where did the Rhine's rain come from, and why should anybody believe it?"""
 import wam2layers as wam
-from wam2layers.wings import doubt, parcels  # wings: ranges, and a second model
+from wam2layers.wings import doubt
+
+try:
+    from wam2layers.wings import parcels  # a second model, built by the scientist
+except ImportError:
+    parcels = None
 
 DATA = "tests/test_data"
 
 # 1. What we assume. An entry without a range and a reason isn't accepted, and an argument of `to_layers` or `Flow`
 #    that changes the answer and is missing here is an error.
 assumptions = doubt.Assumptions(
-    mixing=doubt.Assume(3, between=(0, 10), because="no known reason"),
+    mixing=doubt.Assume(3, between=(0, 10), because="3: trial and error (van der Ent et al. 2014)"),
     layers=doubt.Assume(2, between=(2, 8), because="habit; more is closer to ERA5"),
     longest_step=doubt.Assume(600, between=(300, 900), because="numerics"),
     unexplained=doubt.Assume("net", between=("net", "spread"), because="an accounting rule, not physics"),
@@ -48,10 +53,14 @@ else:
     raise AssertionError("a number without its range")
 
 # 5. A second opinion from a model that shares no code with the first.
-second = parcels.track(air, rain=rain, number=200_000, seed=1)
-kg = wam.budget(second)
-assert answer.found.low <= float(kg.found / kg.tagged) <= answer.found.high
-print(f"The models disagree about {wam.misplaced(answer.central, second):.0%} of the source.")
+second = None
+if parcels is None:
+    print("\nNOT CHECKED: a second opinion. The wing `parcels` isn't there yet.")
+else:
+    second = parcels.track(air, rain=rain, number=200_000, seed=1)
+    kg = wam.budget(second)
+    assert answer.found.low <= float(kg.found / kg.tagged) <= answer.found.high
+    print(f"The models disagree about {wam.misplaced(answer.central, second):.0%} of the source.")
 
 # 6. Colour where the runs agree, hatching where they don't, the budget and the causes, and what this can't show.
 answer.figure(second_opinion=second).savefig("rhine_with_doubt.png")
