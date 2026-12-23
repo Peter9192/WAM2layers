@@ -110,27 +110,27 @@ def all_events(runs):
 def sentence(result):
     """The result in words. Check it, and make it your own."""
     result = all_events(result)
-    percent = budget(result)["%"]
-    mm = budget(result)["mm"]
+    table = budget(result)
+    percent, mm = table["%"], table["mm"]["total"]
     kept = settings(result)
     backward = kept["track"]["direction"] == "backward"
     when = _period(*kept["extra"].get("event_exact", kept["track"]["event"]))
-    unknown = percent["still in the air"]
+    outside, unknown = percent["outside the domain"], percent["still in the air"]
     if backward:
         text = (
-            f"Of the {mm['total']:.1f} mm of rain that fell on the region {when}, "
+            f"Of the {mm:.1f} mm of rain that fell on the region {when}, "
             f"{percent['the region itself']:.0f}% evaporated in the region itself, "
             f"{percent['other land']:.0f}% from other land and {percent['other sea']:.0f}% from "
-            f"sea. Another {percent['outside the domain']:.0f}% entered from outside the domain, and "
+            f"sea. Another {outside:.0f}% entered from outside the domain, and "
             f"for {unknown:.0f}% the source wasn't found, because it was in the air already when "
             "the tracking period started."
         )
     else:
         text = (
-            f"Of the {mm['total']:.1f} mm that evaporated in the region {when}, "
+            f"Of the {mm:.1f} mm that evaporated in the region {when}, "
             f"{percent['the region itself']:.0f}% rained out in the region itself, "
             f"{percent['other land']:.0f}% over other land and {percent['other sea']:.0f}% over "
-            f"sea. Another {percent['outside the domain']:.0f}% left the domain, and {unknown:.0f}% was "
+            f"sea. Another {outside:.0f}% left the domain, and {unknown:.0f}% was "
             "still in the air when the tracking period ended."
         )
     error = abs(percent["cut off"] + percent["added (-)"])
@@ -156,7 +156,8 @@ def _period(start, end):
 
 def _date(text):
     """2021-07-13 00:00:00 -> 13 July 2021."""
-    months = ("January February March April May June July August September October "
-              "November December").split()
+    months = (
+        "January February March April May June July August September October November December"
+    ).split()
     year, month, day = text[:10].split("-")
     return f"{int(day)} {months[int(month) - 1]} {int(year)}"

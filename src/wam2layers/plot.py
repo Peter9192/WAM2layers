@@ -41,14 +41,19 @@ def plot_map(result, ax=None, highest=None, colours="Blues"):
 
     table = budget(result)
     found = table["%"][["the region itself", "other land", "other sea"]].sum()
-    when = _period(*settings(result)["extra"].get(
-        "event_exact", settings(result)["track"]["event"])).replace(" (whole days in UTC)", "")
+    when = _period(
+        *settings(result)["extra"].get("event_exact", settings(result)["track"]["event"])
+    ).replace(" (whole days in UTC)", "")
     when = when.removeprefix("from ").removeprefix("on ")
     total = table["mm"]["total"]
     many = f", {runs} runs" if runs else ""
     ax.set_title(
-        ("Sources of the rain of " if backward else "Destination of the evaporation of ") + when + many,
-        loc="left", fontsize=11, pad=22,
+        ("Sources of the rain of " if backward else "Destination of the evaporation of ")
+        + when
+        + many,
+        loc="left",
+        fontsize=11,
+        pad=22,
     )
     ax.text(
         0, 1.02, f"Shown: {found:.0f}% of {total:.3g} mm. "
@@ -147,9 +152,10 @@ def _size(result):
 
 
 def _draw(ax, field, levels, colours, extend):
-    colours = plt.get_cmap(colours).copy()
-    if colours.name == "Blues":
-        colours.set_under("white")
+    if colours == "Blues":
+        colours = plt.get_cmap("Blues").with_extremes(under="white")
+    else:
+        colours = plt.get_cmap(colours)
     norm = BoundaryNorm(levels, colours.N, extend=extend)
     return ax.pcolormesh(
         field.longitude, field.latitude, field, cmap=colours, norm=norm, rasterized=True,

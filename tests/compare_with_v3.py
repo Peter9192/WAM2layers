@@ -68,8 +68,12 @@ def rhine(like_v3=True, same_area=False):
     # Version 3 also tags in the step before the start of the event, hence 11:50
     with area_of_v3(same_area):
         result = wam.track(
-            data, HERE / "region_rhine.nc", ("2022-08-31T11:50", "2022-08-31T23:00"),
-            timestep=600, output="6h", like_v3=like_v3,
+            data,
+            HERE / "region_rhine.nc",
+            ("2022-08-31T11:50", "2022-08-31T23:00"),
+            timestep=600,
+            output="6h",
+            like_v3=like_v3,
         )
     reference = xr.open_dataset(OUT / "backtrack_2022-08-31T18-00.nc")
     return differences(result.sel(time="2022-08-31T18:00"), reference)
@@ -80,8 +84,13 @@ def volta(like_v3=True, same_area=False):
     # Version 3 also tags in the step after the end of the event, hence 12:10
     with area_of_v3(same_area):
         result = wam.track(
-            data, HERE / "region_lake_volta.nc", ("1979-07-01T00:00", "1979-07-01T12:10"),
-            direction="forward", timestep=600, output="6h", like_v3=like_v3,
+            data,
+            HERE / "region_lake_volta.nc",
+            ("1979-07-01T00:00", "1979-07-01T12:10"),
+            direction="forward",
+            timestep=600,
+            output="6h",
+            like_v3=like_v3,
         )
     reference = xr.open_dataset(OUT / "forwardtrack_1979-07-01T23-00.nc")
     return differences(result.sel(time="1979-07-01T18:00"), reference)
@@ -94,14 +103,19 @@ def eiffel(folder, like_v3=True, same_area=False):
     start = time.time()
     with area_of_v3(same_area):
         result = wam.track(
-            data, folder / "region-eiffel.nc", ("2021-07-12T23:52", "2021-07-15T00:00"),
-            timestep=480, like_v3=like_v3,
+            data,
+            folder / "region-eiffel.nc",
+            ("2021-07-12T23:52", "2021-07-15T00:00"),
+            timestep=480,
+            like_v3=like_v3,
         )
     print(f"tracking Eiffel took {time.time() - start:.1f} s")
     worst = {}
     for file in sorted((folder / "output").glob("backtrack_*.nc")):
         day = file.stem[10:20]
-        for name, value in differences(result.sel(time=day).squeeze(), xr.open_dataset(file)).items():
+        for name, value in differences(
+            result.sel(time=day).squeeze(), xr.open_dataset(file)
+        ).items():
             worst[name] = max(worst.get(name, 0), value)
     return worst
 

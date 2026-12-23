@@ -1,7 +1,10 @@
 """Get input data: an example, a download, ERA5 files, or your own xarray data."""
 
+import tempfile
 import time as clock
 from pathlib import Path
+from urllib.parse import quote
+from urllib.request import urlopen, urlretrieve
 
 import numpy as np
 import pandas as pd
@@ -14,9 +17,8 @@ G = 9.80665  # m s-2
 UNITS = {name: units for name, (_, units) in checks.NEEDED.items()}
 LONG_NAMES = {name: what for name, (what, _) in checks.NEEDED.items()}
 ERA5 = "ERA5"
-SERVER = (
-    "https://opendap.4tu.nl/thredds/dodsC/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
-)
+SERVER = "https://opendap.4tu.nl/thredds"
+DATASET = "data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
 
 # ------------------------------------------------------------------- examples and downloads
 
@@ -29,7 +31,7 @@ def example(name="eiffel"):
     """
     if name != "eiffel":
         raise ValueError(f"There is no example '{name}'. Choose 'eiffel'.")
-    return xr.load_dataset(FILES / "example_eiffel.nc")
+    return xr.load_dataset(FILES / "example_eiffel.nc").drop_encoding()
 
 
 def open_data(files):
@@ -43,9 +45,18 @@ def open_data(files):
     found = sorted(pattern.parent.glob(pattern.name))
     if not found:
         raise FileNotFoundError(_nothing_at(pattern))
+    return _open(found)
+
+
+def _open(files):
     data = xr.open_mfdataset(
-        found, combine="nested", concat_dim="time", data_vars="minimal", coords="minimal",
-        compat="override", combine_attrs="override",
+        files,
+        combine="nested",
+        concat_dim="time",
+        data_vars="minimal",
+        coords="minimal",
+        compat="override",
+        combine_attrs="override",
     )
     bounds = [v for v in data.variables if str(v).endswith("_bnds")]
     return data.drop_vars([*bounds, "number", "expver"], errors="ignore")
@@ -64,7 +75,7 @@ def download_era5(folder, domain, start, end):
     """Download ERA5 that is prepared for this model already. You need no account.
 
     It covers 1941 to 2024, from 75 degrees south to 75 north, every hour, on a grid of
-    0.5 degrees. A day for the North Atlantic and Europe takes about 5 seconds and 4 MB. Days that
+    0.5 degrees. A day for the North Atlantic and Europe takes 5 to 15 seconds and 5 MB. Days that
     are in the folder already are not downloaded again.
 
     Cite: Bakels et al. (2025), https://doi.org/10.4121/00f7fa45-899e-4573-ae23-234f6c5193d0.v1
@@ -87,27 +98,20 @@ def download_era5(folder, domain, start, end):
         raise ValueError(f"The data has 1941 to 2024; you asked for {start} to {end}.")
     folder = Path(folder).expanduser()
     folder.mkdir(parents=True, exist_ok=True)
-    # The day after is needed as well, for the last hour
-    days = days.append(pd.DatetimeIndex([days[-1] + pd.Timedelta("1D")]))
     files = []
-    for day in days:
-        path = folder / f"{day:%Y-%m-%d}.nc"
+    # The last day ends at midnight, which is the first hour of the next day
+    for day, hours in [*((day, 24) for day in days), (days[-1] + pd.Timedelta("1D"), 1)]:
+        path = folder / f"{day:%Y-%m-%d}{'T00' if hours == 1 else ''}.nc"
         files.append(path)
         if path.exists():
             with xr.open_dataset(path) as there:
                 _same_domain(path, there, domain)
             continue
-        print(f"downloading {day:%Y-%m-%d}")
-        ds = _retry(lambda: _download_day(day, domain))
-        if day == days[-1]:
-            ds = ds.isel(time=[0])
-            path = folder / f"{day:%Y-%m-%d}T00.nc"
-            files[-1] = path
+        print(f"downloading {day:%Y-%m-%d}" + (", midnight" if hours == 1 else ""))
+        ds = _download_day(day, domain, hours)
         ds.attrs["domain"] = [float(x) for x in domain]
         _write(ds, path)
-    data = open_data(folder)
-    last = days[-1]
-    return data.sel(time=slice(days[0], last)).load()
+    return _open(files)
 
 
 def _same_domain(path, there, domain):
@@ -118,30 +122,74 @@ def _same_domain(path, there, domain):
         )
 
 
-def _download_day(day, domain):
+def _download_day(day, domain, hours=24):
     west, south, east, north = domain
-    with xr.open_dataset(f"{SERVER}/{day:%Y-%m-%d}_fluxes_storages.nc") as remote:
-        part = remote[list(checks.NEEDED)].sel(
-            latitude=slice(north, south), longitude=slice(west, east)
-        )
-        ds = part.drop_vars(["number", "expver"], errors="ignore").load()
-    ds.attrs = {
-        "source": "ERA5, prepared for WAM2layers by Bakels et al. (2025)",
-        "references": "doi:10.4121/00f7fa45-899e-4573-ae23-234f6c5193d0.v1 "
-        "doi:10.1002/qj.3803",
-    }
-    return checks.check_data(ds)  # the server sometimes sends nonsense
+    # The grid of the server: 75 to -75 and -180 to 179.5, every 0.5 degrees
+    lat, lon = 75 - 0.5 * np.arange(301), -180 + 0.5 * np.arange(720)
+    j = np.flatnonzero((lat >= south) & (lat <= north))
+    i = np.flatnonzero((lon >= west) & (lon <= east))
+    if len(j) < 3 or len(i) < 3:
+        raise ValueError(f"The domain {list(domain)} is too small, or outside 75 S to 75 N.")
+    dims = ("time", "latitude", "longitude")
+    ds = xr.Dataset(
+        coords={
+            "time": pd.date_range(day, periods=hours, freq="1h"),
+            "latitude": lat[j],
+            "longitude": lon[i],
+        },
+        attrs={
+            "source": "ERA5, prepared for WAM2layers by Bakels et al. (2025)",
+            "references": "doi:10.4121/00f7fa45-899e-4573-ae23-234f6c5193d0.v1 doi:10.1002/qj.3803",
+        },
+    )
+    file = f"{day:%Y-%m-%d}_fluxes_storages.nc"
+    try:  # only the domain
+        part = f"[0:{hours - 1}][{j[0]}:{j[-1]}][{i[0]}:{i[-1]}]"
+        shape = tuple(ds.sizes[dim] for dim in dims)
+        for name in checks.NEEDED:
+            url = f"{SERVER}/dodsC/{DATASET}/{file}.dods?{quote(f'{name}.{name}{part}')}"
+            ds[name] = dims, _retry(lambda url=url: _read_opendap(url, shape), times=3)
+    except ConnectionError:
+        print("  that part of the server is out of order; getting the whole world (120 MB)")
+        with tempfile.TemporaryDirectory() as folder:
+            world = f"{folder}/{file}"
+            _retry(lambda: urlretrieve(f"{SERVER}/fileServer/{DATASET}/{file}", world))
+            with xr.open_dataset(world) as there:
+                cut = there[list(checks.NEEDED)].isel(time=slice(hours), latitude=j, longitude=i)
+                for name in checks.NEEDED:
+                    ds[name] = dims, cut[name].transpose(*dims).values
+    for name in checks.NEEDED:
+        ds[name].attrs = {"long_name": LONG_NAMES[name], "units": UNITS[name]}
+    return ds
+
+
+def _read_opendap(url, shape):
+    """Read one array from an OPeNDAP server.
+
+    xarray can do this too, but the server regularly sends an empty answer. Here we can
+    see that and ask again; the netCDF library gives an unclear error, and keeps failing.
+    """
+    with urlopen(url, timeout=60) as answer:
+        content = answer.read()
+    _, _, numbers = content.partition(b"\nData:\n")
+    if len(numbers) != 8 + 4 * np.prod(shape):  # the size (twice), and the numbers
+        raise OSError("the answer of the server was not complete")
+    values = np.frombuffer(numbers[8:], ">f4").reshape(shape).astype("float32")
+    if not np.isfinite(values).all():
+        raise OSError("the server sent missing values")
+    return values
 
 
 def _retry(action, times=5):
     for attempt in range(times):
         try:
             return action()
-        except (OSError, RuntimeError, IndexError, checks.DataError) as error:
+        except OSError as error:
             if attempt == times - 1:
                 raise ConnectionError(
-                    f"The download failed {times} times. The last message was: {error}. Check your "
-                    "internet connection, or try later: days that you have are kept."
+                    "The server of 4TU.ResearchData doesn't answer well. Check your internet "
+                    "connection, or run this again later: the days that you have are kept. "
+                    f"(Tried {times} times; the last message was: {error})"
                 ) from error
             clock.sleep(2**attempt)
 
@@ -169,7 +217,10 @@ def prepare_era5(folder, save_to=None, levels=None):
         raw = raw.sel(level=levels)
     interval = float(np.diff(raw.time.values[:2])[0] / np.timedelta64(1, "s"))
     on_model_levels = float(raw.level.max()) <= 137 and raw.level.attrs.get("units") not in (
-        "hPa", "millibars", "Pa")
+        "hPa",
+        "millibars",
+        "Pa",
+    )
 
     prepared = []
     for day, times in raw.time.groupby(raw.time.dt.strftime("%Y-%m-%d")):
@@ -181,13 +232,18 @@ def prepare_era5(folder, save_to=None, levels=None):
         rate = 1000 / interval  # from metres in one time step to kg m-2 s-1
         extra = {}
         if not on_model_levels:
-            extra = dict(q_surface=humidity(now.d2m, now.sp), u_surface=now.u10,
-                         v_surface=now.v10)
+            extra = dict(q_surface=humidity(now.d2m, now.sp), u_surface=now.u10, v_surface=now.v10)
         ds = two_layers(
-            q=now.q, u=now.u, v=now.v, surface_pressure=now.sp,
+            q=now.q,
+            u=now.u,
+            v=now.v,
+            surface_pressure=now.sp,
             precip=(now.tp * rate).assign_attrs(units="kg m-2 s-1"),
             evap=(-now.e * rate).assign_attrs(units="kg m-2 s-1"),
-            total_water=now.get("tcw"), era5_model_levels=on_model_levels, source=ERA5, **extra,
+            total_water=now.get("tcw"),
+            era5_model_levels=on_model_levels,
+            source=ERA5,
+            **extra,
         )
         ds.attrs["references"] = "doi:10.1002/qj.3803"
         if file:
@@ -207,7 +263,6 @@ def _open_by_variable(files, pattern):
         with xr.open_dataset(file, decode_times=False) as ds:
             for name in set(wanted) & set(ds.data_vars):
                 by_variable.setdefault(name, []).append(file)
-            levels = "level" in checks.standard_names(ds).dims or "level"
     needed = {"q", "u", "v", "tp", "e", "sp"}
     if missing := needed - set(by_variable):
         raise checks.DataError(
@@ -217,8 +272,13 @@ def _open_by_variable(files, pattern):
         )
     parts = []
     for name, paths in by_variable.items():
-        part = xr.open_mfdataset(paths, combine="by_coords", data_vars="minimal", chunks={},
-                                 preprocess=lambda ds, name=name: _tidy(ds[[name]]))
+        part = xr.open_mfdataset(
+            paths,
+            combine="by_coords",
+            data_vars="minimal",
+            chunks={},
+            preprocess=lambda ds, name=name: _tidy(ds[[name]]),
+        )
         parts.append(part)
     return xr.merge(parts, join="inner", compat="override", combine_attrs="drop")
 

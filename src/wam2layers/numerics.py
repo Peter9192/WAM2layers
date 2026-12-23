@@ -143,7 +143,9 @@ def step(tracked, fluxes, down, start, end, tag, grid, dt, kvf, backward):
     new = {}
     for layer in LAYERS:
         inflow = advection(
-            fraction[layer], sign * fluxes["fx_" + layer], sign * fluxes["fy_" + layer],
+            fraction[layer],
+            sign * fluxes["fx_" + layer],
+            sign * fluxes["fy_" + layer],
             grid.periodic,
         )
         vertical = exchange if layer == "lower" else -exchange

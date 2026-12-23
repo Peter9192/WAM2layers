@@ -95,8 +95,15 @@ def check_data(data, check=True):
 
 def standard_names(data):
     """Accept common other names for the dimensions."""
-    names = {"lat": "latitude", "lon": "longitude", "valid_time": "time",
-             "model_level": "level", "pressure_level": "level", "lev": "level", "plev": "level"}
+    names = {
+        "lat": "latitude",
+        "lon": "longitude",
+        "valid_time": "time",
+        "model_level": "level",
+        "pressure_level": "level",
+        "lev": "level",
+        "plev": "level",
+    }
     return data.rename({a: b for a, b in names.items() if a in data.dims and b not in data.dims})
 
 
@@ -159,6 +166,8 @@ def _check_balance(data):
     part = data[list(NEEDED)].isel(time=slice(start, start + n)).load()
     if (n - 1) * cells < 35_000:
         return  # too small to say anything
+    if not all(np.isfinite(part[name].values).all() for name in NEEDED):
+        return  # missing values are reported when we get there
     part = part.transpose("time", "latitude", "longitude").astype("float64")
     dy, dx = cell_sides(data)
     seconds = (part.indexes["time"] - part.indexes["time"][0]).total_seconds().values

@@ -125,15 +125,22 @@ def track(
         # Store the maps at the end of each output period
         period = np.searchsorted(periods, middle) - 1
         following = np.searchsorted(periods, middle + (-dt if backward else dt)) - 1
-        if period != following or i == order[-1]:
+        if period != following:
             stored = dict(maps, s_track_upper=tracked["upper"], s_track_lower=tracked["lower"])
             results.append((periods[period], periods[period + 1], stored))
             maps = None
 
     checks.check_result(np.mean(limited), dt)
     used = {
-        "region": region, "event": event, "direction": direction, "lead": lead,
-        "timestep": dt, "kvf": kvf, "output": output, "check": check, "like_v3": like_v3,
+        "region": region,
+        "event": event,
+        "direction": direction,
+        "lead": lead,
+        "timestep": dt,
+        "kvf": kvf,
+        "output": output,
+        "check": check,
+        "like_v3": like_v3,
     }
     extra = {
         "event_exact": [str(clock.label(t)) for t in (event_start, event_end)],
@@ -197,8 +204,9 @@ def track_each(data, region, every, start, end, folder, lead="10D", **options):
     data = checks.check_data(data, options.get("check", True))
     first_day, last_day = Clock(data).days(start, end)
     use_cftime = not np.issubdtype(data.time.dtype, np.datetime64)
-    starts = xr.date_range(first_day, last_day, freq=every, use_cftime=use_cftime,
-                           calendar=data.time.dt.calendar)
+    starts = xr.date_range(
+        first_day, last_day, freq=every, use_cftime=use_cftime, calendar=data.time.dt.calendar
+    )
     if not len(starts):
         raise ValueError(f"There is no period of '{every}' between {start} and {end}.")
     # The last event ends with the last day
@@ -219,9 +227,16 @@ def track_each(data, region, every, start, end, folder, lead="10D", **options):
         result.to_netcdf(unfinished, encoding={v: {"zlib": True} for v in result.data_vars})
         unfinished.rename(path)
 
-    runs = xr.concat(
-        [xr.load_dataset(f) for f in files], pd.Index(starts, name="event"),
-        data_vars="minimal", combine_attrs="override",
+    results = [xr.load_dataset(f) for f in files]
+    runs = (
+        xr.concat(
+            [r.drop_vars(["region", "area"]) for r in results],
+            pd.Index(starts, name="event"),
+            data_vars="all",
+            combine_attrs="override",
+        )
+        .assign(region=results[0].region)
+        .assign_coords(area=results[0].area)
     )
     kept = settings(runs)
     kept["track"]["event"] = [edges[0], edges[-1]]
@@ -276,14 +291,16 @@ class Clock:
 
     def _parse(self, time, is_end):
         # Always year-month-day: is 03-04 in March or in April?
-        parts = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.0*)?)?)?",
-                             str(time))
+        parts = re.fullmatch(
+            r"(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.0*)?)?)?", str(time)
+        )
         try:
             numbers = [int(p) for p in parts.groups(default=0)]
             moment = type(self.times[0])(*numbers)  # pandas or cftime, like the data
         except (ValueError, AttributeError):
-            raise ValueError(f"I can't read the time '{time}'. Write it as '2021-07-13' or "
-                             "'2021-07-13T06:00'.") from None
+            raise ValueError(
+                f"I can't read the time '{time}'. Write it as '2021-07-13' or '2021-07-13T06:00'."
+            ) from None
         whole_day = 86400 if is_end and parts[4] is None else 0
         return (moment - self.times[0]).total_seconds() + whole_day
 
@@ -302,8 +319,11 @@ class Clock:
         if output is None:
             return np.array([first, last])
         length = _seconds(output)
-        midnight = (self.times[0].floor("1D") - self.times[0]).total_seconds() if hasattr(
-            self.times[0], "floor") else -(self.times[0].hour * 3600 + self.times[0].minute * 60)
+        midnight = (
+            (self.times[0].floor("1D") - self.times[0]).total_seconds()
+            if hasattr(self.times[0], "floor")
+            else -(self.times[0].hour * 3600 + self.times[0].minute * 60)
+        )
         edges = np.arange(midnight, last + length, length)
         return np.unique(np.concatenate([[first], edges[(edges > first) & (edges < last)], [last]]))
 

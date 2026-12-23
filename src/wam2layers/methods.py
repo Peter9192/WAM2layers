@@ -30,13 +30,18 @@ def methods(result):
     region = run["region"]
     if isinstance(region, list):
         region = "a box of {} to {} degrees east and {} to {} degrees north".format(
-            *(f"{region[i]:g}" for i in (0, 2, 1, 3)))
+            *(f"{region[i]:g}" for i in (0, 2, 1, 3))
+        )
     else:
         region = f"the region in {region}"
     event = extra.get("event_exact", run["event"])
     text = [
         f"We used the moisture tracking model WAM2layers (version {kept['wam2layers']}) to "
-        + ("find where the rain evaporated" if backward else "find where the evaporation rained out")
+        + (
+            "find where the rain evaporated"
+            if backward
+            else "find where the evaporation rained out"
+        )
         + f" for {region}, from {event[0]} to {event[1]} UTC.",
         f"The input was {data['source']} ({data['grid']}; {data['domain'][0]:g} to "
         f"{data['domain'][2]:g} degrees east, {data['domain'][1]:g} to {data['domain'][3]:g} "
@@ -44,24 +49,23 @@ def methods(result):
     ]
     if "tracked_exact" in extra:
         first, last = extra["tracked_exact"]
-        text.append(
-            f"The water was followed {'back from ' + last + ' to ' + first if backward else 'from ' + first + ' to ' + last}"
-            f", with a time step of {run['timestep']:g} s."
-        )
+        way = f"back from {last} to {first}" if backward else f"from {first} to {last}"
+        text.append(f"The water was followed {way}, with a time step of {run['timestep']:g} s.")
     else:
         text.append(
             f"We did one run for each period of {extra['every']}, and followed the water for "
             f"{run['lead']} {'before' if backward else 'after'} it."
         )
-    text.append(
-        f"The extra vertical mixing was {run['kvf']:g} times the net vertical flux (kvf)."
-    )
+    text.append(f"The extra vertical mixing was {run['kvf']:g} times the net vertical flux (kvf).")
     if extra.get("limited_percent", 0) >= 0.1:
-        text.append(f"Horizontal fluxes were limited for numerical stability in "
-                    f"{extra['limited_percent']:.1f}% of the grid cells and time steps.")
+        text.append(
+            f"Horizontal fluxes were limited for numerical stability in "
+            f"{extra['limited_percent']:.1f}% of the grid cells and time steps."
+        )
     if run["like_v3"]:
-        text.append("Precipitation and evaporation were neglected in the vertical flux, as in "
-                    "version 3.")
+        text.append(
+            "Precipitation and evaporation were neglected in the vertical flux, as in version 3."
+        )
     if not run["check"]:
         text.append("The checks of the input data were switched off.")
 
