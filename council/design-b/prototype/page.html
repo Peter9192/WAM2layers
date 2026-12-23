@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>Follow the rain back</title>
+<style>
+ body{font:15px/1.4 system-ui;margin:1rem auto;max-width:1000px;padding:0 1rem;color:#1a1a1a;background:#fff}
+ #top{display:flex;gap:1.5rem;flex-wrap:wrap} canvas{width:380px;height:380px;image-rendering:pixelated;border:1px solid #999;cursor:crosshair}
+ table{border-collapse:collapse} td{padding:.15rem .5rem;vertical-align:top} td.n{text-align:right;font-variant-numeric:tabular-nums}
+ tr.on{background:#fdecc8} input[type=range]{width:100%} pre{background:#f4f4f4;padding:.6rem;overflow:auto;font-size:12px} button{font:inherit}
+</style>
+<h1>Follow the rain back</h1>
+<p>This page calculates no weather and no transport: it shows what Python wrote down. Blue is tagged rain. Orange came in, purple went out.</p>
+<p><button id="play">Play</button> <select id="run" aria-label="Mixing"></select> <b id="when"></b></p>
+<input type="range" id="time" min="0" value="0" aria-label="Moment, inside and between steps">
+<div id="top"><div><canvas id="map"></canvas><div id="now"></div></div><div style="flex:1;min-width:320px"><b id="cell"></b><table id="book"></table><pre id="code"></pre></div></div>
+<script type="application/json" id="film">FILM</script>
+<script type="module">
+const film=JSON.parse(document.getElementById("film").textContent),$=id=>document.getElementById(id);
+const {frames:T,rows:M,columns:N,processes:P}=film,F=P.length+1;                     // [frame][before, change 1, ...][cell]
+const data={};for(const [k,r] of Object.entries(film.runs)){const b=Uint8Array.from(atob(r.numbers),c=>c.charCodeAt(0));const open=new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'));data[k]={x:new Int16Array(await new Response(open).arrayBuffer()),unit:r.unit};$("run").add(new Option(k,k))}
+$("run").value="mixing 3";$("time").max=T*F-1;let cell=film.cell;$("map").width=N;$("map").height=M;
+const at=(t,f,c)=>{const d=data[$("run").value];return d.x[(t*F+f)*M*N+c]*d.unit[f]};
+let most=0;for(let t=0;t<T;t++)for(let c=0;c<M*N;c++)most=Math.max(most,at(t,0,c));
+const fmt=v=>(v>0?"+":"")+v.toFixed(4);
+function draw(){
+ const s=+$("time").value,t=s/F|0,f=s%F,ctx=$("map").getContext("2d"),img=ctx.createImageData(N,M);
+ let big=1e-9;if(f)for(let c=0;c<M*N;c++)big=Math.max(big,Math.abs(at(t,f,c)));
+ for(let c=0;c<M*N;c++){let w=0;for(let g=0;g<=f;g++)w+=at(t,g,c);
+  const a=Math.sqrt(Math.max(0,w)/most);let rgb=[255-225*a,255-165*a,255-95*a];
+  if(f){const v=at(t,f,c)/big,m=Math.min(1,Math.sqrt(Math.abs(v))),to=v>0?[225,120,0]:[120,40,160];rgb=rgb.map((x,i)=>x*(1-m)+to[i]*m)}
+  img.data.set([...rgb,255],c*4)}
+ ctx.putImageData(img,0,0);ctx.strokeStyle="#000";ctx.lineWidth=.3;ctx.strokeRect(cell%N,cell/N|0,1,1);
+ $("when").textContent=film.times[t];$("now").textContent=f?P[f-1].name+": "+P[f-1].words:"At the start of this step";
+ $("cell").textContent="Bookkeeping of the cell at "+film.lat[cell/N|0]+" N, "+film.lon[cell%N]+" E (kg/m2)";
+ let sum=at(t,0,cell),html=`<tr><td>it had<td class=n>${sum.toFixed(4)}<td>`;
+ P.forEach((p,i)=>{const v=at(t,i+1,cell);sum+=v;html+=`<tr class="${i+1==f?"on":""}"><td>${p.name}<td class=n>${fmt(v)}<td><code>${p.equation}</code>`});
+ $("book").innerHTML=html+`<tr><td><b>it has</b><td class=n><b>${sum.toFixed(4)}</b><td>`;$("code").textContent=f?P[f-1].code:""}
+$("map").onclick=e=>{const r=$("map").getBoundingClientRect();cell=Math.min(M-1,(e.clientY-r.top)/r.height*M|0)*N+Math.min(N-1,(e.clientX-r.left)/r.width*N|0);draw()};
+let timer;$("play").onclick=()=>{timer=timer?clearInterval(timer):setInterval(()=>{const s=$("time");if(+s.value+1>+s.max)return $("play").onclick();s.value=+s.value+1;draw()},120);$("play").textContent=timer?"Stop":"Play"};
+$("time").oninput=$("run").onchange=draw;if(location.hash)$("time").value=location.hash.slice(1);draw();
+</script>
