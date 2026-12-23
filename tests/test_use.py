@@ -109,7 +109,9 @@ def test_a_run_in_parts(day, rain):
     whole = wam.track(day, rain=rain * half)
     first, last = slice(0, 4), slice(3, None)
     late = wam.track(day.isel(time=last), rain=(rain * half).isel(time=last))
-    early = wam.track(day.isel(time=first), rain=(rain * half).isel(time=first), air=late.in_air)
+    early = wam.track(
+        day.isel(time=first), rain=(rain * half).isel(time=first), air=late.in_air
+    )
     np.testing.assert_allclose(early.found + late.found, whole.found, atol=1e-12)
     assert (early.found.sum(["latitude", "longitude"]) > 0).all()
 

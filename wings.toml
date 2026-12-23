@@ -5,3 +5,36 @@
 # [film]
 # owner = "a login on GitHub"   # a person, not a group
 # needs = ["matplotlib"]        # packages that the core doesn't need; not in pyproject.toml
+# also = ["film.html"]          # its other files and folders
+#
+# The wings of the council have no owners yet, so these are empty: they were built in one evening,
+# and nobody has promised to keep them. Fill in an owner, or remove the wing.
+
+[film]
+owner = ""
+also = ["page"]
+
+[fast]
+owner = ""
+needs = ["numba"]
+
+[every_pixel]
+owner = ""
+needs = ["numba"]
+also = ["every_pixel_coast.json"]
+
+[library]
+owner = ""
+needs = ["matplotlib"]
+also = ["catalogue.py", "picture.py"]
+
+[play]
+owner = ""
+also = ["golf.html", "golf_coast.json"]
+
+[parcels]
+owner = ""
+
+[table]
+owner = ""
+also = ["second_opinion.py", "repair.py"]
