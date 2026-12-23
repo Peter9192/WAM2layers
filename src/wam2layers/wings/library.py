@@ -929,6 +929,10 @@ def what(path, data=()):
         if "computed_at" in last
         else ""
     )
+    settings = story["records"][story["record"]]["recipe"].get("settings", {}).values()
+    used = [w["record"] for w in settings if isinstance(w, dict) and "record" in w]
+    for one in [u for u in used if "budget" in story["records"][u]["about"]][:1]:
+        print(f"It shows the result of record {one}: that is the number in the corner of a figure")
     print("\nSettings")
     for key, value in settings_of(story).items():
         if not key.startswith("code ") and ": file " not in key and value != "null":

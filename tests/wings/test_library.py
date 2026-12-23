@@ -163,6 +163,11 @@ def test_figure_leads_back(figure, tmp_path):
     done = command("repeat", figure, "--data", DATA, where=tmp_path)
     assert done.returncode == 0
     assert done.stdout.rstrip().endswith("THE SAME")
+    number = question(library.Library(tmp_path / "y")).id  # as in the corner
+    assert (
+        f"record {number}: that is the number in the corner"
+        in command("what", figure).stdout
+    )
 
 
 def test_recipe_has_no_local_path(figure):
@@ -217,7 +222,7 @@ def test_an_old_figure():
     happens to the package and to this wing."""
     old = DATA.parents[1] / "scripts/council/mailed.png"
     done = command("repeat", old, "--data", DATA, "--trust")
-    assert "Other code: moves.py" in done.stdout or "different here" in done.stderr
+    assert "moves.py is different" in done.stdout or "different here" in done.stderr
     assert "THE SAME, with its own code" in done.stdout
 
 
