@@ -45,6 +45,10 @@ MISTAKES = [Mistake(*line) for line in [
     ('rain by the water at the start', 'moves', 'held = np.minimum(before, after)', 'held = before * 1.0'),
     ('evaporation on top', 'moves', 'evaporates[0] = evaporation', 'evaporates[-1] = evaporation'),
     ('evaporation halved', 'moves', 'evaporates[0] = evaporation', 'evaporates[0] = evaporation / 2'),
+    ('exchange ignores what blows out', 'moves', 'need = after - before - (into + evaporates - out', 'need = after - before - (into + evaporates + out'),
+    ('middle layers mix too little', 'moves', 'room[1:-1] /= 2', 'room[1:-1] /= 3'),
+    ('flux of the wrong neighbour, east', 'flow', 'east[..., :-1]) / 2', 'east[..., :1]) / 2'),
+    ('flux of the wrong neighbour, south', 'flow', 'north[:, :-1]) / 2', 'north[:, :1]) / 2'),
     ('no wind limit', 'moves', 'if (out > give).any() or (into > take).any():', 'if False:'),
     ('limit on giving only', 'moves', 'real_on = on * np.minimum(may_give, next_takes)', 'real_on = on * may_give'),
     ('held back not reported', 'moves', 'held_back=held_back', 'held_back=0.0'),
@@ -220,7 +224,7 @@ def paper(wam):
 
 def column(wam):
     """Still air: evaporation below, rain from both layers, exchange and mixing."""
-    for mixing, more in ((3, 1.5), (lambda water, net, seconds: 5 * abs(net), 2.5)):
+    for mixing, more in ((3, 1.5), (lambda water, net, seconds: water * abs(net) / 2, 2.5)):
         moves = still(wam, [10, 10], [10, 10], rain=1, evaporation=1, mixing=mixing)
         kg, low, high, rain, fell = np.zeros((2, 1, 1, 1)), 0, 0, 0, 0
         for _ in range(20):
@@ -239,6 +243,12 @@ def leftover(wam):
     close(moves.between["exchange"][1].ravel(), [3 * 4 / 11, 0])  # up, for the upper one
     close(still(wam, [12, 6], [9, 6], rain=1).rain.ravel(), [0.6, 0.4])  # as 9 to 6
     refused(still, wam, [0], [0], rain=1)
+    refused(still, wam, [1, 10], [1, 1], rain=4)  # 2 kg from each layer
+    refused(still, wam, [10, 10], [1, 10], evaporation=2)
+    # Mixing at most empties a layer; the one in the middle gives half to each side.
+    moves = still(wam, [10, 10, 10], [10, 10, 10], rain=1, evaporation=1, mixing=1000)
+    _, up, swap = (moves.between[n][1] for n in ("wind east-west", "exchange", "mixing"))
+    close((up + swap).ravel(), [(10 - 1 / 3) / 2, (10 - 1 / 3) / 2, 0])
 
 
 def leak(wam):
@@ -250,6 +260,16 @@ def leak(wam):
         for name, kg in books.items():
             total[name] += kg.sum()
     close([total["appeared"] - total["vanished"], 10 * chance.sum()], [4 / 14, 10 / 14])
+
+
+def lift(wam):
+    """The wind brings 2 kg to a cell below, and takes 2 kg from the one above it."""
+    water, none = np.full((2, 1, 3), 10.0), np.zeros((1, 3))
+    east = np.reshape([[1.0, 1, -1, -1], [-1, -1, 1, 1]], (2, 1, 4))
+    moves = wam.make_moves(water, water, east, np.zeros((2, 2, 3)), none, none)
+    _, up, down = moves.between["exchange"]
+    close(up[0, 0], [0, 2, 0])
+    close([down, moves.appeared, moves.vanished], np.zeros((3, 2, 1, 3)))
 
 
 def strong_wind(wam):
@@ -303,6 +323,16 @@ def outer_sides(wam):
         close(wam.budget(out).edge, 20.5 * 5 * 3600 * size[side])
         into = wam.track(weather, rain=0, air=weather.water[1], longest_step=3600)
         close(wam.budget(into).edge, 20.5 * 5 * 3600 * size[other[side]])
+    # Inside, the flux through a side is the mean of the cells next to it, and halfway in time.
+    wind = np.random.default_rng(3).uniform(-3, 3, (2, 2, 1, 6, 8))
+    weather = wam.made_up(1, lat, lon, 20, *wind)
+    moves = wam.Flow(weather, longest_step=3600).moves(0)[0].between
+    east, south = (
+        on - back for _, on, back in (moves["wind east-west"], moves["wind north-south"])
+    )
+    close(east[0, 2, 3], wind[0, :, 0, 2, 3:5].mean() * 20 * 3600 * 2 * METRES)
+    along = METRES * np.cos(np.deg2rad(55))
+    close(south[0, 2, 3], -wind[1, :, 0, 2:4, 3].mean() * 20 * 3600 * along)
 
 
 def both_ways(wam):
@@ -461,6 +491,7 @@ def on_levels(wam):
     rates["time"].attrs["bounds"] = "span"
     for source in (fluxes, rates):
         air = wam.open_atmosphere([data, source], recipe, trust=["q"])
+        assert np.isnan(air.rain[0]).all(), "nobody knows the rain before the first time"
         close(air.rain[1:, 0, 0], np.array([5, 8]) / 21600)  # with 1 mm of dew
         close(air.evaporation[1:, 0, 0], np.array([3, 4]) / 21600)
     five = wam.to_layers(air, 5).water[0, :, 1, 0]  # 200 hPa each
@@ -492,6 +523,6 @@ def old_files(wam):
 
 
 CASES = [
-    paper, column, leftover, leak, strong_wind, puff, alarm, outer_sides, both_ways, whole_run, rain_in,
+    paper, column, leftover, leak, lift, strong_wind, puff, alarm, outer_sides, both_ways, whole_run, rain_in,
     globe, errors, on_levels, dew_point, old_files,
 ]  # fmt: skip

@@ -2,6 +2,7 @@
 
 import functools
 import runpy
+import sys
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -162,6 +163,26 @@ def test_warnings():
     storm = wam.made_up(1, east=20_000)
     with pytest.warns(UserWarning, match="held back"):
         wam.track(storm, evaporation=1)
+
+
+def test_misplaced(day, rain):
+    assert wam.misplaced([1, 3], [2, 2]) == 0.25  # a quarter has to move
+    output = wam.track(day, rain=rain)
+    assert wam.misplaced(output, output.found * output.area * 5) < 1e-12
+
+
+@pytest.mark.parametrize(
+    ("unit", "factor"),
+    [("kg kg-1", 1), ("kg/kg", 1), ("1", 1), ("g kg-1", 1e-3), ("g/kg", 1e-3)]
+    + [("Pa", 1), ("hPa", 100), ("mbar", 100), ("millibars", 100)]
+    + [("m/s", 1), ("m s**-1", 1), ("kg m^-2 s^-1", 1)]
+    + [("mm/day", 1 / 86400), ("mm day-1", 1 / 86400)]
+    + [("W/m2", 1 / 2.45e6), ("W m**-2", 1 / 2.45e6)]
+    + [("kg m**-2", 1), ("mm", 1), ("m", 1000), ("m of water equivalent", 1000)],
+)
+def test_units(unit, factor):
+    plain = unit.replace(" ", "").replace("^", "").replace("**", "")
+    assert sys.modules["wam2layers.atmosphere"].UNITS[plain][0] == factor
 
 
 def test_date_line():

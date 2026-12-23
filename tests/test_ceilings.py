@@ -22,7 +22,7 @@ FILES = {  # file: (ceiling, what it may import from other packages, and from th
     "recipes/__init__.py": (10, set(), {"era5", "cmip6"}),
     "recipes/era5.py": (90, DATA, {"atmosphere"}),
     "recipes/cmip6.py": (20, DATA, {"atmosphere"}),
-    "exam.py": (520, DATA, set()),  # half of it is the list of mistakes and the reader
+    "exam.py": (540, DATA, set()),  # LAYOUT.md has 330: see COUNCIL_NOTES.md
 }
 STANDARD = {
     "collections", "dataclasses", "functools", "glob", "hashlib", "importlib", "inspect",
