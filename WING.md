@@ -25,7 +25,7 @@ All numbers come from the core. The page only adds them up. Before + all changes
 noticed. A test reads the numbers back from the file. With `playwright` installed, another one opens the page at phone width, taps on a box, and compares the
 table with the film.
 
-Python: `film.py` 330 lines, `page/` 420. The page: 480 lines, without libraries. `docs/processes.md` makes its table of processes from the code.
+Python: `film.py` 307 lines, `page/` 344. The page: 523 lines, without libraries. `docs/processes.md` makes its table of processes from the code.
 
 ## Where the layout helped or hurt
 
