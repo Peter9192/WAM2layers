@@ -48,8 +48,8 @@ index 4cea79d..5daca9f 100644
 -    close((up + swap).ravel(), [(10 - 1 / 3) / 2, (10 - 1 / 3) / 2, 0])
 +    half = (10 - 1 / 3) / 2  # below it 9 is free: 10 - 1 of evaporation; above it 2 * half
 +    close(moves.between["mixing"][1].ravel(), [9 * half / (9 + half), 2 * half / 3, 0])
- 
- 
+
+
  def leak(wam):
 diff --git a/src/wam2layers/moves.py b/src/wam2layers/moves.py
 index 7d87931..9771538 100644
@@ -69,7 +69,7 @@ index 7d87931..9771538 100644
 -    swap = np.minimum(swap, room - abs(net))  # it can't do more than mix completely
 +    swap = np.minimum(swap, np.minimum(mixed, room - abs(net)))
      up, down = np.maximum(-net, 0), np.maximum(net, 0)
- 
+
      between = winds | {"exchange": (UP, up, down), "mixing": (UP, swap, swap)}
 ```
 

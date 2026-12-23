@@ -16,7 +16,7 @@ Not asked: outputs of the core don't say which files they read. Two regions give
 --- a/src/wam2layers/flow.py
 +++ b/src/wam2layers/flow.py
 @@ -20,8 +20,8 @@
- 
+
  # A checksum of the files that decide the numbers: other results have another one
  CODE = hashlib.sha256()
 -for name in ("moves", "flow", "forcing", "atmosphere"):
@@ -24,7 +24,7 @@ Not asked: outputs of the core don't say which files they read. Two regions give
 +for name in ("moves", "flow", "forcing", "atmosphere", "recipes/era5", "recipes/cmip6"):
 +    CODE.update((Path(__file__).parent / f"{name}.py").read_bytes())
  CODE = CODE.hexdigest()[:12]
- 
+
  PLACES = {  # name: what it means backward; what it means forward
 @@ -288,8 +288,8 @@
          return str(float(mixing))
