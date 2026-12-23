@@ -85,8 +85,8 @@ def test_map_shows_the_numbers_and_the_region(result):
     np.testing.assert_allclose(ax.collections[0].get_array().ravel(),
                                result.e_track.sum("time").values.ravel())  # fmt: skip
     outline = np.concatenate(ax.collections[-1].get_segments())
-    assert outline[:, 0].min() == pytest.approx(4, abs=0.5)
-    assert outline[:, 1].max() == pytest.approx(52, abs=0.5)
+    assert outline[:, 0].min() == pytest.approx(4)
+    assert outline[:, 1].max() == pytest.approx(52)
     plt.close(fig)
 
 
@@ -141,7 +141,7 @@ def test_continue_after_a_crash(data, tmp_path, capsys):
     wam.track_each(data, start="2021-07-10", end="2021-07-11", **options)
     capsys.readouterr()
     runs = wam.track_each(data, start="2021-07-10", end="2021-07-12", **options)
-    assert capsys.readouterr().out.count("2021-07-1") == 2  # one line, for the last day
+    assert capsys.readouterr().out.split()[:2] == ["2021-07-12", "3"]  # only the last day
     assert runs.sizes["event"] == 3
     alone = wam.track(data, EVENT["region"], ("2021-07-11", "2021-07-11"), lead="2D")
     np.testing.assert_allclose(runs.e_track[1], alone.e_track.sum("time"), rtol=1e-4, atol=1e-6)

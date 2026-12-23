@@ -119,8 +119,9 @@ def plot_difference(runs, highest=None):
     bar.ax.tick_params(length=0)
     for ax in axes[: len(runs)]:
         _background(ax, first)
-    for ax in axes[len(runs) :]:
-        ax.remove()
+    for i in range(len(runs), len(axes)):  # an empty place: the map above gets the labels
+        axes[i].remove()
+        axes[i - columns].tick_params(labelbottom=True)
     return fig
 
 
@@ -191,7 +192,11 @@ def _background(ax, result):
                     lines.append(shapely.get_coordinates(part) + [turn, 0])
         ax.add_collection(LineCollection(lines, **style, **_transform(ax)), autolim=False)
 
-    outline = _outline(result.region.values >= 0.5, lat, lon, dlat, dlon)
+    region = settings(result)["track"]["region"]
+    if isinstance(region, list):
+        outline = _box(region, west)
+    else:
+        outline = _outline(result.region.values >= 0.5, lat, lon, dlat, dlon)
     ax.add_collection(
         LineCollection(outline, colors=REGION_COLOUR, linewidths=1.6, **_transform(ax)),
         autolim=False,
@@ -206,6 +211,17 @@ def _background(ax, result):
     ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: _degrees((x + 180) % 360 - 180, "EW")))
     ax.yaxis.set_major_formatter(FuncFormatter(lambda y, _: _degrees(y, "NS")))
     ax.tick_params(labelsize=8, length=3)
+
+
+def _box(box, west_of_map):
+    """A box as a line with many points, so that it is also right in other projections."""
+    west, south, east, north = box
+    west = west_of_map + (west - west_of_map) % 360
+    east = west + (east - box[0]) % 360
+    x, y = np.linspace(west, east, 50), np.linspace(south, north, 50)
+    corners = [(x, 0 * x + south), (0 * y + east, y), (x[::-1], 0 * x + north)]
+    line = np.concatenate([np.column_stack(side) for side in [*corners, (0 * y + west, y[::-1])]])
+    return [line]
 
 
 def _outline(inside, lat, lon, dlat, dlon):

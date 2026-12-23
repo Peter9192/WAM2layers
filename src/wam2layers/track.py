@@ -220,13 +220,14 @@ def track_each(data, region, every, start, end, folder, lead="10D", **options):
         if path.exists():
             _same_settings(path, dict(options, region=region, event=event), data)
             continue
-        print(f"{event[0]} to {event[1]}")
+        print(event[0][:10], end=" ", flush=True)
         result = track(data, region, event, **options).squeeze("time", drop=True)
         # Write under another name first: a file with the real name is always complete
         unfinished = path.with_suffix(f".unfinished-{os.getpid()}")
         result.to_netcdf(unfinished, encoding={v: {"zlib": True} for v in result.data_vars})
         unfinished.rename(path)
 
+    print(f"{len(files)} runs are in {folder}")
     results = [xr.load_dataset(f) for f in files]
     runs = (
         xr.concat(

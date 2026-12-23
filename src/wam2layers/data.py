@@ -107,10 +107,12 @@ def download_era5(folder, domain, start, end):
             with xr.open_dataset(path) as there:
                 _same_domain(path, there, domain)
             continue
-        print(f"downloading {day:%Y-%m-%d}" + (", midnight" if hours == 1 else ""))
+        print(f"{'' if len(files) > 1 else 'Downloading '}{day:%d %b}", end=" ", flush=True)
         ds = _download_day(day, domain, hours)
         ds.attrs["domain"] = [float(x) for x in domain]
         _write(ds, path)
+        if hours == 1:
+            print("done")
     return _open(files)
 
 
@@ -150,7 +152,7 @@ def _download_day(day, domain, hours=24):
             url = f"{SERVER}/dodsC/{DATASET}/{file}.dods?{quote(f'{name}.{name}{part}')}"
             ds[name] = dims, _retry(lambda url=url: _read_opendap(url, shape), times=3)
     except ConnectionError:
-        print("  that part of the server is out of order; getting the whole world (120 MB)")
+        print("(the quick way failed: getting the whole world, 120 MB)", end=" ", flush=True)
         with tempfile.TemporaryDirectory() as folder:
             world = f"{folder}/{file}"
             _retry(lambda: urlretrieve(f"{SERVER}/fileServer/{DATASET}/{file}", world))
@@ -223,11 +225,12 @@ def prepare_era5(folder, save_to=None, levels=None):
     )
 
     prepared = []
+    print("Preparing", end=" ")
     for day, times in raw.time.groupby(raw.time.dt.strftime("%Y-%m-%d")):
         file = Path(save_to).expanduser() / f"{day}.nc" if save_to else None
         if file and file.exists():
             continue
-        print(f"preparing {day}")
+        print(day, end=" ", flush=True)
         now = raw.sel(time=times.values).load()
         rate = 1000 / interval  # from metres in one time step to kg m-2 s-1
         extra = {}
@@ -251,6 +254,7 @@ def prepare_era5(folder, save_to=None, levels=None):
             _write(ds, file)
         else:
             prepared.append(ds)
+    print("done")
     return open_data(save_to) if save_to else xr.concat(prepared, "time")
 
 

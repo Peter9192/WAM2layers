@@ -70,7 +70,7 @@ def budget(result):
     kg["total"] = kg.sum()
     table = pd.DataFrame({"%": 100 * kg / tagged, "mm": kg / area, "km3": kg / 1e12})
     table.index.name = "from" if "tagged_precip" in result else "to"
-    return table.round({"%": 1, "mm": 2, "km3": 3})
+    return table.round({"%": 1, "mm": 2, "km3": 3}) + 0.0  # no -0.0
 
 
 def compare(runs):
@@ -96,7 +96,7 @@ def compare(runs):
     table = pd.DataFrame(rows).T
     if isinstance(runs, xr.Dataset):
         table.index = times
-    return table.round(2)
+    return table.round(2) + 0.0  # no -0.0
 
 
 def all_events(runs):

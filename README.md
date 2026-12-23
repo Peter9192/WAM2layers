@@ -18,20 +18,73 @@ content and fluxes in the tracking domain move forward in time (left panel).
 Midway through, the animation reverses and the moisture from the "tagging region" 
 is tracked backward in time (right panel).
 
-## How does it work
+## Try it: one minute, no account
 
-The simplest experiment with WAM2layers could look like this
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (or see below for pip).
 
 ```sh
-pip install wam2layers[viz]
-wam2layers download example-input-eiffel
-cd example-input-eiffel
-wam2layers preprocess era5 config-eiffel.yaml
-wam2layers track config-eiffel.yaml
-wam2layers visualize output config-eiffel.yaml
+git clone --depth 1 --branch explore/researcher https://github.com/Peter9192/WAM2layers
+cd WAM2layers
+uv run wam2layers
 ```
 
-See the [documentation](https://wam2layers.readthedocs.io/en/latest/) for a more detailed description. We also have a [video walkthrough](https://youtu.be/QudlILlZnOg)!
+This follows the rain of the flood in the Eifel (July 2021) back to where it evaporated. It
+prints the result in words, and writes a map to `eifel.png`. The data comes with the package.
+
+In Python, or better in a notebook:
+
+```python
+import wam2layers as wam
+
+data = wam.example("eiffel")
+result = wam.track(data, region=[4, 49, 9, 52], event=("2021-07-13", "2021-07-14"))
+
+fig = wam.plot_map(result)
+print(wam.sentence(result))   # the numbers in words
+print(wam.methods(result))    # the settings and references for your paper
+wam.savefig(fig, "figure1.png", result)
+wam.settings("figure1.png")   # which settings gave this figure?
+```
+
+For your own flood, change one line. This downloads ERA5 that is prepared already
+(1941 to 2024, half a degree), without an account, in a few seconds for each day:
+
+```python
+data = wam.download_era5("my_flood", domain=[-50, 30, 30, 60], start="2021-07-01", end="2021-07-14")
+```
+
+## The whole package
+
+| I want to | use |
+| --- | --- |
+| get data | `example`, `download_era5`, `prepare_era5` (your own ERA5 files), `two_layers` (any xarray data), `open_data` (prepared before, also by version 3) |
+| follow the water | `track` (one event), `track_each` (every day, month, ... in a period; continues after a crash) |
+| get numbers | `budget` (one run), `compare` (many runs), `sentence` |
+| make maps | `plot_map`, `plot_difference` |
+| know how it was made | `methods`, `settings`, `savefig` |
+
+Everything that goes in and comes out is an [xarray](https://docs.xarray.dev) dataset, so anything that is not
+in this table is an ordinary xarray operation: select a period with `data.sel(time=...)`, save with
+`result.to_netcdf(...)`. The details are in the help of each function, for instance `help(wam.track)`.
+
+Good to know:
+
+- A region or domain is `[west, south, east, north]`. A region can also be a shapefile, a GeoJSON or
+  netCDF file, or a DataArray.
+- A date without a time is a whole day: `("2021-07-13", "2021-07-14")` ends at midnight after 14 July. All
+  times are UTC.
+- All amounts are kg m-2, which is the same as mm. Fluxes of rain and evaporation in the input are
+  kg m-2 s-1, and both are positive.
+- Water travels for more than a week over thousands of kilometres. Start with a large domain and 10 to 15
+  days, and look at how much came from outside.
+- If a check complains and you know better, use `check=False`. It will be mentioned in `methods`.
+
+The notebooks show three complete stories: [one flood](notebooks/1_flood_event.ipynb),
+[recycling for many periods](notebooks/2_recycling_climatology.ipynb), and
+[comparing settings and data](notebooks/3_compare_settings.ipynb).
+Start them with `uv run --extra notebooks jupyter lab notebooks`.
+
+Without uv: `python -m venv env`, `source env/bin/activate`, `pip install -e ".[notebooks]"` and `wam2layers`.
 
 ## Finding help
 
