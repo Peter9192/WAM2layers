@@ -1,0 +1,365 @@
+
+#### globe5, 480 s: cells that lose more through their faces than they hold
+limit 0.5:  80-90: 0.000%, most 0.50;  60-80: 0.000%, most 0.17;  30-60: 0.000%, most 0.07;  0-30: 0.000%, most 0.06;
+limit 0.75:  80-90: 0.000%, most 0.75;  60-80: 0.000%, most 0.17;  30-60: 0.000%, most 0.07;  0-30: 0.000%, most 0.06;
+limit 1:  80-90: 0.000%, most 0.77;  60-80: 0.000%, most 0.17;  30-60: 0.000%, most 0.07;  0-30: 0.000%, most 0.06;
+limit 100:  80-90: 0.000%, most 0.77;  60-80: 0.000%, most 0.17;  30-60: 0.000%, most 0.07;  0-30: 0.000%, most 0.06;
+
+#### globe5, in %, for: 78-90 N; 60-75 N; 40-55 N; 10 S-10 N; 78-90 S
+
+## backward, reference: limit 1, 60 s
+limit 1, 60 s: at most 0.0% of the cells limited
+  misplaced             0.000    0.000    0.000    0.000    0.000
+  found, difference     0.000    0.000    0.000    0.000    0.000
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged      15.384    0.095    0.002   21.938   15.268
+limit 0.5, 240 s: at most 4.3% of the cells limited
+  misplaced             0.006    0.012    0.021    0.012    0.008
+  found, difference     0.000    0.001   -0.001   -0.017    0.002
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged      15.384    0.095    0.002   21.950   15.268
+limit 1, 240 s: at most 0.0% of the cells limited
+  misplaced             0.006    0.012    0.021    0.012    0.008
+  found, difference     0.000    0.001   -0.001   -0.017    0.002
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged      15.384    0.095    0.002   21.950   15.268
+limit 0.5, 480 s: at most 8.7% of the cells limited
+  misplaced             0.028    0.030    0.050    0.029    0.029
+  found, difference     0.436    0.008   -0.000   -0.039    0.441
+  gains / tagged        0.000    0.001    0.002    0.000    0.000
+  losses / tagged      15.386    0.063    0.001   21.966   15.271
+limit 1, 480 s: at most 4.3% of the cells limited
+  misplaced             0.014    0.028    0.050    0.029    0.018
+  found, difference     0.001    0.004   -0.000   -0.039    0.004
+  gains / tagged        0.000    0.001    0.002    0.000    0.000
+  losses / tagged      15.384    0.095    0.002   21.966   15.268
+limit 0.5, 1200 s: at most 13.0% of the cells limited
+  misplaced             0.197    0.116    0.157    0.078    0.210
+  found, difference    -6.440    0.122    0.053   -0.105   -6.496
+  gains / tagged        0.004    0.030    0.059    0.001    0.000
+  losses / tagged      19.880    0.015    0.000   22.014   19.833
+limit 1, 1200 s: at most 13.0% of the cells limited
+  misplaced             0.077    0.099    0.156    0.078    0.083
+  found, difference    -1.329    0.071    0.052   -0.105   -1.349
+  gains / tagged        0.004    1.996    0.060    0.001    0.000
+  losses / tagged      16.639    0.083    0.001   22.014   16.545
+limit 0.5, 3600 s: at most 17.5% of the cells limited
+  misplaced             4.006    0.596    0.694    0.237    4.097
+  found, difference   -24.584    0.728    0.530   -0.371  -24.871
+  gains / tagged        0.027    0.282    0.553    0.009    0.000
+  losses / tagged      25.029    0.001    0.000   22.200   24.893
+limit 1, 3600 s: at most 17.5% of the cells limited
+  misplaced             3.519    2.557    0.695    0.237    3.728
+  found, difference    -2.111    3.799    0.532   -0.371   -1.546
+  gains / tagged       19.050   37.955    0.669    0.009   19.940
+  losses / tagged      22.709    0.024    0.000   22.200   22.673
+
+## forward, reference: limit 1, 60 s
+limit 1, 60 s: at most 0.0% of the cells limited
+  misplaced             0.000    0.000    0.000    0.000    0.000
+  found, difference     0.000    0.000    0.000    0.000    0.000
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.819    0.046    0.083   19.952    0.837
+limit 0.5, 240 s: at most 4.3% of the cells limited
+  misplaced             0.010    0.038    0.050    0.018    0.005
+  found, difference     0.006    0.019   -0.017   -0.009    0.003
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.819    0.046    0.085   19.964    0.837
+limit 1, 240 s: at most 0.0% of the cells limited
+  misplaced             0.010    0.038    0.050    0.018    0.005
+  found, difference     0.006    0.019   -0.017   -0.009    0.003
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.819    0.046    0.085   19.964    0.837
+limit 0.5, 480 s: at most 8.7% of the cells limited
+  misplaced             0.201    0.105    0.121    0.040    0.204
+  found, difference     0.287    0.068   -0.006   -0.020    0.290
+  gains / tagged        0.001    0.008    0.032    0.003    0.000
+  losses / tagged       0.530    0.029    0.087   19.980    0.542
+limit 1, 480 s: at most 4.3% of the cells limited
+  misplaced             0.024    0.091    0.120    0.040    0.011
+  found, difference     0.015    0.054   -0.006   -0.020    0.008
+  gains / tagged        0.001    0.008    0.032    0.003    0.000
+  losses / tagged       0.819    0.046    0.088   19.980    0.837
+limit 0.5, 1200 s: at most 13.0% of the cells limited
+  misplaced             3.227    0.488    0.392    0.104    3.354
+  found, difference    -1.982    0.076    0.312   -0.039   -2.213
+  gains / tagged        0.019    0.107    0.450    0.039    0.000
+  losses / tagged       0.126    0.007    0.097   20.027    0.129
+limit 1, 1200 s: at most 13.0% of the cells limited
+  misplaced            21.546    1.725    0.382    0.104   22.326
+  found, difference    48.035    2.088    0.325   -0.039   52.355
+  gains / tagged       58.546    3.304    0.470    0.039   59.966
+  losses / tagged       1.863    0.077    0.099   20.027    1.954
+limit 0.5, 3600 s: at most 17.5% of the cells limited
+  misplaced            12.481    1.865    1.407    0.329   13.026
+  found, difference    -6.330    0.500    2.066   -0.038   -6.961
+  gains / tagged        0.128    0.746    2.526    0.273    0.000
+  losses / tagged       0.013    0.001    0.149   20.174    0.013
+limit 1, 3600 s: at most 17.5% of the cells limited
+  misplaced            12.916    4.585    1.384    0.328   14.550
+  found, difference    78.469    6.689    2.137   -0.032   98.354
+  gains / tagged      118.503   10.181    2.605    0.289  128.583
+  losses / tagged       0.317    0.012    0.150   20.174    0.402
+
+#### globe1, 480 s: cells that lose more through their faces than they hold
+limit 0.5:  80-90: 0.000%, most 0.50;  60-80: 0.000%, most 0.50;  30-60: 0.025%, most 9.05;  0-30: 0.014%, most 6.82;
+limit 0.75:  80-90: 0.000%, most 0.75;  60-80: 0.000%, most 0.75;  30-60: 0.025%, most 9.05;  0-30: 0.014%, most 6.82;
+limit 1:  80-90: 51.924%, most 1.00;  60-80: 2.521%, most 1.00;  30-60: 0.025%, most 9.05;  0-30: 0.014%, most 6.82;
+limit 100:  80-90: 100.000%, most 6.81;  60-80: 5.000%, most 1.18;  30-60: 0.025%, most 9.05;  0-30: 0.014%, most 6.82;
+
+#### globe1, in %, for: 78-90 N; 60-75 N; 40-55 N; 10 S-10 N; 78-90 S
+
+## backward, reference: limit 1, 30 s
+limit 1, 30 s: at most 1.1% of the cells limited
+  misplaced             0.000    0.000    0.000    0.000    0.000
+  found, difference     0.000    0.000    0.000    0.000    0.000
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       1.143    0.000    0.000   14.950    1.143
+limit 0.5, 240 s: at most 13.3% of the cells limited
+  misplaced             0.616    0.041    0.047    0.016    0.612
+  found, difference    -1.674    0.008   -0.007   -0.039   -1.771
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.449    0.000    0.000   14.963    0.449
+limit 1, 240 s: at most 10.5% of the cells limited
+  misplaced             0.056    0.041    0.047    0.016    0.058
+  found, difference    -0.122    0.007   -0.007   -0.039   -0.125
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.583    0.000    0.000   14.963    0.583
+limit 0.5, 480 s: at most 15.5% of the cells limited
+  misplaced             2.477    0.094    0.102    0.041    2.679
+  found, difference    -3.309    0.017   -0.015   -0.097   -3.607
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.378    0.000    0.000   14.974    0.378
+limit 0.75, 480 s: at most 14.4% of the cells limited
+  misplaced             1.057    0.089    0.102    0.041    1.137
+  found, difference    -2.437    0.019   -0.015   -0.097   -2.614
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.414    0.000    0.000   14.974    0.414
+limit 1, 480 s: at most 13.3% of the cells limited
+  misplaced             0.616    0.088    0.102    0.041    0.607
+  found, difference    -1.691    0.017   -0.015   -0.097   -1.789
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.449    0.000    0.000   14.974    0.449
+limit 0.5, 1200 s: at most 19.7% of the cells limited
+  misplaced            10.432    0.656    0.315    0.179   10.655
+  found, difference    -6.926   -0.416   -0.116   -0.345   -7.210
+  gains / tagged        0.000    0.001    0.103    0.000    0.000
+  losses / tagged       0.334    0.000    0.000   15.058    0.334
+limit 1, 1200 s: at most 16.0% of the cells limited
+  misplaced             4.138    0.251    0.266    0.179    4.344
+  found, difference    -3.939    0.018   -0.053   -0.345   -4.293
+  gains / tagged        0.000    0.001    0.104    0.000    0.000
+  losses / tagged       0.364    0.000    0.000   15.058    0.364
+
+## forward, reference: limit 1, 30 s
+limit 1, 30 s: at most 1.1% of the cells limited
+  misplaced             0.000    0.000    0.000    0.000    0.000
+  found, difference     0.000    0.000    0.000    0.000    0.000
+  gains / tagged        0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.000    0.000    0.000    5.742    0.000
+limit 0.5, 240 s: at most 13.3% of the cells limited
+  misplaced             1.669    0.069    0.333    0.020    1.691
+  found, difference    -0.926    0.064    0.279   -0.003   -0.978
+  gains / tagged        0.000    0.000    0.127    0.000    0.000
+  losses / tagged       0.000    0.000    0.000    5.754    0.000
+limit 1, 240 s: at most 10.5% of the cells limited
+  misplaced             0.185    0.069    0.333    0.020    0.187
+  found, difference    -0.099    0.064    0.279   -0.003   -0.102
+  gains / tagged        0.000    0.000    0.127    0.000    0.000
+  losses / tagged       0.000    0.000    0.000    5.754    0.000
+limit 0.5, 480 s: at most 15.5% of the cells limited
+  misplaced             4.077    0.158    0.880    0.041    4.094
+  found, difference    -1.272    0.135    0.802   -0.007   -1.456
+  gains / tagged        0.000    0.000    0.344    0.000    0.000
+  losses / tagged       0.000    0.000    0.000    5.761    0.000
+limit 0.75, 480 s: at most 14.4% of the cells limited
+  misplaced             2.568    0.151    0.880    0.041    2.603
+  found, difference    -1.254    0.137    0.802   -0.007   -1.358
+  gains / tagged        0.000    0.000    0.344    0.000    0.000
+  losses / tagged       0.000    0.000    0.000    5.761    0.000
+limit 1, 480 s: at most 13.3% of the cells limited
+  misplaced             1.671    0.150    0.880    0.041    1.694
+  found, difference    -0.935    0.137    0.802   -0.007   -0.988
+  gains / tagged        0.000    0.000    0.344    0.000    0.000
+  losses / tagged       0.000    0.000    0.000    5.761    0.000
+limit 0.5, 1200 s: at most 19.7% of the cells limited
+  misplaced            10.354    0.651    8.184    0.116   10.411
+  found, difference    -0.509    0.252   10.017   -0.024   -0.752
+  gains / tagged        0.000    0.000    5.162    0.000    0.000
+  losses / tagged       0.000    0.000    0.000    5.795    0.000
+limit 1, 1200 s: at most 16.0% of the cells limited
+  misplaced             5.915    0.409    8.166    0.116    5.965
+  found, difference    -1.026    0.354   10.127   -0.024   -1.229
+  gains / tagged        0.000    0.000    5.245    0.000    0.000
+  losses / tagged       0.000    0.000    0.000    5.795    0.000
+
+#### arco, 480 s: cells that lose more through their faces than they hold
+limit 0.5:  80-90: 0.000%, most 0.69;  60-80: 0.000%, most 0.59;  30-60: 0.000%, most 0.88;  0-30: 0.000%, most 1.06;
+limit 0.75:  80-90: 0.000%, most 0.93;  60-80: 0.000%, most 0.85;  30-60: 0.000%, most 1.04;  0-30: 0.000%, most 1.07;
+limit 1:  80-90: 24.214%, most 1.18;  60-80: 2.544%, most 1.08;  30-60: 0.536%, most 1.14;  0-30: 0.003%, most 1.22;
+limit 100:  80-90: 54.977%, most 47.90;  60-80: 5.509%, most 2.33;  30-60: 0.913%, most 1.79;  0-30: 0.004%, most 1.22;
+
+#### arco, in %, for: 88-90 N; 80-85 N; Greenland 72-78 N; Laptev Sea 70-76 N; Siberia 60-68 N; Rhine 47-52 N; N Atlantic 45-55 N; Amazon 10 S-5 N; S Ocean 50-60 S; Antarctica 66-72 S; 80-88 S
+
+## backward, reference: limit 1, 20 s
+limit 1, 20 s: at most 0.2% of the cells limited
+  misplaced             0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  found, difference     0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       2.015    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.001
+limit 1, 60 s: at most 0.7% of the cells limited
+  misplaced             4.541    0.032    0.074    0.129    0.067    0.057    0.185    0.050    0.097    0.025    0.263
+  found, difference     3.132   -0.091   -0.142   -0.067   -0.146   -0.183   -0.412   -0.106   -0.192   -0.033   -0.552
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       1.848    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.001
+limit 0.5, 240 s: at most 7.9% of the cells limited
+  misplaced            26.101    0.811    0.407    0.820    0.370    0.316    1.035    0.278    1.707    0.319    9.844
+  found, difference    39.914   -1.334   -0.803   -0.377   -0.801   -1.004   -2.256   -0.584   -1.837   -0.084  -22.595
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.986    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 1, 240 s: at most 3.7% of the cells limited
+  misplaced            21.094    0.179    0.410    0.715    0.370    0.316    1.035    0.278    0.539    0.137    1.928
+  found, difference    30.095   -0.501   -0.783   -0.350   -0.801   -1.004   -2.256   -0.584   -1.046   -0.182   -3.338
+  gains / tagged        0.010    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       1.277    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 0.5, 480 s: at most 23.3% of the cells limited
+  misplaced            29.498    4.613    6.099    7.990    1.162    0.668    8.913    0.592    8.050    7.227   47.267
+  found, difference    45.249   -0.417   -3.329    1.470   -1.697   -2.090  -14.709   -1.233   -5.267    4.873  -65.432
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.648    0.000    0.000    0.000    0.000    0.000    0.000    0.000    1.658    0.000    0.000
+limit 0.75, 480 s: at most 12.6% of the cells limited
+  misplaced            27.696    2.244    0.942    2.704    0.784    0.668    3.541    0.592    4.271    2.817   21.893
+  found, difference    42.125   -1.897   -2.695   -0.584   -1.685   -2.093   -6.714   -1.233   -4.801    1.747  -43.842
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.838    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.302    0.000    0.000
+limit 1, 480 s: at most 7.9% of the cells limited
+  misplaced            26.136    0.852    0.871    1.607    0.783    0.668    2.280    0.592    1.990    0.444   10.743
+  found, difference    39.451   -1.907   -1.666   -0.686   -1.684   -2.093   -4.814   -1.233   -2.884   -0.298  -25.668
+  gains / tagged        0.979    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.022    0.000    0.000
+  losses / tagged       1.051    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 0.5, 600 s: at most 30.4% of the cells limited
+  misplaced            30.345    5.735    9.709   11.697    3.490    0.854   11.770    0.741   10.897   11.552   57.717
+  found, difference    46.277    1.189   -4.682    2.327   -1.787   -2.595  -19.963   -1.536   -4.839    7.700  -71.437
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.562    0.000    0.000    0.000    0.000    0.000    0.000    0.000    3.074    0.005    0.000
+limit 1, 600 s: at most 11.3% of the cells limited
+  misplaced            27.388    1.934    1.057    2.674    0.989    0.841    3.427    0.741    3.879    2.095   19.954
+  found, difference    41.330   -2.228   -2.623   -0.851   -2.109   -2.632   -6.819   -1.536   -4.780    1.091  -41.118
+  gains / tagged        0.991    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.779    0.000    0.014
+  losses / tagged       0.932    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.327    0.000    0.000
+reference from here: old flux, limit 1, 60 s
+limit 0.5, 480 s, old flux: at most 23.3% of the cells limited
+  misplaced            28.957    4.576    6.044    7.962    1.107    0.609    8.566    0.541    8.243    7.208   47.175
+  found, difference    40.795   -0.259   -3.180    1.654   -1.458   -1.904  -14.088   -1.128   -5.133    4.472  -65.226
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.648    0.000    0.000    0.000    0.000    0.000    0.000    0.000    1.676    0.000    0.000
+limit 1, 480 s, old flux: at most 7.9% of the cells limited
+  misplaced            24.945    0.852    0.795    1.478    0.689    0.609    2.100    0.541    1.930    0.423   10.654
+  found, difference    35.169   -1.807   -1.529   -0.614   -1.492   -1.908   -4.413   -1.128   -2.725   -0.269  -25.265
+  gains / tagged        0.982    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.015    0.000    0.000
+  losses / tagged       1.052    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+
+## forward, reference: limit 1, 20 s
+limit 1, 20 s: at most 0.2% of the cells limited
+  misplaced             0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  found, difference     0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       1.691    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 1, 60 s: at most 0.7% of the cells limited
+  misplaced             2.952    0.051    0.037    0.092    0.027    0.034    0.133    0.039    0.136    0.026    0.219
+  found, difference    -1.411   -0.121   -0.077   -0.147   -0.140   -0.139   -0.335   -0.099   -0.212   -0.039   -0.382
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       1.557    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 0.5, 240 s: at most 7.9% of the cells limited
+  misplaced            35.187    1.384    0.203    0.637    0.152    0.191    0.744    0.215    2.722    0.174   15.310
+  found, difference   -15.640   -0.679   -0.411   -0.990   -0.771   -0.763   -1.846   -0.546   -1.822   -0.185  -15.719
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.845    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 1, 240 s: at most 3.7% of the cells limited
+  misplaced            24.048    0.338    0.205    0.511    0.152    0.191    0.744    0.215    0.749    0.146    2.603
+  found, difference   -11.222   -0.678   -0.426   -0.793   -0.771   -0.763   -1.846   -0.546   -1.143   -0.215   -3.169
+  gains / tagged        0.250    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       1.069    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 0.5, 480 s: at most 23.4% of the cells limited
+  misplaced            45.738    6.701    3.734    6.169    0.947    0.405    5.318    0.459    9.672    7.818   29.385
+  found, difference   -19.971   -0.785    6.601   -6.733   -1.991   -1.600   -7.879   -1.152   -1.251    9.543  -22.896
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.593    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 0.75, 480 s: at most 12.6% of the cells limited
+  misplaced            39.809    3.084    0.789    2.241    0.326    0.402    2.268    0.459    6.391    2.542   21.913
+  found, difference   -17.764   -1.289   -0.041   -3.224   -1.624   -1.596   -4.763   -1.152   -2.949    1.769  -20.396
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.744    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 1, 480 s: at most 7.9% of the cells limited
+  misplaced            35.321    1.586    0.433    1.189    0.326    0.402    1.635    0.459    3.026    0.329   16.014
+  found, difference   -15.924   -1.385   -0.894   -1.761   -1.624   -1.596   -3.950   -1.152    0.759   -0.420  -17.045
+  gains / tagged        0.801    0.000    0.000    0.000    0.000    0.000    0.000    0.000    3.336    0.000    0.000
+  losses / tagged       0.848    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 0.5, 600 s: at most 30.4% of the cells limited
+  misplaced            48.767    9.040    7.164    8.301    3.225    0.536    8.995    0.569   11.178   11.133   33.309
+  found, difference   -21.288   -0.688   10.416   -8.311   -3.932   -2.047   -9.915   -1.436   -0.620   13.510  -24.015
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.519    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 1, 600 s: at most 11.3% of the cells limited
+  misplaced            38.843    2.733    0.707    2.155    0.406    0.508    2.172    0.569    4.970    1.769   20.915
+  found, difference   -16.976   -1.653   -0.668   -3.148   -2.031   -2.005   -5.120   -1.436   -1.945    0.855  -20.280
+  gains / tagged        3.100    0.000    0.000    0.000    0.000    0.000    0.000    0.000    3.261    0.000    0.834
+  losses / tagged       0.776    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+
+######## arco with more limits and steps
+
+## arco, forward
+limit 0.9, 480 s: at most 9.3% of the cells limited
+  misplaced            36.982    1.996    0.448    1.454    0.326    0.402    1.649    0.459    4.454    0.694   17.989
+  found, difference   -16.699   -1.330   -0.798   -2.182   -1.624   -1.596   -3.972   -1.152   -2.890    0.049  -18.473
+  gains / tagged        0.006    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.014    0.000    0.000
+  losses / tagged       0.811    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 0.95, 480 s: at most 8.5% of the cells limited
+  misplaced            36.128    1.768    0.434    1.301    0.326    0.402    1.637    0.459    3.652    0.430   16.923
+  found, difference   -16.370   -1.355   -0.862   -1.947   -1.624   -1.596   -3.954   -1.152   -2.539   -0.261  -17.769
+  gains / tagged        0.042    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.311    0.000    0.000
+  losses / tagged       0.830    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+
+## arco, backward
+limit 0.9, 480 s: at most 9.3% of the cells limited
+  misplaced            26.744    1.283    0.853    1.826    0.783    0.668    2.357    0.592    2.785    0.941   14.332
+  found, difference    40.420   -1.911   -1.758   -0.735   -1.684   -2.093   -4.936   -1.233   -3.514    0.267  -32.132
+  gains / tagged        0.002    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.932    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.004    0.000    0.000
+limit 0.95, 480 s: at most 8.5% of the cells limited
+  misplaced            26.439    1.047    0.864    1.694    0.783    0.668    2.297    0.592    2.353    0.623   12.421
+  found, difference    39.875   -1.914   -1.698   -0.717   -1.684   -2.093   -4.839   -1.233   -3.120   -0.116  -28.752
+  gains / tagged        0.052    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.960    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+
+## arco, forward
+limit 0.9, 300 s: at most 5.2% of the cells limited
+  misplaced            29.405    0.627    0.262    0.651    0.193    0.243    0.952    0.273    1.001    0.186    9.232
+  found, difference   -13.577   -0.913   -0.543   -1.002   -0.981   -0.971   -2.349   -0.695   -1.453   -0.273   -9.732
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.956    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 1.0, 300 s: at most 4.6% of the cells limited
+  misplaced            27.733    0.517    0.262    0.651    0.193    0.243    0.952    0.273    0.950    0.186    6.850
+  found, difference   -12.504   -0.879   -0.543   -1.002   -0.981   -0.971   -2.349   -0.695   -1.421   -0.273   -7.538
+  gains / tagged        1.132    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       0.991    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+
+## arco, backward
+limit 0.9, 300 s: at most 5.2% of the cells limited
+  misplaced            23.741    0.285    0.525    0.913    0.472    0.403    1.324    0.354    0.753    0.174    2.724
+  found, difference    35.159   -0.815   -0.996   -0.438   -1.020   -1.277   -2.867   -0.744   -1.428   -0.231   -6.800
+  gains / tagged        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       1.143    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+limit 1.0, 300 s: at most 4.6% of the cells limited
+  misplaced            22.952    0.244    0.525    0.913    0.472    0.403    1.324    0.354    0.708    0.174    2.526
+  found, difference    33.620   -0.668   -0.996   -0.438   -1.020   -1.277   -2.867   -0.744   -1.346   -0.231   -5.173
+  gains / tagged        0.148    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+  losses / tagged       1.189    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+
+######## room: gains / tagged in %, coarse made-up globe, forward, 1200 s
+limit 0.5, kvf 3.0:     0.019    0.107    0.450    0.039    0.000
+limit 0.9, kvf 3.0:     0.019    0.107    0.450    0.039    0.000
+limit 0.98, kvf 3.0:     0.019    0.107    0.450    0.039    0.000
+limit 1.0, kvf 3.0:    58.546    3.304    0.470    0.039   59.966
+limit 1.0, kvf 1.0:     0.009    0.058    0.263    0.024    0.000
+limit 1.0, kvf 0.0:     0.003    0.025    0.128    0.012    0.000
