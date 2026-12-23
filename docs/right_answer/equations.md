@@ -73,3 +73,11 @@ A finer grid then divides cells without changing the flow, the divergence or $F_
 | $\rho$ is cut off at 1; excess goes to the other layer, what still doesn't fit is lost | not in the equations, see section 3 |
 | $E$ and $P$ of hour $(t-1,t)$ are used as values *at* $t$ | half an hour too late, and smeared over two hours |
 | a degree is 111 089.56 m, but the area uses a radius of 6371 km (111 194.93 m) | transport 0.1% too slow |
+
+## 7. What we expect from the comparison with parcels
+
+Written before the first comparison on Eiffel. Parcels and the better scheme solve the same equations, with the same reading of the input, so:
+- The part of the rain with a known source, and the part from land, should agree within 0.3 percentage point (sampling noise with 2 million parcels is far below that).
+- The patterns differ by the numerical diffusion that is left in the third-order scheme and by sampling noise. The donor cell scheme differs about 4.5% from the third-order one; the third-order scheme should be at least three times closer to the parcels than donor cell is.
+- If we divide the grid cells, the third-order scheme and the donor cell scheme should both come closer to the parcels, the last one at first order.
+- If this isn't the case, one of the two is wrong, or section 5 is.
