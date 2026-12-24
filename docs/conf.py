@@ -26,3 +26,7 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "**.ipynb_checkpoints"]
 nitpicky = True
 
 html_theme = "sphinx_rtd_theme"
+
+# pages that work in a browser, but not for the automatic link checker
+linkcheck_ignore = [r"https://github.com/(join|.*/issues/new.*)"]
+linkcheck_anchors_ignore_for_url = [r"https://pypi.org/.*"]

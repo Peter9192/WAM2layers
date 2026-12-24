@@ -1,0 +1,55 @@
+name: Monthly checks
+
+# Things that can break without changes in our code. A failure opens an issue, so
+# there is no need to check the results by hand.
+on:
+  schedule:
+    - cron: "0 5 1 * *"  # first day of the month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The regular tests use uv.lock, but users installing with pip get new releases
+  newest-dependencies:
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg
+      UV_MANAGED_PYTHON: 1  # use the newest Python instead of the one on the runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest
+      - run: uv sync --upgrade --no-editable --extra dev
+      - run: uv pip list
+      - run: uv run --no-sync pytest
+
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+      - run: uv run --locked --extra docs sphinx-build -b linkcheck docs docs/_build/linkcheck
+
+  # Separate job, so that newly released packages never run with write access
+  report:
+    needs: [newest-dependencies, links]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, unless there already is one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Monthly checks failed
+          BODY: "See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} and the section on maintenance in the developer guide."
+        run: |
+          gh issue list --search "in:title $TITLE" --json number --jq '.[].number' | grep -q . ||
+          gh issue create --title "$TITLE" --body "$BODY"
