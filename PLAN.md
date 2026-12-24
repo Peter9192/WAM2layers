@@ -3,7 +3,7 @@
 Agreed on 24 December 2026.
 
 **Status (24 December 2026):** step 0 is done: fork PRs #50 to #64 are merged, and `develop_next` has all finished work from `develop`, which retires.
-- **Now:** step 1, the report of the exploration rounds.
+- **Now:** step 1, the report of the exploration rounds: fork PR #65, checked by six agents, waits for your review. Then step 2, the bugs.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
 ## 0. Start clean
