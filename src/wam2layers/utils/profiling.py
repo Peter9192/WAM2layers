@@ -39,6 +39,11 @@ class ProgressTracker:
         self.gained_water = 0
         self.boundary_transport = 0
         self.store_intermediate_states(output)
+        # After a restart, there is already tagged moisture in the atmosphere. Count it as
+        # tagged, because we don't know the totals of the previous run.
+        restart_states = output.s_track_upper_restart + output.s_track_lower_restart
+        area_weights = np.cos(np.deg2rad(output["latitude"]))
+        self.total_tagged_moisture += (restart_states * area_weights).sum()
         self.profile = Profiler()
         self.stability_correction_previous_grid = 0.0
         self.stability_correction_previous_factor = 1.0
