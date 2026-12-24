@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Annotated, Literal, NamedTuple
 
@@ -518,10 +519,22 @@ class Config(BaseModel):
 
         return cls(**settings)
 
-    @field_validator("preprocessed_data_folder", "output_folder")
+    @field_validator(
+        "filename_template",
+        "preprocessed_data_folder",
+        "tagging_region",
+        "output_folder",
+        mode="before",
+    )
     @classmethod
     def _expanduser(cls, path):
-        """Resolve ~ in input paths."""
+        """Replace ~ by the home folder. Leaves URLs and bounding boxes untouched."""
+        return os.path.expanduser(path) if isinstance(path, str | Path) else path
+
+    @field_validator("preprocessed_data_folder", "output_folder")
+    @classmethod
+    def _make_absolute(cls, path):
+        """Make sure that paths don't depend on the current folder."""
         if isinstance(path, Path):
             return path.absolute()
         return path  # Leave URLs untouched
