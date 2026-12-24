@@ -2,12 +2,13 @@
 
 Agreed on 24 December 2026.
 
-**Status (24 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #83 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3, starting with the PRs that simplify and keep results identical. The idealized tests are ready for review (#84).
+**Status (24 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
+- **Now:** step 3. The idealized tests are merged (#84), and the plain numpy step is ready for review (#85).
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** when #84 is merged, the plain numpy step.
-  - *Tests*: `tests/test_physics.py` now has idealized cases for the whole run in both directions. They noticed 29 deliberate mistakes in the current code. Putting such mistakes in the test suite (the "exam") can wait until the numpy step is there, because each one refers to a line of code.
-  - *Numpy step*: compare with the current code on Eiffel, forward and backward. Current result for 480 s: 43.07% found, closure 100.00%.
+- **Next session:** when #85 is merged, split `track_step` in two: `diagnose_transport` and `track`.
+  - Compare with the current code on Eiffel, forward and backward. Current result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%.
+  - Eiffel takes 37 s with #85. The step itself is now a small part, and loading the input is about half. So the 8 to 18 s of the explorations needs "load the input per interval".
+  - The "exam" of deliberate mistakes can go into the test suite when the split is done, because each mistake refers to a line of code.
   - Test each branch with the whole Eiffel case, so that you can run it too.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
