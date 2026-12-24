@@ -3,10 +3,10 @@
 Agreed on 24 December 2026.
 
 **Status (24 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #83 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3, starting with the PRs that simplify and keep results identical. No PRs are open for `develop_next`.
+- **Now:** step 3, starting with the PRs that simplify and keep results identical. The idealized tests are ready for review (#84).
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** first the idealized tests, then the plain numpy step.
-  - *Tests*: `tests/test_physics.py` already has the round trip, forward against backward, the tagging period, and rain per hour. For more ideas, see `exam.py` and `forcing.made_up` on branch `council/skeleton` (fork PR #39). Take over the cases, not the machinery.
+- **Next session:** when #84 is merged, the plain numpy step.
+  - *Tests*: `tests/test_physics.py` now has idealized cases for the whole run in both directions. They noticed 29 deliberate mistakes in the current code. Putting such mistakes in the test suite (the "exam") can wait until the numpy step is there, because each one refers to a line of code.
   - *Numpy step*: compare with the current code on Eiffel, forward and backward. Current result for 480 s: 43.07% found, closure 100.00%.
   - Test each branch with the whole Eiffel case, so that you can run it too.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
