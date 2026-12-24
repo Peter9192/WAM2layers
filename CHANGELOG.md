@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
 ### Fixed
+- `wam2layers visualize input` always stopped with an error
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Broken links, commands, units and the interactive example in the documentation
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
