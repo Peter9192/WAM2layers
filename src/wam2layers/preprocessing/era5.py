@@ -19,6 +19,8 @@ from wam2layers.preprocessing.utils import (
 )
 from wam2layers.utils.calendar import CfDateTime
 
+ALL_MODEL_LEVELS = list(range(1, 138))
+
 PREPROCESS_ATTRS = {
     "title": "ERA5 data preprocessed for use in WAM2layers",
     "history": (
@@ -118,6 +120,8 @@ def load_data(variable: str, datetime: CfDateTime, config: Config) -> xr.DataArr
     # If it's 4d data we want to select a subset of the levels
     if variable in ["u", "v", "q"] and isinstance(config.levels, list):
         return da.sel(level=config.levels)
+    if prefix == "_ml":  # All: give an error if the file doesn't have all levels
+        return da.sel(level=ALL_MODEL_LEVELS)
 
     return da
 
@@ -154,7 +158,7 @@ def get_edges(era5_modellevels):
     """Get the values of a and b at the edges of a subset of ERA5 modellevels."""
     a, b = load_era5_ab()
 
-    if era5_modellevels == "all":
+    if era5_modellevels == "All":
         return a, b
 
     # With python indexing starting at 0 and 137 full levels,
@@ -179,6 +183,8 @@ def get_edges(era5_modellevels):
 def get_dp_modellevels(sp, levels):
     """Calculate pressure jump over subset of era5 modellevels."""
     a, b = get_edges(levels)
+    if levels == "All":
+        levels = ALL_MODEL_LEVELS
 
     # Use dummy level -1 to avoid collision with existing levels
     # first coord will be discarded anyway on taking the diff below.
