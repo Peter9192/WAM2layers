@@ -1,6 +1,15 @@
 # WAM2layers: from exploring to a clean branch
 
-Agreed on 24 December 2026. **Status:** `main` is synced and this branch exists, with only this file added. Next: the rest of step 0.
+Agreed on 24 December 2026.
+
+**Status (24 December 2026):** step 0 is nearly done. All finished work from `develop` is on branches in the fork; Peter reviews and merges. Upstream hasn't moved since #542.
+- **First round, open now, in any order:** fork PRs #50 to #53 (upstream fixes: Python versions, restart, figure, no wind), #54 and #55 (tests), #56 (docs) and #57 (`CLAUDE.md`, best last).
+- **Second round, after that:** branches `next/periodic-vertical-flux` (upstream #546), `next/figure-test`, `next/ci` (with uv) and `next/numerical-diffusion`. They are ready and tested. Open the PRs once the first round is merged.
+- **Third round, after that:** `next/moving-region` (a test) and `next/ruff`. `next/ruff` contains all of the above, and was tested as a whole.
+- CI only runs on fork PRs once `next/ci` is merged; until then, test locally.
+- If a merged PR differs from its branch (changes in review, or a squash), merge `develop_next` into the later branches first.
+- **Upstream**: #545 and #546 now conflict with `main`, because of #542. Updating them needs Peter's approval.
+- Then `develop` can retire, and step 1 can start.
 
 ## 0. Start clean
 - Sync `main` in the fork with upstream (one commit behind: #542), then branch `develop_next` from it. Fork PRs go to `develop_next`, one purpose each. Exploration branches stay as they are, for reference only.
@@ -44,7 +53,8 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 ```python
 wam_input = wam.to_layers(raw_input, layers=2)
 tags = wam.create_tags(wam.region("eiffel.shp", wam_input), start=..., end=...)
-output = wam.track(wam_input, rain=tags, mixing=3)   # rain= goes back, evaporation= goes forward
+# rain= goes back, evaporation= goes forward
+output = wam.track(wam_input, rain=tags, mixing=3)
 wam.create_report(output, "eiffel.html")
 ```
 - `track` is a short loop over the two functions of step 3, so anybody can write their own.
