@@ -1,0 +1,96 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+WAM2layers is an atmospheric moisture tracking model: it determines where precipitation originally evaporated (backward tracking) or where evaporated moisture ends up (forward tracking), using a two-layer representation of the atmosphere.
+
+`PLAN.md` says what we are working on, in which order, and why. Read its status first, and verify it with `gh pr list`.
+
+## Commands
+
+```sh
+uv sync --extra dev            # extras: viz (cartopy), arco (zarr, gcsfs), docs, complete
+
+uv run pytest                  # run from the repo root: tests use relative paths
+uv run pytest tests/test_workflow.py  # end-to-end regression tests
+
+uv run pre-commit run --all-files  # formatting, also of code blocks in Markdown
+
+uv run --extra docs sphinx-build -b html docs docs/_build/html
+```
+
+- After changing dependencies in `pyproject.toml`, run `uv lock`.
+- The docs build gives over 50 known warnings, mostly about links to other packages, so `-W` always fails. Compare the warnings with those of `develop_next` instead.
+- With several checkouts, check which one is tested: `python -c "import wam2layers; print(wam2layers.__file__)"`. `PYTHONPATH=src` forces this one.
+
+A model run, in a folder with input data:
+
+```sh
+wam2layers preprocess era5 config-eiffel.yaml   # or cmip, arco-era5
+wam2layers track config-eiffel.yaml
+wam2layers visualize output config-eiffel.yaml
+```
+
+## The code as it is now
+
+`cli.py` (Click) is the entry point. Preprocessing, tracking and visualization are separate stages that communicate only through a shared YAML config and netCDF files on disk.
+
+**Config** (`config.py`): one Pydantic model covers all stages. Loading a config creates `preprocessed_data_folder` and `output_folder`. The docstring below each field is the user documentation. A new date option must be added in both `to_string()` and `convert_dates()`.
+
+**Preprocessing** (`preprocessing/`): each source (`era5.py`, `cmip.py`, `arco.py`) provides `get_input_data(datetime, config)` with standardized names; `input_validation.py` defines that contract. `shared.py` picks the source, integrates vertically into two layers, and writes one `YYYY-MM-DD_fluxes_storages.nc` per day.
+
+**Tracking** (`tracking/`): `backtrack.py` and `forwardtrack.py` are parallel implementations of `initialize`, the time loop (`run_experiment`) and a single step, with shared numerics in `core.py`. A change to one usually needs its mirror in the other.
+- Each step uses states `S0` and `S1` at times `t0 < t1` and fluxes `F` at the midpoint `th`, also when backtracking.
+- `io.load_data` interpolates from `input_frequency` to `timestep`. `load_slice` returns a copy of cached data, because the time loop modifies fluxes in place.
+- `stabilize_fluxes` first limits the horizontal fluxes; then `calculate_fz` computes the vertical flux as the closure term of the moisture balance.
+- With `periodic_boundary`, everything that looks at neighbouring cells in the x direction needs to wrap around.
+- Accumulated output is reset after each write; the `s_track_*_restart` fields carry the state on. `losses` and `gains` keep account of water removed or added by boundaries and clipping.
+
+## Where we are going
+
+This is the target from `PLAN.md`, not the current code. Get there in small steps.
+
+- **Core**: a plain numpy step without side effects, split in two: `diagnose_transport` (kg through each cell face, all physics) and `track` (move the tag with it). The time loop stays, and the code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`.
+- **API first**: three plain xarray datasets, `raw_input`, `wam_input` and `wam_output`. "Levels" are the source's, "layers" are ours. Every output holds its own provenance.
+- **Scripts instead of an engine**: complete workflows per dataset in `scripts/`, outside the package. Config and command line go once these give the same results.
+- **Wings**: demos and experiments are docs pages that import the core, never part of the package.
+
+## Conventions
+
+- Latitude is decreasing and longitude runs from -180 to 180. A bounding box is `[west, south, east, north]`; `west > east` means it crosses the antimeridian.
+- Precipitation and evaporation are both positive: dew (negative evaporation) is moved into precipitation. CMIP does this wrong, see `PLAN.md`. The vertical flux is positive downward.
+- Model times are cftime objects, to support other calendars. Use the helpers in `utils/calendar.py`.
+- Every output variable needs an entry in `reference/variables.py`, or writing fails.
+- `preprocessed_data_folder` can be a URL (OPeNDAP), so don't assume it is a `Path` in tracking code.
+- Checks on input or config give a warning, or an error that users can suppress.
+- Write the reason for a numerical choice next to it: in the docstring, the test, or the docs for developers.
+- Add user-visible changes to `CHANGELOG.md` under "Unreleased".
+- Prefer small diffs and few abstractions; a one-liner beats a helper. Scientists must be able to read and verify the main loop and the solver.
+
+## Tests
+
+- `tests/test_workflow.py` runs the command line and compares the output with `tests/test_data/verify_output/`. If it fails, the message gives the command to update the reference data; only do that when the change is intended.
+- `tests/test_tracking_options.py` compares two runs that should be equal, e.g. one go versus a restart halfway. Prefer this over new reference data, and make sure it can't pass if the second run does nothing. It only covers backward tracking, so check forward separately.
+- `tests/test_physics.py` has cases where we know what should happen. Keep the theory in its own function, and compare simulated with expected values directly.
+- Check that a new test fails for the right reason: without the fix, or after breaking the code on purpose.
+- If a test finds a bug that gets its own PR, mark it with `xfail(reason=..., raises=<expected error>, strict=True)`. The PR with the fix removes the mark.
+
+## How we work
+
+Work is prepared in the fork (`Peter9192/WAM2layers`) and goes to `WAM2layers/WAM2layers` in small PRs.
+
+- `main` mirrors upstream; never commit to it. `develop_next` collects our work. `develop`, `trailblaze`, `explore/*` and `council/*` are finished and only for reference.
+- Branches start from `develop_next` and PRs go there, one purpose each. Peter reviews and merges all of them. If a PR needs another one, wait until that one is merged. Only the status in `PLAN.md` is committed directly.
+- A PR keeps results identical, or changes them on purpose with a measured effect. Never both.
+- PR titles and descriptions are short, in plain language, and describe the effect for users.
+- Also test open PRs merged together: they can break each other without a merge conflict.
+- Peter comments on commits and PRs on GitHub. Check for new comments at the start and between steps.
+- The core maintainers have little time: keep PRs quick to review and add no recurring chores.
+- At the end of a session, push what's done, update `PLAN.md` and the memory notes, and say where to start next time.
+
+Towards upstream:
+
+- Opening, changing or merging anything upstream needs Peter's explicit approval. This includes pushing to a fork branch that has an open upstream PR.
+- Never open an upstream PR from `develop_next`. Copy the commits onto `main` with `git switch -c <branch>-upstream <branch>` and `git rebase --onto main <commit where the branch started>`, and test again.
+- Upstream squashes each PR into one commit, so its one purpose must fit in the title. Have at most two new PRs waiting there.
+- After upstream merges something: sync `main` and merge it into `develop_next`.
