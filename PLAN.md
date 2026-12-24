@@ -42,7 +42,7 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 - **Tests**: idealized cases with known answers (`idealized`, was `made_up`), forward against backward, and the "exam" of deliberate mistakes in the test suite, not in the package.
 - **Plain numpy step** for both directions, without side effects (#85). Same results, twice as fast.
 - **Simpler loading** (Peter, 24 December: before the split, because it is one of the most complex parts, and faster runs save waiting for tests). In two PRs, because the second one changes results:
-  1. *Same results*: `load_data` opens a file, selects a time and interpolates for every timestep. Keep the input at the start and end of the interval as numpy arrays instead, and only read when the next interval starts. It still has to work for OPeNDAP, `tracking_domain`, other calendars and moving regions.
+  1. *Same results*: `load_data` opens a file again for each time in the input, and interpolates three xarray datasets for every timestep. Keep the input at the start and end of the interval as numpy arrays instead, and only read when the next interval starts. It still has to work for OPeNDAP, `tracking_domain`, other calendars and moving regions.
   2. *Per interval, results change slightly*: timesteps that fit in the interval of the input, so that rain and evaporation simply belong to it and need no special treatment (#78). With 480 s and hourly input, some timesteps are now in two hours. Measure the effect. Decide first what happens to a timestep that doesn't fit, and whether the wind stays interpolated within the interval or becomes one transport per interval.
 
 **Then change how it works, one choice at a time:**
