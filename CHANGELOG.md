@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 - A page in the documentation about what we learned from exploring new designs
 - Tests for the physics of the tracking and for moving tagging regions, and regression tests for all output variables
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
+- `~` for your home folder works in all paths in the config file
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
