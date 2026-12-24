@@ -54,6 +54,7 @@ def get_input_data(
             ps: Air pressure at the surface (Pa)
             precip: Precipitation, including dew (kg m-2 s-1, positive)
             evap: Evaporation, without dew (kg m-2 s-1, positive)
+                Both are averages over the interval that ends at this datetime.
             tcw (optional): Total column water content (kg/m2)
         If the data uses model layers, this dataset has the variable:
             dp: Pressure difference over each model layer (Pa).
