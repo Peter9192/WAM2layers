@@ -49,6 +49,7 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 - **Wind limit**: first the setting described below. Later perhaps limit only what really leaves a cell, and split the step where needed.
 - **Same water, both directions**: water that ERA5 adds without a reason gets no tag in either direction, and is reported as `appeared` and `vanished`. This changes results (Eiffel: 42 to 37% found).
   - With a docs page that shows the problem and the repair on an idealized case, and names the versions that have it.
+  - With a test where water appears and A and B are far apart: it should fail before the change and pass after it. The current test has A and B close together, where the difference is only 0.2%.
 
 **The wind limit is not a bug, but a choice to revisit.** A PR of its own, worded constructively:
 - *What the code does*: the wind moves at most half of a cell's water per step, x and y together. It is a deliberate safety margin: it keeps storage from going negative, also when the vertical flux empties the cell further (Ruud in #412).
