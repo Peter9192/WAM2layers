@@ -3,7 +3,8 @@
 Agreed on 24 December 2026.
 
 **Status (24 December 2026):** step 0 is done: fork PRs #50 to #64 are merged, and `develop_next` has all finished work from `develop`, which retires.
-- **Now:** step 1, the report of the exploration rounds: fork PR #65, checked by six agents, waits for your review. Then step 2, the bugs.
+- **Now:** step 1, the report of the exploration rounds: fork PR #65, checked by six agents, waits for your review.
+- **Next session:** check the comments on #65 and merge it once you approve. Then step 2, one PR per bug, starting with the wind direction in CMIP: first check it with a real file.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
 ## 0. Start clean
