@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 - For CMIP data, dew was subtracted from precipitation instead of added. Preprocess the data again to correct this; for MPI-ESM1.2 it gives 1.5% more precipitation
 - The figure of the output left out the last period of the simulation
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
+- Grid cells had the wrong area if the spacing in longitude and latitude differs, as in many climate models. For HadGEM3 the area was 50% too large. Run the tracking again if you used such data
 
 ## Release v3.3.1 (2026-03-20)
 
