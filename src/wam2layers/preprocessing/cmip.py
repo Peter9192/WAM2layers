@@ -40,7 +40,10 @@ def get_input_data(datetime: CfDateTime, config: Config):
     q = load_cmip_var("q", datetime, config)  # in kg kg-1
     u = load_cmip_var("u", datetime, config)  # in m/s
     v = load_cmip_var("v", datetime, config)  # in m/s
-    levels = common_levels(q["level"], u["level"], v["level"])
+    if isinstance(config.levels, list):
+        levels = config.levels
+    else:
+        levels = common_levels(q["level"], u["level"], v["level"])
 
     data["q"] = load_cmip_var("q", datetime, config).sel(level=levels)
     data["u"] = load_cmip_var("u", datetime, config).sel(level=levels)

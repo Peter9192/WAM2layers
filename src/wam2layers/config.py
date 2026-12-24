@@ -387,6 +387,9 @@ class Config(BaseModel):
     A list of integers corresponding to the levels in the input data, or a
     subset thereof. Shorthand `"all"` will attempt to use all 137 ERA5 levels.
 
+    For CMIP data, these are pressure levels in Pa. They should be available for
+    humidity and both wind components. `All` uses every level that these three share.
+
     For example:
 
     .. code-block:: yaml
