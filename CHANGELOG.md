@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Broken links, commands, units and the interactive example in the documentation
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
+- The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
 - A grid cell without any wind made most of the output invalid (NaN)
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
 - The figure of the output left out the last period of the simulation
