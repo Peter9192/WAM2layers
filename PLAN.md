@@ -2,10 +2,9 @@
 
 Agreed on 24 December 2026.
 
-**Status (24 December 2026):** step 0 is done once the last two fork PRs are merged: #63 (test for moving regions) and #64 (ruff), in any order.
-- **Merged:** fork PRs #50 to #62. With #63 and #64, `develop_next` has all finished work from `develop`, which can then retire.
-- **Upstream:** nothing merged since #542. #543 to #547 are open; the conflicts of #545 and #546 with `main` are resolved.
-- **Next:** step 1.
+**Status (24 December 2026):** step 0 is done: fork PRs #50 to #64 are merged, and `develop_next` has all finished work from `develop`, which retires.
+- **Now:** step 1, the report of the exploration rounds.
+- **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
 ## 0. Start clean
 - Sync `main` in the fork with upstream (one commit behind: #542), then branch `develop_next` from it. Fork PRs go to `develop_next`, one purpose each. Exploration branches stay as they are, for reference only.
@@ -82,6 +81,11 @@ Each explains one idea, imports the core, and says that it isn't supported. In t
 - **Two more brainstorms**, on paper only: decades of global data on an HPC with GPUs, and which general packages WAM would benefit from (input, grids and stencils, simulation loop, configuration).
 
 ## 7. Upstream
+- **Not as more than ten loose PRs** (Peter, 24 December): that overwhelms the team, even though these changes shouldn't meet much resistance. First one issue upstream with an overview, sorted by theme. Not yet: make it when more of sections 2 and 3 is ready, so that it can include that. Then one of these:
+  1. one large PR;
+  2. a few small PRs that link back to the overview;
+  3. only the issue, pointing to the PRs in the fork, and proposing to add the same changes upstream.
+  - For the overview, per theme: what it does for users, if results change, and the PR in the fork. Themes so far: bug fixes (#51 to #53, #58), tests (#54, #55, #59, #63), Python versions, CI and uv (#50, #60), ruff (#64), docs (#56, #61). Four of the bug fixes and the Python versions are already open upstream (#543 to #547), and numerical diffusion is there as draft #548.
 - **Now**: #543 to #547, then the bugs in section 2, the wind limit, packaging and tests. At most two new PRs waiting at a time, and each one needs your approval.
 - **Soon**: the numpy step, if results are identical.
 - **Discuss first**, with the fork's docs as material: unexplained water, `kvf`, API and config, datasets as scripts, names, `wam`.
