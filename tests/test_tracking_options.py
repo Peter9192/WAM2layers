@@ -27,6 +27,21 @@ def track(output_folder: Path, **options) -> xr.DataArray:
     return xr.open_mfdataset(str(output_folder / "backtrack_*.nc")).e_track.load()
 
 
+def test_moving_tagging_region(tmp_path):
+    """A region that disappears is the same as a shorter tagging period."""
+    region = xr.open_dataarray(REGION_FILE).drop_vars("time")
+    times = xr.date_range("2022-08-31T00:00", "2022-08-31T23:00", freq="10min")
+    moving_region = region.expand_dims(time=times)
+    moving_region = moving_region.where(moving_region.time >= times[18 * 6], 0)
+    moving_region.to_netcdf(tmp_path / "region.nc")
+
+    expected = track(tmp_path / "short", tagging_start_date="2022-08-31T18:00")
+    result = track(tmp_path / "moving", tagging_region=str(tmp_path / "region.nc"))
+
+    assert expected.sum() > 0
+    np.testing.assert_allclose(result, expected, rtol=1e-5)
+
+
 def test_restart(tmp_path):
     """Tracking in two parts should give the same result as tracking in one go.
 
