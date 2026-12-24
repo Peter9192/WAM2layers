@@ -11,6 +11,9 @@ All notable changes to this project will be documented in this file.
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
+### Changed
+- Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
+
 ### Fixed
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Broken links, commands, units and the interactive example in the documentation

@@ -289,8 +289,8 @@ class Config(BaseModel):
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
     start and end date to something different than the total tracking start and
-    end date, you can also indicate the hours that you want to track. The
-    start date is included.
+    end date, you can also indicate the hours that you want to track. Timesteps are
+    tagged if their midpoint is between the start and end date.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.
@@ -308,8 +308,8 @@ class Config(BaseModel):
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
     start and end date to something different than the total tracking start and
-    end date, you can also indicate the hours that you want to track. The
-    end date is included.
+    end date, you can also indicate the hours that you want to track. Timesteps are
+    tagged if their midpoint is between the start and end date.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.
