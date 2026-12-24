@@ -42,6 +42,15 @@ def fully_load_and_detach(ds: xr.Dataset) -> xr.Dataset:
     return xr.Dataset(data_vars=loaded_vars, coords=loaded_coords, attrs=ds.attrs)
 
 
+def sort_latitude(ds):
+    """Sort latitude from north to south, because the tracking relies on that order.
+
+    In the other order, moisture would move south if the wind blows north. Many CMIP
+    models store their data from south to north.
+    """
+    return ds.sortby("latitude", ascending=False)
+
+
 def select_subdomain(ds: xr.Dataset, bbox: str):
     """Limit the data to a subdomain."""
     west, south, east, north = [float(p) for p in bbox.split(", ")]
@@ -105,7 +114,7 @@ def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None)
 
     ds = read_or_retry(filename)
     ds = ds.sel(time=time).drop_vars("time").squeeze()
-    ds = ds[variables]
+    ds = sort_latitude(ds[variables])
 
     if bbox is not None:
         ds = select_subdomain(ds, bbox)
@@ -148,6 +157,7 @@ def load_tagging_region(config: Config, t: CfDateTime | None = None):
         )
     else:
         tagging_region = xr.open_dataarray(config.tagging_region)
+    tagging_region = sort_latitude(tagging_region)
 
     if config.tracking_domain is not None:
         tagging_region = select_subdomain(tagging_region, str(config.tracking_domain))
