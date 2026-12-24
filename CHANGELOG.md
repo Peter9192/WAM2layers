@@ -19,6 +19,7 @@ All notable changes to this project will be documented in this file.
 - Broken links, commands, units and the interactive example in the documentation
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - A grid cell without any wind made most of the output invalid (NaN)
+- For ERA5 on pressure levels, the surface pressure was rounded down to whole pascals. This changes the preprocessed data by up to 0.6% in a grid cell
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
 - For CMIP data, dew was subtracted from precipitation instead of added. Preprocess the data again to correct this; for MPI-ESM1.2 it gives 1.5% more precipitation
 - The figure of the output left out the last period of the simulation
