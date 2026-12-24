@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 - A page in the documentation about numerical diffusion, with a movie
 - A page in the documentation about what we learned from exploring new designs
-- Tests for the physics of the tracking and for moving tagging regions, and regression tests for all output variables
+- Tests for the physics of the tracking, with idealized cases where the answer is known, for moving tagging regions, and regression tests for all output variables
 - The license is written in the new standard notation, because the old one stops working in 2027
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
 - `~` for your home folder works in all paths in the config file
