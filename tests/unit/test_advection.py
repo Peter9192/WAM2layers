@@ -9,5 +9,8 @@ def test_advection():
     u = np.ones((3, 4)) * 0.5
     v = np.ones((4, 3)) * 0.5
     tendency = horizontal_advection(q, u, v)
-    expected = np.array([[0.0, 0.5, 0.0], [0.0, -1.0, 0.5], [0.0, 0.0, 0.0]])
+    expected = np.zeros((5, 5))
+    expected[2, 2] = -1
+    expected[1, 2] = 0.5  # north
+    expected[2, 3] = 0.5  # east
     np.testing.assert_almost_equal(tendency, expected)
