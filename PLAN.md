@@ -2,12 +2,11 @@
 
 Agreed on 24 December 2026.
 
-**Status (24 December 2026):** step 0 is nearly done. All finished work from `develop` is on branches in the fork; Peter reviews and merges. Upstream hasn't moved since #542.
-- **First round, open now, in any order:** fork PRs #50 to #53 (upstream fixes: Python versions, restart, figure, no wind), #54 and #55 (tests), #56 (docs) and #57 (`CLAUDE.md`, best last).
-- **Second round, after that:** branches `next/periodic-vertical-flux` (upstream #546), `next/figure-test`, `next/ci` (with uv) and `next/numerical-diffusion`. They are ready and tested. Open the PRs once the first round is merged.
-- **Third round, after that:** `next/moving-region` (a test) and `next/ruff`. `next/ruff` contains all of the above, and was tested as a whole.
-- CI only runs on fork PRs once `next/ci` is merged; until then, test locally.
-- If a merged PR differs from its branch (changes in review, or a squash), merge `develop_next` into the later branches first.
+**Status (24 December 2026):** step 0 is nearly done. Upstream hasn't moved since #542.
+- **Merged:** fork PRs #50 to #57 (four upstream fixes, tests, docs errors, `CLAUDE.md`).
+- **Second round, open now, in any order:** #58 (periodic vertical flux, upstream #546), #59 (figure test), #60 (CI with uv), #61 (numerical diffusion) and #62 (a changelog line).
+- **Third round, after that:** `next/moving-region` (a test) and `next/ruff`. First put only their own commits on top of `develop_next`; they still contain temporary merges. Add changelog lines: the new tests (also those of #54 and #55), and ruff.
+- CI only runs on all fork PRs once #60 is merged; until then, test locally.
 - **Upstream**: #545 and #546 now conflict with `main`, because of #542. Updating them needs Peter's approval.
 - Then `develop` can retire, and step 1 can start.
 
