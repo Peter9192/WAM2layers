@@ -184,7 +184,7 @@ def run_experiment(config_file: Config):
 
         # Load/update tagging mask
         tagging_mask = 0
-        if config.tagging_start_date <= t1 <= config.tagging_end_date:
+        if config.tagging_start_date <= th <= config.tagging_end_date:
             if tagging_region_stationary:
                 tagging_mask = tagging_region
             else:

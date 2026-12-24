@@ -5,20 +5,32 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - A page in the documentation about numerical diffusion, with a movie
+- A page in the documentation about what we learned from exploring new designs
 - Tests for the physics of the tracking and for moving tagging regions, and regression tests for all output variables
+- The license is written in the new standard notation, because the old one stops working in 2027
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
+- `~` for your home folder works in all paths in the config file
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
+### Changed
+- Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
+
 ### Fixed
+- `wam2layers visualize input` always stopped with an error
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
+- If a download fails, the error page of the server is no longer saved as if it were data
 - Broken links, commands, units and the interactive example in the documentation
+- Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` had the value 0.5 if you combined two regions, and could be the wrong region if the grid doesn't cover all of them
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - A grid cell without any wind made most of the output invalid (NaN)
+- For ERA5 on pressure levels, the surface pressure was rounded down to whole pascals. This changes the preprocessed data by up to 0.6% in a grid cell
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
+- For CMIP data, dew was subtracted from precipitation instead of added. Preprocess the data again to correct this; for MPI-ESM1.2 it gives 1.5% more precipitation
 - The figure of the output left out the last period of the simulation
 - Data stored from south to north, as in many CMIP models, moved moisture north where the wind blows south, and the other way around. If you used such data, run the tracking again; preprocessing again is not needed
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
+- Grid cells had the wrong area if the spacing in longitude and latitude differs, as in many climate models. For HadGEM3 the area was 50% too large. Run the tracking again if you used such data
 
 ## Release v3.3.1 (2026-03-20)
 

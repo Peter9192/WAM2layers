@@ -190,7 +190,7 @@ def run_experiment(config_file: Config):
         tagging_mask = 0
         if (
             cftime_from_timestamp(config.tagging_start_date, config.calendar)
-            <= t0
+            <= th
             <= cftime_from_timestamp(config.tagging_end_date, config.calendar)
         ):
             if tagging_region_stationary:
