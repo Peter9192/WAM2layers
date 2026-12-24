@@ -131,8 +131,7 @@ class ProgressTracker:
 
     def track_stability_correction(
         self,
-        fy_corrected: xr.DataArray,
-        fy_abs: xr.DataArray,
+        correction_factor: xr.DataArray,
         config: Config,
         t: pd.Timestamp,
     ) -> None:
@@ -145,10 +144,8 @@ class ProgressTracker:
         2. At least 10% more of the grid is corrected compared to the last warning
         3. Previous strongest correction factor is exceeded by 10%
         """
-        corrected_area = fy_corrected < fy_abs
-        corrected_percent = corrected_area.sum() / corrected_area.count() * 100
-        correction_factor = fy_corrected / fy_abs
-        strongest_correction = correction_factor.min()
+        corrected_percent = (correction_factor.values < 1).mean() * 100
+        strongest_correction = correction_factor.values.min()
 
         warn = False
         if strongest_correction < self.stability_correction_previous_factor / 1.1:

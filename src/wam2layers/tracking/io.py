@@ -2,7 +2,6 @@ import datetime as pydt
 import logging
 import time
 import traceback
-from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 
@@ -117,9 +116,8 @@ def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
     time = t.strftime("%Y-%m-%dT%H:%M:%S")
     domain = str(config.tracking_domain) if config.tracking_domain else None
 
-    # Avoid modifying the cached slice!
-    slice = _load_slice_with_cache(filename, time, subset, domain)
-    return deepcopy(slice)
+    # Don't modify the result: it stays in the cache
+    return _load_slice_with_cache(filename, time, subset, domain)
 
 
 def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Dataset:

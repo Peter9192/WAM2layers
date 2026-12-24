@@ -1,10 +1,15 @@
+"""The numerics of a single timestep.
+
+Everything here works on plain numpy arrays, and returns new arrays without changing its
+input. Arrays with both layers have shape [layer, latitude, longitude]; the lower layer
+comes first.
+"""
+
 from functools import partial
 
 import numpy as np
 
-from wam2layers.config import Config
-from wam2layers.utils.grid import get_grid_info
-from wam2layers.utils.profiling import ProgressTracker
+from wam2layers.utils.grid import get_boundary, stagger_x, stagger_y
 
 # Functions to pad boundaries of arrays
 pad_x_wrap = partial(np.pad, pad_width=((0, 0), (1, 1)), mode="wrap")
@@ -12,6 +17,11 @@ pad_y_zero = partial(
     np.pad, pad_width=((1, 1), (0, 0)), mode="constant", constant_values=0
 )
 pad_xy_zero = partial(np.pad, pad_width=1, mode="constant", constant_values=0)
+
+
+def stack_layers(data, name) -> np.ndarray:
+    """Return a variable in both layers as one array, the lower layer first."""
+    return np.stack([data[f"{name}_lower"].values, data[f"{name}_upper"].values])
 
 
 def horizontal_advection(s, u, v, periodic_x=False) -> np.ndarray:
@@ -121,45 +131,25 @@ def vertical_dispersion(fv, s_lower, s_upper, kvf):
     return kvf * np.abs(fv) * (s_upper - s_lower)
 
 
-def stabilize_fluxes(F, S, progress_tracker: ProgressTracker, config: Config, t):
-    """Stabilize the outfluxes / influxes.
+def stabilize_fluxes(fx, fy, s, dt):
+    """Limit the horizontal fluxes: at most half of the water in a cell moves per timestep.
 
-    CFL: Water cannot move further than one grid cell per timestep.
+    This is a safety margin. It leaves water for the vertical flux, that can empty the
+    cell further, so that storages don't become negative.
 
     Arguments:
-        F: xr.Dataset holding the fluxes
-        S: xr.Dataset holding the states
-        progress_tracker: ProgressTracker object for writing log messages
-        config: Config object with the configuration for this experiment
-        t: current time (for writing output)
+        fx, fy: fluxes in both layers [kg s-1]
+        s: water in the cells of both layers [kg]
+        dt: timestep [s]
+
+    Returns:
+        fx, fy: the limited fluxes. Missing values become 0, as if there is no wind
+        factor: what the fluxes were multiplied with, 1 if there was no need to limit them
     """
-    a, dy, dx = get_grid_info(F)
-
-    for level in ["upper", "lower"]:
-        fx = F["fx_" + level] * config.timestep
-        fy = F["fy_" + level] * config.timestep
-        s = S["s_" + level] * a[:, None]
-
-        fx_abs = np.abs(fx)
-        fy_abs = np.abs(fy)
-        ft_abs = fx_abs + fy_abs
-
-        # TODO: make 1/2 configurable?
-        fx_limit = 1 / 2 * fx_abs / ft_abs * s.values
-        fx_stable = np.minimum(fx_abs, fx_limit)
-
-        fy_limit = 1 / 2 * fy_abs / ft_abs * s.values
-        fy_stable = np.minimum(fy_abs, fy_limit)
-
-        progress_tracker.track_stability_correction(fy_stable, fy_abs, config, t)
-
-        # Get rid of any nan values
-        fx_stable = fx_stable.fillna(0)
-        fy_stable = fy_stable.fillna(0)
-
-        # Re-instate the sign and convert back to flux instead of accumulation
-        F["fx_" + level] = np.sign(fx) * fx_stable / config.timestep
-        F["fy_" + level] = np.sign(fy) * fy_stable / config.timestep
+    # TODO: make 1/2 configurable?
+    limit = 1 / 2 * s
+    factor = limit / np.maximum((np.abs(fx) + np.abs(fy)) * dt, limit)
+    return np.nan_to_num(fx * factor), np.nan_to_num(fy * factor), factor
 
 
 def divergence(fx, fy, periodic_x=False):
@@ -171,88 +161,119 @@ def divergence(fx, fy, periodic_x=False):
     return dfx - np.gradient(fy, axis=-2)
 
 
-def calculate_fz(F, S0, S1, dt, kvf, periodic_x=False):
-    """Calculate the vertical fluxes.
+def calculate_fz(fx, fy, precip, evap, s0, s1, area, dt, kvf, periodic_x=False):
+    """Calculate the vertical flux.
 
     The vertical flux is calculated as a closure term. Residuals are distributed
     proportionally to the amount of moisture in each layer.
 
-    The flux is constrained such that it can never exceed
-
     Arguments:
-        F: xarray dataset with fluxes evaluated at temporal midpoints between states
-        S0: xarray dataset with states at current time t
-        S1: xarray dataset with states at updated time t+1 (always forward looking)
-        dt: timestep
+        fx, fy: horizontal fluxes in both layers [kg s-1], halfway the timestep
+        precip, evap: precipitation and evaporation [kg m-2 s-1]
+        s0: states in both layers at the start of the timestep [kg m-2]
+        s1: states at the end of the timestep (always forward looking)
+        area: area of the grid cells [m2], in a shape that fits the other arrays
+        dt: timestep [s]
         kvf: net to gross vertical flux multiplication parameter. With the a value of 0,
             the net and gross fluxes are equal.
         periodic_x: whether the grid is periodic in the x direction
 
     Returns:
-        fz: vertical flux, positive downward
+        fz: vertical flux [kg m-2 s-1], positive downward
 
     Examples:
 
-        Create dummy input data. In the absence of any horizontal fluxes and
-        sources or sinks, this result can be verified manually.
+        In the absence of any horizontal fluxes and sources or sinks, this result can be
+        verified manually. The lower layer grows from 6 to 7, the upper shrinks from 10
+        to 8.
 
-        >>> import numpy as np
-        >>> import xarray as xr
-        >>> from wam2layers.preprocessing.shared import calculate_fz
-        >>>
-        >>> F = xr.Dataset({
-        ...     'precip': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'evap': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'fx_upper': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'fy_upper': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'fx_lower': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'fy_lower': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ... })
-        >>> S0 = xr.Dataset({
-        ...     's_upper': 10 * xr.DataArray(np.ones(((3, 3))), dims=['lat', 'lon']),
-        ...     's_lower': 6 * xr.DataArray(np.ones(((3, 3))), dims=['lat', 'lon']),
-        ... })
-        >>> S1 = xr.Dataset({
-        ...     's_upper': 8 * xr.DataArray(np.ones(((3, 3))), dims=['lat', 'lon']),
-        ...     's_lower': 7 * xr.DataArray(np.ones(((3, 3))), dims=['lat', 'lon']),
-        ... })
-        >>> calculate_fz(F, S0, S1, dt=1)
-        <xarray.DataArray (lat: 3, lon: 3)>
+        >>> none = np.zeros((2, 3, 3))
+        >>> s0 = np.stack([np.full((3, 3), 6), np.full((3, 3), 10)])
+        >>> s1 = np.stack([np.full((3, 3), 7), np.full((3, 3), 8)])
+        >>> calculate_fz(none, none, none[0], none[0], s0, s1, area=1, dt=1, kvf=0)
         array([[1.46666667, 1.46666667, 1.46666667],
                [1.46666667, 1.46666667, 1.46666667],
                [1.46666667, 1.46666667, 1.46666667]])
-        Dimensions without coordinates: lat, lon
 
     """
-    a, dy, dx = get_grid_info(F)
-    s_mean = (S1 + S0) / 2
-    s_total = s_mean.s_upper + s_mean.s_lower
-    s_rel = s_mean / s_total
+    s_mean = (s1 + s0) / 2
+    outflow = np.stack([divergence(u, v, periodic_x) for u, v in zip(fx, fy)]) / area
+    rain = precip * s_mean / s_mean.sum(axis=0)
 
-    # Evaluate all terms in the moisture balance execpt the unknown Fz and err
-    foo_upper = (S1 - S0).s_upper + dt * (
-        divergence(F.fx_upper, F.fy_upper, periodic_x) / a[:, None]
-        + F.precip.values * s_rel.s_upper
+    # Evaluate all terms in the moisture balance except the unknown fz and the error
+    residual = s1 - s0 + dt * (outflow + rain)
+    residual[0] -= dt * evap
+
+    # Choose the vertical flux such that the error that remains is proportional to the
+    # moisture in each layer: error_lower / s_lower = error_upper / s_upper
+    fz = residual[0] - s1[0] / s1.sum(axis=0) * residual.sum(axis=0)
+
+    # During the timestep, the gross vertical flux can at most empty the smallest layer
+    # TODO why is this not 'just' the upstream bucket?
+    limit = s_mean.min(axis=0) / (kvf + 1)
+    return np.clip(fz, -limit, limit) / dt
+
+
+def track_step(
+    s_track, s_start, s_end, fx, fy, fz, enters, leaves, area, dt, kvf, periodic_x=False
+):
+    """Move the tracked moisture one timestep further, forward or backward in time.
+
+    Backward tracking is the same as forward tracking with the time reversed: swap the
+    states, change the sign of the fluxes, and let moisture enter as precipitation and
+    leave as evaporation.
+
+    Arguments:
+        s_track: tracked moisture in both layers [kg m-2]
+        s_start, s_end: all moisture, at the start and end of the step, in the direction
+            of the tracking [kg m-2]
+        fx, fy: horizontal fluxes in both layers [kg s-1]
+        fz: vertical flux [kg m-2 s-1], positive downward
+        enters: tagged moisture that enters each layer [kg m-2 s-1]
+        leaves: all moisture that leaves each layer to the surface [kg m-2 s-1]
+        area: area of the grid cells [m2], in a shape that fits the other arrays
+        dt: timestep [s]
+        kvf: net to gross vertical flux multiplication parameter
+        periodic_x: whether the grid is periodic in the x direction
+
+    Returns:
+        s_track: tracked moisture at the end of the step
+        found: tracked moisture that left each layer to the surface [kg m-2]
+        losses: tracked moisture that is removed at the boundary, or because it exceeds
+            all moisture that is there [kg m-2]
+        gains: moisture added to prevent negative values [kg m-2]
+    """
+    fraction = np.minimum(s_track / s_start, 1.0)
+
+    # TODO: apply terms in successive steps instead of all at once?
+    advection = [
+        horizontal_advection(
+            c, stagger_x(u, periodic_x), stagger_y(v, periodic_x), periodic_x
+        )
+        for c, u, v in zip(fraction, fx, fy)
+    ]
+    downward = vertical_advection(fz, *fraction) + vertical_dispersion(
+        fz, *fraction, kvf
     )
-    foo_lower = (S1 - S0).s_lower + dt * (
-        divergence(F.fx_lower, F.fy_lower, periodic_x) / a[:, None]
-        + F.precip.values * s_rel.s_lower
-        - F.evap
-    )
+    exchange = np.stack([downward, -downward])
+    found = dt * leaves * fraction
+    s_track = s_track + dt * (np.stack(advection) / area + exchange + enters) - found
 
-    # compute the resulting vertical moisture flux; the vertical velocity so
-    # that the new err_lower/s_lower = err_upper/s_upper (positive downward)
-    fz = foo_lower - S1.s_lower / (S1.s_lower + S1.s_upper) * (foo_upper + foo_lower)
+    # Remove boundary transport from s_track and bookkeep losses
+    boundary = get_boundary(s_track[0], periodic=periodic_x)
+    losses = np.where(boundary, s_track.sum(axis=0), 0)
+    s_track = np.where(boundary, 0, s_track)
 
-    # TODO: verify that err_lower/s_lower = err_upper/s_upper is satisfied on debug log
+    # Move what doesn't fit in one layer to the other one, otherwise it would be lost
+    overshoot = np.maximum(0, s_track - s_end)
+    s_track = s_track - overshoot + overshoot[::-1]
 
-    # stabilize the outfluxes / influxes; during the reduced timestep the
-    # vertical flux can maximally empty/fill 1/x of the top or down storage
-    stab = 1.0 / (kvf + 1.0)
-    flux_limit = np.minimum(
-        s_mean.s_upper, s_mean.s_lower
-    )  # TODO why is this not 'just' the upstream bucket?
-    fz_stable = np.minimum(np.abs(fz), stab * flux_limit)
+    # Account for negative storages that are set to zero: "numerically gained water"
+    gains = np.maximum(0, -s_track).sum(axis=0)
+    s_track = np.maximum(s_track, 0)
 
-    # Reinstate the sign and convert accumulation back to flux
-    return np.sign(fz) * fz_stable / dt
+    # At this point the storages could still be overfull. What doesn't fit is lost
+    losses = losses + np.maximum(0, s_track - s_end).sum(axis=0)
+    s_track = np.minimum(s_track, s_end)
+
+    return s_track, found, losses, gains
