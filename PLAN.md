@@ -3,7 +3,9 @@
 Agreed on 24 December 2026.
 
 **Status (24 December 2026):** step 0 is done: fork PRs #50 to #64 are merged, and `develop_next` has all finished work from `develop`, which retires.
-- **Now:** step 1, the report of the exploration rounds.
+- **Now:** step 1, the report (fork PR #65), waits for your review. Step 2 has started: eleven bug fixes, fork PRs #66 to #76, wait for review too. They pass the tests together with #65, and can be merged in any order.
+- **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
+- **Next session:** check the comments. Then the last two bugs: `levels` for CMIP (after #67), and rain and evaporation half an interval late (after #69).
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
 ## 0. Start clean
