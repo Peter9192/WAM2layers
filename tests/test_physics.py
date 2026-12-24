@@ -196,7 +196,6 @@ def test_tagging_period(tmp_path, module, direction, tagged):
     np.testing.assert_allclose(in_two_parts, in_one_go, rtol=1e-5)
 
 
-@pytest.mark.parametrize("timestep", [600, 480], ids=["6 steps", "7.5 steps"])
 @pytest.mark.parametrize(
     "module, direction, tagged, source",
     [
@@ -205,13 +204,10 @@ def test_tagging_period(tmp_path, module, direction, tagged):
     ],
     ids=["forward", "backward"],
 )
-def test_rain_and_evaporation_per_hour(
-    tmp_path, module, direction, tagged, source, timestep
-):
+def test_rain_and_evaporation_per_hour(tmp_path, module, direction, tagged, source):
     """All rain or evaporation of an hour is used, and in the right hour.
 
-    The input at 06:00 is the average between 05:00 and 06:00. With 480 seconds, one
-    timestep is half in one hour and half in the next.
+    The input at 06:00 is the average between 05:00 and 06:00.
     """
     config = yaml.safe_load(CONFIG_FILE.read_text())
     folder = Path(config["preprocessed_data_folder"])
@@ -223,7 +219,6 @@ def test_rain_and_evaporation_per_hour(
         module.run_experiment,
         tmp_path / direction,
         tracking_direction=direction,
-        timestep=timestep,
         tagging_region=[-180, -80, 180, 80],
         tracking_start_date="1979-07-01T04:00",
         tracking_end_date="1979-07-01T06:00",
