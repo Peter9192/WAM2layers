@@ -1,6 +1,47 @@
-import pytest
+import subprocess
+import threading
+from datetime import date
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-from wam2layers.download import get_4tu_catalog, get_4tu_id, parse_doi
+import pytest
+import requests
+
+from wam2layers import download_preprocessed
+from wam2layers.download import download, get_4tu_catalog, get_4tu_id, parse_doi
+
+
+@pytest.fixture
+def server(tmp_path):
+    """Serve the files in a folder on this computer, and return the address."""
+    (tmp_path / "server").mkdir()
+    (tmp_path / "server/2021-07-01_fluxes_storages.nc").write_text("data")
+    handler = partial(SimpleHTTPRequestHandler, directory=tmp_path / "server")
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        threading.Thread(target=server.serve_forever).start()
+        yield f"http://127.0.0.1:{server.server_port}"
+        server.shutdown()
+
+
+def test_download(server, tmp_path):
+    """Save data, but not the error page if a file doesn't exist."""
+    download(f"{server}/2021-07-01_fluxes_storages.nc", tmp_path, "data.nc")
+    assert (tmp_path / "data.nc").read_text() == "data"
+
+    with pytest.raises(requests.HTTPError):
+        download(f"{server}/missing.nc", tmp_path)
+    assert not (tmp_path / "missing.nc").exists()
+
+
+def test_download_preprocessed(server, tmp_path, monkeypatch):
+    """Save data, but not the error page if a file doesn't exist."""
+    monkeypatch.setattr(download_preprocessed, "ENDPOINT_HTTP", server)
+    download_preprocessed.download_http(date(2021, 7, 1), tmp_path)
+    assert (tmp_path / "2021-07-01_fluxes_storages.nc").read_text() == "data"
+
+    with pytest.raises(subprocess.CalledProcessError):
+        download_preprocessed.download_http(date(2021, 7, 2), tmp_path)
+    assert not (tmp_path / "2021-07-02_fluxes_storages.nc").exists()
 
 
 @pytest.mark.parametrize(

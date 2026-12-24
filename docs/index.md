@@ -27,4 +27,5 @@ numerical_diffusion
 quickstart
 userguide/index
 develop
+exploration
 ```

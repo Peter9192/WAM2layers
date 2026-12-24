@@ -55,8 +55,9 @@ def get_input_data(datetime: CfDateTime, config: Config):
     data["precip"] = load_cmip_var("tp", datetime, config)
     data["evap"] = load_cmip_var("e", datetime, config)
 
-    data["precip"] = np.maximum(data["precip"], 0) + np.minimum(data["evap"], 0)
-    data["evap"] = np.abs(np.maximum(data["evap"], 0))
+    # Transfer negative evaporation (dew) to precipitation
+    data["precip"] = np.maximum(data["precip"], 0) - np.minimum(data["evap"], 0)
+    data["evap"] = np.maximum(data["evap"], 0)
 
     return data
 
