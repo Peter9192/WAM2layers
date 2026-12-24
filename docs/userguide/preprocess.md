@@ -150,7 +150,9 @@ This pre-processed dataset adheres to the following requirements:
 - Precipitation and evaporation should both be positive. Dew counts as precipitation.
 - The states (`s_upper` and `s_lower`) should be positive as well
 - States are given in units of "kg m-2", fluxes in "kg m-1 s-1"
-- `evap` and `precip` are given in units of "kg m-2 s-1"
+- `evap` and `precip` are given in units of "kg m-2 s-1". They are averages over the
+  interval that ends at their time label: with hourly data, the value at 06:00 is the
+  average between 05:00 and 06:00. States and fluxes are values at that moment.
 - Latitude should be decreasing (from north to south), time and longitude increasing.
   The tracking relies on this order, and does not check it: if latitude is increasing,
   moisture moves south where the wind blows north.

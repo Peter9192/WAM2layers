@@ -124,16 +124,33 @@ def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
 
 
 def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Dataset:
-    """Load variable at t, interpolate if needed."""
+    """Load variable at t, interpolate if needed.
+
+    Precipitation and evaporation are not interpolated. In the input they are averages
+    over the interval that ends at their time label. By using that average for the whole
+    interval, the total amount stays the same. If t is where two intervals meet, half of
+    the timestep is in each of them, so use the average of the two.
+    """
     t0 = round_cftime(t, config.input_frequency, "floor")
     t1 = round_cftime(t, config.input_frequency, "ceil")
 
     if t == t0 or t == t1:
-        return load_slice(t, subset, config)
+        data = load_slice(t, subset, config)
+        if subset == "fluxes":
+            just_after = t + pydt.timedelta(seconds=1)
+            t2 = round_cftime(just_after, config.input_frequency, "ceil")
+            following = load_slice(t2, subset, config)
+            for var in ["precip", "evap"]:
+                data[var] = (data[var] + following[var]) / 2
+        return data
 
     da0 = load_slice(t0, subset, config)
     da1 = load_slice(t1, subset, config)
-    return da0 + (t - t0) / (t1 - t0) * (da1 - da0)
+    data = da0 + (t - t0) / (t1 - t0) * (da1 - da0)
+    if subset == "fluxes":
+        for var in ["precip", "evap"]:
+            data[var] = da1[var]
+    return data
 
 
 def load_tagging_region(config: Config, t: CfDateTime | None = None):

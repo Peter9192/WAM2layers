@@ -182,8 +182,8 @@ def accumulation_to_flux(data, input_frequency):
 
     Incoming data should have units of "m"
 
-    Note: this does not currently modify the time labels. It can be argued
-    that the times should be shifted. A good fix for this is welcome.
+    The time labels stay at the end of the accumulation period. The tracking takes that
+    into account.
     """
     density = 1000  # [kg/m3]
     timestep = pd.Timedelta(input_frequency)
@@ -191,13 +191,6 @@ def accumulation_to_flux(data, input_frequency):
 
     fluxdata = (density * data / nseconds).assign_attrs(units="kg m-2 s-1")
 
-    # TODO: Adjust time points?
-    # original_time = data.time
-    # midpoint_time = original_time - timestep / 2
-    # data["time"] = midpoint_time
-
-    # Extrapolation introduces a small inconsistency at the last midnight...
-    # data.interp(time=original_time, kwargs={"fill_value": "extrapolate"})
     return fluxdata
 
 

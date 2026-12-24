@@ -194,3 +194,40 @@ def test_tagging_period(tmp_path, module, direction, tagged):
     assert in_one_go.sum() > 0
     in_two_parts = tag("04", "06") + tag("06", "08")
     np.testing.assert_allclose(in_two_parts, in_one_go, rtol=1e-5)
+
+
+@pytest.mark.parametrize("timestep", [600, 480], ids=["6 steps", "7.5 steps"])
+@pytest.mark.parametrize(
+    "module, direction, tagged, source",
+    [
+        (forwardtrack, "forward", "tagged_evap", "evap"),
+        (backtrack, "backward", "tagged_precip", "precip"),
+    ],
+    ids=["forward", "backward"],
+)
+def test_rain_and_evaporation_per_hour(
+    tmp_path, module, direction, tagged, source, timestep
+):
+    """All rain or evaporation of an hour is used, and in the right hour.
+
+    The input at 06:00 is the average between 05:00 and 06:00. With 480 seconds, one
+    timestep is half in one hour and half in the next.
+    """
+    config = yaml.safe_load(CONFIG_FILE.read_text())
+    folder = Path(config["preprocessed_data_folder"])
+    data = xr.open_dataset(folder / "1979-07-01_fluxes_storages.nc")
+    hours = data[source].sel(time=slice("1979-07-01T05:00", "1979-07-01T06:00"))
+    assert not np.allclose(hours[0], hours[1], rtol=0.01)
+
+    output = track(
+        module.run_experiment,
+        tmp_path / direction,
+        tracking_direction=direction,
+        timestep=timestep,
+        tagging_region=[-180, -80, 180, 80],
+        tracking_start_date="1979-07-01T04:00",
+        tracking_end_date="1979-07-01T06:00",
+        tagging_start_date="1979-07-01T04:00",
+        tagging_end_date="1979-07-01T06:00",
+    )
+    np.testing.assert_allclose(output[tagged], hours.sum("time") * 3600, rtol=1e-4)
