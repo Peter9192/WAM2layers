@@ -70,12 +70,6 @@ def mask_with_regionmask(region_source, regions, input_file, output_dir, return_
     # Specify region ID - what to store
     region_ids = np.array(regions)
 
-    if (
-        "srex" in region_source
-        or "giorgi" in region_source
-        or "prudence" in region_source
-    ):
-        region_ids = region_ids - 1
     if "ocean" in region_source or "land" in region_source:
         raise KeyError(
             "Entry for ar6 not recognized. Please only use the ar6.all options to make the selection. This option ensures proper indexing of the region."
@@ -88,11 +82,8 @@ def mask_with_regionmask(region_source, regions, input_file, output_dir, return_
             "regions not specified correctly, please check whether your input is provided as a list [...,...], even if it is a single tagging region!"
         )
 
-    new_masks = mask.isel(region=region_ids).values
-
-    # Make WAM2layers fitting
-    new_masks = np.where(new_masks, 1, 0)  # Replace True and False by 1 and 0's
-    new_masks = np.nanmean(new_masks, axis=0)  # Multiple masks into 1D array
+    # Combine the regions into one mask with 1 and 0's
+    new_masks = mask.sel(region=region_ids).any("region").values.astype(int)
 
     # Export as tagging region for WAM2layers
 
@@ -189,17 +180,10 @@ def mask_with_shapefile(shapefile, regions, reference_file, output_dir, return_p
                 "regions not specified correctly, please check whether your input is provided as a list [...,...], even if it is a single tagging region!"
             )
 
-        new_masks = mask.isel(region=region_ids).values
-
-        # Make WAM2layers fitting
-        new_masks = np.where(new_masks, 1, 0)  # Replace True and False by 1 and 0's
-        new_masks = np.nanmean(new_masks, axis=0)  # Multiple masks into 1D array
+        # Combine the regions into one mask with 1 and 0's
+        new_masks = mask.sel(region=region_ids).any("region").values.astype(int)
     else:
-        new_masks = mask.isel(region=[0]).values
-
-        # Make WAM2layers fitting
-        new_masks = np.where(new_masks, 1, 0)  # Replace True and False by 1 and 0's
-        new_masks = np.nanmean(new_masks, axis=0)  # Multiple masks into 1D array
+        new_masks = mask.isel(region=0).values.astype(int)
 
     # Export as tagging region for WAM2layers
 
