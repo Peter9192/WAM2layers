@@ -51,6 +51,7 @@ def config_file(tmp_path):
     config["preprocess_start_date"] = "2000-01-01T06:00"
     config["preprocess_end_date"] = "2000-01-01T18:00"
     config["input_frequency"] = "6h"
+    config["levels"] = "All"
     config_file = tmp_path / "config.yaml"
     config_file.write_text(yaml.safe_dump(config))
     return config_file
@@ -88,3 +89,19 @@ def test_dew_counts_as_rain(config_file, tmp_path):
     by_latitude = output.isel(time=0, longitude=0).sortby("latitude")
     np.testing.assert_allclose(by_latitude.evap, [3e-5, 0, 0])
     np.testing.assert_allclose(by_latitude.precip, [RAIN, RAIN, RAIN + 2e-5])
+
+
+def test_select_levels(config_file, tmp_path):
+    """Only use the levels in the config. Here the wind is wrong at the other level."""
+    for file in tmp_path.glob("ua_*.nc"):
+        ua = xr.load_dataset(file)
+        ua["ua"] = ua.ua.where(ua.plev != 50000, 100)
+        ua.to_netcdf(file)
+
+    config = yaml.safe_load(config_file.read_text())
+    config["levels"] = [92500, 85000, 70000, 25000, 5000]
+    config_file.write_text(yaml.safe_dump(config))
+
+    prep_experiment(config_file, data_source="CMIP")
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
+    np.testing.assert_allclose(output.fx_upper, WIND["ua"] * output.s_upper, rtol=1e-5)
