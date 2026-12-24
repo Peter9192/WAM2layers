@@ -161,6 +161,7 @@ def run_experiment(config_file: Config):
     )
 
     t0, th, t1, dt = initialize_time(config, direction="backward")
+    previous_output_time = t1
 
     if isinstance(config.tagging_region, Path):
         tagging_region = load_tagging_region(config)
@@ -210,7 +211,8 @@ def run_experiment(config_file: Config):
         if is_output_time or is_final_step:
             progress_tracker.print_progress(t1, output)
             progress_tracker.store_intermediate_states(output)
-            write_output(output, t1, config)
+            write_output(output, previous_output_time, t1, config)
+            previous_output_time = t1
             # Flush previous outputs
             output[["e_track", "tagged_precip", "losses", "gains"]] *= 0
 

@@ -165,6 +165,33 @@ def test_forward_and_backward_agree(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "module, direction, expected",
+    [
+        (forwardtrack, "forward", [("04", "06"), ("06", "12"), ("12", "13")]),
+        (backtrack, "backward", [("06", "04"), ("12", "06"), ("13", "12")]),
+    ],
+    ids=["forward", "backward"],
+)
+def test_time_bounds(tmp_path, module, direction, expected):
+    """The time bounds are the period of the output, also if it is incomplete.
+
+    There is output every 6 hours, but the first and last period are shorter.
+    """
+    track(
+        module.run_experiment,
+        tmp_path / direction,
+        tracking_direction=direction,
+        tracking_start_date="1979-07-01T04:00",
+        tracking_end_date="1979-07-01T13:00",
+    )
+    output = xr.open_mfdataset(str(tmp_path / direction / "*.nc"))
+    expected = [[f"1979-07-01T{hour}:00" for hour in period] for period in expected]
+    np.testing.assert_array_equal(
+        output.time_bnds, np.array(expected, "datetime64[ns]")
+    )
+
+
+@pytest.mark.parametrize(
     "module, direction, tagged",
     [
         (forwardtrack, "forward", "tagged_evap"),
