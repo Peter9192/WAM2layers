@@ -2,13 +2,10 @@
 
 Agreed on 24 December 2026.
 
-**Status (24 December 2026):** step 0 is nearly done. Upstream hasn't moved since #542.
-- **Merged:** fork PRs #50 to #57 (four upstream fixes, tests, docs errors, `CLAUDE.md`).
-- **Second round, open now, in any order:** #58 (periodic vertical flux, upstream #546), #59 (figure test), #60 (CI with uv), #61 (numerical diffusion) and #62 (a changelog line).
-- **Third round, after that:** `next/moving-region` (a test) and `next/ruff`. First put only their own commits on top of `develop_next`; they still contain temporary merges. Add changelog lines: the new tests (also those of #54 and #55), and ruff.
-- CI only runs on all fork PRs once #60 is merged; until then, test locally.
-- **Upstream**: #545 and #546 now conflict with `main`, because of #542. Updating them needs Peter's approval.
-- Then `develop` can retire, and step 1 can start.
+**Status (24 December 2026):** step 0 is done once the last two fork PRs are merged: #63 (test for moving regions) and #64 (ruff), in any order.
+- **Merged:** fork PRs #50 to #62. With #63 and #64, `develop_next` has all finished work from `develop`, which can then retire.
+- **Upstream:** nothing merged since #542. #543 to #547 are open; the conflicts of #545 and #546 with `main` are resolved.
+- **Next:** step 1.
 
 ## 0. Start clean
 - Sync `main` in the fork with upstream (one commit behind: #542), then branch `develop_next` from it. Fork PRs go to `develop_next`, one purpose each. Exploration branches stay as they are, for reference only.
