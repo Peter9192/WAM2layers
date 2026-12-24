@@ -58,7 +58,7 @@ This is the target from `PLAN.md`, not the current code. Get there in small step
 ## Conventions
 
 - Latitude is decreasing and longitude runs from -180 to 180. A bounding box is `[west, south, east, north]`; `west > east` means it crosses the antimeridian.
-- Precipitation and evaporation are both positive: dew (negative evaporation) is moved into precipitation. CMIP does this wrong, see `PLAN.md`. The vertical flux is positive downward.
+- Precipitation and evaporation are both positive: dew (negative evaporation) is moved into precipitation. They are averages over the interval that ends at their time label. The vertical flux is positive downward.
 - Model times are cftime objects, to support other calendars. Use the helpers in `utils/calendar.py`.
 - Every output variable needs an entry in `reference/variables.py`, or writing fails.
 - `preprocessed_data_folder` can be a URL (OPeNDAP), so don't assume it is a `Path` in tracking code.
