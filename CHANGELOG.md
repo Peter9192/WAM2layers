@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - A page in the documentation about numerical diffusion, with a movie
+- A page in the documentation about what we learned from exploring new designs
 - Tests for the physics of the tracking and for moving tagging regions, and regression tests for all output variables
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
