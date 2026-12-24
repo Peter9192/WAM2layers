@@ -3,9 +3,9 @@
 Agreed on 24 December 2026.
 
 **Status (24 December 2026):** steps 0 and 1 are done: fork PRs #50 to #65 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 2. Eleven bug fixes are merged (#66 to #76). The last four wait for your review, and can be merged in any order: `levels` for CMIP (#77), rain and evaporation half an interval late (#78), time bounds (#79), and the log after a restart (#80).
+- **Now:** step 2 is nearly done: fifteen bug fixes are merged (#66 to #80).
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** check the comments. Once these four are merged: one small docs PR with their numbers in the report's table of bugs, and without the outdated remark about dew in `CLAUDE.md`. Then the new bug below, and the wind limit.
+- **Next session:** two small PRs to finish step 2: the numbers of the last fixes in the report's table of bugs, without the outdated remark about dew in `CLAUDE.md`; and the new bug with `levels: All`. Then step 3, which starts with simplifying: the idealized tests, and the plain numpy step.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
 ## 0. Start clean
