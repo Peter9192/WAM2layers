@@ -76,23 +76,3 @@ def test_periodic_boundary(tmp_path):
     )
 
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
-
-
-def test_south_to_north(tmp_path):
-    """It should not matter if the data are stored from north to south or reversed."""
-    (tmp_path / "input").mkdir()
-    for source, target in [
-        (INPUT_DIR / INPUT_FILE, tmp_path / "input" / INPUT_FILE),
-        (REGION_FILE, tmp_path / "region.nc"),
-    ]:
-        xr.open_dataset(source).sortby("latitude").to_netcdf(target)
-
-    expected = track(tmp_path / "north_to_south")
-    result = track(
-        tmp_path / "south_to_north",
-        preprocessed_data_folder=str(tmp_path / "input"),
-        tagging_region=str(tmp_path / "region.nc"),
-    )
-
-    assert expected.sum() > 0
-    xr.testing.assert_allclose(result.sortby("latitude", ascending=False), expected)

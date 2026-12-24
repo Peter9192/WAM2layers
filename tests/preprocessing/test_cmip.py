@@ -70,6 +70,16 @@ def test_preprocess_cmip(config_file, tmp_path):
     np.testing.assert_allclose(output.fy_upper, WIND["va"] * output.s_upper, rtol=1e-5)
 
 
+def test_latitude_is_decreasing(config_file, tmp_path):
+    """The input is from south to north, but the tracking needs north to south."""
+    prep_experiment(config_file, data_source="CMIP")
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
+
+    np.testing.assert_array_equal(output.latitude, [12, 11, 10])
+    evaporation = output.evap.isel(time=0, longitude=0)
+    np.testing.assert_allclose(evaporation, [0, 0, EVAPORATION[0]], rtol=1e-6)
+
+
 def test_dew_counts_as_rain(config_file, tmp_path):
     """Where evaporation is negative, water condenses. The model adds that to rain."""
     prep_experiment(config_file, data_source="CMIP")
