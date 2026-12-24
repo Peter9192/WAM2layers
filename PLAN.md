@@ -13,6 +13,7 @@ Agreed on 24 December 2026.
 - First bring over what is already finished: the open upstream fixes (#543 to #547), then tests, docs, uv, ruff and CI from `develop`. `develop` is then retired.
 - New `CLAUDE.md`: the target structure below, conventions, how to test, and how work goes upstream. New `PLAN.md`: this text.
 - Rule for every PR: results stay identical, or change on purpose with a measured effect. Never both.
+- **Simplify first, then change behaviour.** In simple code it's easier to see what a change does. This holds from step 3 on, and for the batches upstream. The exception is a clear bug with a small repair, because users have wrong results until it's merged.
 
 ## 1. Report of the trailblazing rounds
 - One coherent story in `docs/`, for you and the team: what we asked, what we learned, what we adopt, what we drop, and what we don't know. It replaces reading about 60 loose files.
@@ -29,21 +30,26 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 - **New**: `levels: All` stops with an error for ERA5 on model levels: the config only accepts `All`, and the code looks for `all`.
 - **Packaging**: the licence notation must change before 18 February 2027.
 
-**Not a bug, but a choice to revisit: the wind limit.** A PR of its own, worded constructively:
-- *What the code does*: the wind moves at most half of a cell's water per step, x and y together. It is a deliberate safety margin: it keeps storage from going negative, also when the vertical flux empties the cell further (Ruud in #412).
-- *What is new*: sensitivity tests suggest there is room to loosen it. For Eiffel at 480 s, 2.3% of the sources end up elsewhere with 1/2 and 0.2% with 0.8, without creating water. At 900 s the margin does matter: with 1, a lot of water is created.
-- *What the PR does*: makes it a setting and changes the default to 0.8. Setting 1/2 gives the old results exactly. The log says which value is used, that the default changed, and how to go back; it still warns if many cells are limited.
-- Best in the same release as #542, because together they keep forward and backward closest. Refer to upstream issue #412 for the reasons behind 1/2; we won't ask others separately.
-
 ## 3. A small core, in steps
+
+**First simplify, with the same results:**
+- **Tests**: idealized cases with known answers (`idealized`, was `made_up`), forward against backward, and the "exam" of deliberate mistakes in the test suite, not in the package.
 - **Plain numpy step** for both directions, without side effects. Same results; Eiffel tracking took 8 to 18 s instead of 71 in the explorations.
 - **Split that step in two**: `diagnose_transport` (kg through each face, all physics) and `track` (move the tag with it). The time loop stays as people know it: no sparse matrix.
   - Substeps, other solvers and flux limiters still fit: a limiter changes the tag at the face, not the transport.
   - The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
+
+**Then change behaviour, one choice at a time:**
+- **Load the input per interval**: one transport, rain and evaporation per interval of the input, and timesteps that fit in it. This is simpler too: rain needs no special treatment (#78). Results change slightly if a timestep used to be in two intervals, such as 480 s with hourly input.
+- **Wind limit**: first the setting described below. Later perhaps limit only what really leaves a cell, and split the step where needed.
 - **Same water, both directions**: water that ERA5 adds without a reason gets no tag in either direction, and is reported as `appeared` and `vanished`. This changes results (Eiffel: 42 to 37% found).
   - With a docs page that shows the problem and the repair on an idealized case, and names the versions that have it.
-- **Wind limit**: the setting from section 2 first. Later perhaps limit only what really leaves a cell, and split the step where needed.
-- **Tests**: idealized cases with known answers (`idealized`, was `made_up`), forward against backward, and the "exam" of deliberate mistakes in the test suite, not in the package.
+
+**The wind limit is not a bug, but a choice to revisit.** A PR of its own, worded constructively:
+- *What the code does*: the wind moves at most half of a cell's water per step, x and y together. It is a deliberate safety margin: it keeps storage from going negative, also when the vertical flux empties the cell further (Ruud in #412).
+- *What is new*: sensitivity tests suggest there is room to loosen it. For Eiffel at 480 s, 2.3% of the sources end up elsewhere with 1/2 and 0.2% with 0.8, without creating water. At 900 s the margin does matter: with 1, a lot of water is created.
+- *What the PR does*: makes it a setting and changes the default to 0.8. Setting 1/2 gives the old results exactly. The log says which value is used, that the default changed, and how to go back; it still warns if many cells are limited.
+- Best in the same release as #542, because together they keep forward and backward closest. Refer to upstream issue #412 for the reasons behind 1/2; we won't ask others separately.
 
 ## 4. API first
 - Three plain xarray datasets: `raw_input`, `wam_input`, `wam_output`. Names: `eastward`, `northward`, `origin` and `fate`. "Levels" are the source's, "layers" are ours; one function `to_layers`.
@@ -56,8 +62,12 @@ output = wam.track(wam_input, rain=tags, mixing=3)
 wam.create_report(output, "eiffel.html")
 ```
 - `track` is a short loop over the two functions of step 3, so anybody can write their own.
-- **Scripts instead of an engine**: `scripts/` with complete workflows for ERA5 and CMIP, PEP 723 headers and uv locks. Datasets move out of the package; WAM documents and checks its input, and checks can be overruled.
-  - Checks that the input follows our conventions come here, not earlier (Peter, 24 December). For example: does latitude decrease, does the region have the same grid, are rain and evaporation positive?
+- **Scripts instead of an engine**: `scripts/` with complete workflows for ERA5 and CMIP, PEP 723 headers and uv locks. Datasets move out of the package; WAM doesn't need to know their settings: `levels` was ignored for CMIP because a new dataset has to support every option of a shared config, and nothing warns if it doesn't. In a script, you only write what you use.
+- **Checks take over what the config did**: whoever writes a script for a new dataset can't know everything that WAM assumes. So one function checks `wam_input`, and explains what is wrong and why it matters. Checks warn, or give an error that you can overrule. They come here, not earlier. Three kinds:
+  1. *Conventions*: latitude decreases, rain and evaporation are positive, time labels are regular, the region has the same grid.
+  2. *Plausible values*: compare with normal amounts of water, wind, rain and evaporation. This finds wrong units.
+  3. *Physics*: does the change in storage plus what flows out resemble evaporation minus rain? This can also find mistakes that nobody thought of. For CMIP data with the wrong north-south direction the correlation was -0.06, and 0.57 after the repair.
+  - Test them with the bugs of section 2: put each mistake back in the input, and see which check finds it.
 - **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
 - **Config and command line go** in `develop_next`, once the scripts do the same work and give the same results. Upstream that is for v4, after discussion. Importing as `wam` fits here too; the name is free on PyPI.
 
@@ -90,8 +100,9 @@ Each explains one idea, imports the core, and says that it isn't supported. In t
   2. a few small PRs that link back to the overview;
   3. only the issue, pointing to the PRs in the fork, and proposing to add the same changes upstream.
   - For the overview, per theme: what it does for users, if results change, and the PR in the fork. Themes so far: bug fixes (#51 to #53, #58), tests (#54, #55, #59, #63), Python versions, CI and uv (#50, #60), ruff (#64), docs (#56, #61). Four of the bug fixes and the Python versions are already open upstream (#543 to #547), and numerical diffusion is there as draft #548.
-- **Now**: #543 to #547, then the bugs in section 2, the wind limit, packaging and tests. At most two new PRs waiting at a time, and each one needs your approval.
-- **Soon**: the numpy step, if results are identical.
+- **Now**: #543 to #547, then the bugs in section 2, packaging and tests. At most two new PRs waiting at a time, and each one needs your approval.
+- **Next**: the PRs that simplify the code and keep results identical, starting with the numpy step.
+- **After that**: changes in behaviour, starting with the wind limit.
 - **Discuss first**, with the fork's docs as material: unexplained water, `kvf`, API and config, datasets as scripts, names, `wam`.
 - **Not planned**: BMI, Rust or JAX in the core, five packages, a library of runs, `doubt.py`.
 
