@@ -1,5 +1,6 @@
 """Tests for the physics of the tracking, with cases where we know what should happen."""
 
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -140,7 +141,13 @@ def test_forward_and_backward_agree(tmp_path):
     """Rain in B that came from A is the same, whether we track from A or from B.
 
     This checks all processes together: wind, vertical exchange, rain and evaporation.
-    The two are not exactly equal, because the errors of the numerical scheme differ.
+    Numerical diffusion makes no difference: both directions move the same kg between
+    the same cells, so they are smeared out equally.
+
+    The two are not exactly equal, because water appears and vanishes in ERA5 without a
+    cause, and the directions treat that differently. This adds up along the way, so A
+    and B are close together on purpose. Over long distances the difference is larger:
+    see "Forward and backward don't agree" in docs/exploration.md.
     """
     A = [-3, 2, -0.25, 8]  # west, south, east, north
     B = [0, 2, 3, 8]  # next to A, on the east side
@@ -253,3 +260,248 @@ def test_rain_and_evaporation_per_hour(tmp_path, module, direction, tagged, sour
         tagging_end_date="1979-07-01T06:00",
     )
     np.testing.assert_allclose(output[tagged], hours.sum("time") * 3600, rtol=1e-4)
+
+
+def idealized(folder, latitude, longitude, hours, **variables):
+    """Write input for the tracking with the same weather everywhere.
+
+    Each variable is a number, or an array with a value for each hour, including the
+    first and last. Those that are not given are zero.
+    """
+    times = xr.date_range("2000-01-01", periods=hours + 1, freq="1h")
+    coords = {"time": times, "latitude": latitude, "longitude": longitude}
+    data = xr.Dataset(coords=coords)
+    zero = xr.DataArray(0.0, coords, dims=list(coords))
+    names = ["s_upper", "s_lower", "fx_upper", "fx_lower", "fy_upper", "fy_lower"]
+    for name in [*names, "precip", "evap"]:
+        values = np.broadcast_to(variables.get(name, 0.0), hours + 1)
+        data[name] = zero + xr.DataArray(values, dims="time")
+
+    start, end = times[0].isoformat(), times[-1].isoformat()
+    folder.mkdir()
+    for day, data_of_day in data.groupby("time.date"):
+        data_of_day.to_netcdf(folder / f"{day}_fluxes_storages.nc")
+    return {
+        "preprocessed_data_folder": str(folder),
+        "tracking_start_date": start,
+        "tracking_end_date": end,
+        "tagging_start_date": start,
+        "tagging_end_date": end,
+    }
+
+
+def track_idealized(direction, output_folder, **options):
+    """Return the output, with the same names for tagged and found in both directions."""
+    module = forwardtrack if direction == "forward" else backtrack
+    options["tracking_direction"] = direction
+    output = track(module.run_experiment, output_folder, **options)
+    if direction == "forward":
+        found = output.p_track_lower + output.p_track_upper
+        return output.assign(tagged=output.tagged_evap, found=found)
+    return output.assign(tagged=output.tagged_precip, found=output.e_track)
+
+
+def expected_in_column(direction, s_lower, s_upper, evap, precip, kvf):
+    """Return which part of the tagged moisture is found again in a column of still air.
+
+    There is a number for each layer, because the total doesn't depend on the mixing.
+    All moisture that enters the column is tagged. Arguments are the moisture in the
+    layers at the start and end of each timestep, and evaporation, rain per timestep.
+    """
+    lower, upper = 0, 1
+    storages = np.stack([s_lower, s_upper], axis=1)
+    tag = np.zeros(2)  # tagged moisture in the lower and upper layer
+    tagged, found = 0, np.zeros(2)
+
+    steps = list(pairwise(storages))
+    for start, end in steps if direction == "forward" else reversed(steps):
+        # Rain comes from both layers, and evaporation goes into the lower one
+        rain = precip * start / start.sum()
+        evaporation = np.array([evap, 0])
+
+        # What the upper layer gains or rains out must come from below. If the column as
+        # a whole doesn't close, both layers get a share of the difference.
+        unexplained = (end - start).sum() - (evap - precip)
+        share = unexplained * end[upper] / end.sum()
+        upward = end[upper] - start[upper] + rain[upper] - share
+
+        if direction == "forward":
+            before, enters, leaves = start, evaporation, rain
+        else:  # everything goes the other way
+            before, enters, leaves, upward = end, rain, evaporation, -upward
+
+        fraction = tag / before
+        moves_up = upward * fraction[lower if upward > 0 else upper]
+        moves_up += kvf * abs(upward) * (fraction[lower] - fraction[upper])  # mixing
+        tagged += enters.sum()
+        found += leaves * fraction
+        tag = tag + enters - leaves * fraction + np.array([-moves_up, moves_up])
+    return found / tagged
+
+
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+@pytest.mark.parametrize(
+    "s_lower, s_upper, evap, precip",
+    [
+        ((20, 20), (10, 10), 1, 1),
+        ((20, 14), (10, 16), 0.5, 0.5),
+        ((20, 26), (10, 4), 0.5, 0.5),
+        ((20, 20), (10, 10), 0.5, 1),
+    ],
+    ids=["steady", "moisture rises", "moisture sinks", "moisture appears"],
+)
+def test_column(tmp_path, direction, s_lower, s_upper, evap, precip):
+    """Without wind, only rain, evaporation and vertical exchange matter.
+
+    The storages (kg m-2) change gradually from the first to the second number. Rain and
+    evaporation are in kg m-2 per hour. "Moisture appears" has more rain than evaporation,
+    but just as much moisture in the end. That also happens in reanalysis data.
+    """
+    hours, steps_per_hour, kvf = 12, 6, 3
+    period = idealized(
+        tmp_path / "input",
+        latitude=[1, 0, -1],
+        longitude=[-1, 0, 1],
+        hours=hours,
+        s_lower=np.linspace(*s_lower, hours + 1),
+        s_upper=np.linspace(*s_upper, hours + 1),
+        evap=evap / 3600,
+        precip=precip / 3600,
+    )
+    output = track_idealized(
+        direction,
+        tmp_path / "output",
+        tagging_region=[-1, -1, 1, 1],
+        timestep=3600 // steps_per_hour,
+        kvf=kvf,
+        **period,
+    )
+
+    expected = expected_in_column(
+        direction,
+        s_lower=np.linspace(*s_lower, hours * steps_per_hour + 1),
+        s_upper=np.linspace(*s_upper, hours * steps_per_hour + 1),
+        evap=evap / steps_per_hour,
+        precip=precip / steps_per_hour,
+        kvf=kvf,
+    )
+    output = output.sel(latitude=0, longitude=0)  # there is no tracking along the edge
+    if direction == "forward":
+        found = [output.p_track_lower, output.p_track_upper]
+    else:
+        found = [output.e_track, 0]  # evaporation only comes from the lower layer
+    result = np.array(found) / output.tagged.item()
+    np.testing.assert_allclose(result, expected, rtol=0.005)
+
+
+def expected_distance(wind, timestep, cell_size, residence_time):
+    """Return how far moisture travels on average between evaporation and rain, in m.
+
+    On average, moisture stays in the air for the residence time: the amount of moisture
+    divided by the rain. This doesn't depend on the mixing between the layers.
+
+    The model lets the wind move at most half of the moisture in a cell per timestep, to
+    prevent that storages become negative. So a storm carries it less far.
+    """
+    move = np.array(wind) * timestep
+    fraction_that_leaves = (np.abs(move) / cell_size).sum()
+    move = move * min(1, 0.5 / fraction_that_leaves)
+    return move * residence_time / timestep
+
+
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+@pytest.mark.parametrize(
+    "wind",
+    [(10, 0), (-10, 0), (0, 10), (0, -10), (200, -200)],
+    ids=["eastward", "westward", "northward", "southward", "storm"],
+)
+def test_distance(tmp_path, direction, wind):
+    """Moisture rains out downwind, and its sources are upwind, at a known distance."""
+    u, v = wind
+    residence_time, timestep = 3 * 3600, 1800
+    s_upper, s_lower = 5, 15
+    rain = (s_upper + s_lower) / residence_time
+
+    # The spacing differs, because many climate models have that too
+    latitude, longitude = np.arange(10, -11, -1.0), np.arange(-10, 10.1, 0.5)
+    period = idealized(
+        tmp_path / "input",
+        latitude,
+        longitude,
+        hours=24,
+        s_upper=s_upper,
+        s_lower=s_lower,
+        fx_upper=s_upper * u,
+        fx_lower=s_lower * u,
+        fy_upper=s_upper * v,
+        fy_lower=s_lower * v,
+        precip=rain,
+        evap=rain,
+    )
+    # Tag one cell in the first hour of the tracking, which is the last one if we go back
+    if direction == "forward":
+        period["tagging_end_date"] = "2000-01-01T01:00"
+    else:
+        period["tagging_start_date"] = "2000-01-01T23:00"
+    output = track_idealized(
+        direction,
+        tmp_path / "output",
+        tagging_region=[-0.1, -0.1, 0.1, 0.1],
+        timestep=timestep,
+        **period,
+    )
+
+    area, dy, dx = get_grid_info(output)
+    found, tagged = output.found * area[:, None], output.tagged * area[:, None]
+    np.testing.assert_allclose(found.sum(), tagged.sum(), rtol=0.01)
+
+    metres_per_degree = dy  # the cells are 1 degree from south to north
+    position = [
+        (found * found[x]).sum() / found.sum() for x in ("longitude", "latitude")
+    ]
+    cell_size = np.array([0.5, 1.0]) * metres_per_degree
+    expected = expected_distance(wind, timestep, cell_size, residence_time)
+    if direction == "backward":
+        expected = -expected
+    distance = np.array(position) * metres_per_degree
+    # About 1% is missing: the last bit is still in the air, or left the grid
+    np.testing.assert_allclose(distance, expected, atol=0.02 * np.abs(expected).max())
+
+
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+def test_around_the_world(tmp_path, direction):
+    """Crossing the edge of a periodic grid is the same as crossing the middle."""
+    longitude = np.arange(-180, 180, 5.0)
+    period = idealized(
+        tmp_path / "input",
+        latitude=[10, 5, 0, -5, -10],
+        longitude=longitude,
+        hours=12,
+        s_upper=5,
+        s_lower=15,
+        fx_upper=5 * 30,
+        fx_lower=15 * 30,
+        precip=1 / 3600,
+        evap=1 / 3600,
+    )
+
+    def track_from(west, east):
+        return track_idealized(
+            direction,
+            tmp_path / f"output_{west}",
+            tagging_region=[west, -5, east, 5],
+            periodic_boundary=True,
+            timestep=3600,
+            **period,
+        )
+
+    across_the_middle = track_from(-5, 0).found
+    output = track_from(175, -180)
+    across_the_edge = output.found
+
+    assert across_the_edge.sel(longitude=[-180, 175]).min("longitude").max() > 0
+    half_way_round = len(longitude) // 2
+    np.testing.assert_allclose(
+        across_the_edge.roll(longitude=half_way_round), across_the_middle, rtol=1e-4
+    )
+    assert output.losses.sum() == 0
