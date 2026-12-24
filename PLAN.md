@@ -2,10 +2,13 @@
 
 Agreed on 24 December 2026.
 
-**Status (24 December 2026):** steps 0 and 1 are done: fork PRs #50 to #65 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 2 is nearly done: fifteen bug fixes are merged (#66 to #80).
+**Status (24 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #83 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
+- **Now:** step 3, starting with the PRs that simplify and keep results identical. No PRs are open for `develop_next`.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** two small PRs to finish step 2: the numbers of the last fixes in the report's table of bugs, without the outdated remark about dew in `CLAUDE.md`; and the new bug with `levels: All`. Then step 3, which starts with simplifying: the idealized tests, and the plain numpy step.
+- **Next session:** first the idealized tests, then the plain numpy step.
+  - *Tests*: `tests/test_physics.py` already has the round trip, forward against backward, the tagging period, and rain per hour. For more ideas, see `exam.py` and `forcing.made_up` on branch `council/skeleton` (fork PR #39). Take over the cases, not the machinery.
+  - *Numpy step*: compare with the current code on Eiffel, forward and backward. Current result for 480 s: 43.07% found, closure 100.00%.
+  - Test each branch with the whole Eiffel case, so that you can run it too.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
 ## 0. Start clean
@@ -21,13 +24,15 @@ Agreed on 24 December 2026.
 - Committed on `develop_next`, so it is public.
 
 ## 2. Bugs to report and fix
-Waiting upstream: restart (#544), last period in the figure (#545), periodic vertical flux (#546), no wind (#547). Still to do, one commit each:
+Done in the fork (#51 to #53, #58, #66 to #80, #83). The table in the report has the effect of each. Upstream they still have to be offered, see section 7.
+
+Waiting upstream: restart (#544), last period in the figure (#545), periodic vertical flux (#546), no wind (#547). The others:
 - **CMIP**: south-to-north files move water the wrong way; dew is subtracted from rain; `levels` is ignored. The direction is only confirmed with artificial files, so check a real one before warning users.
 - **Grid**: wrong cell area if longitude and latitude spacing differ (50% too large for HadGEM3).
 - **Time**: one tagging step too many; rain and evaporation half an interval late (small for hourly data, 5% in the total for 6-hourly).
 - **Pressure levels**: surface pressure loses its decimals. **Regions**: two regions give a mask of 0.5.
 - **Small**: wrong `time_bnds` for incomplete output periods, percentages in the log after a restart, sign of `gains` in the log, `visualize input` crashes, `~` in paths, error pages saved as data.
-- **New**: `levels: All` stops with an error for ERA5 on model levels: the config only accepts `All`, and the code looks for `all`.
+- **`levels: All`** stops with an error for ERA5.
 - **Packaging**: the licence notation must change before 18 February 2027.
 
 ## 3. A small core, in steps
