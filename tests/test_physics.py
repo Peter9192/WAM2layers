@@ -141,7 +141,13 @@ def test_forward_and_backward_agree(tmp_path):
     """Rain in B that came from A is the same, whether we track from A or from B.
 
     This checks all processes together: wind, vertical exchange, rain and evaporation.
-    The two are not exactly equal, because the errors of the numerical scheme differ.
+    Numerical diffusion makes no difference: both directions move the same kg between
+    the same cells, so they are smeared out equally.
+
+    The two are not exactly equal, because water appears and vanishes in ERA5 without a
+    cause, and the directions treat that differently. This adds up along the way, so A
+    and B are close together on purpose. Over long distances the difference is larger:
+    see "Forward and backward don't agree" in docs/exploration.md.
     """
     A = [-3, 2, -0.25, 8]  # west, south, east, north
     B = [0, 2, 3, 8]  # next to A, on the east side
