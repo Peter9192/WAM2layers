@@ -42,3 +42,14 @@ jobs:
             tmp/data[0-9]/output_*/figures/*.png
           if-no-files-found: error
           retention-days: 14
+
+  style:
+    name: Check code style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+      - run: uv run --locked --extra dev pre-commit run --all-files --show-diff-on-failure

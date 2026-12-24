@@ -64,7 +64,7 @@ def check_nonnegative(data):
 
 def check_order_of_magnitude(data, order):
     """Check if data is within the given order of magnitude."""
-    if not data.min() >= 10 ** order and data.max() <= 10**order:
+    if not data.min() >= 10**order and data.max() <= 10**order:
         warnings.warn(
             f"Data  for {data.name}is not within the order of magnitude {order}."
         )
@@ -72,7 +72,7 @@ def check_order_of_magnitude(data, order):
 
 def check_frequency(data, frequency):
     """Check if data has the given frequency."""
-    if not data.time.dt.frequency == frequency:
+    if data.time.dt.frequency != frequency:
         warnings.warn(
             f"Data  for {data.name} has frequency {data.time.dt.frequency} instead of {frequency}."
         )
@@ -90,10 +90,8 @@ def check_range(data, range):
 
 def check_uniform(coord):
     spacing = np.diff(coord)
-    if not spacing.min() == spacing.max():
-        warnings.warn(
-            f"Coordinate spacing is not uniform for coord {coord} of {data.name}"
-        )
+    if spacing.min() != spacing.max():
+        warnings.warn(f"Coordinate spacing is not uniform for coord {coord.name}")
 
 
 def check_coords(data, coords):

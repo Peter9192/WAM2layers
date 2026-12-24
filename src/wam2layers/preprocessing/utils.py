@@ -121,13 +121,13 @@ def interpolate(x, xp, fp, axis, descending=False) -> np.ndarray:
     if descending:
         xp = np.flip(xp, axis=0)
         fp = np.flip(fp, axis=0)
-        assert (
-            np.diff(xp, axis=0).min() >= 0
-        ), "with descending=False, xp must be monotonically decreasing"
+        assert np.diff(xp, axis=0).min() >= 0, (
+            "with descending=False, xp must be monotonically decreasing"
+        )
     else:
-        assert (
-            np.diff(xp, axis=0).min() >= 0
-        ), "with descending=True, xp must be monotonically increasing"
+        assert np.diff(xp, axis=0).min() >= 0, (
+            "with descending=True, xp must be monotonically increasing"
+        )
 
     # Check for out of bounds values
     if np.any(x < xp[0, ...]):
@@ -140,8 +140,8 @@ def interpolate(x, xp, fp, axis, descending=False) -> np.ndarray:
     lower = upper - 1
 
     # This will allow numpy advanced indexing to take an (N-1)D slice of an ND array
-    upper = (upper, *np.meshgrid(*[range(l) for l in x.shape], indexing="ij"))
-    lower = (lower, *np.meshgrid(*[range(l) for l in x.shape], indexing="ij"))
+    upper = (upper, *np.meshgrid(*[range(n) for n in x.shape], indexing="ij"))
+    lower = (lower, *np.meshgrid(*[range(n) for n in x.shape], indexing="ij"))
 
     fy = fp[lower] + (fp[upper] - fp[lower]) * (x - xp[lower]) / (xp[upper] - xp[lower])
     return fy
@@ -205,8 +205,8 @@ def add_bounds(ds: xr.Dataset) -> None:
     """Infer the lat and lon bounds and add to the dataset (in-place)."""
     lats = ds["latitude"].to_numpy()
     lons = ds["longitude"].to_numpy()
-    res_lat = np.median((np.diff(lats)))  # infer resolution
-    res_lon = np.median((np.diff(lons)))
+    res_lat = np.median(np.diff(lats))  # infer resolution
+    res_lon = np.median(np.diff(lons))
 
     ds["latitude_bnds"] = (
         ("latitude", "bnds"),
