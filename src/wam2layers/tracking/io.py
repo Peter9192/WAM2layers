@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import xarray as xr
+from xarray.core.coordinates import DatasetCoordinates
 
 from wam2layers import __version__
 from wam2layers.config import Config
@@ -26,18 +27,6 @@ def output_path(date: CfDateTime, config: Config):
     output_dir = config.output_folder
     mode = "backtrack" if config.tracking_direction == "backward" else "forwardtrack"
     return f"{output_dir}/{mode}_{date.strftime('%Y-%m-%dT%H-%M')}.nc"
-
-
-def fully_load_and_detach(ds: xr.Dataset) -> xr.Dataset:
-    """Force all variables into memory and detach from OPeNDAP/netCDF backend."""
-    # Extract data variables with explicit dimension names
-    loaded_vars = {var: (ds[var].dims, ds[var].values) for var in ds.data_vars}
-
-    # Extract coords similarly (some coords are multi-dimensional)
-    loaded_coords = {
-        coord: (ds.coords[coord].dims, ds.coords[coord].values) for coord in ds.coords
-    }
-    return xr.Dataset(data_vars=loaded_vars, coords=loaded_coords, attrs=ds.attrs)
 
 
 def select_subdomain(ds: xr.Dataset, bbox: str):
@@ -91,53 +80,53 @@ def read_or_retry(filename: str) -> xr.Dataset:
             time.sleep(1e-3 * next_delay)
 
 
-@lru_cache(maxsize=6)
-def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None):
-    """Load data slice from file."""
-    variables = {
-        "fluxes": ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"],
-        "states": ["s_upper", "s_lower"],
-    }[subset]
-
-    logger.debug(f"Loading {subset} at time {time} from {filename}")
-
-    ds = read_or_retry(filename)
-    ds = ds.sel(time=time).drop_vars("time").squeeze()
-    ds = ds[variables]
-
-    if bbox is not None:
-        ds = select_subdomain(ds, bbox)
-
-    return fully_load_and_detach(ds)
+def load_grid(config: Config) -> DatasetCoordinates:
+    """Return the coordinates of the input in the tracking domain."""
+    filename = input_path(config.tracking_start_date, config.preprocessed_data_folder)
+    with read_or_retry(filename) as ds:
+        # With a variable next to the coordinates, latitude always comes before longitude
+        grid = ds[["s_lower"]].isel(time=0, drop=True)
+        if config.tracking_domain:
+            grid = select_subdomain(grid, str(config.tracking_domain))
+        return grid.load().coords
 
 
-def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
-    filename = input_path(t, config.preprocessed_data_folder)
-    time = t.strftime("%Y-%m-%dT%H:%M:%S")
-    domain = str(config.tracking_domain) if config.tracking_domain else None
+@lru_cache(maxsize=3)  # a timestep can be in two intervals: three times in the input
+def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarray]:
+    """Read all variables at one time in the input. The lower layer comes first."""
+    logger.debug(f"Loading input at time {time} from {filename}")
+    with read_or_retry(filename) as ds:
+        ds = ds.sel(time=time).squeeze()
+        if bbox is not None:
+            ds = select_subdomain(ds, bbox)
 
-    # Don't modify the result: it stays in the cache
-    return _load_slice_with_cache(filename, time, subset, domain)
+        data = {name: ds[name].values for name in ["precip", "evap"]}
+        for name in ["s", "fx", "fy"]:
+            data[name] = np.stack(
+                [ds[f"{name}_lower"].values, ds[f"{name}_upper"].values]
+            )
+    return data
 
 
-def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Dataset:
-    """Load variable at t, interpolate if needed.
+def load_data(t: CfDateTime, config: Config, name: str) -> np.ndarray:
+    """Return a variable at time t, interpolated between the times in the input.
 
     Precipitation and evaporation are not interpolated, because they are averages over
     the interval that ends at their time label. So use the value at the end.
+
+    Don't modify the result in place: the input stays in memory for the next timesteps.
     """
-    t0 = round_cftime(t, config.input_frequency, "floor")
-    t1 = round_cftime(t, config.input_frequency, "ceil")
 
-    if t == t0 or t == t1:
-        return load_slice(t, subset, config)
+    def read(time):
+        filename = input_path(time, config.preprocessed_data_folder)
+        domain = str(config.tracking_domain) if config.tracking_domain else None
+        return read_input(filename, time.strftime("%Y-%m-%dT%H:%M:%S"), domain)[name]
 
-    da0 = load_slice(t0, subset, config)
-    da1 = load_slice(t1, subset, config)
-    data = da0 + (t - t0) / (t1 - t0) * (da1 - da0)
-    if subset == "fluxes":
-        data.update(da1[["precip", "evap"]])
-    return data
+    start = round_cftime(t, config.input_frequency, "floor")
+    end = round_cftime(t, config.input_frequency, "ceil")
+    if t == end or name in ["precip", "evap"]:
+        return read(end)
+    return read(start) + (t - start) / (end - start) * (read(end) - read(start))
 
 
 def load_tagging_region(config: Config, t: CfDateTime | None = None):

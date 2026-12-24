@@ -14,10 +14,11 @@ All notable changes to this project will be documented in this file.
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
 ### Changed
-- Tracking is about twice as fast, with the same results
+- Tracking is more than twice as fast, with the same results
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed
+- If tracking started or ended between two times in the input, latitude and longitude could be swapped in the output. This only happened if longitude comes before latitude in the preprocessed files
 - `wam2layers visualize input` always stopped with an error
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - If a download fails, the error page of the server is no longer saved as if it were data

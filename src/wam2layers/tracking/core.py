@@ -19,11 +19,6 @@ pad_y_zero = partial(
 pad_xy_zero = partial(np.pad, pad_width=1, mode="constant", constant_values=0)
 
 
-def stack_layers(data, name) -> np.ndarray:
-    """Return a variable in both layers as one array, the lower layer first."""
-    return np.stack([data[f"{name}_lower"].values, data[f"{name}_upper"].values])
-
-
 def horizontal_advection(s, u, v, periodic_x=False) -> np.ndarray:
     """Calculate advection on a staggered grid using a donor cell scheme.
 

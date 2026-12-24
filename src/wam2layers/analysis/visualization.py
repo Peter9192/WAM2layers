@@ -11,7 +11,7 @@ import xarray as xr
 from wam2layers.config import Config
 from wam2layers.tracking.io import (
     input_path,
-    load_data,
+    load_grid,
     load_tagging_region,
     output_path,
 )
@@ -66,8 +66,7 @@ def _plot_input(config: Config, ax):
         region = load_tagging_region(config)
 
     else:
-        t = config.tracking_end_date
-        grid = load_data(t, config, "states").coords
+        grid = load_grid(config)
         lat, lon = grid["latitude"], grid["longitude"]
         bbox = config.tagging_region
         region = xr.DataArray(
@@ -113,8 +112,7 @@ def _plot_output(config: Config, ax):
     if isinstance(config.tagging_region, Path):
         region = load_tagging_region(config)
     else:
-        t = config.tracking_end_date
-        grid = load_data(t, config, "states").coords
+        grid = load_grid(config)
         lat, lon = grid["latitude"], grid["longitude"]
         bbox = config.tagging_region
         region = xr.DataArray(
