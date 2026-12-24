@@ -138,10 +138,10 @@ explains one idea, imports the core, and says that it isn't supported.
 | `visualize input` always stopped with an error | no figure | [fork #73](https://github.com/Peter9192/WAM2layers/pull/73) |
 | `~` didn't work in paths | a folder with the name `~` | [fork #74](https://github.com/Peter9192/WAM2layers/pull/74) |
 | If a download failed, the error page was saved as data | confusing errors later | [fork #75](https://github.com/Peter9192/WAM2layers/pull/75) |
-| Rain and evaporation are used half an input interval late | 0.5% misplaced with hourly data, more with 6-hourly data | not yet |
-| `levels` in the config is ignored for CMIP | all levels are used | not yet |
-| The time bounds in the output are wrong if a period is incomplete | only the description | not yet |
-| After a restart, the percentages in the log are wrong | only the log | not yet |
+| Rain and evaporation were used half an input interval late | 0.6% misplaced with hourly data; 6% of the rain missing with 6-hourly data | [fork #78](https://github.com/Peter9192/WAM2layers/pull/78) |
+| `levels` in the config was ignored for CMIP | all levels were used | [fork #77](https://github.com/Peter9192/WAM2layers/pull/77) |
+| The time bounds in the output were wrong if a period is incomplete | only the description | [fork #79](https://github.com/Peter9192/WAM2layers/pull/79) |
+| After a restart, the percentages in the log were wrong | only the log | [fork #80](https://github.com/Peter9192/WAM2layers/pull/80) |
 
 ## What we learned about the science
 
