@@ -5,10 +5,10 @@ Agreed on 24 December 2026.
 **Status (24 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
 - **Now:** step 3. The idealized tests are merged (#84), and the plain numpy step is ready for review (#85).
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** when #85 is merged, split `track_step` in two: `diagnose_transport` and `track`.
-  - Compare with the current code on Eiffel, forward and backward. Current result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%.
-  - Eiffel takes 37 s with #85. The step itself is now a small part, and loading the input is about half. So the 8 to 18 s of the explorations needs "load the input per interval".
-  - The "exam" of deliberate mistakes can go into the test suite when the split is done, because each mistake refers to a line of code.
+- **Next session:** simplify how the input is loaded, see section 3. Splitting `track_step` waits until after that.
+  - Start with the PR that keeps results identical. It needs #85, so merge that first.
+  - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%.
+  - Eiffel takes 37 s with #85, and about half of that is loading: reading a file for each time, and interpolating with xarray.
   - Test each branch with the whole Eiffel case, so that you can run it too.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
@@ -40,13 +40,16 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 
 **First simplify, with the same results:**
 - **Tests**: idealized cases with known answers (`idealized`, was `made_up`), forward against backward, and the "exam" of deliberate mistakes in the test suite, not in the package.
-- **Plain numpy step** for both directions, without side effects. Same results; Eiffel tracking took 8 to 18 s instead of 71 in the explorations.
-- **Split that step in two**: `diagnose_transport` (kg through each face, all physics) and `track` (move the tag with it). The time loop stays as people know it: no sparse matrix.
+- **Plain numpy step** for both directions, without side effects (#85). Same results, twice as fast.
+- **Simpler loading** (Peter, 24 December: before the split, because it is one of the most complex parts, and faster runs save waiting for tests). In two PRs, because the second one changes results:
+  1. *Same results*: `load_data` opens a file, selects a time and interpolates for every timestep. Keep the input at the start and end of the interval as numpy arrays instead, and only read when the next interval starts. It still has to work for OPeNDAP, `tracking_domain`, other calendars and moving regions.
+  2. *Per interval, results change slightly*: timesteps that fit in the interval of the input, so that rain and evaporation simply belong to it and need no special treatment (#78). With 480 s and hourly input, some timesteps are now in two hours. Measure the effect. Decide first what happens to a timestep that doesn't fit, and whether the wind stays interpolated within the interval or becomes one transport per interval.
+
+**Then change how it works, one choice at a time:**
+- **Split the step in two**: `diagnose_transport` (kg through each face, all physics) and `track` (move the tag with it). Results should stay the same, but it changes how the code works, so it comes after the simplifications. The time loop stays as people know it: no sparse matrix.
   - Substeps, other solvers and flux limiters still fit: a limiter changes the tag at the face, not the transport.
   - The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
-
-**Then change behaviour, one choice at a time:**
-- **Load the input per interval**: one transport, rain and evaporation per interval of the input, and timesteps that fit in it. This is simpler too: rain needs no special treatment (#78). Results change slightly if a timestep used to be in two intervals, such as 480 s with hourly input.
+  - After that, the "exam" of deliberate mistakes can go into the test suite, because each mistake refers to a line of code.
 - **Wind limit**: first the setting described below. Later perhaps limit only what really leaves a cell, and split the step where needed.
 - **Same water, both directions**: water that ERA5 adds without a reason gets no tag in either direction, and is reported as `appeared` and `vanished`. This changes results (Eiffel: 42 to 37% found).
   - With a docs page that shows the problem and the repair on an idealized case, and names the versions that have it.
