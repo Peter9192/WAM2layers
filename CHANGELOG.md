@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Broken links, commands, units and the interactive example in the documentation
+- Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` had the value 0.5 if you combined two regions, and could be the wrong region if the grid doesn't cover all of them
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - A grid cell without any wind made most of the output invalid (NaN)
 - For ERA5 on pressure levels, the surface pressure was rounded down to whole pascals. This changes the preprocessed data by up to 0.6% in a grid cell
