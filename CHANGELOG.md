@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed
+- `wam2layers visualize input` always stopped with an error
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Broken links, commands, units and the interactive example in the documentation
 - Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` had the value 0.5 if you combined two regions, and could be the wrong region if the grid doesn't cover all of them
