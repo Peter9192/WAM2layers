@@ -1,10 +1,14 @@
 # What we learned from exploring
 
+```{note}
+Claude, an AI agent, wrote this page and did almost all of the work that it describes. Peter Kalverla reviewed the page.
+```
+
 In December 2026 we took WAM2layers apart, to find out where it could go. We rebuilt the
 model in many ways, some of them extreme, and compared each version with the current one.
-This page tells what we learned, what we want to adopt, and what we still don't know.
+This page tells what we tried, what we learned from it, and what we still don't know.
 
-Nothing here has been decided for WAM2layers as a whole. It is the plan for one fork
+Nothing here has been decided for WAM2layers. It is an exploration in one fork
 ([Peter9192/WAM2layers](https://github.com/Peter9192/WAM2layers)), and an invitation to
 discuss it.
 
@@ -20,41 +24,21 @@ discuss it.
   own water.
 ```
 
-## What we want to adopt
-
-| Plan | Changes results? |
-|---|---|
-| **Fix the bugs**, each in its own small change, with a test | some do |
-| **Make the wind limit a setting**, with 0.8 as the default and 1/2 for the old results. First we want to ask the people who chose 1/2 whether there were more reasons for it | yes |
-| **One time step in plain numpy**, for both directions | no |
-| **Split that step in two**: the transport of all water, and the tag that moves with it. The time loop stays, and the code should read as physics: advect, exchange, mix, rain out, evaporate | no |
-| **The same rule for unexplained water in both directions**, reported as its own term | yes: for the Eifel case, the part of the rain that we can trace goes from 42 to 37% |
-| **Python functions first.** Data goes in and comes out as normal xarray datasets, and each result remembers the version, settings and input that made it | no |
-| **Test with cases that have a known answer**, and by making mistakes on purpose | no |
-
-Complete scripts for ERA5 and CMIP can later replace the config file and the command line. That makes the package much
-smaller, but it has a price: old config files stop working, and users need to write or adapt a short Python script.
-Two of the explorers advised to keep a thin command line for this reason. In the main repository, this needs
-a discussion first, and a new major version.
-
-The best demonstrations will get a page in this documentation, outside the package itself. For example: how
-sensitive results are to `kvf`, or a map on which you can click a region to see its sources. These pages come without
-support: if one breaks and nobody repairs it, we remove it.
-
 ## How we worked
 
 Almost all of the work was done by AI agents (Claude), with Peter Kalverla asking the
 questions and drawing the conclusions. There were three rounds:
 
-1. **Trailblazing.** One agent improved the existing code step by step: bugs, any number of
-   layers, other numerical schemes, a new structure.
+1. **Guided exploration.** Peter gave directions, one agent worked on them, and Peter reviewed. This was ad hoc: we tested ideas
+   as they came to mind. The agent repaired bugs, made the model work with any number of layers instead of two, added other
+   numerical schemes, and changed the structure of the code.
 2. **Nine explorers.** Each started from the original code and took one question to its
    extreme. What is the simplest code that does the same? How wrong are we? What if the data
    is the bottleneck? Which API do users want? And the same for Rust, JAX, graphics cards,
    coupling with other models, and separate packages.
 3. **A council.** Nine characters, such as a purist, a sceptic and a maintainer, made three competing
-   designs. A neutral architect combined them, and wrote down who disagreed. Then each character built
-   something on top of the result. We call that result "the new design" below.
+   designs. A neutral architect combined them into one design proposal, and wrote down who disagreed. Then each character built
+   something on top of it. Below, we call the result "the council's design".
 
 Please keep three things in mind when reading the results:
 
@@ -66,29 +50,129 @@ Please keep three things in mind when reading the results:
 - "Misplaced" is the part of the source that you would have to move to turn one map into the
   other. It measures a difference between two versions, not always an error.
 
+## What we learned about the code
+
+- **There is still a lot of room for performance improvement.** Tracking the Eifel case takes 71
+  seconds now, and 8 to 18 seconds in the fastest numpy versions. The main cause is xarray inside the time loop, not
+  Python itself. Preprocessing (48 seconds) comes on top, and can be about twice as fast. Some of the faster versions use more memory.
+- **One step can serve both directions.** Backward is forward with the time reversed, and with rain and evaporation
+  swapped, once unexplained water is treated alike.
+- **The model can be much smaller.** The simplest version has 600 lines of code for preprocessing and tracking, where the same parts now have
+  almost 3000, and needs 5 packages instead of 19. But it can do less.
+- **Our tests missed things.** You could remove the limit on the vertical flux and all tests would
+  still pass. ERA5 rarely reaches that limit, so we need made-up extreme weather to test it.
+
+### Ideas we explored
+
+These are strengths and weaknesses, not decisions. The times are for tracking the Eifel case, unless it says otherwise.
+
+| Idea | Strengths | Weaknesses |
+|---|---|---|
+| **The simplest code that does the same**: one file for the model, one script per dataset | easy to read from top to bottom; 18 s | no config file or command line; users write a short Python script |
+| **Python functions around xarray**, designed from three imaginary users and their notebooks | mistakes show up at once; each result remembers its settings; 8 s | old config files stop working; no real user was asked |
+| **Any number of layers** instead of two | the core hardly gets more complicated, and two layers give the same results; shows how much the two-layer assumption matters | ten layers take 7 minutes instead of half a minute; thin, dry layers need many small steps |
+| **More accurate numerical schemes** (flux limiters, MPDATA, third order) | less smearing | harder to read; the fast ones need compiled code; with most of them the two directions no longer match exactly |
+| **Splitting the time step** where the wind is strong | no need to slow down the wind; any time step works | grids and weather determine the computing time; near the poles it needs an exception |
+| **Following parcels** instead of using a grid | an independent check of the numerics, without smearing | a second model to maintain; needs many parcels, so it isn't faster |
+| **Compiled Python (numba) for decades of global data** | 6 s; many regions in one run; continues after a crash | an extra dependency and more code; downloading 40 years takes about a month |
+| **JAX** | 6 s; derivatives, so how the result responds to each input; hundreds of regions at once on a graphics card | 1 to 5 GB of packages; another way of thinking |
+| **Rust** | the fastest on a normal processor (2 s); one engine for Python, the command line and a web page without a server | a second language to maintain |
+| **Graphics card**, with a live globe in the browser | a complete run in seconds after each click | a second version of the numerics, in another language |
+| **A standard model interface (BMI)** | coupling with other models really works, for example to let rain evaporate again | 41 functions that most users don't need |
+| **Five separate packages** | shows which parts are useful to others: the tracking step, and perhaps the code that appends to netCDF files | five packages to maintain |
+| **Every cell its own tag**, stored as a table | one table answers the question for every region, in both directions, in 30 milliseconds | one period and one set of assumptions per table; grows with the square of the number of cells |
+| **Correcting the winds until the water balance closes** | less water is unexplained; forward and backward agree | it invents wind, and can hide errors in the data |
+| **A library that records every run** | every figure can be repeated, and tells what has changed since | over 1000 lines of code |
+
+![A globe with the sources of the rain, and a panel with the water balance](_static/exploration/live_globe.jpg)
+
+*The live globe. It runs the model on the graphics card after each click. The wind and rain that you see are decoration; the numbers are real.*
+
+![Two maps next to each other: where the rain in a box came from, and where its evaporation went](_static/exploration/every_pixel.png)
+
+*Every cell its own tag: click on a region to see where its rain came from, and where its evaporation went.*
+
+### The council's design
+
+This is a proposal by the council, not a decision by us. These were its main choices:
+
+- **First work out how all water moves, then let the tag follow.** For each time step, the model calculates how many kilograms go from each
+  cell to its neighbours, to the other layer and to the ground. All physics is in that part. Following the tag is then simple, and the same in both directions.
+  All three competing designs arrived at this idea.
+- **Three plain xarray datasets**: the atmosphere on the levels of the source, the same data in our layers, and the output. There are no special classes for them.
+- **An experiment is a short Python script.** There is no config file and no command line.
+- **Only numpy in the core**, but a faster engine can replace the whole step.
+- **Water that the data can't explain gets no tag**, in either direction, and is reported in the output. This was the most disputed choice. See
+  *Forward and backward don't agree* below for the reason.
+- **An exam comes with the model**: cases with known answers, and a list of deliberate mistakes that these cases must notice.
+- **A small core with wings.** The core has 1785 lines, and only holds what every user needs. Everything else is a *wing*: it uses
+  the core, but the core doesn't know about it.
+
+The council tried out this last idea with nine wings: a film that explains every step, rain golf, clicking on a region, parcels as a second method, a range around
+each answer, repeatable figures, more data sources, a very short second version of the model, and tools for maintenance. It worked: all nine ran on the same core.
+But together they were three times as large as the core, and nobody owned them.
+
+So Peter's feedback was to keep the wings out of the package. A wing then becomes a page in the documentation that
+explains one idea, imports the core, and says that it isn't supported.
+
+![A map of Europe with a cloud of tagged water and a target region](_static/exploration/rain_golf.png)
+
+*Rain golf, one of the wings: pour water in the air, and try to make it rain in the yellow box.*
+
+### Bugs we found
+
+| Bug | Effect | Repair |
+|---|---|---|
+| Rain and evaporation were missing in the vertical flux | 1.9% too little evaporation found in the Eifel case | [#542](https://github.com/WAM2layers/WAM2layers/pull/542), merged |
+| Restarting stopped with an error | no restart possible | [#544](https://github.com/WAM2layers/WAM2layers/pull/544) |
+| The figure of the output left out the last period | incomplete figure | [#545](https://github.com/WAM2layers/WAM2layers/pull/545) |
+| The vertical flux didn't join east and west on a global grid | small errors near the edge | [#546](https://github.com/WAM2layers/WAM2layers/pull/546) |
+| A cell without any wind gave invalid numbers, which spread | most of the output lost | [#547](https://github.com/WAM2layers/WAM2layers/pull/547) |
+| **Data from south to north, such as CMIP, moved in the wrong north-south direction**, without an error. Confirmed with real files | 43% of the tracked rain in the wrong place, in a test of three days | [fork #66](https://github.com/Peter9192/WAM2layers/pull/66) |
+| Dew was subtracted from rain instead of added, for CMIP | 1.5% too little rain | [fork #67](https://github.com/Peter9192/WAM2layers/pull/67) |
+| The height of a cell was calculated from its width | wrong areas if cells aren't square: 50% too large for HadGEM3 | [fork #68](https://github.com/Peter9192/WAM2layers/pull/68) |
+| One time step outside the tagging period was tagged too | 4 to 5% too much in two short tests | [fork #69](https://github.com/Peter9192/WAM2layers/pull/69) |
+| The surface pressure lost its decimals, for ERA5 on pressure levels | at most 0.6% in a cell | [fork #70](https://github.com/Peter9192/WAM2layers/pull/70) |
+| Combining two named regions gave a mask of 0.5 | half of the water tagged | [fork #71](https://github.com/Peter9192/WAM2layers/pull/71) |
+| Water gained by the model had the wrong sign in the log | total above 100% | [fork #72](https://github.com/Peter9192/WAM2layers/pull/72) |
+| `visualize input` always stopped with an error | no figure | [fork #73](https://github.com/Peter9192/WAM2layers/pull/73) |
+| `~` didn't work in paths | a folder with the name `~` | [fork #74](https://github.com/Peter9192/WAM2layers/pull/74) |
+| If a download failed, the error page was saved as data | confusing errors later | [fork #75](https://github.com/Peter9192/WAM2layers/pull/75) |
+| Rain and evaporation are used half an input interval late | 0.5% misplaced with hourly data, more with 6-hourly data | not yet |
+| `levels` in the config is ignored for CMIP | all levels are used | not yet |
+| The time bounds in the output are wrong if a period is incomplete | only the description | not yet |
+| After a restart, the percentages in the log are wrong | only the log | not yet |
+
 ## What we learned about the science
 
-### The vertical matters most
+### Sensitivity tests
 
-The model calculates the net flux between the two layers from the water balance. On top of that it
+**The vertical matters most.** The model calculates the net flux between the two layers from the water balance. On top of that it
 adds mixing in both directions: `kvf` times the size of the net flux. So where there is no net flux there is no
 mixing, and errors in the water balance turn into mixing. We use a `kvf` of 3. That
 value was found by trial and error, on cells of 1.5 degrees
 ([Van der Ent et al., 2014](https://doi.org/10.5194/esd-5-471-2014)).
 
+To test the other large assumption, we extended the model from two layers to any number. We did this twice, in separate versions of the code.
+We also changed the time step, the numerical scheme and the input:
+
 | Change, for the Eifel case | Misplaced |
 |---|---|
+| Time step of 240 s instead of 480 s | 2% |
+| Time step of 600, 900 or 1200 s instead of 480 s | 4, 16 or 26% |
 | `kvf` of 0, 1 or 10 instead of 3 | 20, 9 or 9% |
 | 8 layers instead of 2, with four kinds of mixing | 17 to 30% |
+| 3, 5 or 10 layers instead of 2, in the other version | 3, 10 or 16% |
 | Input every 6 hours instead of every hour | 5% |
 | Less smearing by the numerical scheme | 5% |
 | No wind limit (see below) | 2% |
-| All numerical errors together, with a time step of **1200 s** | 27% |
 
-The last row is a warning for users: with such a long step the model finds 56% of the
-rain instead of 42%, and only gives a warning. At 0.25°, use 480 seconds or less.
+The time step has such a large effect because of the wind limit: with a long step, more of the wind is held back. Without that effect, 480 s is only
+0.3% away from 60 s. This is a warning for users: with 1200 s the model finds 57% of the
+rain instead of 43%, and only gives a warning. At 0.25°, use 480 seconds or less. (We measured these two rows with the repaired vertical flux.
+Before that repair, the model found 42% with 480 s. That is the number we use on the rest of this page.)
 
-We also varied six assumptions in the new design, up to physical extremes such as no mixing and complete mixing. The
+We also varied six assumptions in the council's design, up to physical extremes such as no mixing and complete mixing. The
 part of the rain that can be traced to evaporation on the map is 37% with our usual values, and 34 to 53% with the others.
 This is not a probability range. Our usual `kvf` gives nearly the lowest number of all.
 (The current model gives 42%, because it has another rule for unexplained water.)
@@ -131,7 +215,7 @@ corrected towards observations. And **our own wind limit** holds back water that
 With the new rule, the unexplained part is visible: 16% of the rain in the Eifel case. This is what
 remains after water that appears and water that vanishes largely cancel. It is a choice in the
 accounting, not physics. It works well for random errors, but if the data are wrong in the same direction all the time, the model
-can even find more than 100% of the rain. That is why we want to report this term, and not hide it.
+can even find more than 100% of the rain. So this term should be visible.
 
 ### The wind limit has room to loosen
 
@@ -152,50 +236,22 @@ Our tests suggest that there is some room. This table shows how much is misplace
 So 0.8 works better than 1/2 here, and 1 shows why a margin is needed. But 0.8 rests on this one case, and is no guarantee:
 in extreme made-up cases water can still be created. Near the poles no limit is enough, and the time step has to be split.
 
-The limit also belongs together with the recent repair of the vertical flux
-([#542](https://github.com/WAM2layers/WAM2layers/pull/542)). For one pair of regions, that repair alone increased the
-difference between backward and forward from 12 to 16%. So we'd like to release both together.
+There is an open issue about this limit in the main repository: [#412](https://github.com/WAM2layers/WAM2layers/issues/412).
 
 ### Two methods agree
 
-As a second opinion, we followed separate parcels of water, with separate code but the same data and assumptions. The parcels
-find as much as the new design (37.1 and 36.9%), and the maps differ by 5%. Most of that is probably because the grid [smears out the
+As a second opinion, we implemented a Lagrangian model next to the existing code, with all the same assumptions. It follows separate parcels of water
+instead of using a grid. The parcels
+find as much as the council's design (37.1 and 36.9%), and the maps differ by 5%. Most of that is probably because the grid [smears out the
 moisture](./numerical_diffusion.md): on finer grids, the two come closer together.
 
 So the equations are solved reasonably well. That doesn't show that they are the right equations. With 8 layers and mixing by the vertical wind, the
 same parcels find 44%, with 22% misplaced: the assumptions matter more than the method.
 
-## What we learned about the code
+![Maps of the sources according to cells and parcels, and their differences](_static/exploration/two_methods.png)
 
-- **xarray inside the time loop makes the model slow, not Python itself.** Tracking the Eifel case takes 71
-  seconds now, and 8 to 18 seconds in the fastest numpy versions. The new design, which is closest to our plan, took about 25. Some
-  versions use more memory. Preprocessing (48 seconds) comes on top, and can be about twice as fast.
-- **One step can serve both directions.** Backward is forward with the time reversed, and with rain and evaporation
-  swapped, once unexplained water is treated alike.
-- **The model can be much smaller.** The simplest version has 600 lines of code for preprocessing and tracking, where the same parts now have
-  almost 3000, and needs 5 packages instead of 19. But it can do less.
-- **Our tests missed things.** You could remove the limit on the vertical flux and all tests would
-  still pass. ERA5 rarely reaches that limit, so we need made-up extreme weather to test it.
-
-We also found a number of bugs. Some are fixed in the fork; the others are in the
-[plan](https://github.com/Peter9192/WAM2layers/blob/develop_next/PLAN.md). The most important one is for users of **CMIP data**:
-files that run from south to north probably make the water move in the wrong north-south direction, without an
-error. We only confirmed this with artificial files, so we want to check a real one first.
-
-## What we leave out
-
-| Idea | What it gave | Why not |
-|---|---|---|
-| Rust | the fastest version on a normal processor, and it runs in a browser | numpy is fast enough, and a second language is hard to maintain. Fine for a demonstration |
-| JAX | derivatives (how the result responds to each input), and hundreds of regions at once | large packages, and another way of thinking. Fine for a demonstration |
-| Tracking on a graphics card | a complete run after each click | a second version of the numerics. Fine for a demonstration |
-| Compiled code for decades of global data | many regions at once, and 40 years within reach | few users need it now, and it adds much code |
-| A standard model interface (BMI) | coupling with other models really works | most users don't need it; one small class is enough if somebody asks |
-| Five separate packages | the tracking step is useful to others, and perhaps the code that appends to netCDF files | too much to maintain |
-| A stored table of all moved water | one table answers the question for every region, in both directions | harder to read and to change. We'll explain it on a page of its own |
-| More accurate numerical schemes | less smearing, for about the same computing time | harder to read, and needs compiled code to be fast. With most of them the two directions no longer match exactly. They remain possible later |
-| Correcting the winds until the balance closes | less water is left unexplained, and it handles lasting errors better | it invents wind, and can hide errors in the data |
-| A library that records every run | every figure can be repeated | 1150 lines without an owner. We keep the part that needs no effort: version, settings and input inside the output |
+*Top: cells, parcels with the same assumptions, and parcels with eight layers that are mixed by the vertical wind. Bottom: the differences, and what
+happens to all tagged rain.*
 
 ## What we don't know
 
@@ -206,23 +262,24 @@ error. We only confirmed this with artificial files, so we want to check a real 
   once per hour. A small weather model in which water can't appear could separate these.
 - **Where does the rest of the rain come from?** For the Eifel case, about half of it came in over the edge of the map.
 - **Do these numbers hold elsewhere?** We looked at one flood in detail, and only briefly at other places.
-- **Do CMIP results make sense?** The data runs through the model, but we have nothing to compare it with.
+- **Do CMIP results make sense?** With the repairs the data runs through the model and the wind has the right direction, but we have nothing to compare the results with.
 - **What do users want?** We didn't ask any. If you use WAM2layers, please [tell
   us](https://github.com/WAM2layers/WAM2layers/discussions).
 
-## Where to find the details
+## Background
 
-Everything is kept in the fork, for reference. The numbers on this page come from these reports:
+The most important results are on this page, because we may remove the exploration branches at some point. Until then, the
+full reports are in the fork:
 
 | Round | Report | Code |
 |---|---|---|
-| Trailblazing | [Findings](https://github.com/Peter9192/WAM2layers/blob/trailblaze/trailblaze/FINDINGS.md) | [#26](https://github.com/Peter9192/WAM2layers/pull/26) |
+| Guided exploration | [Findings](https://github.com/Peter9192/WAM2layers/blob/trailblaze/trailblaze/FINDINGS.md) | [#26](https://github.com/Peter9192/WAM2layers/pull/26) |
 | Nine explorers | [Comparison](https://github.com/Peter9192/WAM2layers/blob/trailblaze/trailblaze/COMPARISON.md) | #27 to #35 |
 | Council | [Result](https://github.com/Peter9192/WAM2layers/blob/trailblaze/trailblaze/COUNCIL.md) and [design](https://github.com/Peter9192/WAM2layers/blob/trailblaze/trailblaze/council/LAYOUT.md) | #36 to #49 |
 
-More on the first table is in the [error budget](https://github.com/Peter9192/WAM2layers/blob/explore/right-answer/REPORT.md), on
+More on the sensitivity tests is in the [error budget](https://github.com/Peter9192/WAM2layers/blob/explore/right-answer/REPORT.md), on
 the range of the results on the [sceptic's page](https://github.com/Peter9192/WAM2layers/blob/council/together/docs/council/wings/sceptic.md),
 on the parcels on the [scientist's page](https://github.com/Peter9192/WAM2layers/blob/council/together/docs/council/wings/scientist.md), and on
 forward against backward in the [experiments](https://github.com/Peter9192/WAM2layers/tree/trailblaze/trailblaze/council/experiments).
 
-Six agents, in the roles of six earlier ones, checked this page against those reports.
+Six agents, in the roles of six earlier ones, checked the first version of this page against those reports.

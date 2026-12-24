@@ -25,14 +25,14 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 - **Grid**: wrong cell area if longitude and latitude spacing differ (50% too large for HadGEM3).
 - **Time**: one tagging step too many; rain and evaporation half an interval late (small for hourly data, 5% in the total for 6-hourly).
 - **Pressure levels**: surface pressure loses its decimals. **Regions**: two regions give a mask of 0.5.
-- **Small**: sign of `gains` in the log, `visualize input` crashes, `~` in paths, error pages saved as data.
+- **Small**: wrong `time_bnds` for incomplete output periods, percentages in the log after a restart, sign of `gains` in the log, `visualize input` crashes, `~` in paths, error pages saved as data.
 - **Packaging**: the licence notation must change before 18 February 2027.
 
 **Not a bug, but a choice to revisit: the wind limit.** A PR of its own, worded constructively:
 - *What the code does*: the wind moves at most half of a cell's water per step, x and y together. It is a deliberate safety margin: it keeps storage from going negative, also when the vertical flux empties the cell further (Ruud in #412).
 - *What is new*: sensitivity tests suggest there is room to loosen it. For Eiffel at 480 s, 2.3% of the sources end up elsewhere with 1/2 and 0.2% with 0.8, without creating water. At 900 s the margin does matter: with 1, a lot of water is created.
 - *What the PR does*: makes it a setting and changes the default to 0.8. Setting 1/2 gives the old results exactly. The log says which value is used, that the default changed, and how to go back; it still warns if many cells are limited.
-- Best in the same release as #542, because together they keep forward and backward closest. First ask Ruud, Imme and Chris if there were more reasons for 1/2.
+- Best in the same release as #542, because together they keep forward and backward closest. Refer to upstream issue #412 for the reasons behind 1/2; we won't ask others separately.
 
 ## 3. A small core, in steps
 - **Plain numpy step** for both directions, without side effects. Same results; Eiffel tracking took 8 to 18 s instead of 71 in the explorations.
