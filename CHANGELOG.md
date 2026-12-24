@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - A grid cell without any wind made most of the output invalid (NaN)
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
+- For CMIP data, dew was subtracted from precipitation instead of added. Preprocess the data again to correct this; for MPI-ESM1.2 it gives 1.5% more precipitation
 - The figure of the output left out the last period of the simulation
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
 
