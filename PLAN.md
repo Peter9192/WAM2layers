@@ -1,0 +1,98 @@
+# WAM2layers: from exploring to a clean branch
+
+Agreed on 24 December 2026. **Status:** `main` is synced and this branch exists, with only this file added. Next: the rest of step 0.
+
+## 0. Start clean
+- Sync `main` in the fork with upstream (one commit behind: #542), then branch `develop_next` from it. Fork PRs go to `develop_next`, one purpose each. Exploration branches stay as they are, for reference only.
+- First bring over what is already finished: the open upstream fixes (#543 to #547), then tests, docs, uv, ruff and CI from `develop`. `develop` is then retired.
+- New `CLAUDE.md`: the target structure below, conventions, how to test, and how work goes upstream. New `PLAN.md`: this text.
+- Rule for every PR: results stay identical, or change on purpose with a measured effect. Never both.
+
+## 1. Report of the trailblazing rounds
+- One coherent story in `docs/`, for you and the team: what we asked, what we learned, what we adopt, what we drop, and what we don't know. It replaces reading about 60 loose files.
+- Reviewers: the former agents can't be reached from this session. Six new agents get the original brief and texts of the architect, sceptic, maintainer, scientist, librarian and right-answer. They check facts and fairness; I check their comments.
+- Committed on `develop_next`, so it is public.
+
+## 2. Bugs to report and fix
+Waiting upstream: restart (#544), last period in the figure (#545), periodic vertical flux (#546), no wind (#547). Still to do, one commit each:
+- **CMIP**: south-to-north files move water the wrong way; dew is subtracted from rain; `levels` is ignored. The direction is only confirmed with artificial files, so check a real one before warning users.
+- **Grid**: wrong cell area if longitude and latitude spacing differ (50% too large for HadGEM3).
+- **Time**: one tagging step too many; rain and evaporation half an interval late (small for hourly data, 5% in the total for 6-hourly).
+- **Pressure levels**: surface pressure loses its decimals. **Regions**: two regions give a mask of 0.5.
+- **Small**: sign of `gains` in the log, `visualize input` crashes, `~` in paths, error pages saved as data.
+- **Packaging**: the licence notation must change before 18 February 2027.
+
+**Not a bug, but a choice to revisit: the wind limit.** A PR of its own, worded constructively:
+- *What the code does*: the wind moves at most half of a cell's water per step, x and y together. It is a deliberate safety margin: it keeps storage from going negative, also when the vertical flux empties the cell further (Ruud in #412).
+- *What is new*: sensitivity tests suggest there is room to loosen it. For Eiffel at 480 s, 2.3% of the sources end up elsewhere with 1/2 and 0.2% with 0.8, without creating water. At 900 s the margin does matter: with 1, a lot of water is created.
+- *What the PR does*: makes it a setting and changes the default to 0.8. Setting 1/2 gives the old results exactly. The log says which value is used, that the default changed, and how to go back; it still warns if many cells are limited.
+- Best in the same release as #542, because together they keep forward and backward closest. First ask Ruud, Imme and Chris if there were more reasons for 1/2.
+
+## 3. A small core, in steps
+- **Plain numpy step** for both directions, without side effects. Same results; Eiffel tracking took 8 to 18 s instead of 71 in the explorations.
+- **Split that step in two**: `diagnose_transport` (kg through each face, all physics) and `track` (move the tag with it). The time loop stays as people know it: no sparse matrix.
+  - Substeps, other solvers and flux limiters still fit: a limiter changes the tag at the face, not the transport.
+  - The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
+- **Same water, both directions**: water that ERA5 adds without a reason gets no tag in either direction, and is reported as `appeared` and `vanished`. This changes results (Eiffel: 42 to 37% found).
+  - With a docs page that shows the problem and the repair on an idealized case, and names the versions that have it.
+- **Wind limit**: the setting from section 2 first. Later perhaps limit only what really leaves a cell, and split the step where needed.
+- **Tests**: idealized cases with known answers (`idealized`, was `made_up`), forward against backward, and the "exam" of deliberate mistakes in the test suite, not in the package.
+
+## 4. API first
+- Three plain xarray datasets: `raw_input`, `wam_input`, `wam_output`. Names: `eastward`, `northward`, `origin` and `fate`. "Levels" are the source's, "layers" are ours; one function `to_layers`.
+- Target script (`wam_input` includes rain and evaporation):
+```python
+wam_input = wam.to_layers(raw_input, layers=2)
+tags = wam.create_tags(wam.region("eiffel.shp", wam_input), start=..., end=...)
+output = wam.track(wam_input, rain=tags, mixing=3)   # rain= goes back, evaporation= goes forward
+wam.create_report(output, "eiffel.html")
+```
+- `track` is a short loop over the two functions of step 3, so anybody can write their own.
+- **Scripts instead of an engine**: `scripts/` with complete workflows for ERA5 and CMIP, PEP 723 headers and uv locks. Datasets move out of the package; WAM documents and checks its input, and checks can be overruled.
+- **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
+- **Config and command line go** in `develop_next`, once the scripts do the same work and give the same results. Upstream that is for v4, after discussion. Importing as `wam` fits here too; the name is free on PyPI.
+
+## 5. Wings: docs pages, outside the package
+Each explains one idea, imports the core, and says that it isn't supported. In this order:
+1. Sensitivity to `kvf`, with alternatives such as mixing that depends on the flow.
+2. How wrong is it? Your assumptions, split into bugs (section 2) and advice for users.
+3. The precalculated transport as a sparse matrix: theory, limits, size, and a check against the loop.
+4. Click a region (pixel tracker), with timings against `main` and the new core.
+5. Rain golf and detective, live globe, Rust in the browser, Lagrangian comparison, JAX derivatives. Only if they stay small.
+
+## 6. Research, next to the code
+- **Unexplained water**: map it for Eiffel, per hour. Then ask where it comes from, with data that really are continuous:
+  1. *Made-up*: a closed idealized case. Unexplained water must be zero, or our own code is the cause.
+  2. *MicroHH*, run by ourselves (your idea, and my first choice). It solves the flow on a grid with fluxes through cell faces, so water should only move, not appear. It has moist cases with clouds and rain (`bomex`, `rico`, `weisman_klemp`).
+     - Coarsen its output to WAM cells and two layers, and add up the fluxes during the run. The balance should then close. Next, use only hourly or 6-hourly samples: that shows how much "unexplained" water sampling alone creates.
+     - A bonus: MicroHH can carry a tagged tracer of its own. That is a known answer for the mixing between the layers, so also a test of `kvf`.
+     - Limits: kilometres instead of continents, so it says nothing about weather systems. Some cases add or remove water by prescription; count that or switch it off. Not tried yet: it needs CMake and some libraries here. A small case first.
+  3. *Pace*, NOAA's global FV3 model in Python, only if we need weather systems too. It has Docker images, and its smallest example runs on 6 processes. Not tried either.
+  4. *ERA5* next to that: what is left beyond the sampling effect points to the reanalysis, for example the jumps at 9 and 21 UTC.
+- **Existing ICON output**: I looked again, and found nothing we can use now.
+  - ICON-DREAM is open, but it is a reanalysis too, so it has the same problem. The copy I checked only has rain and evaporation, no wind or humidity.
+  - The free-running 2.5 km ICON simulation has 6-hourly fields on 30 levels according to its catalog, but the addresses there no longer work. DKRZ's support could tell where it is. For this question 6-hourly samples aren't enough anyway; it would be a good later test for HEALPix input.
+- **Theory page** for section 2.3 of the paper (see below).
+- **Two more brainstorms**, on paper only: decades of global data on an HPC with GPUs, and which general packages WAM would benefit from (input, grids and stencils, simulation loop, configuration).
+
+## 7. Upstream
+- **Now**: #543 to #547, then the bugs in section 2, the wind limit, packaging and tests. At most two new PRs waiting at a time, and each one needs your approval.
+- **Soon**: the numpy step, if results are identical.
+- **Discuss first**, with the fork's docs as material: unexplained water, `kvf`, API and config, datasets as scripts, names, `wam`.
+- **Not planned**: BMI, Rust or JAX in the core, five packages, a library of runs, `doubt.py`.
+
+## Answers to your questions
+- **16% without explanation**: yes, mostly ERA5's spontaneous water, plus wind that our limit holds back. 133% and 117% are sums over all steps along the route, so the same water can appear and vanish many times.
+- **Net, repair, apart**: *net* leaves the tag behind when water vanishes and shows the difference; *repair* changes the winds until the balance closes; *apart* counts every error, so noise becomes 72% "unexplained".
+- **`Moves`**: water before and after belongs to the start and end of a step, transport to the time in between. `between` held, per process, kg to the next cell and kg back. `reverse` only swapped the two, to run backward.
+- **One transport per hour, several substeps**: yes, if the wind is constant within the hour. The kg can be reused, but the water in each cell changes, so the tagged fraction is updated every substep.
+- **Size**: about 7 numbers per cell and layer. At 0.25° global that is about 60 MB per hour, or 0.5 TB per year (calculated, single precision). So calculate it per hour and don't store it.
+- **Equations 12 to 14**: I think (14) should be ∂c/∂t + û·∇c = 0. Subtracting c times (12) from (13) gives that, and it only equals the printed form if û has no divergence, which an integrated velocity does have.
+  - In WAM terms: kg through a face divided by kg in the cell is û Δt/Δx, the part of the water that moves. Working in kg puts the grid's shape in the face lengths and areas, so no projection is needed.
+  - With many thin layers û becomes the real wind. The vertical flux stays a closure term, relative to moving layer boundaries. I'd write this out and test it numerically.
+
+## Decided
+- Results may change on `develop_next`, once measured and documented. `develop` retires.
+- The report is public, on the new branch, and reviewed by six agents.
+
+**Order:** 0, 1, 2, 3, then 4 and 5 side by side; 6 whenever a question comes up.
