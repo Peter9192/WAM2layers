@@ -3,9 +3,9 @@
 Agreed on 24 December 2026.
 
 **Status (24 December 2026):** steps 0 and 1 are done: fork PRs #50 to #65 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 2. Nine bug fixes are merged: #67 to #71 and #73 to #76. Two wait for another look, after your comments: #66 (CMIP wind direction, now repaired in the preprocessing) and #72 (gains in the log).
+- **Now:** step 2. Eleven bug fixes are merged (#66 to #76). The last four wait for your review, and can be merged in any order: `levels` for CMIP (#77), rain and evaporation half an interval late (#78), time bounds (#79), and the log after a restart (#80).
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** the last bugs: `levels` for CMIP, rain and evaporation half an interval late, and the two small ones added last: time bounds of incomplete output periods, and percentages in the log after a restart (after #72).
+- **Next session:** check the comments. Once these four are merged: one small docs PR with their numbers in the report's table of bugs, and without the outdated remark about dew in `CLAUDE.md`. Then the new bug below, and the wind limit.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
 ## 0. Start clean
@@ -26,6 +26,7 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 - **Time**: one tagging step too many; rain and evaporation half an interval late (small for hourly data, 5% in the total for 6-hourly).
 - **Pressure levels**: surface pressure loses its decimals. **Regions**: two regions give a mask of 0.5.
 - **Small**: wrong `time_bnds` for incomplete output periods, percentages in the log after a restart, sign of `gains` in the log, `visualize input` crashes, `~` in paths, error pages saved as data.
+- **New**: `levels: All` stops with an error for ERA5 on model levels: the config only accepts `All`, and the code looks for `all`.
 - **Packaging**: the licence notation must change before 18 February 2027.
 
 **Not a bug, but a choice to revisit: the wind limit.** A PR of its own, worded constructively:
@@ -56,6 +57,7 @@ wam.create_report(output, "eiffel.html")
 ```
 - `track` is a short loop over the two functions of step 3, so anybody can write their own.
 - **Scripts instead of an engine**: `scripts/` with complete workflows for ERA5 and CMIP, PEP 723 headers and uv locks. Datasets move out of the package; WAM documents and checks its input, and checks can be overruled.
+  - Checks that the input follows our conventions come here, not earlier (Peter, 24 December). For example: does latitude decrease, does the region have the same grid, are rain and evaporation positive?
 - **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
 - **Config and command line go** in `develop_next`, once the scripts do the same work and give the same results. Upstream that is for v4, after discussion. Importing as `wam` fits here too; the name is free on PyPI.
 
