@@ -97,7 +97,7 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
     - preprocess_start_date: formatted as YYYYMMDD, e.g. '20210701'
     - preprocess_end_date: formatted as YYYYMMDD, e.g. '20210716'
     - level_type: either "pressure_levels" or "model_levels"
-    - levels: "all" or a list of integers with the desired (model or pressure)
+    - levels: "All" or a list of integers with the desired (model or pressure)
       levels.
     - input_folder: path where raw era5 input data can be found, e.g.
       /home/peter/WAM2layers/era5_2021
