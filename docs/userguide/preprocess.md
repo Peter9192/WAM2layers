@@ -147,12 +147,17 @@ Data variables:
 This pre-processed dataset adheres to the following requirements:
 
 - Data should be stored in netcdf files, one file per day.
-- Precipitation and evaporation should both be positive
+- Precipitation and evaporation should both be positive. Dew counts as precipitation.
 - The states (`s_upper` and `s_lower`) should be positive as well
 - States are given in units of "kg m-2", fluxes in "kg m-1 s-1"
 - `evap` and `precip` are given in units of "kg m-2 s-1"
-- Latitude should be decreasing, time and longitude increasing.
+- Latitude should be decreasing (from north to south), time and longitude increasing.
+  The tracking relies on this order, and does not check it: if latitude is increasing,
+  moisture moves south where the wind blows north.
+- Eastward and northward fluxes are positive.
 - Longitude values are between -180 and 180 degrees.
+
+If you use a file for the tagging region, it should have the same grid, in the same order.
 
 ```{note}
 If you need help in pre-processing your data, please don't hesitate to reach

@@ -44,12 +44,17 @@ def get_input_data(
             Note that for pressure level data, the level coordinates should be the air
             pressure (Pa). For model level data these are integers, counting down
             towards the surface.
+            Latitude should be decreasing (from north to south), because the tracking
+            uses the order of the rows and not the coordinates. In the other order,
+            moisture moves south where the wind blows north.
         It has the following variables:
             q: Specific humidity at pressure levels (kg/kg)
             u: Eastward horizontal wind speed at pressure levels (m/s)
             v: Northward horizontal wind speed at pressure levels (m/s)
             ps: Air pressure at the surface (Pa)
-            twc (optional): Total column water content (kg/m2)
+            precip: Precipitation, including dew (kg m-2 s-1, positive)
+            evap: Evaporation, without dew (kg m-2 s-1, positive)
+            tcw (optional): Total column water content (kg/m2)
         If the data uses model layers, this dataset has the variable:
             dp: Pressure difference over each model layer (Pa).
         If the data uses pressure layers, the dataset will have the following additional

@@ -59,7 +59,8 @@ def get_input_data(datetime: CfDateTime, config: Config):
     data["precip"] = np.maximum(data["precip"], 0) - np.minimum(data["evap"], 0)
     data["evap"] = np.maximum(data["evap"], 0)
 
-    return data
+    # Many CMIP models store their data from south to north
+    return data.sortby("latitude", ascending=False)
 
 
 @cache  # Cache this function: keep output in memory for reuse
