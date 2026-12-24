@@ -3,12 +3,10 @@
 Agreed on 24 December 2026.
 
 **Status (24 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3. The idealized tests are merged (#84), and the plain numpy step is ready for review (#85).
+- **Now:** step 3. The idealized tests are merged (#84), and two PRs are ready for review: the plain numpy step (#85), and reading each time in the input only once (#86, on top of #85).
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** simplify how the input is loaded, see section 3. Splitting `track_step` waits until after that.
-  - Start with the PR that keeps results identical. It needs #85, so merge that first.
-  - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%.
-  - Eiffel takes 37 s with #85, and about half of that is loading: reading a file for each time, and interpolating with xarray.
+- **Next session:** the second PR of "Simpler loading" in section 3, with timesteps that fit in the interval of the input. It needs #86 and two choices from Peter: what happens to a timestep that doesn't fit, and whether the wind becomes constant within the interval. Splitting `track_step` waits until after that.
+  - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
   - Test each branch with the whole Eiffel case, so that you can run it too.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
