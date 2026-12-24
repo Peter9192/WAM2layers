@@ -307,7 +307,7 @@ class TestBacktrack:
 
     def test_log_file(self, output_dir_backtrack):
         log_files = [i for i in output_dir_backtrack.glob("wam2layers_*.log")]
-        len(log_files) >= 1
+        assert len(log_files) >= 1
 
     def test_config(self, output_dir_backtrack):
         config_path = output_dir_backtrack / "config_rhine.yaml"
@@ -361,61 +361,80 @@ class TestVisualize:
         pass
 
     @pytest.mark.parametrize(
-        "config_fixture, variables",
+        "config_fixture, output_file, variables, reference_figure",
         [
-            ("test_config_backward", ["e_track"]),
-            ("test_config_forward", ["p_track_upper", "p_track_lower"]),
+            (
+                "test_config_backward",
+                "backtrack_2022-08-31T18-00.nc",
+                ["e_track"],
+                "cumulative_sources_bw.png",
+            ),
+            (
+                "test_config_forward",
+                "forwardtrack_1979-07-01T23-00.nc",
+                ["p_track_upper", "p_track_lower"],
+                "cumulative_sources_fw.png",
+            ),
         ],
+        ids=["backward", "forward"],
     )
-    def test_figure_shows_sum_of_all_output(self, request, config_fixture, variables):
+    def test_output_figure(
+        self,
+        request,
+        figures_directory: Path,
+        config_fixture,
+        output_file,
+        variables,
+        reference_figure,
+    ):
+        """Check the results, then the data in the figure, and then how it looks.
+
+        The first check that fails tells where the problem is.
+        """
         config = Config.from_yaml(request.getfixturevalue(config_fixture))
+        reference_dir = Path("tests/test_data/verify_output")
+
+        # 1. Are the tracking results correct?
+        for var in variables:
+            assert_matches_reference(
+                config.output_folder / output_file,
+                reference_dir / output_file,
+                var,
+                figures_directory,
+            )
+
+        # 2. Does the figure show the sum of all output files?
         ax = plt.figure().add_subplot(projection=get_projection())
         _plot_output(config, ax)
-
-        expected = sum(
+        expected_data = sum(
             xr.open_dataset(file)[var].squeeze().values
             for file in config.output_folder.glob("*track_*.nc")
             for var in variables
         )
         numpy.testing.assert_allclose(
-            ax.collections[0].get_array(), expected, rtol=1e-5
+            ax.collections[0].get_array(),
+            expected_data,
+            rtol=1e-5,
+            err_msg=(
+                "The figure shows the wrong data! The tracking results are fine, so \n"
+                "the problem is in the plotting code."
+            ),
         )
 
-    def test_visualize_forward(self, output_dir_forwardtrack: Path):
-        output_path = output_dir_forwardtrack / "figures" / "cumulative_sources.png"
-        assert output_path.exists()
-        expected_output = Path(
-            "tests/test_data/verify_output/cumulative_sources_fw.png"
+        # 3. Does the figure look the same as before?
+        figure = config.output_folder / "figures" / "cumulative_sources.png"
+        difference = matplotlib.testing.compare.compare_images(
+            reference_dir / reference_figure, figure, tol=5
         )
-        stdout = matplotlib.testing.compare.compare_images(
-            expected_output, output_path, tol=5
+        assert difference is None, (
+            "The figure looks different, but the tracking results and the data in the \n"
+            "figure are fine. This can be due to a change in the plotting code, or a new \n"
+            "version of e.g. matplotlib. It is also expected if you have just updated \n"
+            "the reference data of the tracking results. \n"
+            f"Please have a look at the new figure: {figure} \n"
+            "If it looks good, you can update the reference figure with: \n"
+            f"`cp {figure} {reference_dir / reference_figure}`"
         )
-        if stdout:
-            raise ValueError(
-                "Output figures are different! Please check the difference in the produced \n"
-                " `cumulative_sources-failed-diff.png` figure and verify your results. \n"
-                "If you want to keep the new results and include it in your commit, \n"
-                "you can update the reference figure with the following command: \n"
-                f"`cp {output_path} {expected_output}`"
-            )
-
-    def test_visualize_backward(self, output_dir_backtrack: Path):
-        output_path = output_dir_backtrack / "figures" / "cumulative_sources.png"
-        assert output_path.exists()
-        expected_output = Path(
-            "tests/test_data/verify_output/cumulative_sources_bw.png"
-        )
-        stdout = matplotlib.testing.compare.compare_images(
-            expected_output, output_path, tol=5
-        )
-        if stdout:
-            raise ValueError(
-                "Output figures are different! Please check the difference in the produced \n"
-                " `cumulative_sources-failed-diff.png` figure and verify your results. \n"
-                "If you want to keep the new results and include it in your commit, \n"
-                "you can update the reference figure with the following command: \n"
-                f"`cp {output_path} {expected_output}`"
-            )
 
     def test_log_file(self, output_dir_backtrack):
         log_files = [i for i in output_dir_backtrack.glob("wam2layers_*.log")]
