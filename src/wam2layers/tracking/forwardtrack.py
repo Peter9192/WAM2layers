@@ -8,10 +8,9 @@ from xarray.core.coordinates import DatasetCoordinates
 from wam2layers.config import Config
 from wam2layers.tracking.core import (
     calculate_fz,
-    horizontal_advection,
     stabilize_fluxes,
-    vertical_advection,
-    vertical_dispersion,
+    stack_layers,
+    track_step,
 )
 from wam2layers.tracking.io import (
     load_data,
@@ -21,99 +20,10 @@ from wam2layers.tracking.io import (
 )
 from wam2layers.tracking.shared import initialize_tagging_region, initialize_time
 from wam2layers.utils.calendar import cftime_from_timestamp, round_cftime
-from wam2layers.utils.grid import get_boundary, get_grid_info, stagger_x, stagger_y
+from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.profiling import ProgressTracker
 
 logger = logging.getLogger(__name__)
-
-
-def forwardtrack(
-    F,
-    S1,
-    S0,
-    region,
-    output,
-    config: Config,
-):
-    a, dy, dx = get_grid_info(F)
-
-    # Unpack input data
-    fx_upper = stagger_x(F["fx_upper"].values, config.periodic_boundary)
-    fy_upper = stagger_y(F["fy_upper"].values, config.periodic_boundary)
-    fx_lower = stagger_x(F["fx_lower"].values, config.periodic_boundary)
-    fy_lower = stagger_y(F["fy_lower"].values, config.periodic_boundary)
-    evap = F["evap"].values
-    precip = F["precip"].values
-    f_vert = F["f_vert"].values
-    s_upper = S0["s_upper"].values
-    s_lower = S0["s_lower"].values
-
-    s_track_upper = output["s_track_upper_restart"].values
-    s_track_lower = output["s_track_lower_restart"].values
-
-    # Short name for often used expressions
-    precip_lower = precip * s_lower / (s_upper + s_lower)
-    precip_upper = precip * s_upper / (s_upper + s_lower)
-    s_track_relative_lower = np.minimum(s_track_lower / s_lower, 1.0)
-    s_track_relative_upper = np.minimum(s_track_upper / s_upper, 1.0)
-
-    bc = config.periodic_boundary  # boundary condition True/False
-    # TODO: apply terms in successive steps instead of all at once?
-    s_track_lower += config.timestep * (
-        horizontal_advection(s_track_relative_lower, fx_lower, fy_lower, bc)
-        / a[:, None]
-        + vertical_advection(f_vert, s_track_relative_lower, s_track_relative_upper)
-        + vertical_dispersion(
-            f_vert, s_track_relative_lower, s_track_relative_upper, config.kvf
-        )
-        + region * evap
-        - precip_lower * s_track_relative_lower
-    )
-
-    s_track_upper += config.timestep * (
-        horizontal_advection(s_track_relative_upper, fx_upper, fy_upper, bc)
-        / a[:, None]
-        - vertical_advection(f_vert, s_track_relative_lower, s_track_relative_upper)
-        - vertical_dispersion(
-            f_vert, s_track_relative_lower, s_track_relative_upper, config.kvf
-        )
-        - precip_upper * s_track_relative_upper
-    )
-
-    # Remove boundary transport from s_track and bookkeep losses
-    boundary = get_boundary(s_track_upper, periodic=config.periodic_boundary)
-    losses = np.where(boundary, (s_track_upper + s_track_lower), 0)
-    s_track_upper = xr.where(boundary, 0, s_track_upper)
-    s_track_lower = xr.where(boundary, 0, s_track_lower)
-
-    # lower and upper: redistribute unaccounted water that is otherwise lost from the sytem
-    overshoot_lower = np.maximum(0, s_track_lower - S1["s_lower"])
-    overshoot_upper = np.maximum(0, s_track_upper - S1["s_upper"])
-    s_track_lower = s_track_lower - overshoot_lower + overshoot_upper
-    s_track_upper = s_track_upper - overshoot_upper + overshoot_lower
-
-    # account for negative storages that are set to zero: "numerically gained water"
-    gains_lower = np.where(s_track_lower < 0, -s_track_lower, 0)
-    gains_upper = np.where(s_track_upper < 0, -s_track_upper, 0)
-    gains = gains_lower + gains_upper
-    s_track_lower = np.maximum(s_track_lower, 0)
-    s_track_upper = np.maximum(s_track_upper, 0)
-
-    # At this point the storages could still be overfull internally, thus stabilize and assign internal losses
-    losses_lower = np.maximum(0, s_track_lower - S1["s_lower"])
-    losses_upper = np.maximum(0, s_track_upper - S1["s_upper"])
-    losses += losses_lower + losses_upper
-    s_track_lower = np.minimum(s_track_lower, S1["s_lower"])
-    s_track_upper = np.minimum(s_track_upper, S1["s_upper"])
-
-    # Update output fields
-    output["tagged_evap"] += region * evap * config.timestep
-    output["p_track_lower"] += precip_lower * s_track_relative_lower * config.timestep
-    output["p_track_upper"] += precip_upper * s_track_relative_upper * config.timestep
-    output["s_track_lower_restart"].values = s_track_lower
-    output["s_track_upper_restart"].values = s_track_upper
-    output["losses"] += losses
-    output["gains"] += gains
 
 
 def initialize(config_file: Config) -> tuple[Config, xr.Dataset, DatasetCoordinates]:
@@ -175,17 +85,28 @@ def run_experiment(config_file: Config):
         tagging_region = initialize_tagging_region(bbox, lat, lon)
         tagging_region_stationary = True
 
+    a, dy, dx = get_grid_info(output)
+    settings = {
+        "area": a[:, None],
+        "dt": config.timestep,
+        "kvf": config.kvf,
+        "periodic_x": config.periodic_boundary,
+    }
+    # The restart states are only updated when we write output
+    s_track = np.stack(
+        [output["s_track_lower_restart"].values, output["s_track_upper_restart"].values]
+    )
+
     while t1 <= cftime_from_timestamp(config.tracking_end_date, config.calendar):
         S0 = load_data(t0, config, "states")
         F = load_data(th, config, "fluxes")
         S1 = load_data(t1, config, "states")
 
-        # We need the gradient of the flux, so divide by grid spacing
-        a, dy, dx = get_grid_info(F)
-        for level in ["upper", "lower"]:
-            # Convert to accumulations for budget calculations
-            F["fx_" + level] *= dy
-            F["fy_" + level] *= dx
+        # Plain numpy arrays for the calculations
+        s0, s1 = stack_layers(S0, "s"), stack_layers(S1, "s")
+        precip, evap = F["precip"].values, F["evap"].values
+        # Total flux through the side of a grid cell, instead of per m
+        fx, fy = stack_layers(F, "fx") * dy, stack_layers(F, "fy") * dx
 
         # Load/update tagging mask
         tagging_mask = 0
@@ -200,16 +121,26 @@ def run_experiment(config_file: Config):
                 tagging_mask = load_tagging_region(config, t=t0)
 
         # Apply a stability correction if needed
-        stabilize_fluxes(F, S0, progress_tracker, config, t0)
+        fx, fy, factor = stabilize_fluxes(fx, fy, s0 * a[:, None], config.timestep)
+        for factor_in_layer in factor[::-1]:
+            progress_tracker.track_stability_correction(
+                xr.DataArray(factor_in_layer, grid), config, t0
+            )
 
         # Determine the vertical moisture flux
-        F["f_vert"] = calculate_fz(
-            F, S0, S1, config.timestep, config.kvf, config.periodic_boundary
-        )
+        fz = calculate_fz(fx, fy, precip, evap, s0, s1, **settings)
 
-        # TODO: consider changing signature to F, S0, S1
-        # Inside forwardtrack the "output" dictionary is updated
-        forwardtrack(F, S1, S0, tagging_mask, output, config)
+        # Tagged evaporation enters the lower layer, and it rains from both layers
+        rain = precip * s0 / s0.sum(axis=0)
+        enters = np.stack([np.asarray(tagging_mask) * evap, 0 * evap])
+        s_track, p_track, losses, gains = track_step(
+            s_track, s0, s1, fx, fy, fz, enters, rain, **settings
+        )
+        output["tagged_evap"] += tagging_mask * evap * config.timestep
+        output["p_track_lower"] += p_track[0]
+        output["p_track_upper"] += p_track[1]
+        output["losses"] += losses
+        output["gains"] += gains
         t1 += dt
         th += dt
         t0 += dt
@@ -218,6 +149,8 @@ def run_experiment(config_file: Config):
         is_output_time = t0 == round_cftime(t0, config.output_frequency, "floor")
         is_final_step = t1 > config.tracking_end_date
         if is_output_time or is_final_step:
+            output["s_track_lower_restart"].values = s_track[0].astype("float32")
+            output["s_track_upper_restart"].values = s_track[1].astype("float32")
             progress_tracker.print_progress(t0, output)
             progress_tracker.store_intermediate_states(output)
             write_output(output, previous_output_time, t0, config)
