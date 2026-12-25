@@ -9,11 +9,11 @@ from wam2layers.config import Config
 from wam2layers.tracking.core import (
     calculate_fz,
     stabilize_fluxes,
-    stack_layers,
     track_step,
 )
 from wam2layers.tracking.io import (
     load_data,
+    load_grid,
     load_tagging_region,
     output_path,
     write_output,
@@ -33,8 +33,7 @@ def initialize(config_file: Config) -> tuple[Config, xr.Dataset, DatasetCoordina
     config = Config.from_yaml(config_file)
 
     # Initialize outputs as empty fields based on the input coords
-    t = config.tracking_start_date
-    grid = load_data(t, config, "states").coords
+    grid = load_grid(config)
     output = xr.Dataset(
         {
             # Keep last state for a restart
@@ -98,15 +97,11 @@ def run_experiment(config_file: Config):
     )
 
     while t1 <= cftime_from_timestamp(config.tracking_end_date, config.calendar):
-        S0 = load_data(t0, config, "states")
-        F = load_data(th, config, "fluxes")
-        S1 = load_data(t1, config, "states")
-
-        # Plain numpy arrays for the calculations
-        s0, s1 = stack_layers(S0, "s"), stack_layers(S1, "s")
-        precip, evap = F["precip"].values, F["evap"].values
+        # States at the start and end of the timestep, fluxes halfway
+        s0, s1 = load_data(t0, config, "s"), load_data(t1, config, "s")
+        precip, evap = load_data(th, config, "precip"), load_data(th, config, "evap")
         # Total flux through the side of a grid cell, instead of per m
-        fx, fy = stack_layers(F, "fx") * dy, stack_layers(F, "fy") * dx
+        fx, fy = load_data(th, config, "fx") * dy, load_data(th, config, "fy") * dx
 
         # Load/update tagging mask
         tagging_mask = 0

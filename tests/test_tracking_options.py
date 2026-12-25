@@ -6,6 +6,7 @@ import numpy as np
 import xarray as xr
 import yaml
 
+from wam2layers.tracking import io
 from wam2layers.tracking.backtrack import run_experiment
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
@@ -77,3 +78,26 @@ def test_periodic_boundary(tmp_path):
     )
 
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
+
+
+def test_input_is_read_once(tmp_path, monkeypatch):
+    """Reading is slow, so read each time in the input once, also if a timestep is in
+    two intervals (480 seconds doesn't fit in an hour)."""
+    files_opened = []
+    read = io.read_or_retry
+    monkeypatch.setattr(
+        io, "read_or_retry", lambda f: files_opened.append(f) or read(f)
+    )
+    io.read_input.cache_clear()
+
+    track(tmp_path / "output", timestep=480)
+
+    assert len(files_opened) == 1 + 24, "expected once for the grid, and once per hour"
+
+
+def test_start_between_input_times(tmp_path):
+    """The output has the same order of dimensions as the input, also if we start halfway
+    an interval, and longitude is the first coordinate in the file."""
+    assert next(iter(xr.open_dataset(INPUT_DIR / INPUT_FILE).coords)) == "longitude"
+    result = track(tmp_path / "output", tracking_end_date="2022-08-31T20:30")
+    assert result.dims == ("time", "latitude", "longitude")
