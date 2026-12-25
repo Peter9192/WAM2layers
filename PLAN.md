@@ -3,9 +3,10 @@
 Agreed on 24 December 2026.
 
 **Status (25 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3. The idealized tests (#84), the plain numpy step (#85) and reading each time in the input only once (#86) are merged.
+- **Now:** step 3. The idealized tests (#84), the plain numpy step (#85) and reading each time in the input only once (#86) are merged. One time loop for both directions is ready for review (#87).
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
 - **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
+  - After the time loop: one function for the tagging region, simpler output and log, and small clean-ups in `core.py`.
   - Open each PR only after the previous one is merged. First sketch the final time loop, and look for lines that would change twice.
   - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
   - Test each branch with the whole Eiffel case, so that you can run it too.
