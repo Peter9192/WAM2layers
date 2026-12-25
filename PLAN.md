@@ -3,9 +3,10 @@
 Agreed on 24 December 2026.
 
 **Status (25 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3. The idealized tests are merged (#84). Peter agrees with the plain numpy step (#85) and with reading each time in the input only once (#86). Merge #85 first; then #86 has to be rebased on `develop_next`.
+- **Now:** step 3. The idealized tests (#84), the plain numpy step (#85) and reading each time in the input only once (#86) are merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** when #86 is merged, the shorter last timestep (section 3). After that, split the step in two. Open each PR only after the previous one is merged: #86 replaced lines that #85 had just added, so first sketch the final time loop and look for lines that would change twice.
+- **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
+  - Open each PR only after the previous one is merged. First sketch the final time loop, and look for lines that would change twice.
   - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
   - Test each branch with the whole Eiffel case, so that you can run it too.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
@@ -44,14 +45,13 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
   2. *Shorter last step, results change slightly* (Peter, 25 December): if the timestep doesn't fit in the interval of the input, the last step in each interval is shorter, such as 7 x 480 + 240 s. Then a step is always in one interval, and rain and evaporation simply belong to it (#78). It also fits the dynamic timestep that we want later.
      - Make it explicit in the changelog and the description of `timestep`. We always assumed that timesteps fit, but never checked it.
      - Measured on Eiffel at 480 s: 0.2% of the sources end up elsewhere backward, and 0.4% of the rain forward.
-     - The wind stays interpolated within the interval.
 
 **Then change how it works, one choice at a time:**
 - **Split the step in two**: `diagnose_transport` (kg through each face, all physics) and `track` (move the tag with it). Results should stay the same, but it changes how the code works, so it comes after the simplifications. The time loop stays as people know it: no sparse matrix.
   - Substeps, other solvers and flux limiters still fit: a limiter changes the tag at the face, not the transport.
   - The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
   - After that, the "exam" of deliberate mistakes can go into the test suite, because each mistake refers to a line of code.
-- **Perhaps one transport per interval**, not decided. It's an approximation: the wind halfway the interval instead of interpolated. For hourly input at 450 s it moves 0.6% of the sources and saves 10 to 15% of the time. Look at it again after the split, and measure 6-hourly input first.
+- **Wind**: stays interpolated within the interval (Peter, 25 December). One transport per interval would be an approximation: for hourly input at 450 s it moves 0.6% of the sources, and only saves 10 to 15% of the time.
 - **Wind limit**: first the setting described below. Later perhaps limit only what really leaves a cell, and split the step where needed.
 - **Same water, both directions**: water that ERA5 adds without a reason gets no tag in either direction, and is reported as `appeared` and `vanished`. This changes results (Eiffel: 42 to 37% found).
   - With a docs page that shows the problem and the repair on an idealized case, and names the versions that have it.
