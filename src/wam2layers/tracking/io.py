@@ -129,25 +129,37 @@ def load_data(t: CfDateTime, config: Config, name: str) -> np.ndarray:
     return read(start) + (t - start) / (end - start) * (read(end) - read(start))
 
 
-def load_tagging_region(config: Config, t: CfDateTime | None = None):
-    if config.tagging_region.suffix == ".shp":
+def load_tagging_region(config: Config, grid: DatasetCoordinates) -> xr.DataArray:
+    """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
+
+    The region is a bounding box, a shapefile or a netCDF file. In a netCDF file it can
+    move: then it also has a time dimension.
+    """
+    region = config.tagging_region
+    if not isinstance(region, Path):
+        west, south, east, north = region
+        lat, lon = grid["latitude"], grid["longitude"]
+        in_lat = (south <= lat) & (lat <= north)
+        if west <= east:
+            in_lon = (west <= lon) & (lon <= east)
+        else:  # across the antimeridian
+            in_lon = (west <= lon) | (lon <= east)
+        return xr.where(in_lat & in_lon, 1, 0)
+
+    if region.suffix == ".shp":
         logger.info("Generating mask from shapefile...")
-        ds = xr.open_dataset(next(config.preprocessed_data_folder.glob("*.nc")))
-        tagging_region = create_mask(ds, config.tagging_region)
+        mask = create_mask(xr.Dataset(coords=grid), region)
         logger.info("Writing mask to debug folder.")
         (config.output_folder / "debug").mkdir(exist_ok=True)
-        tagging_region.to_dataset().to_netcdf(
+        mask.to_dataset().to_netcdf(
             config.output_folder / "debug" / "tagging_region.nc"
         )
-    else:
-        tagging_region = xr.open_dataarray(config.tagging_region)
+        return mask
 
+    mask = xr.open_dataarray(region)
     if config.tracking_domain is not None:
-        tagging_region = select_subdomain(tagging_region, str(config.tracking_domain))
-
-    if t is not None:
-        return tagging_region.sel(time=t, method="nearest")
-    return tagging_region
+        mask = select_subdomain(mask, str(config.tracking_domain))
+    return mask
 
 
 def get_main_attrs(attrs: dict, config: Config):

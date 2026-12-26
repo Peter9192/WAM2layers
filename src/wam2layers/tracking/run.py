@@ -2,7 +2,6 @@
 
 import logging
 from itertools import pairwise
-from pathlib import Path
 
 import numpy as np
 import xarray as xr
@@ -21,7 +20,7 @@ from wam2layers.tracking.io import (
     output_path,
     write_output,
 )
-from wam2layers.tracking.shared import get_times, initialize_tagging_region
+from wam2layers.tracking.shared import get_times
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.profiling import ProgressTracker
@@ -86,15 +85,7 @@ def run_experiment(config_file: Config):
 
     times = get_times(config)
     previous_output_time = times[0]
-
-    if isinstance(config.tagging_region, Path):
-        tagging_region = load_tagging_region(config)
-        tagging_region_stationary = tagging_region.ndim == 2
-    else:
-        lat, lon = grid["latitude"], grid["longitude"]
-        bbox = config.tagging_region
-        tagging_region = initialize_tagging_region(bbox, lat, lon)
-        tagging_region_stationary = True
+    tagging_region = load_tagging_region(config, grid)
 
     a, dy, dx = get_grid_info(output)
     settings = {
@@ -119,13 +110,12 @@ def run_experiment(config_file: Config):
         # Total flux through the side of a grid cell, instead of per m
         fx, fy = load_data(th, config, "fx") * dy, load_data(th, config, "fy") * dx
 
-        # Load/update tagging mask
+        # Only tag during the tagging period. The region can move
         tagging_mask = 0
         if config.tagging_start_date <= th <= config.tagging_end_date:
-            if tagging_region_stationary:
-                tagging_mask = tagging_region
-            else:
-                tagging_mask = load_tagging_region(config, t=t_start)
+            tagging_mask = tagging_region
+            if "time" in tagging_region.dims:
+                tagging_mask = tagging_region.sel(time=t_start, method="nearest")
 
         # Apply a stability correction if needed
         s_start = s1 if backward else s0

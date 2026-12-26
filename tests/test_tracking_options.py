@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import shapefile
 import xarray as xr
 import yaml
 
@@ -42,6 +43,31 @@ def test_moving_tagging_region(tmp_path):
     assert expected.sum() > 0
     # The smallest numbers (1e-40) have few digits, so ignore differences there
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_box_or_file(tmp_path):
+    """The same region gives the same result as a box, a netCDF file or a shapefile."""
+    west, south, east, north = 4, 48, 7, 52
+    expected = track(tmp_path / "box", tagging_region=[west, south, east, north])
+
+    grid = xr.open_dataset(INPUT_DIR / INPUT_FILE)[["latitude", "longitude"]]
+    in_lat = (grid.latitude >= south) & (grid.latitude <= north)
+    in_lon = (grid.longitude >= west) & (grid.longitude <= east)
+    region = (in_lat & in_lon).astype(float).rename("tagging_region")
+    region.to_netcdf(tmp_path / "region.nc")
+
+    # A box includes grid cells by their centre, a shapefile by their area
+    half = 0.25 / 2
+    west, south, east, north = west - half, south - half, east + half, north + half
+    with shapefile.Writer(tmp_path / "region.shp") as file:
+        file.field("name")
+        file.record("box")
+        file.poly([[(west, south), (west, north), (east, north), (east, south)]])
+
+    assert expected.sum() > 0
+    for name in ["region.nc", "region.shp"]:
+        result = track(tmp_path / name[-3:], tagging_region=str(tmp_path / name))
+        np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
 
 
 def test_restart(tmp_path):
