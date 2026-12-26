@@ -72,6 +72,7 @@ This is the target from `PLAN.md`, not the current code. Get there in small step
 - `tests/test_workflow.py` runs the command line and compares the output with `tests/test_data/verify_output/`. If it fails, the message gives the command to update the reference data; only do that when the change is intended.
 - `tests/test_tracking_options.py` compares two runs that should be equal, e.g. one go versus a restart halfway. Prefer this over new reference data, and make sure it can't pass if the second run does nothing. It only covers backward tracking, so check forward separately.
 - `tests/test_physics.py` has cases where we know what should happen. Keep the theory in its own function, and compare simulated with expected values directly.
+- Tests never contact a data server such as 4TU, because CI should not fail if it is down. Use a local server or a fixed answer, as in `tests/test_download.py`.
 - Check that a new test fails for the right reason: without the fix, or after breaking the code on purpose.
 - If a test finds a bug that gets its own PR, mark it with `xfail(reason=..., raises=<expected error>, strict=True)`. The PR with the fix removes the mark.
 
