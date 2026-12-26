@@ -374,15 +374,10 @@ simplified version of the subcommand `track`:
 @click.argument("config_file", type=click.Path(exists=True))
 def track(config_file):
     """Run WAM2layers tracking experiment."""
-    config = Config.from_yaml(config_file)
-    if config.tracking_direction == "backward":
-        run_backtrack_experiment(config_file)
-    else:
-        run_forwardtrack_experiment(config_file)
+    run_experiment(config_file)
 ```
 
-The last two functions are both called `run_experiment` in the original files,
-`tracking/backtrack.py` and `tracking/forwardtrack.py`. That is where the actual
+The function `run_experiment` is in `tracking/run.py`. That is where the actual
 tracking happens, so it is a good place to start reading. The subcommands
 `preprocess` and `visualize` are groups themselves, with their own subcommands such
 as `wam2layers preprocess era5`.

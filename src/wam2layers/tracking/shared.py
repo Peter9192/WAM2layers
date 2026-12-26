@@ -1,5 +1,3 @@
-from typing import Literal
-
 import pandas as pd
 import xarray as xr
 
@@ -7,24 +5,16 @@ from wam2layers.config import BoundingBox, Config
 from wam2layers.utils.calendar import CfDateTime
 
 
-def initialize_time(
-    config: Config,
-    direction: Literal["forward", "backward"] = "forward",
-) -> tuple[CfDateTime, CfDateTime, CfDateTime, pd.Timedelta]:
+def get_times(config: Config) -> list[CfDateTime]:
+    """Return the start of each timestep and the end of the last one.
+
+    They are in the order of the tracking, so backward tracking starts at the end date.
+    """
     dt = pd.Timedelta(seconds=config.timestep)
-
-    if direction == "forward":
-        t0 = config.tracking_start_date
-        th = t0 + dt / 2  # th is "half" time, i.e. between t0 and t1
-        t1 = t0 + dt
-    elif direction == "backward":
-        t1 = config.tracking_end_date
-        th = t1 - dt / 2  # th is "half" time, i.e. between t0 and t1
-        t0 = t1 - dt
-    else:
-        raise ValueError("Direction should be forward or backward")
-
-    return t0, th, t1, dt
+    n_steps = (config.tracking_end_date - config.tracking_start_date) // dt
+    if config.tracking_direction == "backward":
+        return [config.tracking_end_date - i * dt for i in range(n_steps + 1)]
+    return [config.tracking_start_date + i * dt for i in range(n_steps + 1)]
 
 
 def initialize_tagging_region(bbox: BoundingBox, lat, lon):

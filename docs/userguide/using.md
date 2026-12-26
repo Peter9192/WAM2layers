@@ -42,7 +42,7 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
-from wam2layers.tracking.backtrack import run_experiment
+from wam2layers.tracking.run import run_experiment
 
 config_file = "path_to/example_data/floodcase_2021.yaml"
 run_experiment(config_file)

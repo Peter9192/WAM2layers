@@ -39,7 +39,7 @@ wam2layers visualize output config-eiffel.yaml
 
 **Preprocessing** (`preprocessing/`): each source (`era5.py`, `cmip.py`, `arco.py`) provides `get_input_data(datetime, config)` with standardized names; `input_validation.py` defines that contract. `shared.py` picks the source, integrates vertically into two layers, and writes one `YYYY-MM-DD_fluxes_storages.nc` per day.
 
-**Tracking** (`tracking/`): `backtrack.py` and `forwardtrack.py` are parallel implementations of `initialize` and the time loop (`run_experiment`). A change to one usually needs its mirror in the other. They share the numerics of a single step in `core.py`: functions without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
+**Tracking** (`tracking/`): `run.py` has the time loop for both directions (`run_experiment`), with an `if backward` where the physics differ. The numerics of a single step are in `core.py`: functions without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
 - Each step uses states `S0` and `S1` at times `t0 < t1` and fluxes `F` at the midpoint `th`, also when backtracking.
 - `io.load_data` interpolates from `input_frequency` to `timestep`. It returns numpy arrays that stay in memory, so never modify them in place.
 - `stabilize_fluxes` first limits the horizontal fluxes; then `calculate_fz` computes the vertical flux as the closure term of the moisture balance; then `track_step` moves the tag. Backward uses the same `track_step`, with the states swapped and the fluxes reversed.

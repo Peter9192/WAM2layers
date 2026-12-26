@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Tracking is more than twice as fast, with the same results
+- Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code, import `run_experiment` from `wam2layers.tracking.run`. The direction comes from the config file
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed
