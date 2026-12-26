@@ -15,10 +15,12 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Tracking is more than twice as fast, with the same results
+- Tracking with a moving tagging region is faster, because the file with the region is opened only once
 - Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code, import `run_experiment` from `wam2layers.tracking.run`. The direction comes from the config file
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed
+- A shapefile as tagging region now also works if the preprocessed data comes from a URL (OPeNDAP)
 - If tracking started or ended between two times in the input, latitude and longitude could be swapped in the output. This only happened if longitude comes before latitude in the preprocessed files
 - `wam2layers visualize input` always stopped with an error
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))

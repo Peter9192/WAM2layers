@@ -81,6 +81,4 @@ def create_mask(ds: xr.Dataset, shape: str | Path):
         {"latitude": ds["latitude"].data, "longitude": ds["longitude"].data},
         method="nearest",
     )
-    dim_order = [dim for dim in ds.dims if dim in ("latitude", "longitude")]
-    mask = mask.transpose(*dim_order)  # make sure the dims are correctly ordered.
-    return mask.fillna(0)
+    return mask.transpose("latitude", "longitude").fillna(0)
