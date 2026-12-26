@@ -3,7 +3,7 @@
 Agreed on 24 December 2026.
 
 **Status (26 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3. The idealized tests (#84), the plain numpy step (#85) reading each time in the input only once (#86) and one time loop for both directions (#87) are merged. One function for the tagging region is ready for review (#88).
+- **Now:** step 3. The idealized tests (#84), the plain numpy step (#85), reading each time in the input only once (#86) and one time loop for both directions (#87) are merged. Ready for review: tests that don't depend on 4TU's server (#89, first), and one function for the tagging region (#88).
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
 - **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
   - After the tagging region: simpler output and log, and small clean-ups in `core.py`.
@@ -92,6 +92,10 @@ Each explains one idea, imports the core, and says that it isn't supported. In t
 3. The precalculated transport as a sparse matrix: theory, limits, size, and a check against the loop.
 4. Click a region (pixel tracker), with timings against `main` and the new core.
 5. Rain golf and detective, live globe, Rust in the browser, Lagrangian comparison, JAX derivatives. Only if they stay small.
+6. Taichi: the step as plain loops over cells, for the processor and the graphics card. A first version is on [`explore/taichi`](https://github.com/Peter9192/WAM2layers/blob/explore/taichi/wings/taichi/README.md), next to the others, not instead of them. Its README has a table with numba, JAX, Rust, shaders and Taichi side by side.
+   - Same results as the package for Eiffel, in both directions (differences below 1e-6 of the maximum).
+   - A step is about 6 times faster on the processor. On a small graphics card it is 15 to 50 times faster for Eiffel, and 40 to 80 times for a made-up global grid. But a whole Eiffel run only goes from 25 to about 17 s, because reading files then takes most of the time.
+   - Taichi itself seems to have stopped: the last change was in July 2025, and it doesn't support Python 3.14. Quadrants, a fork by one company, is active and runs the same script.
 
 ## 6. Research, next to the code
 - **Unexplained water**: map it for Eiffel, per hour. Then ask where it comes from, with data that really are continuous:
