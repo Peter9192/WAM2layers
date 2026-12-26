@@ -252,6 +252,13 @@ def track_step(
     )
     exchange = np.stack([downward, -downward])
     found = dt * leaves * fraction
+
+    # TODO: treat water that appears or vanishes without a cause (in ERA5, or because we
+    # limit the wind) the same in both directions. Now it gets no tag if it appears in the
+    # direction of the tracking, and leaves its tag behind if it vanishes. But what appears
+    # forward in time, vanishes backward. So forward, water that appears gets no tag, while
+    # backward, its tag stays, as if the water had been there all along.
+    # See "Forward and backward don't agree" in docs/exploration.md
     s_track = s_track + dt * (np.stack(advection) / area + exchange + enters) - found
 
     # Remove boundary transport from s_track and bookkeep losses
