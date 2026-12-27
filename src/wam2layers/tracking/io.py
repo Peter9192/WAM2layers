@@ -159,7 +159,11 @@ def load_tagging_region(config: Config, grid: DatasetCoordinates) -> xr.DataArra
     mask = xr.open_dataarray(region)
     if config.tracking_domain is not None:
         mask = select_subdomain(mask, str(config.tracking_domain))
-    return mask
+    try:
+        xr.align(mask, xr.Dataset(coords=grid), join="exact")
+    except ValueError as exc:
+        raise ValueError(f"{region} has another grid than the input.") from exc
+    return mask.transpose(..., "latitude", "longitude")
 
 
 def get_main_attrs(attrs: dict, config: Config):
@@ -186,18 +190,30 @@ def get_main_attrs(attrs: dict, config: Config):
 
 
 def write_output(
-    output: xr.Dataset,
+    accumulated: dict[str, np.ndarray],
+    s_track: np.ndarray,
+    grid: DatasetCoordinates,
     t_previous: CfDateTime,
     t: CfDateTime,
     config: Config,
 ) -> None:
-    """Write the output accumulated between the previous output time and t."""
+    """Write the output accumulated between the previous output time and t.
+
+    Also write the tracked moisture at time t, for a restart.
+    """
     # TODO: add back (and cleanup) coordinates and units
     path = output_path(t, config)
     logger.info(f"{t} - Writing output to file {path}")
 
-    output = output.assign_coords({"time": t})
-    output = output.expand_dims(dim="time")
+    s_track_lower, s_track_upper = s_track.astype("float32")
+    variables = {
+        "s_track_upper_restart": s_track_upper,
+        "s_track_lower_restart": s_track_lower,
+        **accumulated,
+    }
+    dims = ("latitude", "longitude")
+    output = xr.Dataset({k: (dims, v) for k, v in variables.items()}, coords=grid)
+    output = output.assign_coords({"time": t}).expand_dims(dim="time")
 
     for var in output.data_vars:
         output[var].attrs.update(DATA_ATTRIBUTES[str(var)])

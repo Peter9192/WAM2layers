@@ -2,11 +2,13 @@ import logging
 import time
 
 import numpy as np
-import pandas as pd
 import psutil
 import xarray as xr
+from xarray.core.coordinates import DatasetCoordinates
 
 from wam2layers.config import Config
+from wam2layers.utils.calendar import CfDateTime
+from wam2layers.utils.grid import get_boundary
 
 logger = logging.getLogger(__name__)
 
@@ -29,111 +31,63 @@ class Profiler:
 
 
 class ProgressTracker:
-    def __init__(self, output, mode="backtrack", periodic_x=False):
+    def __init__(self, config: Config, grid: DatasetCoordinates, s_track: np.ndarray):
         """Keep track of tagged and tracked moisture."""
-        self.mode = mode
-        self.periodic_x = periodic_x
-        self.total_tagged_moisture = 0
-        self.tracked = 0
-        self.lost_water = 0
-        self.gained_water = 0
-        self.boundary_transport = 0
-        self.store_intermediate_states(output)
+        self.config = config
+        self.grid = grid
         # After a restart, there is already tagged moisture in the atmosphere. Count it as
         # tagged, because we don't know the totals of the previous run.
-        restart_states = output.s_track_upper_restart + output.s_track_lower_restart
-        area_weights = np.cos(np.deg2rad(output["latitude"]))
-        self.total_tagged_moisture += (restart_states * area_weights).sum()
+        self.tagged = self.total(s_track)
+        self.tracked = 0
+        self.lost = 0
+        self.gained = 0
+        self.boundary_transport = 0
         self.profile = Profiler()
         self.stability_correction_previous_grid = 0.0
         self.stability_correction_previous_factor = 1.0
 
-    def store_intermediate_states(self, output):
-        """Update moisture totals based on output since previous time step.
+    def total(self, field: np.ndarray) -> float:
+        """Add up all grid cells, weighted by their area. Ignore missing values."""
+        weights = np.cos(np.deg2rad(self.grid["latitude"].values))
+        return np.nansum(field * weights[:, None])
 
-        Intended for when the output fields are reset at write time, so we
-        don't lose accumulations from previous outputs.
+    def print_progress(self, t, output: dict[str, np.ndarray], s_track: np.ndarray):
+        """Log where the tagged moisture went, in percentages of all that was tagged.
+
+        The output is what was accumulated since the previous call.
         """
-        area_weighted_output = output * np.cos(np.deg2rad(output["latitude"]))
-        totals = area_weighted_output.sum()
-
-        if self.mode == "backtrack":
-            self.tracked += totals["e_track"]
-            self.total_tagged_moisture += totals["tagged_precip"]
-        else:  # mode is forwardtrack
-            self.tracked += totals["p_track_lower"] + totals["p_track_upper"]
-            self.total_tagged_moisture += totals["tagged_evap"]
-
-        if self.periodic_x:
-            interior_losses = area_weighted_output.losses[1:-1, :].sum()
+        if self.config.tracking_direction == "backward":
+            self.tagged += self.total(output["tagged_precip"])
+            self.tracked += self.total(output["e_track"])
         else:
-            interior_losses = area_weighted_output.losses[1:-1, 1:-1].sum()
-        boundary_transport = totals["losses"] - interior_losses
+            self.tagged += self.total(output["tagged_evap"])
+            self.tracked += self.total(output["p_track_lower"])
+            self.tracked += self.total(output["p_track_upper"])
 
-        self.lost_water += interior_losses
-        self.boundary_transport += boundary_transport
-        self.gained_water += totals["gains"]
+        losses = output["losses"]
+        boundary = get_boundary(losses, periodic=self.config.periodic_boundary)
+        self.boundary_transport += self.total(np.where(boundary, losses, 0))
+        self.lost += self.total(np.where(boundary, 0, losses))
+        self.gained += self.total(output["gains"])
 
-    def print_progress(self, t, output):
-        """Print some useful runtime diagnostics."""
-        area_weighted_output = output * np.cos(np.deg2rad(output["latitude"]))
-        totals = area_weighted_output.sum()
-
-        if self.mode == "backtrack":
-            tracked = self.tracked + totals["e_track"]
-            total_tagged_moisture = self.total_tagged_moisture + totals["tagged_precip"]
-        else:  # mode is forwardtrack
-            tracked = self.tracked + totals["p_track_upper"] + totals["p_track_lower"]
-            total_tagged_moisture = self.total_tagged_moisture + totals["tagged_evap"]
-        still_in_atmosphere = (
-            totals["s_track_upper_restart"] + totals["s_track_lower_restart"]
-        )
-
-        if self.periodic_x:
-            interior_losses = area_weighted_output.losses[1:-1, :].sum()
-        else:
-            interior_losses = area_weighted_output.losses[1:-1, 1:-1].sum()
-        boundary_transport = totals["losses"] - interior_losses
-        boundary_transport = totals["losses"] - interior_losses
-
-        lost_water = self.lost_water + interior_losses
-        boundary_transport = self.boundary_transport + boundary_transport
-        gained_water = self.gained_water + totals["gains"]
-
-        # TODO Everything above is a duplication of self.store_intermediate_states; combine into one
-
-        tracked_percentage = tracked / total_tagged_moisture * 100
-        in_atmos_percentage = still_in_atmosphere / total_tagged_moisture * 100
-        lost_percentage = lost_water / total_tagged_moisture * 100
-        gained_percentage = gained_water / total_tagged_moisture * 100
-        boundary_percentage = boundary_transport / total_tagged_moisture * 100
-        closure_check_percentage = (
-            tracked_percentage
-            + in_atmos_percentage
-            + lost_percentage
-            + boundary_percentage
-            - gained_percentage
-        )
-
+        percent = 100 / self.tagged if self.tagged else np.nan
+        in_atmosphere = self.total(s_track)
+        out = self.tracked + in_atmosphere + self.boundary_transport + self.lost
         time, memory = self.profile()
 
-        # TODO: print boundary losses and internal losses separately
         logger.info(
             f"{t} - "
-            f"Tracked moisture: {tracked_percentage.item():.2f}%. "
-            f"Tagged in atmosphere: {in_atmos_percentage.item():.2f}%. "
-            f"Boundary transport: {boundary_percentage.item():.2f}%. "
-            f"Lost moisture: {lost_percentage.item():.2f}%. "
-            f"Gained moisture: {gained_percentage.item():.2f}%. "
-            f"Tagging closure: {closure_check_percentage.item():.2f}%. "
+            f"Tracked moisture: {self.tracked * percent:.2f}%. "
+            f"Tagged in atmosphere: {in_atmosphere * percent:.2f}%. "
+            f"Boundary transport: {self.boundary_transport * percent:.2f}%. "
+            f"Lost moisture: {self.lost * percent:.2f}%. "
+            f"Gained moisture: {self.gained * percent:.2f}%. "
+            f"Tagging closure: {(out - self.gained) * percent:.2f}%. "
             f"Time since start: {time}s, RAM: {memory:.2f} MB"
         )
 
     def track_stability_correction(
-        self,
-        correction_factor: xr.DataArray,
-        config: Config,
-        t: pd.Timestamp,
+        self, correction_factor: np.ndarray, t: CfDateTime
     ) -> None:
         """Issue warning if correction exceeds criterion.
 
@@ -144,8 +98,8 @@ class ProgressTracker:
         2. At least 10% more of the grid is corrected compared to the last warning
         3. Previous strongest correction factor is exceeded by 10%
         """
-        corrected_percent = (correction_factor.values < 1).mean() * 100
-        strongest_correction = correction_factor.values.min()
+        corrected_percent = (correction_factor < 1).mean() * 100
+        strongest_correction = correction_factor.min()
 
         warn = False
         if strongest_correction < self.stability_correction_previous_factor / 1.1:
@@ -161,20 +115,18 @@ class ProgressTracker:
 
         if warn:
             # Write correction field to output debug file
-            # TODO: doesn't feel like the right place to do this.
-            # a model object could improve the code structure.
-            debug_dir = config.output_folder / "debug"
+            debug_dir = self.config.output_folder / "debug"
             debug_dir.mkdir(exist_ok=True)
             timestamp = t.strftime("%Y%m%d-%H%M%S")
             filename = debug_dir / f"stability_correction_{timestamp}.nc"
 
-            correction_factor.name = "correction_factor"
-            correction_factor.to_netcdf(filename)
+            field = xr.DataArray(correction_factor, self.grid, name="correction_factor")
+            field.to_netcdf(filename)
 
             logger.warning(
                 f"Warning: stability correction applied to {corrected_percent:.1f}% of "
                 "grid.\n"
-                f"    Average correction factor was {correction_factor.mean():.2f}, "
+                f"    Average correction factor was {field.mean():.2f}, "
                 f"the strongest correction factor was {strongest_correction:.2f}\n"
                 f"    The correction factor field is written to {filename}.\n"
                 "    The next warning will only be raised when at least 10% more cells "

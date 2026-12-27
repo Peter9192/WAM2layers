@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 import shapefile
 import xarray as xr
 import yaml
@@ -68,6 +69,16 @@ def test_box_or_file(tmp_path):
     for name in ["region.nc", "region.shp"]:
         result = track(tmp_path / name[-3:], tagging_region=str(tmp_path / name))
         np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_region_on_another_grid(tmp_path):
+    """Stop if the region has the same shape as the input, but is somewhere else."""
+    region = xr.open_dataarray(REGION_FILE)
+    region["longitude"] = region.longitude + 1
+    region.to_netcdf(tmp_path / "region.nc")
+
+    with pytest.raises(ValueError, match="another grid"):
+        track(tmp_path / "output", tagging_region=str(tmp_path / "region.nc"))
 
 
 def test_restart(tmp_path):

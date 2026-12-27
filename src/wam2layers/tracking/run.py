@@ -34,35 +34,23 @@ TRACKED = {
 }
 
 
-def initialize(config_file: Config) -> tuple[Config, xr.Dataset, DatasetCoordinates]:
-    """Read config, region, and initial states."""
+def initialize(config_file: Config) -> tuple[Config, DatasetCoordinates, np.ndarray]:
+    """Return the config, the grid, and the tracked moisture to start with."""
     logger.info(f"Initializing experiment with config file {config_file}")
 
     config = Config.from_yaml(config_file)
-
-    # Initialize outputs as empty fields based on the input coords
     grid = load_grid(config)
-    output = xr.Dataset(
-        {
-            # Keep last state for a restart
-            "s_track_upper_restart": xr.DataArray(0, coords=grid).astype("float32"),
-            "s_track_lower_restart": xr.DataArray(0, coords=grid).astype("float32"),
-            # Accumulated between output times
-            **{
-                name: xr.DataArray(0, coords=grid).astype("float32")
-                for name in [*TRACKED[config.tracking_direction], "losses", "gains"]
-            },
-        }
-    )
+    s_track = np.zeros((2, grid["latitude"].size, grid["longitude"].size), "float32")
 
     if config.restart:
         # Reload last state from existing output
         ds = xr.open_dataset(output_path(get_times(config)[0], config)).isel(time=0)
-        output["s_track_upper_restart"].values = ds.s_track_upper_restart.values
-        output["s_track_lower_restart"].values = ds.s_track_lower_restart.values
+        s_track = np.stack(
+            [ds.s_track_lower_restart.values, ds.s_track_upper_restart.values]
+        )
 
     logger.info(f"Output will be written to {config.output_folder.absolute()}.")
-    return config, output, grid
+    return config, grid, s_track
 
 
 #############################################################################
@@ -73,31 +61,27 @@ def initialize(config_file: Config) -> tuple[Config, xr.Dataset, DatasetCoordina
 
 def run_experiment(config_file: Config):
     """Run a tracking experiment from start to finish, forward or backward."""
-    config, output, grid = initialize(config_file)
+    config, grid, s_track = initialize(config_file)
     backward = config.tracking_direction == "backward"
-    tracked = TRACKED[config.tracking_direction]
+    progress_tracker = ProgressTracker(config, grid, s_track)
 
-    progress_tracker = ProgressTracker(
-        output,
-        mode="backtrack" if backward else "forwardtrack",
-        periodic_x=config.periodic_boundary,
-    )
+    # Accumulated between output times
+    output = {
+        name: np.zeros(s_track[0].shape, "float32")
+        for name in [*TRACKED[config.tracking_direction], "losses", "gains"]
+    }
 
     times = get_times(config)
     previous_output_time = times[0]
     tagging_region = load_tagging_region(config, grid)
 
-    a, dy, dx = get_grid_info(output)
+    a, dy, dx = get_grid_info(xr.Dataset(coords=grid))
     settings = {
         "area": a[:, None],
         "dt": config.timestep,
         "kvf": config.kvf,
         "periodic_x": config.periodic_boundary,
     }
-    # The restart states are only updated when we write output
-    s_track = np.stack(
-        [output["s_track_lower_restart"].values, output["s_track_upper_restart"].values]
-    )
 
     # Each timestep goes from t_start to t_end, in the direction of the tracking
     for t_start, t_end in pairwise(times):
@@ -111,19 +95,18 @@ def run_experiment(config_file: Config):
         fx, fy = load_data(th, config, "fx") * dy, load_data(th, config, "fy") * dx
 
         # Only tag during the tagging period. The region can move
-        tagging_mask = 0
+        tagging_mask = np.float64(0)  # a plain 0 would continue in single precision
         if config.tagging_start_date <= th <= config.tagging_end_date:
-            tagging_mask = tagging_region
-            if "time" in tagging_region.dims:
-                tagging_mask = tagging_region.sel(time=t_start, method="nearest")
+            region = tagging_region
+            if "time" in region.dims:
+                region = region.sel(time=t_start, method="nearest")
+            tagging_mask = region.values
 
         # Apply a stability correction if needed
         s_start = s1 if backward else s0
         fx, fy, factor = stabilize_fluxes(fx, fy, s_start * a[:, None], config.timestep)
         for factor_in_layer in factor[::-1]:
-            progress_tracker.track_stability_correction(
-                xr.DataArray(factor_in_layer, grid), config, t_start
-            )
+            progress_tracker.track_stability_correction(factor_in_layer, t_start)
 
         # Determine the vertical moisture flux
         fz = calculate_fz(fx, fy, precip, evap, s0, s1, **settings)
@@ -134,7 +117,7 @@ def run_experiment(config_file: Config):
         if backward:
             # Tagged rain enters, and evaporation leaves. The states are swapped, and all
             # fluxes change sign
-            enters, leaves = np.asarray(tagging_mask) * rain, evaporation
+            enters, leaves = tagging_mask * rain, evaporation
             s_track, e_track, losses, gains = track_step(
                 s_track, s1, s0, -fx, -fy, -fz, enters, leaves, **settings
             )
@@ -142,7 +125,7 @@ def run_experiment(config_file: Config):
             output["e_track"] += e_track[0]
         else:
             # Tagged evaporation enters, and rain leaves
-            enters, leaves = np.asarray(tagging_mask) * evaporation, rain
+            enters, leaves = tagging_mask * evaporation, rain
             s_track, p_track, losses, gains = track_step(
                 s_track, s0, s1, fx, fy, fz, enters, leaves, **settings
             )
@@ -155,13 +138,10 @@ def run_experiment(config_file: Config):
         # Daily output
         is_output_time = t_end == round_cftime(t_end, config.output_frequency, "floor")
         if is_output_time or t_end == times[-1]:
-            output["s_track_lower_restart"].values = s_track[0].astype("float32")
-            output["s_track_upper_restart"].values = s_track[1].astype("float32")
-            progress_tracker.print_progress(t_end, output)
-            progress_tracker.store_intermediate_states(output)
-            write_output(output, previous_output_time, t_end, config)
+            progress_tracker.print_progress(t_end, output, s_track)
+            write_output(output, s_track, grid, previous_output_time, t_end, config)
             previous_output_time = t_end
-            # Flush previous outputs
-            output[[*tracked, "losses", "gains"]] *= 0
+            for accumulated in output.values():
+                accumulated[:] = 0
 
     logger.info("Experiment complete.")
