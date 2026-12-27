@@ -7,7 +7,7 @@ Agreed on 24 December 2026.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
 - **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
   - Ready for review: the figures for moving regions and across the antimeridian (#91).
-  - Then the shorter last timestep. No separate clean-ups in `core.py`, because a later split of the step would change the same lines.
+  - Then equal timesteps within each interval of the input. No separate clean-ups in `core.py`, because a later split of the step would change the same lines.
   - Open each PR only after the previous one is merged. First sketch the final time loop, and look for lines that would change twice.
   - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
   - Test each branch with the whole Eiffel case, so that you can run it too.
@@ -44,22 +44,32 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 - **Plain numpy step** for both directions, without side effects (#85). Same results, twice as fast.
 - **Simpler loading** (Peter, 24 December: before the split, because it is one of the most complex parts, and faster runs save waiting for tests). In two PRs, because the second one changes results:
   1. *Same results*: `load_data` opens a file again for each time in the input, and interpolates three xarray datasets for every timestep. Keep the input at the start and end of the interval as numpy arrays instead, and only read when the next interval starts. It still has to work for OPeNDAP, `tracking_domain`, other calendars and moving regions.
-  2. *Shorter last step, results change slightly* (Peter, 25 December): if the timestep doesn't fit in the interval of the input, the last step in each interval is shorter, such as 7 x 480 + 240 s. Then a step is always in one interval, and rain and evaporation simply belong to it (#78). It also fits the dynamic timestep that we want later.
+  2. *Replaced on 27 December by equal steps, see "Four stages" below.* Shorter last step, results change slightly (Peter, 25 December): if the timestep doesn't fit in the interval of the input, the last step in each interval is shorter, such as 7 x 480 + 240 s. Then a step is always in one interval, and rain and evaporation simply belong to it (#78). It also fits the dynamic timestep that we want later.
      - Make it explicit in the changelog and the description of `timestep`. We always assumed that timesteps fit, but never checked it.
      - Measured on Eiffel at 480 s: 0.2% of the sources end up elsewhere backward, and 0.4% of the rain forward.
 
 **Then change how it works, one choice at a time:**
-- **Preprocessing finds out how the water moves, tracking follows the tag** (Peter, 27 December; this replaces splitting the step inside the time loop). The vertical flux is now solved every timestep during tracking, because storing it for every timestep would take a lot of space. But it can come from the hourly input:
-  - Measured on Eiffel, against solving it every timestep, with two values per hour: 0.04% of the sources end up elsewhere backward at 225 s, and 0.5% at 450 s. The 0.5% comes from the wind limit, which depends on the timestep. With one value per hour it is 0.6%.
-  - The order, one PR each:
-    1. Each timestep falls within one interval of the input (the shorter last step, see above).
-    2. The vertical flux comes from the input interval, still calculated during tracking. Still to decide: one or two values per interval.
+- **Four stages** (Peter, 27 December; this replaces splitting the step inside the time loop). Only the first knows the dataset:
+
+  | Stage | Where | What it does |
+  |---|---|---|
+  | 1. Standardize | outside the core, a script per dataset | names, units, signs, order of latitude, time labels, thickness of model levels |
+  | 2. Relayer | core | many levels to the layers of WAM |
+  | 3. Diagnose | core | how much water moves: average transport per interval, and the vertical flux |
+  | 4. Track | core | follow the tag |
+
+  - *One rule for time*: water is given at a time; everything that moves water is the average over the interval that ends at that time, as rain and evaporation are now. Same time labels, with bounds and `cell_methods`. The first interval of a daily file needs the last water and wind of the day before.
+  - *Why averages*: simpler, not more accurate. Measured on Eiffel at 450 s: 0.8% of the sources end up elsewhere backward, 0.3% of the rain forward. With 6-hourly input it is 2.0%, against 3.7 to 5.6% for having 6-hourly instead of hourly input at all.
+  - *Input for stage 2*, in one of three forms: layers with a thickness (model levels, all or a selection); values at pressure levels, plus surface pressure and values near the surface; or water and transport per layer, which skips this stage. The boundary between the layers is one rule for all: `A * surface pressure + B`. The methods are in section 3 of the GMD paper.
+  - *More than two layers*: nothing in these stages should assume two. A dataset that has vertical transport can skip solving it in stage 3. Then it has to be: through the interfaces between the layers, relative to those (moving) interfaces, positive downward, average over the interval. The balance is still checked, and what doesn't close is reported. Thin layers need a solution for fast vertical transport first (trailblaze, round 3).
+  - *Order*, one PR each:
+    1. Equal timesteps within each interval of the input, such as 8 x 450 s if you ask for 480 s.
+    2. Average transport and vertical flux per interval, still calculated during tracking.
     3. Move that to the preprocessing, and store it. If a file doesn't have it, the tracking calculates it with the same function, so old files and OPeNDAP keep working.
-    4. Dynamic timestep, so that the wind limit is rarely needed.
-  - The wind limit stays in the tracking, because it depends on the timestep. The time loop stays as people know it: no sparse matrix.
-  - The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
+    4. Dynamic timestep, so that the wind limit is rarely needed. Until then the limit stays in the tracking, because it depends on the timestep.
+    5. Separate stage 1 from stage 2 in the preprocessing.
+  - The time loop stays as people know it: no sparse matrix. The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
   - After that, the "exam" of deliberate mistakes can go into the test suite, because each mistake refers to a line of code.
-- **Wind**: stays interpolated within the interval (Peter, 25 December). One transport per interval would be an approximation: for hourly input at 450 s it moves 0.6% of the sources, and only saves 10 to 15% of the time.
 - **Wind limit**: first the setting described below. Later perhaps limit only what really leaves a cell, and split the step where needed.
 - **Same water, both directions**: water that ERA5 adds without a reason gets no tag in either direction, and is reported as `appeared` and `vanished`. This changes results (Eiffel: 42 to 37% found).
   - With a docs page that shows the problem and the repair on an idealized case, and names the versions that have it.
@@ -87,6 +97,7 @@ wam.create_report(output, "eiffel.html")
   1. *Conventions*: latitude decreases, rain and evaporation are positive, time labels are regular, the region has the same grid.
   2. *Plausible values*: compare with normal amounts of water, wind, rain and evaporation. This finds wrong units.
   3. *Physics*: does the change in storage plus what flows out resemble evaporation minus rain? This can also find mistakes that nobody thought of. For CMIP data with the wrong north-south direction the correlation was -0.06, and 0.57 after the repair.
+  - Tried `pandera` for the first two kinds (27 December): it supports xarray since this year, and found all mistakes in our test file, but its messages don't explain why something matters. `xarray-schema` had its last release in 2022. First write down the format as one table, with names, units, dimensions, time and required metadata. Then decide if we need a package to check it.
   - Test them with the bugs of section 2: put each mistake back in the input, and see which check finds it.
 - **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
 - **Config and command line go** in `develop_next`, once the scripts do the same work and give the same results. Upstream that is for v4, after discussion. Importing as `wam` fits here too; the name is free on PyPI.
