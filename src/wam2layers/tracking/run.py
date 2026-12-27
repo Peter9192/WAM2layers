@@ -102,9 +102,17 @@ def run_experiment(config_file: Config):
                 for t in interval
             ]
             precip, evap = [load_data(th, config, name) for name in ["precip", "evap"]]
-            seconds = (interval[1] - interval[0]).total_seconds()
+            # An interval has several timesteps, so this is longer than dt
+            interval_length = (interval[1] - interval[0]).total_seconds()
             transport = diagnose_transport(
-                before, after, precip, evap, dy=dy, dx=dx, dt=seconds, **settings
+                before,
+                after,
+                precip,
+                evap,
+                dy=dy,
+                dx=dx,
+                dt=interval_length,
+                **settings,
             )
 
         # Tracking: move the tag with it, from the state at the start to that at the end
