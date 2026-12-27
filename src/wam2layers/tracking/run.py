@@ -78,7 +78,6 @@ def run_experiment(config_file: Config):
     a, dy, dx = get_grid_info(xr.Dataset(coords=grid))
     settings = {
         "area": a[:, None],
-        "dt": config.timestep,
         "kvf": config.kvf,
         "periodic_x": config.periodic_boundary,
     }
@@ -87,6 +86,7 @@ def run_experiment(config_file: Config):
     for t_start, t_end in pairwise(times):
         t0, t1 = sorted([t_start, t_end])  # always forward in time
         th = t0 + (t1 - t0) / 2
+        dt = (t1 - t0).total_seconds()
 
         # States at the start and end of the timestep, fluxes halfway
         s0, s1 = load_data(t0, config, "s"), load_data(t1, config, "s")
@@ -104,12 +104,12 @@ def run_experiment(config_file: Config):
 
         # Apply a stability correction if needed
         s_start = s1 if backward else s0
-        fx, fy, factor = stabilize_fluxes(fx, fy, s_start * a[:, None], config.timestep)
+        fx, fy, factor = stabilize_fluxes(fx, fy, s_start * a[:, None], dt)
         for factor_in_layer in factor[::-1]:
             progress_tracker.track_stability_correction(factor_in_layer, t_start)
 
         # Determine the vertical moisture flux
-        fz = calculate_fz(fx, fy, precip, evap, s0, s1, **settings)
+        fz = calculate_fz(fx, fy, precip, evap, s0, s1, dt=dt, **settings)
 
         # Rain leaves both layers, evaporation enters the lower one
         rain = precip * s_start / s_start.sum(axis=0)
@@ -119,17 +119,17 @@ def run_experiment(config_file: Config):
             # fluxes change sign
             enters, leaves = tagging_mask * rain, evaporation
             s_track, e_track, losses, gains = track_step(
-                s_track, s1, s0, -fx, -fy, -fz, enters, leaves, **settings
+                s_track, s1, s0, -fx, -fy, -fz, enters, leaves, dt=dt, **settings
             )
-            output["tagged_precip"] += tagging_mask * precip * config.timestep
+            output["tagged_precip"] += tagging_mask * precip * dt
             output["e_track"] += e_track[0]
         else:
             # Tagged evaporation enters, and rain leaves
             enters, leaves = tagging_mask * evaporation, rain
             s_track, p_track, losses, gains = track_step(
-                s_track, s0, s1, fx, fy, fz, enters, leaves, **settings
+                s_track, s0, s1, fx, fy, fz, enters, leaves, dt=dt, **settings
             )
-            output["tagged_evap"] += tagging_mask * evap * config.timestep
+            output["tagged_evap"] += tagging_mask * evap * dt
             output["p_track_lower"] += p_track[0]
             output["p_track_upper"] += p_track[1]
         output["losses"] += losses

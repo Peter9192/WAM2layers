@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - Tracking with a moving tagging region is faster, because the file with the region is opened only once
 - Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code, import `run_experiment` from `wam2layers.tracking.run`. The direction comes from the config file
+- If `timestep` doesn't fit in `input_frequency`, the timesteps become a bit shorter, so that a whole number fits: with hourly input, 480 seconds becomes 450 seconds. Before, a timestep could cover two intervals of the input. This changes the results slightly, but only if the timestep doesn't fit
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed

@@ -173,8 +173,7 @@ def test_periodic_boundary(tmp_path):
 
 
 def test_input_is_read_once(tmp_path, monkeypatch):
-    """Reading is slow, so read each time in the input once, also if a timestep is in
-    two intervals (480 seconds doesn't fit in an hour)."""
+    """Reading is slow, so read each time in the input once."""
     files_opened = []
     read = io.read_or_retry
     monkeypatch.setattr(
@@ -182,9 +181,16 @@ def test_input_is_read_once(tmp_path, monkeypatch):
     )
     io.read_input.cache_clear()
 
-    track(tmp_path / "output", timestep=480)
+    track(tmp_path / "output")
 
     assert len(files_opened) == 1 + 24, "expected once for the grid, and once per hour"
+
+
+def test_timestep_that_does_not_fit(tmp_path):
+    """480 seconds doesn't fit in an hour, so it becomes 8 equal timesteps of 450."""
+    expected = track(tmp_path / "fits", timestep=450)
+    result = track(tmp_path / "does_not_fit", timestep=480)
+    xr.testing.assert_identical(result, expected)
 
 
 def test_start_between_input_times(tmp_path):
