@@ -49,8 +49,14 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
      - Measured on Eiffel at 480 s: 0.2% of the sources end up elsewhere backward, and 0.4% of the rain forward.
 
 **Then change how it works, one choice at a time:**
-- **Split the step in two**: `diagnose_transport` (kg through each face, all physics) and `track` (move the tag with it). Results should stay the same, but it changes how the code works, so it comes after the simplifications. The time loop stays as people know it: no sparse matrix.
-  - Substeps, other solvers and flux limiters still fit: a limiter changes the tag at the face, not the transport.
+- **Preprocessing finds out how the water moves, tracking follows the tag** (Peter, 27 December; this replaces splitting the step inside the time loop). The vertical flux is now solved every timestep during tracking, because storing it for every timestep would take a lot of space. But it can come from the hourly input:
+  - Measured on Eiffel, against solving it every timestep, with two values per hour: 0.04% of the sources end up elsewhere backward at 225 s, and 0.5% at 450 s. The 0.5% comes from the wind limit, which depends on the timestep. With one value per hour it is 0.6%.
+  - The order, one PR each:
+    1. Each timestep falls within one interval of the input (the shorter last step, see above).
+    2. The vertical flux comes from the input interval, still calculated during tracking. Still to decide: one or two values per interval.
+    3. Move that to the preprocessing, and store it. If a file doesn't have it, the tracking calculates it with the same function, so old files and OPeNDAP keep working.
+    4. Dynamic timestep, so that the wind limit is rarely needed.
+  - The wind limit stays in the tracking, because it depends on the timestep. The time loop stays as people know it: no sparse matrix.
   - The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
   - After that, the "exam" of deliberate mistakes can go into the test suite, because each mistake refers to a line of code.
 - **Wind**: stays interpolated within the interval (Peter, 25 December). One transport per interval would be an approximation: for hourly input at 450 s it moves 0.6% of the sources, and only saves 10 to 15% of the time.
