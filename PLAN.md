@@ -3,14 +3,16 @@
 Agreed on 24 December 2026.
 
 **Status (27 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3. The idealized tests (#84), the plain numpy step (#85), reading each time in the input only once (#86), one time loop for both directions (#87), one function for the tagging region (#88) and simpler output and log (#90) are merged.
+- **Now:** step 3. The tracking is simpler: numpy step (#85), one time loop (#87), simpler reading and writing (#86, #88, #90), equal timesteps in each interval of the input (#92), and the average transport per interval, apart from tracking the tag (#94). All merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
-  - The figures for moving regions and across the antimeridian work (#91). Equal timesteps within each interval of the input (#92), and a log file for each run (#93), are merged. Ready for review: average transport per interval (#94). Next: move it to the preprocessing, and store it.
-  - Then equal timesteps within each interval of the input. No separate clean-ups in `core.py`, because a later split of the step would change the same lines.
-  - Open each PR only after the previous one is merged. First sketch the final time loop, and look for lines that would change twice.
-  - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
-  - Test each branch with the whole Eiffel case, so that you can run it too.
+- **Next session:** move `diagnose_transport` to the preprocessing, in one PR (agreed with Peter, 27 December, for a v3 minor release):
+  - Preprocessing stores the average transport and the vertical flux, under **new names**. Then we recognize old files by their names, and an older version of WAM stops with an error instead of reading averages as values at the full hour. `s`, rain and evaporation stay as they are.
+  - Old files keep working, including those on 4TU (OPeNDAP): the tracking converts them while reading, with the same `diagnose_transport`, and says so in the log. No end date for this support yet.
+  - Results stay identical. Test that an old and a new file give the same results.
+  - To solve: each day needs the last water and wind of the day before, also with `parallel_preprocess`, and the very first time has no interval before it. The vertical flux at the edges depends on `periodic_boundary` and `tracking_domain`, which are settings of the tracking. `visualize input` and the reference data use the old names.
+  - Compare with `develop_next` on Eiffel, forward and backward. Result for 480 s, which becomes 450 s: 42.79% found backward, 22.26% forward (tagging 1 and 2 July).
+  - After that: the dynamic timestep, and going from levels to layers out of the core. See "Three stages" in section 3.
+- **Side project:** [inspire](https://github.com/Peter9192/inspire) (private), a proof of concept that runs five of the models of the INSPIRE study on the same input, with output in one format.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
 ## 0. Start clean
@@ -63,9 +65,9 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
   - *Shared tools*: what scripts have in common, such as the method for pressure levels (ERA5, ARCO and CMIP), stays available as ordinary functions that a script can call. Section 3 of the GMD paper describes the methods. Where the boundary between the layers is, is up to the script, and is stored in the metadata.
   - *More than two layers*: nothing in these stages should assume two. A dataset that has vertical transport can skip solving it in stage 2. Then it has to be: through the interfaces between the layers, relative to those (moving) interfaces, positive downward, average over the interval. The balance is still checked, and what doesn't close is reported. Thin layers need a solution for fast vertical transport first (trailblaze, round 3).
   - *Order*, one PR each:
-    1. Equal timesteps within each interval of the input, such as 8 x 450 s if you ask for 480 s.
-    2. Average transport and vertical flux per interval, still calculated during tracking.
-    3. Move that to the preprocessing, and store it. If a file doesn't have it, the tracking calculates it with the same function, so old files and OPeNDAP keep working.
+    1. Done (#92): equal timesteps within each interval of the input, such as 8 x 450 s if you ask for 480 s.
+    2. Done (#94): average transport and vertical flux per interval, still calculated during tracking.
+    3. Move that to the preprocessing, and store it under new names. Old files are converted while reading, with the same function, so they and OPeNDAP keep working. This fits in v3.
     4. Dynamic timestep, so that the wind limit is rarely needed. Until then the limit stays in the tracking, because it depends on the timestep.
     5. Move going from levels to layers out of the core, with the datasets.
   - The time loop stays as people know it: no sparse matrix. The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
