@@ -2,11 +2,11 @@
 
 Agreed on 24 December 2026.
 
-**Status (26 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3. The idealized tests (#84), the plain numpy step (#85), reading each time in the input only once (#86), one time loop for both directions (#87) and one function for the tagging region (#88) are merged. Simpler output and log are ready for review (#90).
+**Status (27 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
+- **Now:** step 3. The idealized tests (#84), the plain numpy step (#85), reading each time in the input only once (#86), one time loop for both directions (#87), one function for the tagging region (#88) and simpler output and log (#90) are merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
 - **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
-  - After the output and the log: small clean-ups in `core.py`.
+  - Now: small clean-ups in `core.py`.
   - Found on the way, for a small PR of its own: `visualize output` stops with an error if the region moves, or if the `tracking_domain` crosses the antimeridian.
   - Open each PR only after the previous one is merged. First sketch the final time loop, and look for lines that would change twice.
   - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
@@ -135,6 +135,7 @@ Each explains one idea, imports the core, and says that it isn't supported. In t
   - With many thin layers û becomes the real wind. The vertical flux stays a closure term, relative to moving layer boundaries. I'd write this out and test it numerically.
 
 ## Decided
+- A file with a tagging region covers the whole tracked area, on the same grid; otherwise tracking stops with an error (Peter, 27 December). To track a part of global data, set `tracking_domain`: a global region file is then cut to that part too.
 - In v3 only the command line has to stay the same (Peter, 26 December). Imports in Python may change. Behaviour may change to fix a bug, and then the changelog says so.
 - Results may change on `develop_next`, once measured and documented. `develop` retires.
 - The report is public, on the new branch, and reviewed by six agents.
