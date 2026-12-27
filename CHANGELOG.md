@@ -24,6 +24,8 @@ All notable changes to this project will be documented in this file.
 - A shapefile as tagging region now also works if the preprocessed data comes from a URL (OPeNDAP)
 - If tracking started or ended between two times in the input, latitude and longitude could be swapped in the output. This only happened if longitude comes before latitude in the preprocessed files
 - `wam2layers visualize input` always stopped with an error
+- `wam2layers visualize output` stopped with an error if the tagging region moves, or if the tracking domain crosses the antimeridian
+- `wam2layers visualize input` showed too little moisture for a moving tagging region if the file with the region has fewer times than the input, and a map of the whole globe if the tracking domain crosses the antimeridian
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - If a download fails, the error page of the server is no longer saved as if it were data
 - Broken links, commands, units and the interactive example in the documentation

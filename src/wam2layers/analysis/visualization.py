@@ -14,6 +14,7 @@ from wam2layers.tracking.io import (
     load_grid,
     load_tagging_region,
     output_path,
+    select_subdomain,
 )
 from wam2layers.utils.calendar import round_cftime
 
@@ -31,15 +32,45 @@ def package_available(package_name: str) -> bool:
     return importlib.util.find_spec(package_name) is not None
 
 
-def get_projection():
+def get_centre(config: Config) -> float:
+    """Return the longitude at the centre of the map.
+
+    That is 0, unless the tracking domain crosses the antimeridian: then the map would be
+    cut in two.
+    """
+    domain = config.tracking_domain
+    if domain is None or domain.west < domain.east:
+        return 0
+    return (domain.west + domain.east + 360) / 2
+
+
+def get_projection(centre: float = 0):
     """Get the cartopy 'plate carree' projection if available, else return None"""
     if package_available("cartopy"):
         import cartopy.crs
 
-        return cartopy.crs.PlateCarree()
+        return cartopy.crs.PlateCarree(central_longitude=centre)
     else:
         warnings.warn(MISSING_CARTOPY_MSG, UserWarning, stacklevel=1)
         return None
+
+
+def to_map(data: xr.DataArray, centre: float) -> xr.DataArray:
+    """Give longitude relative to the centre of the map, as cartopy needs it."""
+    if centre == 0:
+        return data
+    return data.assign_coords(longitude=(data.longitude - centre + 180) % 360 - 180)
+
+
+def load_region(config: Config, times) -> xr.DataArray:
+    """Load the tagging region. If it moves, select the region at the given times."""
+    region = load_tagging_region(config, load_grid(config))
+    if "time" in region.dims:
+        region = xr.concat(
+            [region.sel(time=t, method="nearest", drop=True) for t in times],
+            dim=xr.IndexVariable("time", times),
+        )
+    return region
 
 
 def polish(ax, region):
@@ -60,10 +91,6 @@ def _plot_input(config: Config, ax):
     backtrack = precipitation
     forwardtrack = evaporation
     """
-    # Load config and some useful stuf.
-    region = load_tagging_region(config, load_grid(config))
-
-    # Load data
     start = config.tagging_start_date
     end = config.tagging_end_date
     first_day = round_cftime(start, "1D", "floor")
@@ -76,16 +103,23 @@ def _plot_input(config: Config, ax):
         concat_dim="time",
         decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
     )
+    if config.tracking_domain is not None:
+        ds = select_subdomain(ds, str(config.tracking_domain))
     if config.tracking_direction == "backward":
         subset = ds.precip.sel(time=slice(start, end))
     else:
         subset = ds.evap.sel(time=slice(start, end))
+
+    region = load_region(config, subset.time.values)
 
     # TODO: check if backtrack files or forwardtrack files were in output
     seconds = pd.Timedelta(config.input_frequency).total_seconds()
     input = (subset * region * seconds).sum("time").compute()
 
     # Make figure
+    centre = get_centre(config)
+    input = to_map(input, centre)
+    region = to_map(region, centre)
     input.plot(ax=ax, cmap=cmocean.cm.rain, cbar_kwargs=dict(fraction=0.05, shrink=0.5))
     ax.set_title("Cumulative input during tagging [mm]", loc="left")
     polish(ax, region.where(region > 0, drop=True))
@@ -97,9 +131,6 @@ def _plot_output(config: Config, ax):
     forwardtrack = precipitation
     backtrack = evaporation
     """
-    region = load_tagging_region(config, load_grid(config))
-
-    # Load data
     dates = xr.cftime_range(
         start=config.tracking_start_date,
         end=config.tracking_end_date,
@@ -125,6 +156,8 @@ def _plot_output(config: Config, ax):
         out_track = ds.p_track_lower.sum("time") + ds.p_track_upper.sum("time")
 
     # Make figure
+    centre = get_centre(config)
+    out_track = to_map(out_track, centre)
     out_track.plot(
         ax=ax,
         vmin=0,
@@ -135,7 +168,16 @@ def _plot_output(config: Config, ax):
 
     ax.set_title("Accumulated tracked moisture [mm]", loc="left")
 
-    # Add source/tagged region outline
+    # Add outline of the tagging region: if it moves, everywhere it has been
+    tagging_times = xr.date_range(
+        config.tagging_start_date,
+        config.tagging_end_date,
+        freq=config.input_frequency,
+        use_cftime=True,
+    )
+    region = to_map(load_region(config, tagging_times), centre)
+    if "time" in region.dims:
+        region = region.max("time")
     region.plot.contour(ax=ax, levels=[0.5], colors="k")
     polish(ax, region)
 
@@ -149,7 +191,7 @@ def visualize_input_data(config_file):
 
     # Make figure
     fig = plt.figure(figsize=(16, 10))
-    ax = fig.add_subplot(111, projection=get_projection())
+    ax = fig.add_subplot(111, projection=get_projection(get_centre(config)))
 
     _plot_input(config, ax)
 
@@ -171,7 +213,7 @@ def visualize_output_data(config_file):
 
     # Make figure
     fig = plt.figure(figsize=(16, 10))
-    ax = fig.add_subplot(111, projection=get_projection())
+    ax = fig.add_subplot(111, projection=get_projection(get_centre(config)))
     _plot_output(config, ax)
 
     # Save
@@ -189,7 +231,10 @@ def visualize_both(config_file):
 
     # Make figure
     fig, [ax1, ax2] = plt.subplots(
-        2, 1, figsize=(16, 10), subplot_kw=dict(projection=get_projection())
+        2,
+        1,
+        figsize=(16, 10),
+        subplot_kw=dict(projection=get_projection(get_centre(config))),
     )
 
     _plot_input(config, ax1)

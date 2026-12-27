@@ -2,12 +2,20 @@
 
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import shapefile
 import xarray as xr
 import yaml
 
+from wam2layers.analysis.visualization import (
+    _plot_input,
+    _plot_output,
+    get_centre,
+    get_projection,
+)
+from wam2layers.config import Config
 from wam2layers.tracking import io
 from wam2layers.tracking.run import run_experiment
 
@@ -28,6 +36,14 @@ def track(output_folder: Path, **options) -> xr.DataArray:
     config_file.write_text(yaml.safe_dump(config))
     run_experiment(str(config_file))
     return xr.open_mfdataset(str(output_folder / "backtrack_*.nc")).e_track.load()
+
+
+def plot_data(config_file, plot):
+    """Make a figure, and return the data in it."""
+    config = Config.from_yaml(config_file)
+    ax = plt.figure().add_subplot(projection=get_projection(get_centre(config)))
+    plot(config, ax)
+    return ax.collections[0].get_array()
 
 
 def test_moving_tagging_region(tmp_path):
@@ -69,6 +85,45 @@ def test_box_or_file(tmp_path):
     for name in ["region.nc", "region.shp"]:
         result = track(tmp_path / name[-3:], tagging_region=str(tmp_path / name))
         np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+@pytest.mark.parametrize("plot", [_plot_input, _plot_output])
+def test_figures_with_moving_region(tmp_path, plot):
+    """A region that has a time dimension but stays in place gives the same figure, also
+    if the file with the region has fewer times than the input."""
+    region = xr.open_dataarray(REGION_FILE).drop_vars("time")
+    times = xr.date_range("2022-08-31T06:00", periods=2, freq="12h")
+    region.expand_dims(time=times).to_netcdf(tmp_path / "region.nc")
+
+    track(tmp_path / "fixed")
+    track(tmp_path / "moving", tagging_region=str(tmp_path / "region.nc"))
+    expected = plot_data(tmp_path / "fixed.yaml", plot)
+    result = plot_data(tmp_path / "moving.yaml", plot)
+
+    assert expected.sum() > 0
+    np.testing.assert_allclose(result, expected, rtol=1e-5)
+
+
+@pytest.mark.parametrize("plot", [_plot_input, _plot_output])
+def test_figures_across_antimeridian(tmp_path, plot):
+    """The map shows only the tracking domain, in one piece."""
+    ds = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    longitude = (ds.longitude + 175 + 180) % 360 - 180  # from 0-10 to 175--175
+    ds = ds.assign_coords(longitude=longitude).sortby("longitude")
+    (tmp_path / "input").mkdir()
+    ds.to_netcdf(tmp_path / "input" / INPUT_FILE)
+
+    track(
+        tmp_path / "output",
+        preprocessed_data_folder=str(tmp_path / "input"),
+        tracking_domain=[176, 46, -176, 54],
+        tagging_region=[179, 48, -178, 52],
+    )
+    data = plot_data(tmp_path / "output.yaml", plot)
+
+    assert data.sum() > 0
+    west, east = plt.gca().get_xlim()
+    assert east - west < 8
 
 
 def test_region_on_another_grid(tmp_path):
