@@ -6,7 +6,7 @@ Agreed on 24 December 2026.
 - **Now:** step 3. The idealized tests (#84), the plain numpy step (#85), reading each time in the input only once (#86), one time loop for both directions (#87), one function for the tagging region (#88) and simpler output and log (#90) are merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
 - **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
-  - The figures for moving regions and across the antimeridian work (#91). Ready for review: equal timesteps within each interval of the input (#92), and a log file for each run (#93), which also stops a test from failing now and then.
+  - The figures for moving regions and across the antimeridian work (#91). Equal timesteps within each interval of the input (#92), and a log file for each run (#93), are merged. Ready for review: average transport per interval (#94). Next: move it to the preprocessing, and store it.
   - Then equal timesteps within each interval of the input. No separate clean-ups in `core.py`, because a later split of the step would change the same lines.
   - Open each PR only after the previous one is merged. First sketch the final time loop, and look for lines that would change twice.
   - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
@@ -134,6 +134,14 @@ Each explains one idea, imports the core, and says that it isn't supported. In t
   1. one large PR;
   2. a few small PRs that link back to the overview;
   3. only the issue, pointing to the PRs in the fork, and proposing to add the same changes upstream.
+  - **Main themes** (Peter, 27 December). For each: what it does for users, whether results change, and the PRs in the fork.
+    1. *Results you can trust*: the bug fixes, and tests with known answers.
+    2. *One readable core*: one time loop for forward and backward, with a plain numpy step.
+    3. *Simpler reading and writing*.
+    4. *Transport apart from tracking* (Peter: a key improvement): first diagnose how much water moves, then follow the tag. One extra field per hour keeps the intermediate files small.
+    5. *Datasets outside the core*: a script per dataset delivers the layers, and the core has one input format.
+    - Next to these: Python versions, uv, CI, ruff and docs. Useful, but not the story.
+  - **One PR per theme, with one commit per independent change** (idea of Peter, 27 December, to discuss upstream). Upstream only allows squash merging now, so an admin has to allow "rebase and merge". Each commit has its own test and changelog line, and passes all tests by itself. If they prefer to keep squashing, the same commits can become separate PRs.
   - For the overview, per theme: what it does for users, if results change, and the PR in the fork. Themes so far: bug fixes (#51 to #53, #58), tests (#54, #55, #59, #63), Python versions, CI and uv (#50, #60), ruff (#64), docs (#56, #61). Four of the bug fixes and the Python versions are already open upstream (#543 to #547), and numerical diffusion is there as draft #548.
 - **Now**: #543 to #547, then the bugs in section 2, packaging and tests. At most two new PRs waiting at a time, and each one needs your approval.
 - **Next**: the PRs that simplify the code and keep results identical, starting with the numpy step.
