@@ -186,10 +186,13 @@ def test_input_is_read_once(tmp_path, monkeypatch):
     assert len(files_opened) == 1 + 24, "expected once for the grid, and once per hour"
 
 
-def test_timestep_that_does_not_fit(tmp_path):
+def test_timestep_that_does_not_fit(tmp_path, caplog):
     """480 seconds doesn't fit in an hour, so it becomes 8 equal timesteps of 450."""
+    caplog.set_level("INFO")
     expected = track(tmp_path / "fits", timestep=450)
+    assert "Timestep shortened" not in caplog.text
     result = track(tmp_path / "does_not_fit", timestep=480)
+    assert "Timestep shortened from 480 to 450 seconds" in caplog.text
     xr.testing.assert_identical(result, expected)
 
 

@@ -72,6 +72,12 @@ def run_experiment(config_file: Config):
     }
 
     times = get_times(config)
+    longest = max(abs(t1 - t0).total_seconds() for t0, t1 in pairwise(times))
+    if longest < config.timestep:
+        logger.info(
+            f"Timestep shortened from {config.timestep} to {longest:g} seconds, so that "
+            f"a whole number fits in the interval of the input ({config.input_frequency})"
+        )
     previous_output_time = times[0]
     tagging_region = load_tagging_region(config, grid)
 
