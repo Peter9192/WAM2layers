@@ -5,8 +5,8 @@ Agreed on 24 December 2026.
 **Status (27 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
 - **Now:** step 3. The tracking is simpler: numpy step (#85), one time loop (#87), simpler reading and writing (#86, #88, #90), equal timesteps in each interval of the input (#92), and the average transport per interval, apart from tracking the tag (#94). All merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Waiting for review:** the preprocessing stores how much water moves, and old files are converted while reading (#95). Results are identical.
-- **Next:** choose between the dynamic timestep, and going from levels to layers out of the core. See "Three stages" in section 3.
+- **Waiting for review:** the preprocessing stores how much water moves, and old files are converted while reading (#95). Results are identical. Files now have `s`, `fx` and `fy` with a dimension `layer`, and `fz` (Peter, 27 December). `fz` is missing where a neighbouring cell is unknown: no wrong values in files, also if we don't use them.
+- **Next**, after #95: going from levels to layers out of the core. The dynamic timestep comes after that (Peter, 27 December). See "Three stages" in section 3.
   - Compare with `develop_next` on Eiffel, forward and backward. Result for 480 s, which becomes 450 s: 42.79% found backward, 22.26% forward (tagging 1 and 2 July).
 - **Side project:** [inspire](https://github.com/Peter9192/inspire) (private), a proof of concept that runs five of the models of the INSPIRE study on the same input, with output in one format.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
@@ -63,9 +63,9 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
   - *Order*, one PR each:
     1. Done (#92): equal timesteps within each interval of the input, such as 8 x 450 s if you ask for 480 s.
     2. Done (#94): average transport and vertical flux per interval, still calculated during tracking.
-    3. In review (#95): move that to the preprocessing, and store it under new names. Old files are converted while reading, with the same function, so they and OPeNDAP keep working. This fits in v3.
-    4. Dynamic timestep, so that the wind limit is rarely needed. Until then the limit stays in the tracking, because it depends on the timestep.
-    5. Move going from levels to layers out of the core, with the datasets.
+    3. In review (#95): move that to the preprocessing, and store it. Old files are converted while reading, with the same function, so they and OPeNDAP keep working. This fits in v3.
+    4. Move going from levels to layers out of the core, with the datasets.
+    5. Dynamic timestep, so that the wind limit is rarely needed. Until then the limit stays in the tracking, because it depends on the timestep.
   - The time loop stays as people know it: no sparse matrix. The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
   - After that, the "exam" of deliberate mistakes can go into the test suite, because each mistake refers to a line of code.
 - **Wind limit**: first the setting described below. Later perhaps limit only what really leaves a cell, and split the step where needed.
