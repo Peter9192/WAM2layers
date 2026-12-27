@@ -156,21 +156,51 @@ def divergence(fx, fy, periodic_x=False):
     return dfx - np.gradient(fy, axis=-2)
 
 
-def calculate_fz(fx, fy, precip, evap, s0, s1, area, dt, kvf, periodic_x=False):
+def diagnose_transport(before, after, precip, evap, area, dy, dx, dt, periodic_x=False):
+    """Diagnose how much water moves during one interval of the input.
+
+    This doesn't depend on what we track, on the direction, or on the timestep. It is an
+    average over the interval, as rain and evaporation already are. So the balance can be
+    checked by hand: the water at the end is the water at the start, plus what moved.
+
+    Reanalysis data have the wind at the start and end of the interval, not the average.
+    The mean of the two is an estimate. Interpolating in time would give the same total.
+
+    Arguments:
+        before, after: s [kg m-2], fx and fy [kg m-1 s-1] in both layers, at the start and
+            end of the interval
+        precip, evap: precipitation and evaporation during the interval [kg m-2 s-1]
+        area: area of the grid cells [m2], in a shape that fits the other arrays
+        dy, dx: size of the grid cells [m]
+        dt: length of the interval [s]
+        periodic_x: whether the grid is periodic in the x direction
+
+    Returns:
+        fx, fy: water that moves eastward and northward, in both layers [kg s-1]. Missing
+            values become 0, as if there is no wind
+        fz: water that moves from the upper to the lower layer [kg m-2 s-1]
+    """
+    fx = np.nan_to_num((before["fx"] + after["fx"]) / 2 * dy)
+    fy = np.nan_to_num((before["fy"] + after["fy"]) / 2 * dx)
+    fz = calculate_fz(
+        fx, fy, precip, evap, before["s"], after["s"], area, dt, periodic_x
+    )
+    return fx, fy, fz
+
+
+def calculate_fz(fx, fy, precip, evap, s0, s1, area, dt, periodic_x=False):
     """Calculate the vertical flux.
 
     The vertical flux is calculated as a closure term. Residuals are distributed
     proportionally to the amount of moisture in each layer.
 
     Arguments:
-        fx, fy: horizontal fluxes in both layers [kg s-1], halfway the timestep
+        fx, fy: horizontal fluxes in both layers [kg s-1]
         precip, evap: precipitation and evaporation [kg m-2 s-1]
-        s0: states in both layers at the start of the timestep [kg m-2]
-        s1: states at the end of the timestep (always forward looking)
+        s0: states in both layers at the start of the interval [kg m-2]
+        s1: states at the end of the interval (always forward looking)
         area: area of the grid cells [m2], in a shape that fits the other arrays
-        dt: timestep [s]
-        kvf: net to gross vertical flux multiplication parameter. With the a value of 0,
-            the net and gross fluxes are equal.
+        dt: length of the interval [s]
         periodic_x: whether the grid is periodic in the x direction
 
     Returns:
@@ -185,7 +215,7 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dt, kvf, periodic_x=False):
         >>> none = np.zeros((2, 3, 3))
         >>> s0 = np.stack([np.full((3, 3), 6), np.full((3, 3), 10)])
         >>> s1 = np.stack([np.full((3, 3), 7), np.full((3, 3), 8)])
-        >>> calculate_fz(none, none, none[0], none[0], s0, s1, area=1, dt=1, kvf=0)
+        >>> calculate_fz(none, none, none[0], none[0], s0, s1, area=1, dt=1)
         array([[1.46666667, 1.46666667, 1.46666667],
                [1.46666667, 1.46666667, 1.46666667],
                [1.46666667, 1.46666667, 1.46666667]])
@@ -201,12 +231,17 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dt, kvf, periodic_x=False):
 
     # Choose the vertical flux such that the error that remains is proportional to the
     # moisture in each layer: error_lower / s_lower = error_upper / s_upper
-    fz = residual[0] - s1[0] / s1.sum(axis=0) * residual.sum(axis=0)
+    return (residual[0] - s1[0] / s1.sum(axis=0) * residual.sum(axis=0)) / dt
 
-    # During the timestep, the gross vertical flux can at most empty the smallest layer
+
+def limit_fz(fz, s0, s1, dt, kvf):
+    """Limit the vertical flux: during a timestep, it can at most empty the smallest layer.
+
+    That is the gross flux, with the mixing: kvf + 1 times the net flux fz [kg m-2 s-1].
+    """
     # TODO why is this not 'just' the upstream bucket?
-    limit = s_mean.min(axis=0) / (kvf + 1)
-    return np.clip(fz, -limit, limit) / dt
+    limit = ((s0 + s1) / 2).min(axis=0) / (kvf + 1) / dt
+    return np.clip(fz, -limit, limit)
 
 
 def track_step(

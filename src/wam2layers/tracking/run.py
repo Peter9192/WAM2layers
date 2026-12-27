@@ -9,7 +9,8 @@ from xarray.core.coordinates import DatasetCoordinates
 
 from wam2layers.config import Config
 from wam2layers.tracking.core import (
-    calculate_fz,
+    diagnose_transport,
+    limit_fz,
     stabilize_fluxes,
     track_step,
 )
@@ -20,7 +21,7 @@ from wam2layers.tracking.io import (
     output_path,
     write_output,
 )
-from wam2layers.tracking.shared import get_times
+from wam2layers.tracking.shared import get_interval, get_times
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.profiling import ProgressTracker
@@ -82,23 +83,32 @@ def run_experiment(config_file: Config):
     tagging_region = load_tagging_region(config, grid)
 
     a, dy, dx = get_grid_info(xr.Dataset(coords=grid))
-    settings = {
-        "area": a[:, None],
-        "kvf": config.kvf,
-        "periodic_x": config.periodic_boundary,
-    }
+    settings = {"area": a[:, None], "periodic_x": config.periodic_boundary}
+    interval = None
 
     # Each timestep goes from t_start to t_end, in the direction of the tracking
     for t_start, t_end in pairwise(times):
         t0, t1 = sorted([t_start, t_end])  # always forward in time
         th = t0 + (t1 - t0) / 2
         dt = (t1 - t0).total_seconds()
+        step_settings = settings | {"dt": dt, "kvf": config.kvf}
 
-        # States at the start and end of the timestep, fluxes halfway
+        # Transport: how much water moves. The same for the whole interval of the input
+        current_interval = get_interval(th, config)
+        if current_interval != interval:
+            interval = current_interval
+            before, after = [
+                {name: load_data(t, config, name) for name in ["s", "fx", "fy"]}
+                for t in interval
+            ]
+            precip, evap = [load_data(th, config, name) for name in ["precip", "evap"]]
+            length = (interval[1] - interval[0]).total_seconds()  # several timesteps dt
+            transport = diagnose_transport(
+                before, after, precip, evap, dy=dy, dx=dx, dt=length, **settings
+            )
+
+        # Tracking: move the tag with it, from the state at the start to that at the end
         s0, s1 = load_data(t0, config, "s"), load_data(t1, config, "s")
-        precip, evap = load_data(th, config, "precip"), load_data(th, config, "evap")
-        # Total flux through the side of a grid cell, instead of per m
-        fx, fy = load_data(th, config, "fx") * dy, load_data(th, config, "fy") * dx
 
         # Only tag during the tagging period. The region can move
         tagging_mask = np.float64(0)  # a plain 0 would continue in single precision
@@ -108,14 +118,13 @@ def run_experiment(config_file: Config):
                 region = region.sel(time=t_start, method="nearest")
             tagging_mask = region.values
 
-        # Apply a stability correction if needed
+        # In one timestep, only a part of the water in a cell can move
         s_start = s1 if backward else s0
+        fx, fy, fz = transport
         fx, fy, factor = stabilize_fluxes(fx, fy, s_start * a[:, None], dt)
+        fz = limit_fz(fz, s0, s1, dt, config.kvf)
         for factor_in_layer in factor[::-1]:
             progress_tracker.track_stability_correction(factor_in_layer, t_start)
-
-        # Determine the vertical moisture flux
-        fz = calculate_fz(fx, fy, precip, evap, s0, s1, dt=dt, **settings)
 
         # Rain leaves both layers, evaporation enters the lower one
         rain = precip * s_start / s_start.sum(axis=0)
@@ -125,7 +134,7 @@ def run_experiment(config_file: Config):
             # fluxes change sign
             enters, leaves = tagging_mask * rain, evaporation
             s_track, e_track, losses, gains = track_step(
-                s_track, s1, s0, -fx, -fy, -fz, enters, leaves, dt=dt, **settings
+                s_track, s1, s0, -fx, -fy, -fz, enters, leaves, **step_settings
             )
             output["tagged_precip"] += tagging_mask * precip * dt
             output["e_track"] += e_track[0]
@@ -133,7 +142,7 @@ def run_experiment(config_file: Config):
             # Tagged evaporation enters, and rain leaves
             enters, leaves = tagging_mask * evaporation, rain
             s_track, p_track, losses, gains = track_step(
-                s_track, s0, s1, fx, fy, fz, enters, leaves, dt=dt, **settings
+                s_track, s0, s1, fx, fy, fz, enters, leaves, **step_settings
             )
             output["tagged_evap"] += tagging_mask * evap * dt
             output["p_track_lower"] += p_track[0]
