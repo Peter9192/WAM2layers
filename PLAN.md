@@ -6,7 +6,7 @@ Agreed on 24 December 2026.
 - **Now:** step 3. The idealized tests (#84), the plain numpy step (#85), reading each time in the input only once (#86), one time loop for both directions (#87), one function for the tagging region (#88) and simpler output and log (#90) are merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
 - **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
-  - Ready for review: the figures for moving regions and across the antimeridian (#91).
+  - The figures for moving regions and across the antimeridian work (#91). Now: equal timesteps within each interval of the input.
   - Then equal timesteps within each interval of the input. No separate clean-ups in `core.py`, because a later split of the step would change the same lines.
   - Open each PR only after the previous one is merged. First sketch the final time loop, and look for lines that would change twice.
   - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
@@ -44,30 +44,30 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 - **Plain numpy step** for both directions, without side effects (#85). Same results, twice as fast.
 - **Simpler loading** (Peter, 24 December: before the split, because it is one of the most complex parts, and faster runs save waiting for tests). In two PRs, because the second one changes results:
   1. *Same results*: `load_data` opens a file again for each time in the input, and interpolates three xarray datasets for every timestep. Keep the input at the start and end of the interval as numpy arrays instead, and only read when the next interval starts. It still has to work for OPeNDAP, `tracking_domain`, other calendars and moving regions.
-  2. *Replaced on 27 December by equal steps, see "Four stages" below.* Shorter last step, results change slightly (Peter, 25 December): if the timestep doesn't fit in the interval of the input, the last step in each interval is shorter, such as 7 x 480 + 240 s. Then a step is always in one interval, and rain and evaporation simply belong to it (#78). It also fits the dynamic timestep that we want later.
+  2. *Replaced on 27 December by equal steps, see "Three stages" below.* Shorter last step, results change slightly (Peter, 25 December): if the timestep doesn't fit in the interval of the input, the last step in each interval is shorter, such as 7 x 480 + 240 s. Then a step is always in one interval, and rain and evaporation simply belong to it (#78). It also fits the dynamic timestep that we want later.
      - Make it explicit in the changelog and the description of `timestep`. We always assumed that timesteps fit, but never checked it.
      - Measured on Eiffel at 480 s: 0.2% of the sources end up elsewhere backward, and 0.4% of the rain forward.
 
 **Then change how it works, one choice at a time:**
-- **Four stages** (Peter, 27 December; this replaces splitting the step inside the time loop). Only the first knows the dataset:
+- **Three stages** (Peter, 27 December; this replaces splitting the step inside the time loop). Only the first knows the dataset:
 
   | Stage | Where | What it does |
   |---|---|---|
-  | 1. Standardize | outside the core, a script per dataset | names, units, signs, order of latitude, time labels, thickness of model levels |
-  | 2. Relayer | core | many levels to the layers of WAM |
-  | 3. Diagnose | core | how much water moves: average transport per interval, and the vertical flux |
-  | 4. Track | core | follow the tag |
+  | 1. Make layers | outside the core, a script per dataset | names, units, signs, order of latitude, time labels, and from many levels to the layers of WAM |
+  | 2. Diagnose | core | how much water moves: average transport per interval, and the vertical flux |
+  | 3. Track | core | follow the tag |
 
   - *One rule for time*: water is given at a time; everything that moves water is the average over the interval that ends at that time, as rain and evaporation are now. Same time labels, with bounds and `cell_methods`. The first interval of a daily file needs the last water and wind of the day before.
   - *Why averages*: simpler, not more accurate. Measured on Eiffel at 450 s: 0.8% of the sources end up elsewhere backward, 0.3% of the rain forward. With 6-hourly input it is 2.0%, against 3.7 to 5.6% for having 6-hourly instead of hourly input at all.
-  - *Input for stage 2*, in one of three forms: layers with a thickness (model levels, all or a selection); values at pressure levels, plus surface pressure and values near the surface; or water and transport per layer, which skips this stage. The boundary between the layers is one rule for all: `A * surface pressure + B`. The methods are in section 3 of the GMD paper.
-  - *More than two layers*: nothing in these stages should assume two. A dataset that has vertical transport can skip solving it in stage 3. Then it has to be: through the interfaces between the layers, relative to those (moving) interfaces, positive downward, average over the interval. The balance is still checked, and what doesn't close is reported. Thin layers need a solution for fast vertical transport first (trailblaze, round 3).
+  - *One input format for the core*: water and horizontal transport per layer, rain and evaporation. The core knows nothing about levels: going from levels to layers needs things that belong to the dataset, such as the A and B of the IFS model levels (Peter, 27 December).
+  - *Shared tools*: what scripts have in common, such as the method for pressure levels (ERA5, ARCO and CMIP), stays available as ordinary functions that a script can call. Section 3 of the GMD paper describes the methods. Where the boundary between the layers is, is up to the script, and is stored in the metadata.
+  - *More than two layers*: nothing in these stages should assume two. A dataset that has vertical transport can skip solving it in stage 2. Then it has to be: through the interfaces between the layers, relative to those (moving) interfaces, positive downward, average over the interval. The balance is still checked, and what doesn't close is reported. Thin layers need a solution for fast vertical transport first (trailblaze, round 3).
   - *Order*, one PR each:
     1. Equal timesteps within each interval of the input, such as 8 x 450 s if you ask for 480 s.
     2. Average transport and vertical flux per interval, still calculated during tracking.
     3. Move that to the preprocessing, and store it. If a file doesn't have it, the tracking calculates it with the same function, so old files and OPeNDAP keep working.
     4. Dynamic timestep, so that the wind limit is rarely needed. Until then the limit stays in the tracking, because it depends on the timestep.
-    5. Separate stage 1 from stage 2 in the preprocessing.
+    5. Move going from levels to layers out of the core, with the datasets.
   - The time loop stays as people know it: no sparse matrix. The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
   - After that, the "exam" of deliberate mistakes can go into the test suite, because each mistake refers to a line of code.
 - **Wind limit**: first the setting described below. Later perhaps limit only what really leaves a cell, and split the step where needed.
