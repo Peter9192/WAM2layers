@@ -66,10 +66,7 @@ def load_region(config: Config, times) -> xr.DataArray:
     """Load the tagging region. If it moves, select the region at the given times."""
     region = load_tagging_region(config, load_grid(config))
     if "time" in region.dims:
-        region = xr.concat(
-            [region.sel(time=t, method="nearest", drop=True) for t in times],
-            dim=xr.IndexVariable("time", times),
-        )
+        region = region.reindex(time=times, method="nearest")
     return region
 
 
