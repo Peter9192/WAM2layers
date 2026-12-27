@@ -6,8 +6,8 @@ Agreed on 24 December 2026.
 - **Now:** step 3. The idealized tests (#84), the plain numpy step (#85), reading each time in the input only once (#86), one time loop for both directions (#87), one function for the tagging region (#88) and simpler output and log (#90) are merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
 - **Next session:** keep simplifying the stepping and the loading (Peter, 25 December): numpy, one version for forward and backward, simpler loading. No changes to the algorithm, so results stay identical. The shorter last timestep and splitting the step wait until after that.
-  - Now: small clean-ups in `core.py`.
-  - Found on the way, for a small PR of its own: `visualize output` stops with an error if the region moves, or if the `tracking_domain` crosses the antimeridian.
+  - Ready for review: the figures for moving regions and across the antimeridian (#91).
+  - Then the shorter last timestep. No separate clean-ups in `core.py`, because a later split of the step would change the same lines.
   - Open each PR only after the previous one is merged. First sketch the final time loop, and look for lines that would change twice.
   - Compare with the current code on Eiffel, forward and backward. Result for 480 s: 43.07% found backward, 22.29% forward (tagging 1 and 2 July), closure 100.00%. Backward takes 24 s with #86.
   - Test each branch with the whole Eiffel case, so that you can run it too.
