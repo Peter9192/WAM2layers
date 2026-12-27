@@ -5,13 +5,9 @@ Agreed on 24 December 2026.
 **Status (27 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
 - **Now:** step 3. The tracking is simpler: numpy step (#85), one time loop (#87), simpler reading and writing (#86, #88, #90), equal timesteps in each interval of the input (#92), and the average transport per interval, apart from tracking the tag (#94). All merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Next session:** move `diagnose_transport` to the preprocessing, in one PR (agreed with Peter, 27 December, for a v3 minor release):
-  - Preprocessing stores the average transport and the vertical flux, under **new names**. Then we recognize old files by their names, and an older version of WAM stops with an error instead of reading averages as values at the full hour. `s`, rain and evaporation stay as they are.
-  - Old files keep working, including those on 4TU (OPeNDAP): the tracking converts them while reading, with the same `diagnose_transport`, and says so in the log. No end date for this support yet.
-  - Results stay identical. Test that an old and a new file give the same results.
-  - To solve: each day needs the last water and wind of the day before, also with `parallel_preprocess`, and the very first time has no interval before it. The vertical flux at the edges depends on `periodic_boundary` and `tracking_domain`, which are settings of the tracking. `visualize input` and the reference data use the old names.
+- **Waiting for review:** the preprocessing stores how much water moves, and old files are converted while reading (#95). Results are identical.
+- **Next:** choose between the dynamic timestep, and going from levels to layers out of the core. See "Three stages" in section 3.
   - Compare with `develop_next` on Eiffel, forward and backward. Result for 480 s, which becomes 450 s: 42.79% found backward, 22.26% forward (tagging 1 and 2 July).
-  - After that: the dynamic timestep, and going from levels to layers out of the core. See "Three stages" in section 3.
 - **Side project:** [inspire](https://github.com/Peter9192/inspire) (private), a proof of concept that runs five of the models of the INSPIRE study on the same input, with output in one format.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
 
@@ -67,7 +63,7 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
   - *Order*, one PR each:
     1. Done (#92): equal timesteps within each interval of the input, such as 8 x 450 s if you ask for 480 s.
     2. Done (#94): average transport and vertical flux per interval, still calculated during tracking.
-    3. Move that to the preprocessing, and store it under new names. Old files are converted while reading, with the same function, so they and OPeNDAP keep working. This fits in v3.
+    3. In review (#95): move that to the preprocessing, and store it under new names. Old files are converted while reading, with the same function, so they and OPeNDAP keep working. This fits in v3.
     4. Dynamic timestep, so that the wind limit is rarely needed. Until then the limit stays in the tracking, because it depends on the timestep.
     5. Move going from levels to layers out of the core, with the datasets.
   - The time loop stays as people know it: no sparse matrix. The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
