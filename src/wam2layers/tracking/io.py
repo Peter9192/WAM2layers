@@ -91,7 +91,7 @@ def load_grid(config: Config) -> DatasetCoordinates:
         return grid.load().coords
 
 
-@lru_cache(maxsize=2)  # the start and end of the current interval of the input
+@lru_cache(maxsize=3)  # start and end of the interval, and the next one
 def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarray]:
     """Read all variables at one time in the input. The lower layer comes first."""
     logger.debug(f"Loading input at time {time} from {filename}")

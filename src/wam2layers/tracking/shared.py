@@ -8,6 +8,12 @@ from wam2layers.config import Config
 from wam2layers.utils.calendar import CfDateTime, round_cftime
 
 
+def get_interval(t: CfDateTime, config: Config) -> tuple[CfDateTime, CfDateTime]:
+    """Return the start and end of the interval of the input that contains time t."""
+    freq = config.input_frequency
+    return round_cftime(t, freq, "floor"), round_cftime(t, freq, "ceil")
+
+
 def get_times(config: Config) -> list[CfDateTime]:
     """Return the start of each timestep and the end of the last one.
 
