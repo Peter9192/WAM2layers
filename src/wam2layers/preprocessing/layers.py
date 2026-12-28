@@ -30,7 +30,9 @@ def from_pressure_levels(data: xr.Dataset, config: Config) -> xr.Dataset:
     the layers in between.
     """
     surface_data = data.drop_dims("level")
-    levels, boundary = extend_pressurelevels(data[["u", "v", "q"]], surface_data, config)
+    levels, boundary = extend_pressurelevels(
+        data[["u", "v", "q"]], surface_data, config
+    )
     levels, dp = interp_dp_midpoints(levels)
     levels = mask_below_surface_data(levels, surface_data["ps"])
     is_upper = levels["p"] < boundary.broadcast_like(levels["p"])

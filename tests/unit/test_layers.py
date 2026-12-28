@@ -10,7 +10,8 @@ def test_integrate_three_levels():
     levels = xr.Dataset(
         {
             "q": ("level", [0.001, 0.01, 0.01]),
-            "dp": ("level", [5000 * g, 1000 * g, 2000 * g]),  # 5000, 1000 and 2000 kg m-2
+            # 5000, 1000 and 2000 kg m-2
+            "dp": ("level", [5000 * g, 1000 * g, 2000 * g]),
             "u": ("level", [20, 10, 1]),
             "v": ("level", [0, -10, 1]),
             "is_lower": ("level", [False, True, True]),
