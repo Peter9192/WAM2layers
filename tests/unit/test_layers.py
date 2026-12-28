@@ -1,7 +1,11 @@
 import numpy as np
 import xarray as xr
 
-from wam2layers.preprocessing.layers import correct_total_water, get_water, integrate
+from wam2layers.preprocessing.layers import (
+    convert_to_kg_water,
+    correct_total_water,
+    integrate,
+)
 
 
 def test_integrate_three_levels():
@@ -17,7 +21,7 @@ def test_integrate_three_levels():
             "is_lower": ("level", [False, True, True]),
         }
     )
-    water = get_water(levels)
+    water = convert_to_kg_water(levels.q, levels.dp)
     np.testing.assert_allclose(water, [5, 10, 20])
 
     layers = integrate(levels, water)

@@ -64,9 +64,12 @@ def from_pressure_levels(
     return levels.assign(dp=dp, is_lower=~is_upper)
 
 
-def get_water(levels: xr.Dataset) -> xr.DataArray:
-    """Return the water vapour in each level [kg m-2], from q [kg kg-1] and dp [Pa]."""
-    return levels["q"] * levels["dp"] / GRAVITY
+def convert_to_kg_water(q: xr.DataArray, dp: xr.DataArray) -> xr.DataArray:
+    """Convert specific humidity q [kg kg-1] to the water vapour in each level [kg m-2].
+
+    The mass of the air in a level follows from its thickness dp [Pa].
+    """
+    return q * dp / GRAVITY
 
 
 def correct_total_water(

@@ -12,10 +12,10 @@ from wam2layers.config import Config
 from wam2layers.preprocessing import arco, cmip, era5, logger
 from wam2layers.preprocessing.input_validation import validate_input
 from wam2layers.preprocessing.layers import (
+    convert_to_kg_water,
     correct_total_water,
     from_model_levels,
     from_pressure_levels,
-    get_water,
     integrate,
 )
 from wam2layers.preprocessing.utils import add_bounds
@@ -165,7 +165,7 @@ def preprocess(
                 input_data[["u", "v", "q"]], surface, boundary
             )
 
-        water = get_water(levels)
+        water = convert_to_kg_water(levels["q"], levels["dp"])
         if "tcw" in input_data:
             water, correction = correct_total_water(water, input_data["tcw"])
             if is_new_day:
