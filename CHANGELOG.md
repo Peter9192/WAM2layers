@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
 ### Changed
+- The preprocessing has separate functions for model levels, pressure levels, total column water and vertical integration (`wam2layers.preprocessing.layers`), so that you can use them for your own dataset. Results are the same
 - Tracking is more than twice as fast, with the same results
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - Tracking with a moving tagging region is faster, because the file with the region is opened only once
