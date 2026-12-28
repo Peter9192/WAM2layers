@@ -83,7 +83,8 @@ Work is prepared in the fork (`Peter9192/WAM2layers`) and goes to `WAM2layers/WA
 
 - `main` mirrors upstream; never commit to it. `develop_next` collects our work. `develop`, `trailblaze`, `explore/*` and `council/*` are finished and only for reference.
 - Branches start from `develop_next` and PRs go there, one purpose each. Peter reviews and merges all of them. If a PR needs another one, wait until that one is merged. Only the status in `PLAN.md` is committed directly.
-- A PR keeps results identical, or changes them on purpose with a measured effect. Never both.
+- First clean up, then change, in separate commits. If the code that a PR changes is hard to read, the first commits make it simpler with identical results, so that the diff of the real change is easy to follow. A large clean-up gets its own PR.
+- A commit keeps results identical, or changes them on purpose with a measured effect. Never both. The PR says which commit does what. Merge such a PR with "rebase and merge", because squashing would mix them again.
 - PR titles and descriptions are short, in plain language, and describe the effect for users.
 - Also test open PRs merged together: they can break each other without a merge conflict.
 - Peter comments on commits and PRs on GitHub. Check for new comments at the start and between steps.
