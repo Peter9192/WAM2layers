@@ -152,9 +152,18 @@ def preprocess(
 
         input_data, input_data_attrs = get_input_data(datetime, config, data_source)
         if config.level_type == "model_levels":
-            levels = from_model_levels(input_data, config)
+            levels = from_model_levels(
+                input_data[["u", "v", "q", "dp"]], config.level_layer_boundary
+            )
         else:
-            levels = from_pressure_levels(input_data, config)
+            surface = input_data[["us", "vs", "qs", "ps"]]
+            boundary = (
+                config.pressure_boundary_factor * surface["ps"]
+                + config.pressure_boundary_offset
+            )
+            levels = from_pressure_levels(
+                input_data[["u", "v", "q"]], surface, boundary
+            )
 
         water = get_water(levels)
         if "tcw" in input_data:
