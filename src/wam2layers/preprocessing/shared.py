@@ -136,6 +136,45 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
             preprocess(datetimes, data_source, config)
 
 
+def get_layers(
+    datetime: CfDateTime,
+    data_source: Literal["ERA5", "CMIP"],
+    config: Config,
+    log_correction: bool = False,
+) -> xr.Dataset:
+    """Return the water in both layers at one time, and its transport with the wind.
+
+    And precipitation and evaporation during the interval that ends at that time.
+    """
+    input_data, input_data_attrs = get_input_data(datetime, config, data_source)
+    if config.level_type == "model_levels":
+        levels = from_model_levels(
+            input_data[["u", "v", "q", "dp"]], config.level_layer_boundary
+        )
+    else:
+        surface = input_data[["us", "vs", "qs", "ps"]]
+        boundary = (
+            config.pressure_boundary_factor * surface["ps"]
+            + config.pressure_boundary_offset
+        )
+        levels = from_pressure_levels(input_data[["u", "v", "q"]], surface, boundary)
+
+    water = convert_to_kg_water(levels["q"], levels["dp"])
+    if "tcw" in input_data:
+        water, correction = correct_total_water(water, input_data["tcw"])
+        if log_correction:
+            logger.info(
+                "Total column water correction:\n"
+                "    ratio total column water / computed integrated water vapour\n"
+                f"    mean over grid for this timestep {correction.mean().item():.4f}"
+            )
+
+    ds = integrate(levels, water)
+    ds["evap"], ds["precip"] = input_data["evap"], input_data["precip"]
+    ds.attrs.update(input_data_attrs)
+    return ds.astype("float32")
+
+
 def preprocess(
     datetimes: xr.CFTimeIndex, data_source: Literal["ERA5", "CMIP"], config: Config
 ):
@@ -150,42 +189,14 @@ def preprocess(
         is_new_day = i == 0
         logger.info(datetime)
 
-        input_data, input_data_attrs = get_input_data(datetime, config, data_source)
-        if config.level_type == "model_levels":
-            levels = from_model_levels(
-                input_data[["u", "v", "q", "dp"]], config.level_layer_boundary
-            )
-        else:
-            surface = input_data[["us", "vs", "qs", "ps"]]
-            boundary = (
-                config.pressure_boundary_factor * surface["ps"]
-                + config.pressure_boundary_offset
-            )
-            levels = from_pressure_levels(
-                input_data[["u", "v", "q"]], surface, boundary
-            )
-
-        water = convert_to_kg_water(levels["q"], levels["dp"])
-        if "tcw" in input_data:
-            water, correction = correct_total_water(water, input_data["tcw"])
-            if is_new_day:
-                logger.info(
-                    "Total column water correction:\n"
-                    "    ratio total column water / computed integrated water vapour\n"
-                    f"    mean over grid for this timestep {correction.mean().item():.4f}"
-                )
-
-        ds = integrate(levels, water)
-        ds["evap"], ds["precip"] = input_data["evap"], input_data["precip"]
-        ds = ds.expand_dims("time").astype("float32")
-
+        ds = get_layers(datetime, data_source, config, log_correction=is_new_day)
+        ds = ds.expand_dims("time")
         ds = shift_longitude(ds)
         add_bounds(ds)
 
         # Add attributes
         for var in PREPROCESSED_DATA_ATTRIBUTES:
             ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
-        ds.attrs.update(input_data_attrs)
 
         # Save preprocessed data
         filename = f"{datetime.strftime('%Y-%m-%d')}_fluxes_storages.nc"

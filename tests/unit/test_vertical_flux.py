@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wam2layers.tracking.core import calculate_fz, diagnose_transport, divergence
+from wam2layers.transport import calculate_fz, diagnose_transport, divergence
 
 TIMESTEP = 600  # s
 

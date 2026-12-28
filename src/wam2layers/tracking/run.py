@@ -9,7 +9,6 @@ from xarray.core.coordinates import DatasetCoordinates
 
 from wam2layers.config import Config
 from wam2layers.tracking.core import (
-    diagnose_transport,
     limit_fz,
     stabilize_fluxes,
     track_step,
@@ -22,6 +21,7 @@ from wam2layers.tracking.io import (
     write_output,
 )
 from wam2layers.tracking.shared import get_interval, get_times
+from wam2layers.transport import diagnose_transport
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.profiling import ProgressTracker
