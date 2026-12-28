@@ -37,7 +37,7 @@ wam2layers visualize output config-eiffel.yaml
 
 **Config** (`config.py`): one Pydantic model covers all stages. Loading a config creates `preprocessed_data_folder` and `output_folder`. The docstring below each field is the user documentation. A new date option must be added in both `to_string()` and `convert_dates()`.
 
-**Preprocessing** (`preprocessing/`): each source (`era5.py`, `cmip.py`, `arco.py`) provides `get_input_data(datetime, config)` with standardized names; `input_validation.py` defines that contract. `shared.py` picks the source, integrates vertically into two layers, and writes one `YYYY-MM-DD_fluxes_storages.nc` per day.
+**Preprocessing** (`preprocessing/`): each source (`era5.py`, `cmip.py`, `arco.py`) provides `get_input_data(datetime, config)` with standardized names; `input_validation.py` defines that contract. `layers.py` integrates vertically into two layers, for model levels and pressure levels. `shared.py` picks the source and writes one `YYYY-MM-DD_fluxes_storages.nc` per day.
 
 **Tracking** (`tracking/`): `run.py` has the time loop for both directions (`run_experiment`), with an `if backward` where the physics differ. The numerics of a single step are in `core.py`: functions without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
 - Fluxes are averages over an interval of the input. Each step uses states `s0` and `s1` at times `t0 < t1`, also when backtracking.
@@ -83,7 +83,8 @@ Work is prepared in the fork (`Peter9192/WAM2layers`) and goes to `WAM2layers/WA
 
 - `main` mirrors upstream; never commit to it. `develop_next` collects our work. `develop`, `trailblaze`, `explore/*` and `council/*` are finished and only for reference.
 - Branches start from `develop_next` and PRs go there, one purpose each. Peter reviews and merges all of them. If a PR needs another one, wait until that one is merged. Only the status in `PLAN.md` is committed directly.
-- A PR keeps results identical, or changes them on purpose with a measured effect. Never both.
+- First clean up, then change, in separate commits. If the code that a PR changes is hard to read, the first commits make it simpler with identical results, so that the diff of the real change is easy to follow. A large clean-up gets its own PR.
+- A commit keeps results identical, or changes them on purpose with a measured effect. Never both. The PR says which commit does what. Merge such a PR with "rebase and merge", because squashing would mix them again.
 - PR titles and descriptions are short, in plain language, and describe the effect for users.
 - Also test open PRs merged together: they can break each other without a merge conflict.
 - Peter comments on commits and PRs on GitHub. Check for new comments at the start and between steps.

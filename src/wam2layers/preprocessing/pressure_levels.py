@@ -3,15 +3,14 @@
 import numpy as np
 import xarray as xr
 
-from wam2layers.config import Config
 from wam2layers.preprocessing.utils import interpolate, sortby_ndarray
 
 
 def extend_pressurelevels(
     level_data: xr.Dataset,
     surface_data: xr.Dataset,
-    config: Config,
-) -> tuple[xr.Dataset, xr.DataArray]:
+    boundary: xr.DataArray,
+) -> xr.Dataset:
     """Extend the levels to top of atmosphere, surface and 2-layer boundary level.
 
     The input data does not have data at the surface and
@@ -19,8 +18,7 @@ def extend_pressurelevels(
     these edges.
 
     For proper integration, extra layers have to be inserted
-    near the 2-layer boundary. This boundary level is hard
-    coded as a function of surface pressure and not customizable.
+    near the 2-layer boundary.
 
     Args:
         level_data: Dataset with the following variables:
@@ -32,11 +30,11 @@ def extend_pressurelevels(
             qs: Specific humidity at the surface
             us: Eastward horizontal wind speed at the surface
             vs: Northward horizontal wind speed at the surface
+        boundary: Pressure at the division between the two layers
 
     Returns:
         Dataset with the following variables (interpolated to new pressure levels):
             p, q, u, v
-        The pressure at the division between the two layers
     """
     level_ax: int = level_data["u"].get_axis_num("level")  # type: ignore
 
@@ -69,10 +67,7 @@ def extend_pressurelevels(
     p = sortby_ndarray(p, p, axis=level_ax)
 
     # Insert boundary level values (at a dummy pressure value)
-    p_boundary = (
-        config.pressure_boundary_factor * np.array(surface_data["ps"])
-        + config.pressure_boundary_offset
-    )
+    p_boundary = boundary.to_numpy()
     u = np.insert(u, 0, interpolate(p_boundary, p, u, axis=level_ax), axis=level_ax)
     v = np.insert(v, 0, interpolate(p_boundary, p, v, axis=level_ax), axis=level_ax)
     q = np.insert(q, 0, interpolate(p_boundary, p, q, axis=level_ax), axis=level_ax)
@@ -97,9 +92,8 @@ def extend_pressurelevels(
     output["v"] = xr.DataArray(v, coords, level_data["v"].dims)
     output["q"] = xr.DataArray(q, coords, level_data["q"].dims)
     output["p"] = xr.DataArray(p, coords, level_data["u"].dims)
-    pb = xr.DataArray(p_boundary, surface_data["ps"].coords, surface_data["ps"].dims)
 
-    return output, pb
+    return output
 
 
 def interp_dp_midpoints(

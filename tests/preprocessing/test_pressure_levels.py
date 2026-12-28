@@ -1,5 +1,3 @@
-from types import SimpleNamespace
-
 import numpy as np
 import xarray as xr
 
@@ -15,12 +13,9 @@ def test_keep_decimals_of_surface_pressure():
     level_data = xr.Dataset({"q": level, "u": level, "v": level})
     surface_data = xr.Dataset({"qs": surface, "us": surface, "vs": surface})
     surface_data["ps"] = 101325.75 * surface
-    config = SimpleNamespace(
-        pressure_boundary_factor=0.7, pressure_boundary_offset=7000.5
-    )
+    boundary = 0.7 * surface_data["ps"] + 7000.5
 
-    extended, boundary = extend_pressurelevels(level_data, surface_data, config)
+    extended = extend_pressurelevels(level_data, surface_data, boundary)
 
     np.testing.assert_allclose(extended.p.max("level"), 101325.75, rtol=1e-12)
-    np.testing.assert_allclose(boundary, 0.7 * 101325.75 + 7000.5, rtol=1e-12)
     assert (extended.p == boundary).any("level").all()
