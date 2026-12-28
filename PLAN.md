@@ -5,8 +5,12 @@ Agreed on 24 December 2026.
 **Status (27 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
 - **Now:** step 3. The tracking is simpler: numpy step (#85), one time loop (#87), simpler reading and writing (#86, #88, #90), equal timesteps in each interval of the input (#92), and the average transport per interval, apart from tracking the tag (#94). All merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Waiting for review:** the preprocessing stores how much water moves, and old files are converted while reading (#95). Results are identical. Files now have `s`, `fx` and `fy` with a dimension `layer`, and `fz` (Peter, 27 December). `fz` is missing where a neighbouring cell is unknown: no wrong values in files, also if we don't use them.
-- **Next**, after #95: going from levels to layers out of the core. The dynamic timestep comes after that (Peter, 27 December). See "Three stages" in section 3.
+- **Waiting for review:** the vertical integration in separate functions (#96). Results are identical.
+- **Then**, in this order (Peter, 28 December):
+  1. #95: store how much water moves. Rebuilt on top of #96 with the comments of Peter, in the local branch `wip/store-transport`. Push it to `feature/store-transport` when #96 is merged. Files have `s`, `fx` and `fy` with a dimension `layer`, and `fz`. `fz` is missing where a neighbouring cell is unknown: no wrong values in files, also if we don't use them. Results are identical.
+  2. Report how well the water balance closes, one line per day in the log. On Eiffel (three days) 0.31 mm per hour is left over in a cell, almost four times the rain, but only 0.01 mm on average over the domain. It jumps at 10 and 22 UTC, probably a new assimilation window of ERA5. Liquid water and ice hardly explain it: without the correction for total column water it is 0.33 mm. What to do with it belongs to "Same water, both directions" below.
+  3. Going from levels to layers out of the core. The dynamic timestep comes after that. See "Three stages" in section 3.
+- **Names:** "preprocessing" covers several things: standardize, integrate to layers, diagnose transport. Prefer those names. The command `preprocess` stays in v3.
   - Compare with `develop_next` on Eiffel, forward and backward. Result for 480 s, which becomes 450 s: 42.79% found backward, 22.26% forward (tagging 1 and 2 July).
 - **Side project:** [inspire](https://github.com/Peter9192/inspire) (private), a proof of concept that runs five of the models of the INSPIRE study on the same input, with output in one format.
 - **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
