@@ -1,8 +1,5 @@
 """Generic functions useful for preprocessing various input datasets."""
 
-import logging
-from functools import lru_cache
-
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -195,31 +192,6 @@ def accumulation_to_flux(data, input_frequency):
     return fluxdata
 
 
-def add_bounds(ds: xr.Dataset) -> None:
-    """Infer the lat and lon bounds and add to the dataset (in-place)."""
-    lats = ds["latitude"].to_numpy()
-    lons = ds["longitude"].to_numpy()
-    res_lat = np.median(np.diff(lats))  # infer resolution
-    res_lon = np.median(np.diff(lons))
-
-    ds["latitude_bnds"] = (
-        ("latitude", "bnds"),
-        np.array((lats - res_lat / 2, lats + res_lat / 2)).T,
-    )
-    ds["longitude_bnds"] = (
-        ("longitude", "bnds"),
-        np.array((lons - res_lon / 2, lons + res_lon / 2)).T,
-    )
-
-
 def midpoints(x):
     """Linearly interpolate between the values of an array."""
     return (x[1:] + x[:-1]) / 2
-
-
-@lru_cache(10)
-def log_once(logger, msg: str, level: int = logging.INFO):
-    """Keep track of 10 different messages and then warn again.
-
-    Adapted from: https://stackoverflow.com/a/66062313"""
-    logger.log(level, msg)

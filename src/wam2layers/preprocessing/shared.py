@@ -21,12 +21,12 @@ from wam2layers.preprocessing.layers import (
     from_pressure_levels,
     integrate,
 )
-from wam2layers.preprocessing.utils import add_bounds, log_once
 from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
-from wam2layers.utils.grid import get_grid_info, in_one_piece, is_global
+from wam2layers.utils.grid import add_bounds, get_grid_info, in_one_piece, is_global
+from wam2layers.utils.logging import log_once
 
 
 def get_input_dates(config: Config) -> xr.CFTimeIndex:

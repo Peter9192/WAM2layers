@@ -11,11 +11,11 @@ from xarray.core.coordinates import DatasetCoordinates
 
 from wam2layers import __version__
 from wam2layers.config import Config
-from wam2layers.preprocessing.utils import add_bounds, log_once
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import CfDateTime, round_cftime
-from wam2layers.utils.grid import get_grid_info, in_one_piece
+from wam2layers.utils.grid import add_bounds, get_grid_info, in_one_piece
+from wam2layers.utils.logging import log_once
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
