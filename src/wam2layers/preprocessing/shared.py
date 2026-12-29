@@ -213,6 +213,7 @@ def preprocess(
         )
         before = None
 
+    balance = []  # averages over the domain, for each time
     for i, datetime in enumerate(datetimes):
         is_new_day = i == 0
         logger.info(datetime)
@@ -226,7 +227,7 @@ def preprocess(
         fx = (before["fx"] + after["fx"]) / 2
         fy = (before["fy"] + after["fy"]) / 2
         area, dy, dx = get_grid_info(after)
-        fz = calculate_fz(
+        fz, error = calculate_fz(
             fx.values,
             fy.values,
             after["precip"].values,
@@ -240,6 +241,13 @@ def preprocess(
             periodic_x=is_global(after["longitude"].values),
         )
         ds = after.assign(fx=fx, fy=fy, fz=(after["precip"].dims, fz))
+
+        known = np.isfinite(error)  # not at the edges, or at the very first time
+        if known.any():
+            weights = np.broadcast_to(area[:, None], error.shape)[known]
+            appears, vanishes = np.maximum(error, 0), np.maximum(-error, 0)
+            terms = [appears, vanishes, after["precip"].values]
+            balance.append([np.average(x[known], weights=weights) for x in terms])
         before = after
 
         # Only now, because this splits a region across the antimeridian in two
@@ -269,6 +277,20 @@ def preprocess(
 
         else:
             append_to_netcdf(output_path, ds, expanding_dim="time")
+
+    if balance:
+        log_once(
+            logger,
+            "Water balance: water appears in some columns and vanishes in others, without "
+            "wind, rain or evaporation in the input to explain it. This residual is "
+            "divided over both layers in proportion to their water, by the vertical flux.",
+        )
+        appears, vanishes, rain = np.mean(balance, axis=0) * interval.total_seconds()
+        logger.info(
+            f"Water balance of {datetimes[0]:%Y-%m-%d}, average over the domain in mm per "
+            f"{config.input_frequency}: {appears:.3g} appears, {vanishes:.3g} vanishes, "
+            f"net {appears - vanishes:+.3g}. For comparison: {rain:.3g} rain"
+        )
 
 
 def group_timestamps_by_day(daterange: xr.CFTimeIndex) -> dict[int, xr.CFTimeIndex]:

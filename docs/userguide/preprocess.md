@@ -121,6 +121,41 @@ in the configuration file:
 calendar: standard  # or, for example, 'noleap'
 ```
 
+## Does the water balance close?
+
+Not all changes in the amount of water have a cause in the input. In some columns of air,
+water appears that wind, rain and evaporation don't explain, and in others it vanishes. This
+residual is divided over both layers in proportion to their water, by the vertical flux.
+
+After each day, the preprocessing writes to the log how much that is:
+
+```
+Water balance of 2021-07-13, average over the domain in mm per 1h: 0.175 appears,
+0.161 vanishes, net +0.0135. For comparison: 0.0948 rain
+```
+
+With hourly ERA5 data in Europe, it is normal that more water appears and vanishes than there
+is rain. The two nearly cancel, so that the net amount is much smaller than the rain.
+
+The numbers are larger if something is wrong with the input. For the day above, a north-south
+wind with the wrong sign makes 1.12 mm appear and 1.31 mm vanish. Evaporation with the wrong
+sign gives a net amount of +0.21 mm. Not every mistake is this clear, so also look at the data.
+
+### Example: two weeks of ERA5
+
+This is where and when water appears and vanishes in ERA5 over Europe and the Atlantic Ocean,
+from 1 to 14 July 2021:
+
+![Four panels about water that appears and vanishes: by longitude and time, on a map, by hour of the day, and by the size of the area and period over which we average](../_static/water_balance_eiffel.png)
+
+- Water appears and vanishes in patches that travel with the weather. Most of it cancels in a
+  larger area or a longer period. So single grid cells and hours are less certain than totals
+  over a region or a few days.
+- At 10 and 22 UTC the amounts are almost four times as large, and they don't cancel. That
+  fits with the times at which ERA5 starts with new observations.
+- Over mountains, a part stays in the same place. We don't know yet if that comes from ERA5 or
+  from our calculation.
+
 ## Preprocessing other datasets
 
 If you want to use another dataset, you need to make sure that it follows the
@@ -156,7 +191,7 @@ This pre-processed dataset adheres to the following requirements:
   05:00 and 06:00.
 - The vertical flux is positive downward, and closes the moisture balance of both layers.
   It is missing at the edges of the domain, where not all neighbouring cells are known.
-  `wam2layers.transport.calculate_fz` calculates it from the averages.
+  `wam2layers.transport.calculate_fz` calculates it from the averages, and also returns how well the balance closes.
 - Latitude should be decreasing (from north to south), time and longitude increasing.
   The tracking relies on this order, and does not check it: if latitude is increasing,
   moisture moves south where the wind blows north.

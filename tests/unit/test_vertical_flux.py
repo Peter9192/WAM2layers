@@ -19,7 +19,7 @@ def test_no_vertical_flux_if_column_is_in_balance(precip, evap):
     s0, s1 = 10 - change / 2, 10 + change / 2
 
     grid = {"area": 1e8, "dy": 1e4, "dx": 1e4}
-    fz = calculate_fz(no_wind, no_wind, precip, evap, s0, s1, **grid, dt=TIMESTEP)
+    fz, _ = calculate_fz(no_wind, no_wind, precip, evap, s0, s1, **grid, dt=TIMESTEP)
 
     np.testing.assert_allclose(fz[1, 1], 0, atol=1e-12)  # unknown at the edges
 
@@ -43,12 +43,14 @@ def test_transport_explains_the_change():
     weather = random_weather(np.random.default_rng(seed=1), shape=(5, 6))
     fx, fy, precip, evap, s0, s1 = weather
 
-    fz = calculate_fz(*weather, **GRID, dt=dt)
+    fz, error = calculate_fz(*weather, **GRID, dt=dt)
 
     change = -divergence(fx, fy, **GRID) + [evap + fz, -fz]
     change -= precip * (s0 + s1) / (s0 + s1).sum(axis=0)
-    lower, upper = ((s1 - s0 - dt * change) / s1)[:, 1:-1, 1:-1]
+    unexplained = s1 - s0 - dt * change
+    lower, upper = (unexplained / s1)[:, 1:-1, 1:-1]
     np.testing.assert_allclose(lower, upper)
+    np.testing.assert_allclose(unexplained.sum(axis=0), error * dt)
 
 
 def test_divergence_of_known_wind():
@@ -62,7 +64,7 @@ def test_divergence_of_known_wind():
 def test_vertical_flux_is_missing_at_the_edges(periodic_x):
     """It depends on the transport from all neighbours, so without them it's unknown."""
     weather = random_weather(np.random.default_rng(seed=1), shape=(5, 6))
-    fz = calculate_fz(*weather, **GRID, dt=3600, periodic_x=periodic_x)
+    fz, _ = calculate_fz(*weather, **GRID, dt=3600, periodic_x=periodic_x)
 
     known = np.isfinite(fz)
     assert not known[[0, -1]].any()
@@ -71,5 +73,5 @@ def test_vertical_flux_is_missing_at_the_edges(periodic_x):
 
     if periodic_x:  # the world has no first column, so the result can't depend on it
         shifted = [np.roll(x, 2, axis=-1) for x in weather]
-        result = calculate_fz(*shifted, **GRID, dt=3600, periodic_x=True)
+        result, _ = calculate_fz(*shifted, **GRID, dt=3600, periodic_x=True)
         np.testing.assert_allclose(result, np.roll(fz, 2, axis=-1))
