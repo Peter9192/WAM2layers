@@ -8,8 +8,10 @@ import numpy as np
 import pytest
 import xarray as xr
 
+from wam2layers.cli import prep_experiment
 from wam2layers.config import Config
-from wam2layers.preprocessing import era5, shared
+from wam2layers.preprocessing import files
+from wam2layers.scripts import era5_model_levels
 from wam2layers.tracking.run import run_experiment
 
 STEP = 20  # degrees
@@ -53,8 +55,8 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
     def run(name, convention):
         """Preprocess and track. Without a convention, keep everything in one piece."""
 
-        def get_input_data(datetime, config):
-            seed, levels = datetime.hour, {"level": [100, 120]}
+        def read(time, *settings):
+            seed, levels = time.hour, {"level": [100, 120]}
             data = xr.Dataset(
                 {
                     "u": random_field([seed, 1], -30, 30, longitude, **levels),
@@ -66,8 +68,8 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
                     "evap": random_field([seed, 7], 0, 1e-4, longitude),
                 }
             )
-            data = data.assign_coords(time=datetime)
-            return (store(data, convention) if convention else data), {}
+            data = data.assign_coords(time=time)
+            return store(data, convention) if convention else data
 
         config = Config.from_yaml("tests/test_data/config_rhine.yaml")
         for stage in ["preprocess", "tracking", "tagging"]:  # two hours is enough
@@ -87,10 +89,10 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
         config.to_file(config_file)
 
         with monkeypatch.context() as patch:
-            patch.setattr(era5, "get_input_data", get_input_data)
+            patch.setattr(era5_model_levels, "read", read)
             if not convention:
-                patch.setattr(shared, "shift_longitude", lambda ds: ds)
-            shared.prep_experiment(config_file, "ERA5")
+                patch.setattr(files, "shift_longitude", lambda ds: ds)
+            prep_experiment(config_file, "ERA5")
             run_experiment(config_file)
         output = xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
         return store(output, from_0_to_360)

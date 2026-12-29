@@ -1,6 +1,6 @@
-"""Loading ERA5 data for preprocessing."""
+"""What is specific to ERA5, for each of the scripts that use it."""
 
-import datetime as pydt
+import logging
 from functools import lru_cache
 from pathlib import Path
 
@@ -8,192 +8,109 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers import __version__
-from wam2layers.config import Config
-from wam2layers.preprocessing import logger
-from wam2layers.preprocessing.utils import (
-    accumulation_to_flux,
-    calculate_humidity,
-    midpoints,
-)
 from wam2layers.utils.calendar import CfDateTime
 from wam2layers.utils.logging import log_once
 
-ALL_MODEL_LEVELS = list(range(1, 138))
+logger = logging.getLogger(__name__)
 
-PREPROCESS_ATTRS = {
-    "title": "ERA5 data preprocessed for use in WAM2layers",
-    "history": (
-        f"created on {pydt.datetime.now(pydt.UTC):%Y-%m-%dT%H:%M:%SZ} "
-        f"using wam2layers version {__version__}."
-    ),
-    "source": (
-        "ECMWF Reanalysis v5 (ERA5), "
-        "www.ecmwf.int/en/forecasts/dataset/ecmwf-reanalysis-v5"
-    ),
-    "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
-    "Conventions": "CF-1.6",
-}
+# One file per variable per day, as our download scripts make them
+FILES = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
+ALL_MODEL_LEVELS = tuple(range(1, 138))
 
 
-def get_input_data(datetime: CfDateTime, config: Config):
-    """Get the preprocessing input data for ERA5."""
+def open_files(
+    names: list[str],
+    time: CfDateTime,
+    files: str,
+    levtype: str = "",
+    optional: list[str] | None = None,
+) -> xr.Dataset:
+    """Return variables at one time, each from its own file, with the names of ERA5."""
     data = xr.Dataset()
-    data["q"] = load_data("q", datetime, config)  # in kg kg-1
-    data["u"] = load_data("u", datetime, config)  # in m/s
-    data["v"] = load_data("v", datetime, config)  # in m/s
-    data["ps"] = load_data("sp", datetime, config)  # in Pa
-    if config.level_type == "pressure_levels":
-        d2m = load_data("d2m", datetime, config)  # Dew point in K
-        data["qs"] = calculate_humidity(d2m, data["ps"])  # kg kg-1
-        data["us"] = load_data("u10", datetime, config)  # in m/s
-        data["vs"] = load_data("v10", datetime, config)  # in m/s
-    if config.level_type == "model_levels":
-        data["dp"] = get_dp_modellevels(data["ps"], config.levels)
-
-    data["precip"], data["evap"] = preprocess_precip_and_evap(datetime, config)
-    try:
-        data["tcw"] = load_data("tcw", datetime, config)
-    except FileNotFoundError:
-        log_once(
-            logger,
-            "Total column water input data not available; using water vapour only",
+    for name in names:
+        file = files.format(
+            year=time.year,
+            month=time.month,
+            day=time.day,
+            hour=time.hour,
+            minute=time.minute,
+            levtype=levtype,
+            variable=name,
         )
+        try:
+            data[name] = open_file(file).sel(time=time)
+        except FileNotFoundError:
+            if name not in (optional or []):
+                raise
+            log_once(logger, f"No files with '{name}' in the input; continuing without")
+    return data
 
-    if config.level_type == "pressure_levels":
-        data["level"] = data["level"] * 100  # hPa --> Pa
-        data["level"].attrs.update(units="Pa")
 
-    return data, PREPROCESS_ATTRS
+@lru_cache(maxsize=16)  # opening a file takes time, and it has all hours of a day
+def open_file(file: str) -> xr.DataArray:
+    """Open a file, with the names of the old and the new Climate Data Store."""
+    data = xr.open_dataarray(file, use_cftime=True)
+    names = {
+        "valid_time": "time",
+        "model_level": "level",
+        "pressure_level": "level",
+        "lev": "level",
+    }
+    return data.rename({old: new for old, new in names.items() if old in data.coords})
 
 
-@lru_cache(maxsize=16)  # Cache this function: small speedup as file access is reduced
-def open_da(filepath) -> xr.DataArray:
-    """Cached open dataarray function.
+def specific_humidity(dewpoint: xr.DataArray, pressure: xr.DataArray) -> xr.DataArray:
+    """Calculate the specific humidity [kg kg-1] from the dew point [K] and pressure [Pa].
 
-    This function is accessed every time step. By caching the result we reduce the
-    number of times the files need to be accessed, making the preprocessing slightly
-    more efficient.
+    See further details at eq. 7.4 and 7.5 (Page 102) of:
+    https://www.ecmwf.int/en/elibrary/20198-ifs-documentation-cy47r3-part-iv-physical-processes
     """
-    da = xr.open_dataarray(filepath, use_cftime=True)
+    Rd = 287.0597
+    Rv = 461.5250
+    a1 = 611.21
+    a3 = 17.502
+    a4 = 32.19
+    t0 = 273.15
 
-    # Rename new-cds to old cds netCDF4 names
-    if "valid_time" in da.coords and "time" not in da.coords:
-        da = da.rename({"valid_time": "time"})
-    if "model_level" in da.coords and "level" not in da.coords:
-        da = da.rename({"model_level": "level"})
-    if "pressure_level" in da.coords and "level" not in da.coords:
-        da = da.rename({"pressure_level": "level"})
+    # Calculation of saturation water vapour pressure from Teten's formula
+    svp = a1 * np.exp(a3 * (dewpoint - t0) / (dewpoint - a4))
 
-    return da
+    # Specific humidity
+    spec_hum = (Rd / Rv) * svp / (pressure - ((1 - Rd / Rv) * svp))
 
-
-def load_data(variable: str, datetime: CfDateTime, config: Config) -> xr.DataArray:
-    """Load data for given variable and date."""
-    template = config.filename_template
-
-    # If it's a 4d variable, we need to set the level type
-    if variable in ["u", "v", "q"]:
-        if config.level_type == "model_levels":
-            prefix = "_ml"
-        elif config.level_type == "pressure_levels":
-            prefix = "_pl"
-    # If it's a 3d variable we do not need to set the level type
-    else:
-        prefix = ""
-
-    # Load data
-    filepath = template.format(
-        year=datetime.year,
-        month=datetime.month,
-        day=datetime.day,
-        hour=datetime.hour,
-        minute=datetime.minute,
-        levtype=prefix,
-        variable=variable,
-    )
-    da = open_da(filepath).sel(time=datetime)
-
-    if "lev" in da.coords:
-        da = da.rename(lev="level")
-
-    # If it's 4d data we want to select a subset of the levels
-    if variable in ["u", "v", "q"] and isinstance(config.levels, list):
-        return da.sel(level=config.levels)
-    if prefix == "_ml":  # All: give an error if the file doesn't have all levels
-        return da.sel(level=ALL_MODEL_LEVELS)
-
-    return da
+    return spec_hum
 
 
-def preprocess_precip_and_evap(
-    datetime: CfDateTime, config: Config
-) -> tuple[xr.DataArray, xr.DataArray]:
-    """Load and pre-process precipitation and evaporation."""
-    # All incoming units are accumulations (in m) since previous time step
-    evap = load_data("e", datetime, config)
-    precip = load_data("tp", datetime, config)  # total precipitation
-
-    # Transfer negative (originally positive) values of evap to precip
-    precip = np.maximum(precip, 0) + np.maximum(evap, 0)
-
-    # Change sign convention to all positive,
-    evap = np.abs(np.minimum(evap, 0))
-
-    precip = accumulation_to_flux(precip, input_frequency=config.input_frequency)
-    evap = accumulation_to_flux(evap, input_frequency=config.input_frequency)
-    return precip, evap
+def level_thickness(ps: xr.DataArray, levels: tuple[int, ...]) -> xr.DataArray:
+    """Return the difference in pressure between the top and bottom of each level [Pa]."""
+    a, b = get_edges(levels)
+    # The first edge gets a dummy level, that disappears again when taking the difference
+    coords = {"level": [-1, *levels]}
+    p_edge = xr.DataArray(a, coords) + xr.DataArray(b, coords) * ps
+    return p_edge.diff("level")
 
 
-def load_era5_ab():
-    """Load a and b coefficients."""
-    table = Path(__file__).parent / "tableERA5model_to_pressure.csv"
-    df = pd.read_csv(table)
-    a = df["a [Pa]"].values
-    b = df.b.values
-    return a, b
+def get_edges(levels: tuple[int, ...]) -> tuple[np.ndarray, np.ndarray]:
+    """Return the coefficients a and b at the edges of a subset of the levels.
 
-
-def get_edges(era5_modellevels):
-    """Get the values of a and b at the edges of a subset of ERA5 modellevels."""
+    The edge between two levels is halfway, so that together they are the whole atmosphere.
+    """
     a, b = load_era5_ab()
-
-    if era5_modellevels == "All":
+    if tuple(levels) == ALL_MODEL_LEVELS:
         return a, b
 
-    # With python indexing starting at 0 and 137 full levels,
-    # count from 0-136 instead of 1-137.
-    era5_modellevels = [i - 1 for i in era5_modellevels]
-
-    # Calculate the values of a and be at midpoints and extract levels
-    a_full = midpoints(a)[era5_modellevels]
-    b_full = midpoints(b)[era5_modellevels]
-
-    # Calculate the values of a and b at the edges *between* these levels
-    a_edge = midpoints(a_full)
-    b_edge = midpoints(b_full)
-
-    # Reinsert the original outer edges
-    a_edge = np.block([a[0], a_edge, a[-1]])
-    b_edge = np.block([b[0], b_edge, b[-1]])
-
-    return a_edge, b_edge
+    index = np.array(levels) - 1  # level 1 is the first
+    a_edge = midpoints(midpoints(a)[index])
+    b_edge = midpoints(midpoints(b)[index])
+    return np.array([a[0], *a_edge, a[-1]]), np.array([b[0], *b_edge, b[-1]])
 
 
-def get_dp_modellevels(sp, levels):
-    """Calculate pressure jump over subset of era5 modellevels."""
-    a, b = get_edges(levels)
-    if levels == "All":
-        levels = ALL_MODEL_LEVELS
+def load_era5_ab() -> tuple[np.ndarray, np.ndarray]:
+    """Load the coefficients a and b at the edges of all levels."""
+    table = pd.read_csv(Path(__file__).parent / "tableERA5model_to_pressure.csv")
+    return table["a [Pa]"].values, table["b"].values
 
-    # Use dummy level -1 to avoid collision with existing levels
-    # first coord will be discarded anyway on taking the diff below.
-    a = xr.DataArray(a, coords={"level": np.insert(levels, 0, -1)})
-    b = xr.DataArray(b, coords={"level": np.insert(levels, 0, -1)})
 
-    p_edge = a + b * sp
-
-    # Calculate the difference between the pressure levels
-    dp = p_edge.diff("level")  # in Pa
-
-    return dp
+def midpoints(x):
+    """Linearly interpolate between the values of an array."""
+    return (x[1:] + x[:-1]) / 2

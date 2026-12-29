@@ -7,9 +7,9 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.preprocessing.cmip import LATENT_HEAT
-from wam2layers.preprocessing.input_validation import ValidationError
-from wam2layers.preprocessing.shared import prep_experiment
+from wam2layers.cli import prep_experiment
+from wam2layers.preprocessing.files import ValidationError
+from wam2layers.scripts.cmip6 import LATENT_HEAT
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 
