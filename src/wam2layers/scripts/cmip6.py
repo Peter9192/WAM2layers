@@ -17,14 +17,7 @@ from glob import glob
 import pandas as pd
 import xarray as xr
 
-from wam2layers.preprocessing.blocks import (
-    apply_conventions,
-    check_input,
-    close_balance,
-    log_balance,
-    points_to_layers,
-    write_day,
-)
+from wam2layers import preprocessing as prep
 
 FILES = "cmip/{variable}_*.nc"
 LEVELS = None  # Pa. None uses all levels that humidity and wind have in common
@@ -84,7 +77,7 @@ def integrate(on_levels, boundary):
         "q": on_levels.huss,
         "p": on_levels.ps,
     }
-    layers = points_to_layers(
+    layers = prep.points_to_layers(
         on_levels[["u", "v", "q"]], xr.Dataset(surface), factor * on_levels.ps + offset
     )
 
@@ -111,13 +104,13 @@ def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BO
         on_levels = read(files, day, levels)
         layers = integrate(on_levels, boundary)
         layers = average_transport(layers)
-        wam_input = close_balance(layers)
+        wam_input = prep.close_balance(layers)
 
         wam_input = wam_input.sel(time=f"{day:%Y-%m-%d}").sel(time=slice(start, end))
-        wam_input = apply_conventions(wam_input, title="CMIP6 data", source=SOURCE)
-        check_input(wam_input)
-        log_balance(wam_input)
-        write_day(wam_input, output)
+        wam_input = prep.apply_conventions(wam_input, title="CMIP6 data", source=SOURCE)
+        prep.check_input(wam_input)
+        prep.log_balance(wam_input)
+        prep.write_day(wam_input, output)
 
 
 if __name__ == "__main__":

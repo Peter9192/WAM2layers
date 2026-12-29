@@ -176,13 +176,13 @@ from 1 to 14 July 2021:
 
 If you want to use another dataset, start with a copy of the script that looks most like it.
 Most of what you need to change is in `read`. The other steps use building blocks from
-`wam2layers.preprocessing.blocks`, which you can also use in your own way.
+`wam2layers.preprocessing`, which you can also use in your own way.
 
 In the end, your data has to follow our conventions. You can check that for each file:
 
 ```python
 import xarray as xr
-from wam2layers.preprocessing.blocks import check_input, log_balance
+from wam2layers.preprocessing import check_input, log_balance
 
 wam_input = xr.open_dataset("2021-07-01_fluxes_storages.nc")
 check_input(wam_input)

@@ -18,14 +18,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers.preprocessing.blocks import (
-    apply_conventions,
-    check_input,
-    close_balance,
-    log_balance,
-    points_to_layers,
-    write_day,
-)
+from wam2layers import preprocessing as prep
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +97,7 @@ def integrate(on_levels, boundary):
         "q": on_levels.q_surface,
         "p": on_levels.sp,
     }
-    layers = points_to_layers(
+    layers = prep.points_to_layers(
         on_levels[["u", "v", "q"]], xr.Dataset(surface), factor * on_levels.sp + offset
     )
 
@@ -131,15 +124,15 @@ def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BO
         on_levels = read(files, day, levels)
         layers = integrate(on_levels, boundary)
         layers = average_transport(layers)
-        wam_input = close_balance(layers)
+        wam_input = prep.close_balance(layers)
 
         wam_input = wam_input.sel(time=f"{day:%Y-%m-%d}").sel(time=slice(start, end))
-        wam_input = apply_conventions(
+        wam_input = prep.apply_conventions(
             wam_input, title="ERA5 data on pressure levels", source=SOURCE
         )
-        check_input(wam_input)
-        log_balance(wam_input)
-        write_day(wam_input, output, calendar="standard")
+        prep.check_input(wam_input)
+        prep.log_balance(wam_input)
+        prep.write_day(wam_input, output, calendar="standard")
 
 
 if __name__ == "__main__":

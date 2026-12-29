@@ -322,7 +322,7 @@ files/folders:
 │   ├── __init__.py    --> Needed for standard package structure
 │   ├── analysis/      --> Code related to analyzing the input/output files
 │   ├── cli.py         --> Code for the command line interface - entry point of WAM2layers
-│   ├── preprocessing/ --> Building blocks to prepare data, and a check of the result
+│   ├── preprocessing.py --> Building blocks to prepare data, and a check of the result
 │   ├── scripts/       --> A script for each dataset, that prepares it for the tracking
 │   ├── tracking/      --> Actual moisture tracking code
 │   └── utils/         --> Utilities that can be used in other parts of the code

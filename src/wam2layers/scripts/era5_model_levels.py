@@ -18,14 +18,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers import preprocessing
-from wam2layers.preprocessing.blocks import (
-    apply_conventions,
-    check_input,
-    close_balance,
-    log_balance,
-    write_day,
-)
+from wam2layers import preprocessing as prep
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +28,7 @@ LEVELS += [123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]
 BOUNDARY = 111  # the lowest level in the upper layer
 ALL_LEVELS = list(range(1, 138))
 INTERVAL = pd.Timedelta("1h")  # between two times in the data
-TABLE = Path(preprocessing.__file__).parent / "tableERA5model_to_pressure.csv"
+TABLE = Path(__file__).parent / "tableERA5model_to_pressure.csv"
 SOURCE = "ERA5, www.ecmwf.int/en/forecasts/dataset/ecmwf-reanalysis-v5"
 
 
@@ -139,15 +132,15 @@ def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BO
         on_levels = read(files, day, levels)
         layers = integrate(on_levels, boundary)
         layers = average_transport(layers)
-        wam_input = close_balance(layers)
+        wam_input = prep.close_balance(layers)
 
         wam_input = wam_input.sel(time=f"{day:%Y-%m-%d}").sel(time=slice(start, end))
-        wam_input = apply_conventions(
+        wam_input = prep.apply_conventions(
             wam_input, title="ERA5 data on model levels", source=SOURCE
         )
-        check_input(wam_input)
-        log_balance(wam_input)
-        write_day(wam_input, output, calendar="standard")
+        prep.check_input(wam_input)
+        prep.log_balance(wam_input)
+        prep.write_day(wam_input, output, calendar="standard")
 
 
 if __name__ == "__main__":

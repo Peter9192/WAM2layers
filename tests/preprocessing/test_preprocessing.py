@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.preprocessing.blocks import (
+from wam2layers.preprocessing import (
     apply_conventions,
     check_input,
     close_balance,

@@ -17,14 +17,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers.preprocessing.blocks import (
-    apply_conventions,
-    check_input,
-    close_balance,
-    log_balance,
-    points_to_layers,
-    write_day,
-)
+from wam2layers import preprocessing as prep
 
 URL = "gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
 NAMES = {
@@ -79,7 +72,7 @@ def integrate(on_levels, boundary):
         "q": on_levels.q_surface,
         "p": on_levels.sp,
     }
-    layers = points_to_layers(
+    layers = prep.points_to_layers(
         on_levels[["u", "v", "q"]], xr.Dataset(surface), factor * on_levels.sp + offset
     )
 
@@ -110,14 +103,16 @@ def main(start, end, url=URL, output="wam_input", levels=LEVELS, boundary=BOUNDA
         for time in hours:  # one by one, because a whole day doesn't fit in memory
             after = integrate(read(arco, time, levels), boundary)
             layers = average_transport(xr.concat([before, after], "time"))
-            results.append(close_balance(layers).sel(time=[time]))
+            results.append(prep.close_balance(layers).sel(time=[time]))
             before = after
 
         wam_input = xr.concat(results, "time")
-        wam_input = apply_conventions(wam_input, title="ARCO-ERA5 data", source=SOURCE)
-        check_input(wam_input)
-        log_balance(wam_input)
-        write_day(wam_input, output)
+        wam_input = prep.apply_conventions(
+            wam_input, title="ARCO-ERA5 data", source=SOURCE
+        )
+        prep.check_input(wam_input)
+        prep.log_balance(wam_input)
+        prep.write_day(wam_input, output)
 
 
 if __name__ == "__main__":

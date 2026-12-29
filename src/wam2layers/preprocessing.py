@@ -115,7 +115,7 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
 def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Dataset:
     """Return the data with standard longitudes, and a description of everything in it."""
     wam_input = wam_input[[*VARIABLES, "time_bnds"]]
-    wam_input = shift_longitude(wam_input)
+    wam_input = ensure_longitude_range(wam_input)
     wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", "bnds")
 
     for name, (units, _, _, description) in VARIABLES.items():
@@ -145,7 +145,7 @@ def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Data
     return wam_input
 
 
-def shift_longitude(ds: xr.Dataset) -> xr.Dataset:
+def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
     """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
     longitude = (ds.longitude + 180) % 360 - 180
     return ds.assign_coords(longitude=longitude).sortby("longitude")
