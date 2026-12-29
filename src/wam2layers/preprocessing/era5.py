@@ -14,10 +14,10 @@ from wam2layers.preprocessing import logger
 from wam2layers.preprocessing.utils import (
     accumulation_to_flux,
     calculate_humidity,
-    log_once,
     midpoints,
 )
 from wam2layers.utils.calendar import CfDateTime
+from wam2layers.utils.logging import log_once
 
 ALL_MODEL_LEVELS = list(range(1, 138))
 

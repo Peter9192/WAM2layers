@@ -5,7 +5,7 @@ for files of older versions, that don't have it yet.
 
 Everything here works on plain numpy arrays, and returns new arrays without changing its
 input. Arrays with both layers have shape [layer, latitude, longitude]; the lower layer
-comes first.
+comes first. There can be more times at once: [layer, time, latitude, longitude].
 """
 
 import numpy as np
@@ -20,15 +20,16 @@ def divergence(fx, fy, area, dy, dx, periodic_x=False):
     # The total through the side of a grid cell, instead of per m
     fx, fy = fx * dy, fy * dx
 
-    around_x, around_y = ((0, 0), (0, 0), (1, 1)), ((0, 0), (1, 1), (0, 0))
+    others = [(0, 0)] * (fx.ndim - 2)
+    around_x, around_y = [*others, (0, 0), (1, 1)], [*others, (1, 1), (0, 0)]
     if periodic_x:
         fx = np.pad(fx, around_x, mode="wrap")
     else:
         fx = np.pad(fx, around_x, constant_values=np.nan)
     fy = np.pad(fy, around_y, constant_values=np.nan)
     # Latitude is decreasing, so the next row is to the south
-    dfx = (fx[:, :, 2:] - fx[:, :, :-2]) / 2
-    dfy = (fy[:, 2:, :] - fy[:, :-2, :]) / 2
+    dfx = (fx[..., 2:] - fx[..., :-2]) / 2
+    dfy = (fy[..., 2:, :] - fy[..., :-2, :]) / 2
     return (dfx - dfy) / area
 
 

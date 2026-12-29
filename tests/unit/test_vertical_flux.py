@@ -75,3 +75,16 @@ def test_vertical_flux_is_missing_at_the_edges(periodic_x):
         shifted = [np.roll(x, 2, axis=-1) for x in weather]
         result, _ = calculate_fz(*shifted, **GRID, dt=3600, periodic_x=True)
         np.testing.assert_allclose(result, np.roll(fz, 2, axis=-1))
+
+
+def test_more_times_at_once():
+    """The same as one time after the other."""
+    rng = np.random.default_rng(seed=1)
+    intervals = [random_weather(rng, shape=(5, 6)) for _ in range(3)]
+    # Rain and evaporation have no layers, so time comes first there
+    axis = [1 if field.ndim == 3 else 0 for field in intervals[0]]
+    together = [np.stack(x, axis=a) for x, a in zip(zip(*intervals), axis)]
+    fz, error = calculate_fz(*together, **GRID, dt=3600)
+    for i, weather in enumerate(intervals):
+        expected = calculate_fz(*weather, **GRID, dt=3600)
+        np.testing.assert_array_equal((fz[i], error[i]), expected)

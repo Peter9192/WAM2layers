@@ -16,11 +16,11 @@ from wam2layers.analysis.visualization import (
     get_projection,
 )
 from wam2layers.config import BoundingBox, Config
-from wam2layers.preprocessing.utils import log_once
 from wam2layers.tracking import io
 from wam2layers.tracking.run import run_experiment
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import get_grid_info
+from wam2layers.utils.logging import log_once
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
