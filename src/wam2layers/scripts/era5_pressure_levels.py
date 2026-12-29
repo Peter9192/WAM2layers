@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["wam2layers"]
+# dependencies = ["wam2layers[cds]"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
 # wam2layers = { path = "../../..", editable = true }
@@ -8,6 +8,8 @@
 """Prepare ERA5 data on pressure levels for WAM2layers.
 
     uv run era5_pressure_levels.py 2021-07-01 2021-07-15 --output wam_input
+
+Add --download to get the data first, for example with --area -50 30 30 60.
 
 What we need to know about ERA5:
 
@@ -50,8 +52,13 @@ from wam2layers.preprocessing.utils import calculate_humidity, log_once
 from wam2layers.scripts.era5_model_levels import (
     ATTRS,
     FILES,
+    HOURS,
+    days_to_download,
+    download_surface,
+    file_name,
     rain_and_evaporation,
     read_variable,
+    retrieve,
 )
 from wam2layers.utils.calendar import CfDateTime
 
@@ -64,11 +71,38 @@ LEVELS += (775, 800, 825, 850, 875, 900, 925, 950, 975, 1000)
 BOUNDARY = (0.72878581, 7438.803223)
 
 
-def download(start: str, end: str, files: str = FILES) -> None:
-    """Download the data that `read` needs, from the day before start until end."""
-    # TODO: use scripts/download_era5_pl.py in the repository, with a key for the CDS from
-    # the environment. Skip files that are already there
-    raise NotImplementedError("Use scripts/download_era5_pl.py in our repository.")
+def download(
+    start: str,
+    end: str,
+    files: str = FILES,
+    area: tuple[float, float, float, float] | None = None,
+    levels: tuple[int, ...] = LEVELS,
+) -> None:
+    """Download the data that `read` needs from the Climate Data Store (CDS).
+
+    This needs an account and a key: https://cds.climate.copernicus.eu/how-to-api. Files that
+    you already have are skipped, so you can stop and continue later.
+
+    The area is west, south, east, north. Without it, you get the whole world.
+    """
+    names = {
+        "u": "u_component_of_wind",
+        "v": "v_component_of_wind",
+        "q": "specific_humidity",
+    }
+    for day in days_to_download(start, end):
+        surface = ["tp", "e", "sp", "tcw", "d2m", "u10", "v10"]
+        download_surface(surface, day, files, area)
+        for name, long_name in names.items():
+            request = {
+                "product_type": ["reanalysis"],
+                "variable": [long_name],
+                "pressure_level": [str(level) for level in levels],
+                "date": f"{day:%Y-%m-%d}",
+                "time": HOURS,
+            }
+            file = file_name(files, name, day, "_pl")
+            retrieve("reanalysis-era5-pressure-levels", request, file, area)
 
 
 def prepare(
@@ -177,4 +211,18 @@ if __name__ == "__main__":
     parser.add_argument("end", help="last time, such as 2021-07-15 or 2021-07-14T23:00")
     parser.add_argument("--files", default=FILES, help="default: %(default)s")
     parser.add_argument("--output", default="wam_input", help="default: %(default)s")
-    main(**vars(parser.parse_args()))
+    parser.add_argument(
+        "--download", action="store_true", help="download missing files"
+    )
+    parser.add_argument(
+        "--area",
+        nargs=4,
+        type=float,
+        metavar=("WEST", "SOUTH", "EAST", "NORTH"),
+        help="area to download; default: the whole world",
+    )
+    arguments = vars(parser.parse_args())
+    area = arguments.pop("area")
+    if arguments.pop("download"):
+        download(arguments["start"], arguments["end"], arguments["files"], area)
+    main(**arguments)

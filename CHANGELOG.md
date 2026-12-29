@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - A script for each dataset that shows all steps of the preprocessing (`wam2layers.scripts`). You can run them without a config file, or copy and change them for your own dataset. `wam2layers preprocess` now calls these scripts, and works as before
+- The scripts for ERA5 can download the data from the Climate Data Store, with `--download`
 - Preprocessing on the fly: `run_experiment` accepts a function that returns the input at a given time, such as `prepare` in one of the scripts
 - Preprocessed files have a new variable `residual`: the water that appears or vanishes without a cause in the input. Files are about 10% larger
 - The preprocessing reports how well the water balance of the input closes, with a line per day in the log. A mistake in the input, such as a wrong unit or sign, often shows up there

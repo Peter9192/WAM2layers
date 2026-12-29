@@ -68,16 +68,27 @@ corresponds to the name of the variable inside the netcdf file, so if our file
 is called `......tp.nc` we expect to find a variable called `tp` inside this
 file.
 
-## Download scripts
+## Download ERA5
 
-Though it is not our main focus to provide data download utilities, we think it
-may be helpful to share some commonly used scripts so that not everyone will
-have to reinvent the wheel. Our download scripts for ERA5 (model and pressure
-level) data are shipped with the repository and can be found in the [scripts
-folder](https://github.com/WAM2layers/WAM2layers/tree/master/scripts). These
-scripts are currently not considered core functionality of WAM2layers and are
-therefore not part of the command line interface. Please see the docstrings
-inside these scripts for instructions on how to use them.
+The [scripts](preprocess.md) for ERA5 can also download the data. This needs an account for the
+[Climate Data Store](https://cds.climate.copernicus.eu/how-to-api) (CDS), with a key in the
+file `.cdsapirc` in your home folder. On the website, you also need to accept the licence of
+each dataset:
+[surface](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels?tab=download#manage-licences),
+[pressure levels](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-pressure-levels?tab=download#manage-licences)
+and [model levels](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-complete?tab=download#manage-licences).
+Then:
+
+```
+pip install "wam2layers[cds]"
+python -m wam2layers.scripts.era5_pressure_levels 2021-07-01 2021-07-15 --download --area -50 30 30 60
+```
+
+The area is west, south, east, north. Files that you already have are skipped, so you can stop
+and continue later. Data on model levels comes from tape, which can take much longer.
+
+You don't need to download ARCO-ERA5. For CMIP6 there is an example for one model in the
+[scripts folder](https://github.com/WAM2layers/WAM2layers/tree/main/scripts).
 
 ```{note}
 It would be nice to collect more data download scripts over time. If you want to

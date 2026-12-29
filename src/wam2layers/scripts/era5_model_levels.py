@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["wam2layers"]
+# dependencies = ["wam2layers[cds]"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
 # wam2layers = { path = "../../..", editable = true }
@@ -8,6 +8,8 @@
 """Prepare ERA5 data on model levels for WAM2layers.
 
     uv run era5_model_levels.py 2021-07-01 2021-07-15 --output wam_input
+
+Add --download to get the data first, for example with --area -50 30 30 60.
 
 What we need to know about ERA5:
 
@@ -61,6 +63,17 @@ LEVELS = (20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120)
 LEVELS += (123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137)
 BOUNDARY = 111  # the lowest level in the upper layer
 
+HOURS = [f"{hour:02}:00" for hour in range(24)]
+SURFACE_VARIABLES = {  # in the files, and in the Climate Data Store
+    "tp": "total_precipitation",
+    "e": "evaporation",
+    "sp": "surface_pressure",
+    "tcw": "total_column_water",
+    "d2m": "2m_dewpoint_temperature",
+    "u10": "10m_u_component_of_wind",
+    "v10": "10m_v_component_of_wind",
+}
+
 ATTRS = {
     "title": "ERA5 data preprocessed for use in WAM2layers",
     "history": (
@@ -76,11 +89,92 @@ ATTRS = {
 }
 
 
-def download(start: str, end: str, files: str = FILES) -> None:
-    """Download the data that `read` needs, from the day before start until end."""
-    # TODO: use scripts/download_era5_ml.py in the repository, with a key for the CDS from
-    # the environment. Skip files that are already there
-    raise NotImplementedError("Use scripts/download_era5_ml.py in our repository.")
+def download(
+    start: str,
+    end: str,
+    files: str = FILES,
+    area: tuple[float, float, float, float] | None = None,
+    levels: tuple[int, ...] = LEVELS,
+) -> None:
+    """Download the data that `read` needs from the Climate Data Store (CDS).
+
+    This needs an account and a key: https://cds.climate.copernicus.eu/how-to-api. Data on
+    model levels comes from tape, so it can take hours. Files that you already have are
+    skipped, so you can stop and continue later.
+
+    The area is west, south, east, north. Without it, you get the whole world.
+    """
+    for day in days_to_download(start, end):
+        download_surface(["tp", "e", "sp", "tcw"], day, files, area)
+        for name, number in {"u": "131", "v": "132", "q": "133"}.items():
+            request = {
+                "class": "ea",
+                "expver": "1",
+                "stream": "oper",
+                "type": "an",
+                "levtype": "ml",
+                "levelist": "/".join(str(level) for level in levels),
+                "param": number,
+                "date": f"{day:%Y-%m-%d}",
+                "time": "/".join(HOURS),
+            }
+            file = file_name(files, name, day, "_ml")
+            retrieve("reanalysis-era5-complete", request, file, area)
+
+
+def days_to_download(start: str, end: str) -> pd.DatetimeIndex:
+    """Return all days with data that we need. The first interval starts an hour earlier."""
+    first = pd.Timestamp(start) - pd.Timedelta("1h")
+    return pd.date_range(first.floor("D"), pd.Timestamp(end).floor("D"))
+
+
+def download_surface(
+    names: list[str],
+    day: pd.Timestamp,
+    files: str,
+    area: tuple[float, float, float, float] | None,
+) -> None:
+    """Download variables at the surface for one day, with a file for each."""
+    for name in names:
+        request = {
+            "product_type": ["reanalysis"],
+            "variable": [SURFACE_VARIABLES[name]],
+            "date": f"{day:%Y-%m-%d}",
+            "time": HOURS,
+        }
+        file = file_name(files, name, day)
+        retrieve("reanalysis-era5-single-levels", request, file, area)
+
+
+def retrieve(
+    dataset: str,
+    request: dict,
+    file: str,
+    area: tuple[float, float, float, float] | None,
+) -> None:
+    """Download one file from the CDS, unless it's already there."""
+    import cdsapi  # only needed for downloading
+
+    if Path(file).exists():
+        logger.info(f"Already downloaded: {file}")
+        return
+
+    request = request | {
+        "grid": [0.25, 0.25],
+        "data_format": "netcdf",
+        "download_format": "unarchived",
+    }
+    if area is not None:
+        west, south, east, north = area
+        if east < west:  # across the antimeridian
+            east += 360
+        request["area"] = [north, west, south, east]
+
+    Path(file).parent.mkdir(parents=True, exist_ok=True)
+    # If this stops halfway, there is no incomplete file that looks like a complete one
+    partial_file = Path(f"{file}.part")
+    cdsapi.Client().retrieve(dataset, request, str(partial_file))
+    partial_file.rename(file)
 
 
 def prepare(
@@ -150,7 +244,15 @@ def read_variable(
     name: str, time: CfDateTime, files: str, levtype: str = ""
 ) -> xr.DataArray:
     """Read one variable at one time."""
-    file = files.format(
+    file = file_name(files, name, time, levtype)
+    return open_file(file).sel(time=time)
+
+
+def file_name(
+    files: str, name: str, time: CfDateTime | pd.Timestamp, levtype: str = ""
+) -> str:
+    """Return the name of the file with a variable at this time."""
+    return files.format(
         year=time.year,
         month=time.month,
         day=time.day,
@@ -159,7 +261,6 @@ def read_variable(
         levtype=levtype,
         variable=name,
     )
-    return open_file(file).sel(time=time)
 
 
 @lru_cache(maxsize=16)  # opening a file takes time, and it has all hours of a day
@@ -172,7 +273,8 @@ def open_file(file: str) -> xr.DataArray:
         "pressure_level": "level",
         "lev": "level",
     }
-    return data.rename({old: new for old, new in names.items() if old in data.coords})
+    data = data.rename({old: new for old, new in names.items() if old in data.coords})
+    return data.reset_coords(drop=True)  # such as the number of the ensemble member
 
 
 def rain_and_evaporation(
@@ -246,4 +348,18 @@ if __name__ == "__main__":
     parser.add_argument("end", help="last time, such as 2021-07-15 or 2021-07-14T23:00")
     parser.add_argument("--files", default=FILES, help="default: %(default)s")
     parser.add_argument("--output", default="wam_input", help="default: %(default)s")
-    main(**vars(parser.parse_args()))
+    parser.add_argument(
+        "--download", action="store_true", help="download missing files"
+    )
+    parser.add_argument(
+        "--area",
+        nargs=4,
+        type=float,
+        metavar=("WEST", "SOUTH", "EAST", "NORTH"),
+        help="area to download; default: the whole world",
+    )
+    arguments = vars(parser.parse_args())
+    area = arguments.pop("area")
+    if arguments.pop("download"):
+        download(arguments["start"], arguments["end"], arguments["files"], area)
+    main(**arguments)

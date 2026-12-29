@@ -3,6 +3,9 @@
 import subprocess
 import sys
 from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 import xarray as xr
@@ -11,6 +14,8 @@ from wam2layers.config import Config
 from wam2layers.preprocessing.shared import prep_experiment
 from wam2layers.scripts import cmip6, era5_model_levels, era5_pressure_levels
 from wam2layers.tracking.run import run_experiment
+
+TEST_DATA = Path("tests/test_data")
 
 
 def preprocess(config_file, folder):
@@ -52,10 +57,83 @@ def test_calculate_each_time_once(tmp_path):
     assert era5_model_levels.make_layers.cache_info().misses == 7  # and one before
 
 
-@pytest.mark.parametrize("script", [era5_model_levels, era5_pressure_levels, cmip6])
-def test_download_is_not_available_yet(script):
+class ImitationOfCDS:
+    """Returns our test data, in the format of the Climate Data Store. CI has no key."""
+
+    requests: ClassVar[list] = []
+
+    def retrieve(self, dataset, request, target):
+        self.requests.append((dataset, request))
+        name = Path(target).name.removesuffix(".part")
+        if name == "ERA5_2022-08-31_tcw.nc":  # not in our test data
+            name = "ERA5_2022-08-31_sp.nc"
+        [folder] = [f for f in ["era5", "era5_pl"] if (TEST_DATA / f / name).exists()]
+        data = xr.load_dataset(TEST_DATA / folder / name)
+        level = "model_level" if "_ml_" in name else "pressure_level"
+        names = {"time": "valid_time", "level": level}
+        data = data.rename({k: v for k, v in names.items() if k in data.dims})
+        data = data.assign_coords(number=0, expver=("valid_time", ["0001"] * 24))
+        data.to_netcdf(target)
+
+
+@pytest.mark.parametrize(
+    ("script", "folder", "day", "n_files"),
+    [
+        (era5_model_levels, "era5", "2022-08-31", 7),
+        (era5_pressure_levels, "era5_pl", "2020-01-01", 10),
+    ],
+)
+def test_download_era5(tmp_path, monkeypatch, script, folder, day, n_files):
+    """The files are complete, and give the same results as our test data."""
+    module = SimpleNamespace(Client=ImitationOfCDS)
+    monkeypatch.setitem(sys.modules, "cdsapi", module)
+    monkeypatch.setattr(ImitationOfCDS, "requests", [])
+    files = str(tmp_path / "{year}" / script.FILES)
+    period = [f"{day}T01:00", f"{day}T03:00"]
+
+    script.download(*period, files, area=(170, 45, -170, 55))
+
+    assert len(ImitationOfCDS.requests) == n_files
+    for _, request in ImitationOfCDS.requests:
+        assert request["date"] == day
+        assert request["area"] == [55, 170, 45, 190]  # north, west, south, east
+    script.download(*period, files)
+    assert len(ImitationOfCDS.requests) == n_files, "don't download files again"
+
+    if script is era5_model_levels:  # not in our test data
+        next(tmp_path.rglob("*_tcw.nc")).unlink()
+    script.main(*period, files, tmp_path / "downloaded")
+    script.main(*period, str(TEST_DATA / folder / script.FILES), tmp_path / "expected")
+    name = f"{day}_fluxes_storages.nc"
+    result = xr.load_dataset(tmp_path / "downloaded" / name).drop_attrs()
+    expected = xr.load_dataset(tmp_path / "expected" / name).drop_attrs()
+    xr.testing.assert_identical(result, expected)
+
+
+def test_days_to_download():
+    """The first interval of a day needs the end of the day before."""
+    days = era5_model_levels.days_to_download("2021-07-01", "2021-07-02T06:00")
+    assert list(days.day) == [30, 1, 2]
+
+
+def test_interrupted_download(tmp_path, monkeypatch):
+    """Don't use a file that is not complete."""
+
+    class Interrupted:
+        def retrieve(self, dataset, request, target):
+            Path(target).write_text("the first part")
+            raise ConnectionError
+
+    monkeypatch.setitem(sys.modules, "cdsapi", SimpleNamespace(Client=Interrupted))
+    file = tmp_path / "data.nc"
+    with pytest.raises(ConnectionError):
+        era5_model_levels.retrieve("dataset", {}, str(file), None)
+    assert not file.exists()
+
+
+def test_download_is_not_available_yet():
     with pytest.raises(NotImplementedError, match="scripts/download"):
-        script.download("2021-07-01", "2021-07-02")
+        cmip6.download("2021-07-01", "2021-07-02")
 
 
 @pytest.mark.parametrize("direction", ["forward", "backward"])
