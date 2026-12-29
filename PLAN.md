@@ -20,7 +20,9 @@ Agreed on 24 December 2026.
   - `check_input` runs at the very end, on what the tracking gets. Users can also use it on their own files. The table `VARIABLES` is the specification: units, range and description.
   - The residual is only a message in the log. Detailed analysis is up to users. It shows mistakes that the check can't see: v with a wrong sign, u and v swapped, or the water of both layers mixed up.
   - `input_frequency` that differs from the data gives a warning, because only the tracking uses it. Later: get it from the data, and remove this and similar settings from the config (Peter).
-  - Open questions to Peter, with my advice: remove the parallel option of the preprocessing (added by Bart Schilperoort in upstream #394, December 2024; it works, but only on one computer, and four separate scripts are as fast: 3.9 s against 4.2 s, and 8.8 s one by one); keep longitudes from -180 to 180 (with 0 to 360, a box across the antimeridian silently gives too many columns).
+  - The parallel option in the command line (from Bart Schilperoort, upstream #394, December 2024) is now a function `run_in_parallel` in `preprocessing.py`. The checks are small functions in `checks.py`.
+  - Open question to Peter: longitudes from -180 to 180 or also 0 to 360. Advice: keep the first, because with 0 to 360 a box across the antimeridian silently gives too many columns.
+  - Later, with the downloads: test the CMIP6 script with a few other models (Peter). MPI-ESM1-2-LR has a Gaussian grid, with steps in latitude that differ by 0.8%.
   - Ideas for later: use `check_input` when tracking starts, and store the text of the script in each file for provenance.
 - **Closed:** the first version of a script per dataset (#100). What Peter decided there (29 December), as far as it still applies:
   - The script does everything that depends on the dataset, also averages, the vertical flux and the report on the balance. It has its own input arguments and documents itself. Its function `prepare(time)` returns the same as the file for that time, so that the core can call it later.
@@ -129,6 +131,12 @@ wam.create_report(output, "eiffel.html")
   - Tried `pandera` for the first two kinds (27 December): it supports xarray since this year, and found all mistakes in our test file, but its messages don't explain why something matters. `xarray-schema` had its last release in 2022. First write down the format as one table, with names, units, dimensions, time and required metadata. Then decide if we need a package to check it.
   - Test them with the bugs of section 2: put each mistake back in the input, and see which check finds it.
 - **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
+- **Exercise for tracking and analysis** (Peter, 29 December): first one flat script, then functions, as we did for the preprocessing. It is on the branch `explore/flat-tracking`, in `scripts/tracking`. Not decided yet how to go on. What it shows:
+  - With all water in kg per grid cell, the size of the cells and the length of the timestep only matter when reading and writing. No function in the numerics needs more than four arguments; `track_step` now has twelve.
+  - A loop over the intervals of the input, and in it a loop over equal steps, replaces rounding of times, `input_frequency` and the cache for input.
+  - Backward is the same interval with the water reversed. The rest of the loop is the same for both directions, except that rain and evaporation change roles.
+  - Both figures can be made from the output files alone, without a config.
+  - Same results: at most 0.0001% of the largest value different, for three days of Eiffel in both directions, and for random timesteps, also around the world. The README there lists what is missing, such as restart, moving regions and other calendars.
 - **Cyclopts** instead of Click and argparse, after the clean-up of the API for tracking and analysis (Peter, 29 December):
   - First the clean-up: `track` and the figures get arguments instead of a config. Tracking uses 15 settings, analysis 9. The scripts for the preprocessing already work this way.
   - Then the switch, in one PR: cyclopts makes the options and the help from those arguments and their docstrings. The commands and the config files that people have should keep working.
