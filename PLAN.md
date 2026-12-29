@@ -19,7 +19,7 @@ Agreed on 24 December 2026.
   - The command line calls the scripts with the settings of the config, so the old code could go already in v3. The scripts are therefore in the package, in `src/wam2layers/scripts`. They can move out when the command line goes.
   - The residual is a field in the preprocessed files, so each script or user can decide what to do with it.
 - **Next**, after #100:
-  - Downloading as part of the scripts; there are stubs. ERA5 needs a key for the CDS, that Peter can put in `.env`. ARCO-ERA5 works already without a key: about 13 seconds for each hour of data. For CMIP, look at how ESMValTool does it, with `intake-esgf` and `esgpull` (https://docs.esmvaltool.org/en/latest/input.html).
+  - Downloading as part of the scripts; there are stubs. ERA5 is ready on the branch `feature/download-era5` (on top of #100, no PR yet), but only tested with an imitation of the Climate Data Store. The key works; the real test waits until Peter has accepted the licences of the three datasets. After that, remove `scripts/download_era5_*.py`. ARCO-ERA5 works already without a key: about 13 seconds for each hour of data. For CMIP, look at how ESMValTool does it, with `intake-esgf` and `esgpull` (https://docs.esmvaltool.org/en/latest/input.html).
   - The simpler method for pressure levels, and the table that describes the format. Then the dynamic timestep. See "Three stages" in section 3.
 - **Old input files** give a warning that they may stop working in a future version. The example data on 4TU are old files too, so replace those before we remove `use_older_input`.
 - **Names:** "preprocessing" covers several things: standardize, integrate to layers, diagnose transport. Prefer those names. The command `preprocess` stays in v3.
