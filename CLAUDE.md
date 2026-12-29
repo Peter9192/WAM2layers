@@ -37,7 +37,11 @@ wam2layers visualize output config-eiffel.yaml
 
 **Config** (`config.py`): one Pydantic model covers all stages. Loading a config creates `preprocessed_data_folder` and `output_folder`. The docstring below each field is the user documentation. A new date option must be added in both `to_string()` and `convert_dates()`.
 
-**Preprocessing** (`preprocessing/`): each source (`era5.py`, `cmip.py`, `arco.py`) provides `get_input_data(datetime, config)` with standardized names; `input_validation.py` defines that contract. `layers.py` integrates vertically into two layers, for model levels and pressure levels. `shared.py` picks the source, adds how much water moves in each interval, and writes one `YYYY-MM-DD_fluxes_storages.nc` per day.
+**Preprocessing** (`scripts/` and `preprocessing/blocks.py`): a script per dataset shows all steps: `read` gives `on_levels` (our names and units, original levels), `integrate` gives `layers` (water and transport in two layers), then `average_transport` and `close_balance` give `wam_input`. At the end come `apply_conventions`, `check_input`, `log_balance` and `write_day`, which makes one `YYYY-MM-DD_fluxes_storages.nc` per day.
+- Everything that depends on the dataset is in its script: names, units, signs, averages. Scripts don't import from each other, and a bit of repetition is fine. What all datasets need is in `blocks.py`.
+- The table `VARIABLES` in `blocks.py` is the specification of the preprocessed data: units, range and description. The check and the attributes in the files both use it.
+- Scripts loop over days, or over hours if a day doesn't fit in memory (ARCO-ERA5). Don't use dask or `open_mfdataset`: with files that have a day in one compressed block, memory depends on the number of cores.
+- `wam2layers preprocess` only passes the config on to a script (`prep_experiment` in `cli.py`).
 
 **Tracking** (`tracking/`): `run.py` has the time loop for both directions (`run_experiment`), with an `if backward` where the physics differ. The numerics of a single step are in `core.py`: functions without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
 - Fluxes are averages over an interval of the input. Each step uses states `s0` and `s1` at times `t0 < t1`, also when backtracking.

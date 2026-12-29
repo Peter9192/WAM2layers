@@ -28,6 +28,22 @@ what filename pattern they follow. For more information, see [](./config) or
 have a look at the example config file
 [here](https://github.com/WAM2layers/WAM2layers/blob/main/example_config.yaml).
 
+### The scripts behind it
+
+These commands pass the settings in your config file on to a script. There is a script for each
+dataset, that shows all steps from the original data to the input for the tracking:
+
+- [`era5_model_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_model_levels.py)
+- [`era5_pressure_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_pressure_levels.py)
+- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/arco_era5.py)
+- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/cmip6.py)
+
+You can also run a script without a config file:
+
+```
+uv run src/wam2layers/scripts/era5_model_levels.py 2021-07-01 2021-07-14 --output wam_input
+```
+
 ### ARCO-ERA5
 
 [ARCO-ERA5](https://github.com/google-research/arco-era5) is a version of ERA5 hosted
@@ -127,11 +143,11 @@ Not all changes in the amount of water have a cause in the input. In some column
 water appears that wind, rain and evaporation don't explain, and in others it vanishes. This
 residual is divided over both layers in proportion to their water, by the vertical flux.
 
-After each day, the preprocessing writes to the log how much that is:
+For each day, the preprocessing writes to the log how much that is. For example, for 13 July 2021:
 
 ```
-Water balance of 2021-07-13, average over the domain in mm per 1h: 0.175 appears,
-0.161 vanishes, net +0.0135. For comparison: 0.0948 rain
+Water balance, average over the domain in mm per interval: 0.175 appears without a cause in
+the input, 0.161 vanishes, net +0.0135. For comparison: 0.0948 rain
 ```
 
 With hourly ERA5 data in Europe, it is normal that more water appears and vanishes than there
@@ -158,14 +174,32 @@ from 1 to 14 July 2021:
 
 ## Preprocessing other datasets
 
-If you want to use another dataset, you need to make sure that it follows the
-same standards. To give you an impression, here is an example structure of a
+If you want to use another dataset, start with a copy of the script that looks most like it.
+Most of what you need to change is in `read`. The other steps use building blocks from
+`wam2layers.preprocessing.blocks`, which you can also use in your own way.
+
+In the end, your data has to follow our conventions. You can check that for each file:
+
+```python
+import xarray as xr
+from wam2layers.preprocessing.blocks import check_input, log_balance
+
+wam_input = xr.open_dataset("2021-07-01_fluxes_storages.nc")
+check_input(wam_input)
+log_balance(wam_input)
+```
+
+`check_input` gives an error if the structure is wrong, and a warning for unusual values. It
+finds negative evaporation or rain in mm per hour, but not all mistakes: a wrong wind
+direction gives normal values. It does give a large residual, so also look at `log_balance`.
+
+To give you an impression, here is an example structure of a
 preprocessed netCDF file:
 
 ```
-Dimensions:    (time: 25, layer: 2, longitude: 321, latitude: 121)
+Dimensions:    (time: 24, layer: 2, longitude: 321, latitude: 121, bnds: 2)
 Coordinates:
-  * time       (time) datetime64[ns] 2021-07-01 ... 2021-07-02
+  * time       (time) datetime64[ns] 2021-07-01 ... 2021-07-01T23:00:00
   * longitude  (longitude) float32 -50.0 -49.75 -49.5 -49.25 ... 29.5 29.75 30.0
   * layer      (layer) <U5 'lower' 'upper'
   * latitude   (latitude) float32 60.0 59.75 59.5 59.25 ... 30.5 30.25 30.0
@@ -176,6 +210,8 @@ Data variables:
     fz         (time, latitude, longitude) float32 ...
     evap       (time, latitude, longitude) float32 ...
     precip     (time, latitude, longitude) float32 ...
+    residual   (time, latitude, longitude) float32 ...
+    time_bnds  (time, bnds) datetime64[ns] ...
 ```
 
 This pre-processed dataset adheres to the following requirements:
@@ -185,19 +221,20 @@ This pre-processed dataset adheres to the following requirements:
 - The states (`s`) should be positive as well
 - The lower layer comes first
 - States are given in units of "kg m-2", horizontal fluxes in "kg m-1 s-1", and `evap`,
-  `precip` and the vertical flux `fz` in "kg m-2 s-1".
+  `precip`, the vertical flux `fz` and the `residual` in "kg m-2 s-1".
 - States are values at their time label. All fluxes are averages over the interval that
   ends at their time label: with hourly data, the value at 06:00 is the average between
-  05:00 and 06:00.
+  05:00 and 06:00. `time_bnds` has the start and end of each interval.
 - The vertical flux is positive downward, and closes the moisture balance of both layers.
   It is missing at the edges of the domain, where not all neighbouring cells are known.
-  `wam2layers.transport.calculate_fz` calculates it from the averages, and also returns how well the balance closes.
+  `close_balance` calculates it, and also the residual: water that appears without a cause.
 - Latitude should be decreasing (from north to south), time and longitude increasing.
-  The tracking relies on this order, and does not check it: if latitude is increasing,
-  moisture moves south where the wind blows north.
+  The tracking relies on this order: if latitude is increasing, moisture moves south where
+  the wind blows north.
 - Eastward and northward fluxes are positive.
 - Longitude values are between -180 and 180 degrees. If your region crosses the
-  antimeridian, calculate the vertical flux before you split the region there.
+  antimeridian, calculate the vertical flux before you split the region there, as
+  `close_balance` does.
 
 Older versions of WAM2layers stored a variable per layer, such as `fx_upper` and `fx_lower`.
 They have the horizontal fluxes at their time label instead of averages, and no vertical
@@ -219,12 +256,3 @@ out, for example through
 very grateful if you are willing to [contribute your code](../develop.md) so
 others can benefit from it as well.
 ```
-
-
-<!-- TODO: update this and make it work and look nice(r) -->
-<!-- ## Data checking utilities
-
-To aid in pre-processing, WAM2layers comes with some basic data checking
-utilities. Specifically, the function `check_input` takes a single input file
-(opened with `xarray`) as input and checks it against most of the requirements
-enumerated above. You can use this to get some reassurance (or detect issues). -->
