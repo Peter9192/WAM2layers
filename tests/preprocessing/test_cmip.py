@@ -17,6 +17,12 @@ CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 HUMIDITY = 0.01  # kg/kg
 WIND = {"ua": 10, "uas": 10, "va": -5, "vas": -5}  # m/s
 SURFACE_PRESSURE = 100_000  # Pa
+MODEL = {
+    "institution_id": "MPI-M",
+    "source_id": "MPI-ESM1-2-LR",
+    "experiment_id": "historical",
+    "variant_label": "r1i1p1f1",
+}
 RAIN = 1e-4  # kg m-2 s-1
 EVAPORATION = [3e-5, 0, -2e-5]  # kg m-2 s-1, per latitude; negative is dew
 
@@ -33,7 +39,7 @@ def config_file(tmp_path):
         shape = [len(values) for values in coords.values()]
         field = xr.DataArray(np.broadcast_to(value, shape), coords, name=name)
         field.attrs = attrs
-        field.to_netcdf(tmp_path / f"{name}_test.nc")
+        field.to_dataset().assign_attrs(MODEL).to_netcdf(tmp_path / f"{name}_test.nc")
 
     write("hus", HUMIDITY, six_hourly | levels | grid)
     write("ua", WIND["ua"], six_hourly | levels | grid)
@@ -65,6 +71,7 @@ def test_preprocess_cmip(config_file, tmp_path):
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     assert list(output.time.dt.hour) == [6, 12, 18]
+    assert output.source == "CMIP6, MPI-M MPI-ESM1-2-LR, historical, r1i1p1f1"
     assert "standard_name" not in output.evap.attrs  # it is not latent heat anymore
 
     # The humidity decreases to 0 at the top of the atmosphere, above 5000 Pa

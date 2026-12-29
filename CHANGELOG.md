@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Ruff replaces black, isort and flake8, and CI checks the code style
 - A script for each dataset (`wam2layers/scripts`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
 - `check_input` verifies that preprocessed data follows our conventions, also if you made it yourself (`wam2layers.preprocessing`)
+- Preprocessed CMIP6 files say which model, experiment and member they come from
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
 ### Changed

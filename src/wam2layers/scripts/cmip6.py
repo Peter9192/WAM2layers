@@ -8,6 +8,16 @@
 """Prepare data of a CMIP6 climate model for WAM2layers.
 
 uv run src/wam2layers/scripts/cmip6.py 2010-01-01 2010-01-31 --output wam_input
+
+It needs these variables, for one model, experiment and member:
+
+- 6hrPlevPt: hus, ua and va on pressure levels, and huss, uas and vas near the surface
+- 6hrLev: ps
+- 3hr: pr and hfls
+
+Tested with MPI-ESM1-2-LR, historical, r1i1p1f1, on its own grid (gn), for 1 to 5 January 2010.
+This model has humidity on 28 levels and wind on 7, so we use those 7. Other models should
+work if they have the same variables on a regular grid, but we didn't try any.
 """
 
 import argparse
@@ -26,7 +36,7 @@ BOUNDARY = (0.72878581, 7438.803223)
 INTERVAL = pd.Timedelta("6h")  # between two times in the data
 LATENT_HEAT = 2.45e6  # J kg-1
 CALENDAR = xr.coders.CFDatetimeCoder(use_cftime=True)  # models can have their own
-SOURCE = "CMIP6"
+SOURCE = "CMIP6, {institution_id} {source_id}, {experiment_id}, {variant_label}"
 
 
 def open_variable(name, files, times):
@@ -98,7 +108,9 @@ def average_transport(layers):
 def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BOUNDARY):
     """Prepare all times from start up to and including end, with a file for each day."""
     file = glob(files.format(variable="ua"))[0]
-    calendar = xr.open_dataset(file, decode_times=CALENDAR).time.dt.calendar
+    example = xr.open_dataset(file, decode_times=CALENDAR)
+    source = SOURCE.format(**example.attrs)  # all CMIP6 files say where they come from
+    calendar = example.time.dt.calendar
     settings = {"freq": "D", "calendar": calendar, "use_cftime": True}
     for day in xr.date_range(start[:10], end[:10], **settings):
         on_levels = read(files, day, levels)
@@ -107,7 +119,7 @@ def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BO
         wam_input = prep.close_balance(layers)
 
         wam_input = wam_input.sel(time=f"{day:%Y-%m-%d}").sel(time=slice(start, end))
-        wam_input = prep.apply_conventions(wam_input, title="CMIP6 data", source=SOURCE)
+        wam_input = prep.apply_conventions(wam_input, title="CMIP6 data", source=source)
         prep.check_input(wam_input)
         prep.log_balance(wam_input)
         prep.write_day(wam_input, output)

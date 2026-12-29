@@ -101,7 +101,11 @@ Data currently needs to come from the following MIP tables:
 - [CMIP6_6hr_Lev](https://github.com/PCMDI/cmip6-cmor-tables/blob/main/Tables/CMIP6_6hrLev.json)
   - variables `ps`
 
-A bash script that downloads these variables from the MPI-ESMI1.2 model is
+We tested this with one model: MPI-ESM1-2-LR, historical, r1i1p1f1. Other models should work if
+they have the same variables on a regular grid. The preprocessed files say which model,
+experiment and member they come from.
+
+A bash script that downloads these variables from the MPI-ESM1-2-LR model is
 available [here](https://github.com/WAM2layers/WAM2layers/blob/main/scripts/download_MPI_cmip_data.sh).
 
 ```{tip}
