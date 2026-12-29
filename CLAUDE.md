@@ -37,7 +37,11 @@ wam2layers visualize output config-eiffel.yaml
 
 **Config** (`config.py`): one Pydantic model covers all stages. Loading a config creates `preprocessed_data_folder` and `output_folder`. The docstring below each field is the user documentation. A new date option must be added in both `to_string()` and `convert_dates()`.
 
-**Preprocessing** (`preprocessing/`): each source (`era5.py`, `cmip.py`, `arco.py`) provides `get_input_data(datetime, config)` with standardized names; `input_validation.py` defines that contract. `layers.py` integrates vertically into two layers, for model levels and pressure levels. `shared.py` picks the source, adds how much water moves in each interval, and writes one `YYYY-MM-DD_fluxes_storages.nc` per day.
+**Preprocessing** (`scripts/` and `preprocessing/` in the package): a script per dataset shows all steps, with what is special about that dataset.
+- `read` returns the original data at one time with our names and units, `make_layers` the water and transport in two layers, and `prepare` everything for the interval that ends then. The script writes one `YYYY-MM-DD_fluxes_storages.nc` per day. What `prepare` returns is the same as what the file holds for that time. Keep it that way, so that the tracking can call it directly later (on the fly).
+- Scripts use building blocks with `import wam2layers.preprocessing as prep`: `layers.py` has everything about the layers and their water balance, `files.py` the times, checks and writing, and `era5.py` what is specific to ERA5 but used by more scripts. Scripts don't import from each other.
+- Averages, units and signs depend on the dataset, so they belong in the script. Write out short formulas instead of making a function. A bit of repetition between scripts is fine: each should be readable on its own.
+- `wam2layers preprocess` only translates the config into arguments for a script (`prep_experiment` in `cli.py`).
 
 **Tracking** (`tracking/`): `run.py` has the time loop for both directions (`run_experiment`), with an `if backward` where the physics differ. The numerics of a single step are in `core.py`: functions without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
 - Fluxes are averages over an interval of the input. Each step uses states `s0` and `s1` at times `t0 < t1`, also when backtracking.

@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- A script for each dataset that shows all steps of the preprocessing (`wam2layers.scripts`). You can run them without a config file, or copy and change them for your own dataset. `wam2layers preprocess` now calls these scripts, and works as before
+- Preprocessed files have a new variable `residual`: the water that appears or vanishes without a cause in the input. Files are about 10% larger
 - The preprocessing reports how well the water balance of the input closes, with a line per day in the log. A mistake in the input, such as a wrong unit or sign, often shows up there
 - A page in the documentation about numerical diffusion, with a movie
 - A page in the documentation about what we learned from exploring new designs
@@ -18,7 +20,7 @@ All notable changes to this project will be documented in this file.
 - The preprocessing now also calculates the vertical flux, and stores the average transport in each interval of the input. So the tracking only has to follow the tag. Files that were preprocessed with an older version still work and give the same results, with a warning. This may stop working in a future version, and tracking is faster with new files, so we recommend to preprocess your data again
 - Preprocessed files have one variable for both layers, with a dimension `layer`: `fx` instead of `fx_lower` and `fx_upper`, and the same for `fy` and `s`. New is `fz`, the vertical flux. It is missing at the edges of the domain. Older versions of WAM2layers can't read the new files
 - The preprocessing puts a region together that is split in two in the input, for example at the antimeridian, before it calculates the transport. It stops with an error if there are missing columns in the middle of the region
-- The preprocessing has separate functions for model levels, pressure levels, total column water and vertical integration (`wam2layers.preprocessing.layers`), so that you can use them for your own dataset. Results are the same
+- The preprocessing has building blocks that you can use for your own dataset, such as `integrate` and `vertical_flux` (`import wam2layers.preprocessing as prep`). Results are the same
 - Tracking is more than twice as fast, with the same results
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - Tracking with a moving tagging region is faster, because the file with the region is opened only once
@@ -43,6 +45,7 @@ All notable changes to this project will be documented in this file.
 - The setting `levels` was ignored for CMIP data, and all levels were used. If you use CMIP data, check that your config has the levels that you want, in Pa, or `All`
 - Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` had the value 0.5 if you combined two regions, and could be the wrong region if the grid doesn't cover all of them
 - `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
+- If you list all 137 levels of ERA5 instead of `All`, the edges between the levels are now exact, and no longer an estimate
 - The tests no longer fail if the server of 4TU is down
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%

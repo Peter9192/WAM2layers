@@ -28,6 +28,28 @@ what filename pattern they follow. For more information, see [](./config) or
 have a look at the example config file
 [here](https://github.com/WAM2layers/WAM2layers/blob/main/example_config.yaml).
 
+### Scripts
+
+These commands read your configuration file, and then call a script. There is one for each
+dataset, in
+[`src/wam2layers/scripts`](https://github.com/WAM2layers/WAM2layers/tree/main/src/wam2layers/scripts):
+
+- `era5_model_levels.py`
+- `era5_pressure_levels.py`
+- `arco_era5.py`
+- `cmip6.py`
+
+A script shows all steps from the original data to the input for the tracking, and explains
+what is special about the dataset. You can also run it without a configuration file. In a copy of our
+repository, with [uv](https://docs.astral.sh/uv/) to install what the script needs:
+
+```
+uv run src/wam2layers/scripts/era5_model_levels.py 2021-07-01 2021-07-15 --output wam_input
+```
+
+Use `--help` to see the options. To change other settings, such as the levels, copy the script
+and edit the values at the top.
+
 ### ARCO-ERA5
 
 [ARCO-ERA5](https://github.com/google-research/arco-era5) is a version of ERA5 hosted
@@ -127,7 +149,8 @@ Not all changes in the amount of water have a cause in the input. In some column
 water appears that wind, rain and evaporation don't explain, and in others it vanishes. This
 residual is divided over both layers in proportion to their water, by the vertical flux.
 
-After each day, the preprocessing writes to the log how much that is:
+The variable `residual` in the preprocessed files shows where and when this happens. After
+each day, the preprocessing writes to the log how much it is:
 
 ```
 Water balance of 2021-07-13, average over the domain in mm per 1h: 0.175 appears,
@@ -176,7 +199,11 @@ Data variables:
     fz         (time, latitude, longitude) float32 ...
     evap       (time, latitude, longitude) float32 ...
     precip     (time, latitude, longitude) float32 ...
+    residual   (time, latitude, longitude) float32 ...
 ```
+
+The easiest way to get there is to copy the script that looks most like your dataset, and
+change the function `read`. Also check whether your data has values at one time or averages.
 
 This pre-processed dataset adheres to the following requirements:
 
@@ -192,6 +219,8 @@ This pre-processed dataset adheres to the following requirements:
 - The vertical flux is positive downward, and closes the moisture balance of both layers.
   It is missing at the edges of the domain, where not all neighbouring cells are known.
   `wam2layers.transport.calculate_fz` calculates it from the averages, and also returns how well the balance closes.
+- The `residual` is optional: the tracking doesn't use it. It is the water that appears
+  without a cause in the input, in "kg m-2 s-1".
 - Latitude should be decreasing (from north to south), time and longitude increasing.
   The tracking relies on this order, and does not check it: if latitude is increasing,
   moisture moves south where the wind blows north.
