@@ -94,6 +94,21 @@ def test_transport_at_the_start_of_a_day(config_file, tmp_path):
     np.testing.assert_allclose(output.fx, (18 + 24) / 2 * output.s, rtol=1e-5)
 
 
+def test_report_water_balance(config_file, tmp_path, caplog):
+    """Rain falls while nothing else changes, so that water appears without a cause."""
+    for file in [*tmp_path.glob("va_*.nc"), *tmp_path.glob("vas_*.nc")]:
+        (xr.load_dataset(file) * 0).to_netcdf(file)  # its convergence is a cause
+
+    caplog.set_level("INFO")
+    prep_experiment(config_file, data_source="CMIP")
+
+    rain = RAIN * 6 * 3600
+    assert (
+        f"per 6h, {rain:.3g} mm appears or vanishes in an average grid cell. Over the "
+        f"whole domain that adds up to +{rain:.3g} mm. For comparison, rain is {rain:.3g}"
+    ) in caplog.text
+
+
 def test_latitude_is_decreasing(config_file, tmp_path):
     """The input is from south to north, but the tracking needs north to south."""
     prep_experiment(config_file, data_source="CMIP")

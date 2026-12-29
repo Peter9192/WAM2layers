@@ -213,6 +213,7 @@ def preprocess(
         )
         before = None
 
+    balance = []  # averages over the domain, for each time
     for i, datetime in enumerate(datetimes):
         is_new_day = i == 0
         logger.info(datetime)
@@ -226,7 +227,7 @@ def preprocess(
         fx = (before["fx"] + after["fx"]) / 2
         fy = (before["fy"] + after["fy"]) / 2
         area, dy, dx = get_grid_info(after)
-        fz = calculate_fz(
+        fz, error = calculate_fz(
             fx.values,
             fy.values,
             after["precip"].values,
@@ -240,6 +241,12 @@ def preprocess(
             periodic_x=is_global(after["longitude"].values),
         )
         ds = after.assign(fx=fx, fy=fy, fz=(after["precip"].dims, fz))
+
+        known = np.isfinite(error)  # not at the edges, or at the very first time
+        if known.any():
+            weights = np.broadcast_to(area[:, None], error.shape)[known]
+            terms = [error, abs(error), after["precip"].values]
+            balance.append([np.average(x[known], weights=weights) for x in terms])
         before = after
 
         # Only now, because this splits a region across the antimeridian in two
@@ -269,6 +276,14 @@ def preprocess(
 
         else:
             append_to_netcdf(output_path, ds, expanding_dim="time")
+
+    if balance:
+        net, size, rain = np.mean(balance, axis=0) * interval.total_seconds()
+        logger.info(
+            f"Water balance of {datetimes[0]:%Y-%m-%d}: per {config.input_frequency}, "
+            f"{size:.3g} mm appears or vanishes in an average grid cell. Over the whole "
+            f"domain that adds up to {net:+.3g} mm. For comparison, rain is {rain:.3g} mm"
+        )
 
 
 def group_timestamps_by_day(daterange: xr.CFTimeIndex) -> dict[int, xr.CFTimeIndex]:

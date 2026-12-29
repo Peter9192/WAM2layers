@@ -189,7 +189,7 @@ def use_older_input(
     fx = (before["fx"] + after["fx"]) / 2
     fy = (before["fy"] + after["fy"]) / 2
     area, dy, dx = get_grid_info(xr.Dataset(coords=grid))
-    fz = calculate_fz(
+    fz, _ = calculate_fz(
         fx,
         fy,
         after["precip"],

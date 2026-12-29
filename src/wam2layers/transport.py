@@ -56,6 +56,8 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=Fals
     Returns:
         fz: vertical flux [kg m-2 s-1], positive downward. It is missing at the edges,
             because it depends on the transport from all neighbouring cells
+        error: water that appears (or vanishes, if negative) in both layers together
+            without a cause in the input [kg m-2 s-1]. Also missing at the edges
 
     Examples:
 
@@ -66,10 +68,17 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=Fals
         >>> none = np.zeros((2, 3, 3))
         >>> s0 = np.stack([np.full((3, 3), 6), np.full((3, 3), 10)])
         >>> s1 = np.stack([np.full((3, 3), 7), np.full((3, 3), 8)])
-        >>> calculate_fz(none, none, none[0], none[0], s0, s1, area=1, dy=1, dx=1, dt=1)
+        >>> grid = {"area": 1, "dy": 1, "dx": 1}
+        >>> fz, error = calculate_fz(none, none, none[0], none[0], s0, s1, **grid, dt=1)
+        >>> fz
         array([[       nan,        nan,        nan],
                [       nan, 1.46666667,        nan],
                [       nan,        nan,        nan]])
+
+        One layer grows by 1 and the other shrinks by 2, so 1 has vanished:
+
+        >>> error[1, 1]
+        np.float64(-1.0)
 
     """
     s_mean = (s1 + s0) / 2
@@ -82,4 +91,6 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=Fals
 
     # Choose the vertical flux such that the error that remains is proportional to the
     # moisture in each layer: error_lower / s_lower = error_upper / s_upper
-    return (residual[0] - s1[0] / s1.sum(axis=0) * residual.sum(axis=0)) / dt
+    error = residual.sum(axis=0)
+    fz = residual[0] - s1[0] / s1.sum(axis=0) * error
+    return fz / dt, error / dt

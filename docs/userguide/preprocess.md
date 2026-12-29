@@ -121,6 +121,23 @@ in the configuration file:
 calendar: standard  # or, for example, 'noleap'
 ```
 
+## Does the water balance close?
+
+After each day, the preprocessing writes a line like this to the log:
+
+```
+Water balance of 2021-07-13: per 1h, 0.336 mm appears or vanishes in an average grid cell.
+Over the whole domain that adds up to +0.0135 mm. For comparison, rain is 0.0948 mm
+```
+
+This is the change in the amount of water that wind, rain and evaporation don't explain. With
+hourly ERA5 data in Europe it is normal that this is a few times the rain in a grid cell, and
+much less than the rain over the whole domain. The vertical flux divides it over both layers.
+
+It is much larger if something is wrong with the input. For the day above, a north-south wind
+with the wrong sign gives 2.43 mm in a grid cell. Evaporation with the wrong sign gives +0.21 mm
+over the whole domain. Not every mistake is this clear, so also look at the data.
+
 ## Preprocessing other datasets
 
 If you want to use another dataset, you need to make sure that it follows the
@@ -156,7 +173,7 @@ This pre-processed dataset adheres to the following requirements:
   05:00 and 06:00.
 - The vertical flux is positive downward, and closes the moisture balance of both layers.
   It is missing at the edges of the domain, where not all neighbouring cells are known.
-  `wam2layers.transport.calculate_fz` calculates it from the averages.
+  `wam2layers.transport.calculate_fz` calculates it from the averages, and also returns how well the balance closes.
 - Latitude should be decreasing (from north to south), time and longitude increasing.
   The tracking relies on this order, and does not check it: if latitude is increasing,
   moisture moves south where the wind blows north.
