@@ -220,3 +220,13 @@ def test_start_of_the_data(config_file, tmp_path, caplog):
         [True, False, False, False],
     )
     assert "can't track through the intervals before 2000-01-01 00:00" in caplog.text
+
+
+def test_other_input_frequency(config_file, tmp_path, caplog):
+    """The preprocessing doesn't use it, but the tracking would go wrong."""
+    config = yaml.safe_load(config_file.read_text())
+    config["input_frequency"] = "3h"
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, cmip6)
+    assert "input_frequency in your config file is 3h" in caplog.text
+    assert (tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc").exists()
