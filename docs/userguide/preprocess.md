@@ -123,20 +123,23 @@ calendar: standard  # or, for example, 'noleap'
 
 ## Does the water balance close?
 
-After each day, the preprocessing writes a line like this to the log:
+Not all changes in the amount of water have a cause in the input. In some columns of air,
+water appears that wind, rain and evaporation don't explain, and in others it vanishes. This
+residual is divided over both layers in proportion to their water, by the vertical flux.
+
+After each day, the preprocessing writes to the log how much that is:
 
 ```
-Water balance of 2021-07-13: per 1h, 0.336 mm appears or vanishes in an average grid cell.
-Over the whole domain that adds up to +0.0135 mm. For comparison, rain is 0.0948 mm
+Water balance of 2021-07-13, average over the domain in mm per 1h: 0.175 appears,
+0.161 vanishes, net +0.0135. For comparison: 0.0948 rain
 ```
 
-This is the change in the amount of water that wind, rain and evaporation don't explain. With
-hourly ERA5 data in Europe it is normal that this is a few times the rain in a grid cell, and
-much less than the rain over the whole domain. The vertical flux divides it over both layers.
+With hourly ERA5 data in Europe, it is normal that more water appears and vanishes than there
+is rain. The two nearly cancel, so that the net amount is much smaller than the rain.
 
-It is much larger if something is wrong with the input. For the day above, a north-south wind
-with the wrong sign gives 2.43 mm in a grid cell. Evaporation with the wrong sign gives +0.21 mm
-over the whole domain. Not every mistake is this clear, so also look at the data.
+The numbers are larger if something is wrong with the input. For the day above, a north-south
+wind with the wrong sign makes 1.12 mm appear and 1.31 mm vanish. Evaporation with the wrong
+sign gives a net amount of +0.21 mm. Not every mistake is this clear, so also look at the data.
 
 ## Preprocessing other datasets
 

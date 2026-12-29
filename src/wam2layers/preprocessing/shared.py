@@ -245,7 +245,8 @@ def preprocess(
         known = np.isfinite(error)  # not at the edges, or at the very first time
         if known.any():
             weights = np.broadcast_to(area[:, None], error.shape)[known]
-            terms = [error, abs(error), after["precip"].values]
+            appears, vanishes = np.maximum(error, 0), np.maximum(-error, 0)
+            terms = [appears, vanishes, after["precip"].values]
             balance.append([np.average(x[known], weights=weights) for x in terms])
         before = after
 
@@ -278,11 +279,17 @@ def preprocess(
             append_to_netcdf(output_path, ds, expanding_dim="time")
 
     if balance:
-        net, size, rain = np.mean(balance, axis=0) * interval.total_seconds()
+        log_once(
+            logger,
+            "Water balance: water appears in some columns and vanishes in others, without "
+            "wind, rain or evaporation in the input to explain it. This residual is "
+            "divided over both layers in proportion to their water, by the vertical flux.",
+        )
+        appears, vanishes, rain = np.mean(balance, axis=0) * interval.total_seconds()
         logger.info(
-            f"Water balance of {datetimes[0]:%Y-%m-%d}: per {config.input_frequency}, "
-            f"{size:.3g} mm appears or vanishes in an average grid cell. Over the whole "
-            f"domain that adds up to {net:+.3g} mm. For comparison, rain is {rain:.3g} mm"
+            f"Water balance of {datetimes[0]:%Y-%m-%d}, average over the domain in mm per "
+            f"{config.input_frequency}: {appears:.3g} appears, {vanishes:.3g} vanishes, "
+            f"net {appears - vanishes:+.3g}. For comparison: {rain:.3g} rain"
         )
 
 

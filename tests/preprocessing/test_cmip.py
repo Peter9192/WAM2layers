@@ -103,10 +103,10 @@ def test_report_water_balance(config_file, tmp_path, caplog):
     prep_experiment(config_file, data_source="CMIP")
 
     rain = RAIN * 6 * 3600
-    assert (
-        f"per 6h, {rain:.3g} mm appears or vanishes in an average grid cell. Over the "
-        f"whole domain that adds up to +{rain:.3g} mm. For comparison, rain is {rain:.3g}"
-    ) in caplog.text
+    message = (
+        f"{rain:.3g} appears, 0 vanishes, net +{rain:.3g}. For comparison: {rain:.3g}"
+    )
+    assert message in caplog.text
 
 
 def test_latitude_is_decreasing(config_file, tmp_path):
