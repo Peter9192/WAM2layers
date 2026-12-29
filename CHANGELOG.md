@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- A script for each dataset that shows all steps of the preprocessing (`wam2layers.scripts`). You can run them without a config file, or copy and change them for your own dataset. `wam2layers preprocess` now calls these scripts, and works as before
+- Preprocessing on the fly: `run_experiment` accepts a function that returns the input at a given time, such as `prepare` in one of the scripts
+- Preprocessed files have a new variable `residual`: the water that appears or vanishes without a cause in the input. Files are about 10% larger
 - The preprocessing reports how well the water balance of the input closes, with a line per day in the log. A mistake in the input, such as a wrong unit or sign, often shows up there
 - A page in the documentation about numerical diffusion, with a movie
 - A page in the documentation about what we learned from exploring new designs
@@ -43,6 +46,7 @@ All notable changes to this project will be documented in this file.
 - The setting `levels` was ignored for CMIP data, and all levels were used. If you use CMIP data, check that your config has the levels that you want, in Pa, or `All`
 - Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` had the value 0.5 if you combined two regions, and could be the wrong region if the grid doesn't cover all of them
 - `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
+- If you list all 137 levels of ERA5 instead of `All`, the edges between the levels are now exact, and no longer an estimate
 - The tests no longer fail if the server of 4TU is down
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
