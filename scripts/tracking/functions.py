@@ -11,6 +11,7 @@ timestep only matter when we read and write. Arrays are [layer, latitude, longit
 
 import argparse
 import logging
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -188,7 +189,7 @@ def main(
     }
 
     times = pd.date_range(start, end, freq=length)
-    intervals = list(zip(times[:-1], times[1:]))
+    intervals = list(pairwise(times))
     for before, after in reversed(intervals) if backward else intervals:
         interval = read_interval(files, before, after)
         if backward:

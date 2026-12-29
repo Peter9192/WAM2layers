@@ -38,7 +38,8 @@ def main(folder, figure):
     fig, axes = plt.subplots(2, 1, figsize=(10, 10), subplot_kw=projection)
     draw_map(axes[0], tagged.where(tagged > 0, drop=True), "Water that we tagged")
     draw_map(axes[1], found, "Where we found it")
-    (tagged > 0).astype(int).plot.contour(ax=axes[1], levels=[0.5], colors="k")
+    outline = (tagged > 0).astype(int)
+    outline.plot.contour(ax=axes[1], levels=[0.5], colors="k", add_labels=False)
     fig.savefig(figure, dpi=150, bbox_inches="tight")
 
 
