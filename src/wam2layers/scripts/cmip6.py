@@ -1,0 +1,130 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["wam2layers"]
+#
+# [tool.uv.sources]  # as long as this is not in a release of wam2layers
+# wam2layers = { path = "../../..", editable = true }
+# ///
+"""Prepare data of a CMIP6 climate model for WAM2layers.
+
+uv run src/wam2layers/scripts/cmip6.py 2010-01-01 2010-01-31 --output wam_input
+"""
+
+import argparse
+import logging
+from glob import glob
+
+import pandas as pd
+import xarray as xr
+
+from wam2layers.preprocessing.blocks import (
+    apply_conventions,
+    check_input,
+    close_balance,
+    log_balance,
+    points_to_layers,
+    write_day,
+)
+
+FILES = "cmip/{variable}_*.nc"
+LEVELS = None  # Pa. None uses all levels that humidity and wind have in common
+# The boundary between the layers is at this factor times the surface pressure, plus an offset [Pa]
+BOUNDARY = (0.72878581, 7438.803223)
+INTERVAL = pd.Timedelta("6h")  # between two times in the data
+LATENT_HEAT = 2.45e6  # J kg-1
+CALENDAR = xr.coders.CFDatetimeCoder(use_cftime=True)  # models can have their own
+SOURCE = "CMIP6"
+
+
+def open_variable(name, files, times):
+    """Return a variable at some times, that can be in more files with a period each."""
+    parts = []
+    for path in sorted(glob(files.format(variable=name))):
+        part = xr.open_dataset(path, decode_times=CALENDAR)[name].sel(time=times)
+        if part.time.size > 0:
+            parts.append(part)
+    return xr.concat(parts, "time").drop_vars("height", errors="ignore").load()
+
+
+def read(files, day, levels):
+    """Return a day and the 6 hours before, on the original levels, with our units."""
+    # Values at one time, from the tables 6hrPlevPt and 6hrLev
+    times = slice(day - INTERVAL, day + 3 * INTERVAL)
+    names = ["ua", "va", "hus", "uas", "vas", "huss", "ps"]
+    variables = [open_variable(name, files, times) for name in names]
+    # Humidity can have more levels than wind: "inner" keeps those that they have in common
+    on_levels = xr.merge(variables, join="inner", combine_attrs="drop")
+    if levels:
+        on_levels = on_levels.sel(plev=levels)
+
+    # Averages over 3 hours from the table 3hr, with the time in the middle. Combine two of
+    # them, with the time at the end
+    times = slice(day - 2 * INTERVAL, day + 3 * INTERVAL)
+    variables = [open_variable(name, files, times) for name in ["pr", "hfls"]]
+    surface = xr.merge(variables, join="exact", combine_attrs="drop")
+    surface = surface.coarsen(time=2).mean()
+    surface["time"] = surface.indexes["time"] + pd.Timedelta("3h")
+
+    # Negative evaporation is dew: add it to the rain
+    evaporation = surface.hfls / LATENT_HEAT  # W m-2 to kg m-2 s-1
+    on_levels["precip"] = surface.pr.clip(min=0) - evaporation.clip(max=0)
+    on_levels["evap"] = evaporation.clip(min=0)
+
+    names = {"lat": "latitude", "lon": "longitude", "plev": "level"}
+    on_levels = on_levels.rename(names | {"ua": "u", "va": "v", "hus": "q"})
+    return on_levels.sortby("latitude", ascending=False)  # many are south to north
+
+
+def integrate(on_levels, boundary):
+    """Return the water in two layers, and its transport with the wind, at each time."""
+    factor, offset = boundary
+    surface = {
+        "u": on_levels.uas,
+        "v": on_levels.vas,
+        "q": on_levels.huss,
+        "p": on_levels.ps,
+    }
+    layers = points_to_layers(
+        on_levels[["u", "v", "q"]], xr.Dataset(surface), factor * on_levels.ps + offset
+    )
+
+    return layers.assign(precip=on_levels.precip, evap=on_levels.evap)
+
+
+def average_transport(layers):
+    """Replace fx and fy by their average between two times.
+
+    The wind is known at the start and end of each interval, so the mean of those is an
+    estimate. The first time has no start: NaN. Rain and evaporation are already averages.
+    """
+    fx = (layers.fx + layers.fx.shift(time=1)) / 2
+    fy = (layers.fy + layers.fy.shift(time=1)) / 2
+    return layers.assign(fx=fx, fy=fy)
+
+
+def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BOUNDARY):
+    """Prepare all times from start up to and including end, with a file for each day."""
+    file = glob(files.format(variable="ua"))[0]
+    calendar = xr.open_dataset(file, decode_times=CALENDAR).time.dt.calendar
+    settings = {"freq": "D", "calendar": calendar, "use_cftime": True}
+    for day in xr.date_range(start[:10], end[:10], **settings):
+        on_levels = read(files, day, levels)
+        layers = integrate(on_levels, boundary)
+        layers = average_transport(layers)
+        wam_input = close_balance(layers)
+
+        wam_input = wam_input.sel(time=f"{day:%Y-%m-%d}").sel(time=slice(start, end))
+        wam_input = apply_conventions(wam_input, title="CMIP6 data", source=SOURCE)
+        check_input(wam_input)
+        log_balance(wam_input)
+        write_day(wam_input, output)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("start", help="first time, such as 2010-01-01")
+    parser.add_argument("end", help="last time, such as 2010-01-31 or 2010-01-31T06:00")
+    parser.add_argument("--files", default=FILES)
+    parser.add_argument("--output", default="wam_input")
+    main(**vars(parser.parse_args()))

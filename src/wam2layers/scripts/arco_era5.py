@@ -1,0 +1,130 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["wam2layers[arco]"]
+#
+# [tool.uv.sources]  # as long as this is not in a release of wam2layers
+# wam2layers = { path = "../../..", editable = true }
+# ///
+"""Prepare ARCO-ERA5 (ERA5 in the cloud, on 37 pressure levels) for WAM2layers.
+
+uv run src/wam2layers/scripts/arco_era5.py 2021-07-01 2021-07-14 --output wam_input
+"""
+
+import argparse
+import logging
+
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+from wam2layers.preprocessing.blocks import (
+    apply_conventions,
+    check_input,
+    close_balance,
+    log_balance,
+    points_to_layers,
+    write_day,
+)
+
+URL = "gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
+NAMES = {
+    "u_component_of_wind": "u",
+    "v_component_of_wind": "v",
+    "specific_humidity": "q",
+    "10m_u_component_of_wind": "u10",
+    "10m_v_component_of_wind": "v10",
+    "surface_pressure": "sp",
+    "2m_dewpoint_temperature": "d2m",
+    "total_column_water": "tcw",
+    "total_precipitation": "tp",
+    "evaporation": "e",
+}
+LEVELS = None  # hPa, such as [500, 700, 850, 1000]. None uses all levels
+# The boundary between the layers is at this factor times the surface pressure, plus an offset [Pa]
+BOUNDARY = (0.72878581, 7438.803223)
+INTERVAL = pd.Timedelta("1h")  # between two times in the data
+SOURCE = "ARCO-ERA5, github.com/google-research/arco-era5"
+
+
+def read(arco, time, levels):
+    """Return one time on the original levels, with our names and units."""
+    selection = {"level": levels} if levels else {}
+    on_levels = arco[list(NAMES)].rename(NAMES).sel(selection).sel(time=[time]).load()
+    on_levels["level"] = on_levels.level.astype("float32") * 100  # hPa to Pa
+
+    # Rain and evaporation are totals over the hour before, in m. Evaporation is negative;
+    # positive values are dew, which we add to the rain. Now both are positive, in kg m-2 s-1
+    seconds = INTERVAL.total_seconds()
+    on_levels["precip"] = (
+        1000 * (on_levels.tp.clip(min=0) + on_levels.e.clip(min=0)) / seconds
+    )
+    on_levels["evap"] = 1000 * -on_levels.e.clip(max=0) / seconds
+
+    # The surface has the dew point [K] instead of the humidity: Teten's formula, as in the IFS
+    celsius = on_levels.d2m - 273.15
+    vapour = 611.21 * np.exp(17.502 * celsius / (celsius + 240.96))  # Pa
+    ratio = 287.0597 / 461.5250  # gas constants of dry air and water vapour
+    on_levels["q_surface"] = (
+        ratio * vapour / (on_levels.sp - (1 - ratio) * vapour)
+    )  # kg kg-1
+    return on_levels
+
+
+def integrate(on_levels, boundary):
+    """Return the water in two layers, and its transport with the wind, at each time."""
+    factor, offset = boundary
+    surface = {
+        "u": on_levels.u10,
+        "v": on_levels.v10,
+        "q": on_levels.q_surface,
+        "p": on_levels.sp,
+    }
+    layers = points_to_layers(
+        on_levels[["u", "v", "q"]], xr.Dataset(surface), factor * on_levels.sp + offset
+    )
+
+    # Liquid water and ice are not in the humidity. Add them in proportion to the water vapour
+    layers = layers * (on_levels.tcw / layers.s.sum("layer"))
+    return layers.assign(precip=on_levels.precip, evap=on_levels.evap)
+
+
+def average_transport(layers):
+    """Replace fx and fy by their average between two times.
+
+    The wind is known at the start and end of each interval, so the mean of those is an
+    estimate. The first time has no start: NaN. Rain and evaporation are already averages.
+    """
+    fx = (layers.fx + layers.fx.shift(time=1)) / 2
+    fy = (layers.fy + layers.fy.shift(time=1)) / 2
+    return layers.assign(fx=fx, fy=fy)
+
+
+def main(start, end, url=URL, output="wam_input", levels=LEVELS, boundary=BOUNDARY):
+    """Prepare all times from start up to and including end, with a file for each day."""
+    arco = xr.open_zarr(url, chunks=None, storage_options={"token": "anon"})
+    times = arco.time.sel(time=slice(start, end)).to_index()
+    before = integrate(read(arco, times[0] - INTERVAL, levels), boundary)
+
+    for hours in times.groupby(times.date).values():
+        results = []
+        for time in hours:  # one by one, because a whole day doesn't fit in memory
+            after = integrate(read(arco, time, levels), boundary)
+            layers = average_transport(xr.concat([before, after], "time"))
+            results.append(close_balance(layers).sel(time=[time]))
+            before = after
+
+        wam_input = xr.concat(results, "time")
+        wam_input = apply_conventions(wam_input, title="ARCO-ERA5 data", source=SOURCE)
+        check_input(wam_input)
+        log_balance(wam_input)
+        write_day(wam_input, output)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("start", help="first time, such as 2021-07-01")
+    parser.add_argument("end", help="last time, such as 2021-07-14 or 2021-07-14T06:00")
+    parser.add_argument("--url", default=URL)
+    parser.add_argument("--output", default="wam_input")
+    main(**vars(parser.parse_args()))

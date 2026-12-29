@@ -1,3 +1,1 @@
-import logging
-
-logger = logging.getLogger(__name__)
+"""Prepare data for the tracking."""

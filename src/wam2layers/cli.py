@@ -12,9 +12,13 @@ import logging
 import shutil
 import sys
 from datetime import datetime
+from functools import partial
+from multiprocessing import Pool
 from pathlib import Path
 
 import click
+import pandas as pd
+import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.analysis import visualization
@@ -22,8 +26,14 @@ from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
-from wam2layers.preprocessing.shared import prep_experiment
+from wam2layers.scripts import (
+    arco_era5,
+    cmip6,
+    era5_model_levels,
+    era5_pressure_levels,
+)
 from wam2layers.tracking.run import run_experiment
+from wam2layers.utils.calendar import validate_calendar_type
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +145,43 @@ def forwardtrack():
 
 
 # Command line setup for preprocess
+def prep_experiment(config_file, script):
+    """Run a script that prepares data, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    if pd.Timedelta(config.input_frequency) != script.INTERVAL:
+        raise ValueError(f"For this data, input_frequency should be {script.INTERVAL}")
+    if (config.level_type == "model_levels") != (script is era5_model_levels):
+        raise ValueError("For this data, level_type should be pressure_levels")
+
+    boundary = (config.pressure_boundary_factor, config.pressure_boundary_offset)
+    if script is era5_model_levels:
+        boundary = config.level_layer_boundary
+    levels = None if config.levels == "All" else config.levels
+    run = partial(
+        script.main,
+        output=config.preprocessed_data_folder,
+        levels=levels,
+        boundary=boundary,
+    )
+    if script is not arco_era5:  # that comes from the cloud
+        run.keywords["files"] = config.filename_template
+
+    start = config.preprocess_start_date.isoformat()
+    end = config.preprocess_end_date.isoformat()
+    if not config.parallel_preprocess:
+        run(start, end)
+        return
+
+    logger.warning("Parallel preprocessing is experimental, and needs more memory")
+    calendar = {"calendar": config.calendar, "use_cftime": True}
+    days = xr.date_range(start[:10], end[:10], freq="D", **calendar).strftime(
+        "%Y-%m-%d"
+    )
+    periods = [(max(start, day), min(end, f"{day}T23:59")) for day in days]
+    with Pool(config.parallel_processes) as pool:
+        pool.starmap(run, periods)
+
+
 @click.group()
 def preproc_cli():
     """Pre-process raw input data for tracking with WAM2layers"""
@@ -158,7 +205,9 @@ def era5(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing ERA5 data.")
-    prep_experiment(config_file, data_source="ERA5")
+    on_model_levels = Config.from_yaml(config_file).level_type == "model_levels"
+    script = era5_model_levels if on_model_levels else era5_pressure_levels
+    prep_experiment(config_file, script)
 
 
 @preproc_cli.command()
@@ -193,13 +242,14 @@ def cmip(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing CMIP data.")
-    prep_experiment(config_file, data_source="CMIP")
+    validate_calendar_type(Config.from_yaml(config_file))
+    prep_experiment(config_file, cmip6)
 
 
-@preproc_cli.command()
+@preproc_cli.command(name="arco-era5")
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))
-def arco_era5(ctx, config_file):
+def arco(ctx, config_file):
     """Preprocess ARCO-ERA5 data for WAM2layers tracking experiments.
 
     CONFIG_FILE: Path to WAM2layers experiment configuration file.
@@ -214,7 +264,9 @@ def arco_era5(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing ARCO-ERA5 data.")
-    prep_experiment(config_file, data_source="ARCO")
+    if Config.from_yaml(config_file).calendar != "proleptic_gregorian":
+        raise ValueError("For ARCO-ERA5, calendar should be proleptic_gregorian")
+    prep_experiment(config_file, arco_era5)
 
 
 # Command line setup for visualization

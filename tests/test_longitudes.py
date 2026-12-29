@@ -5,11 +5,14 @@ same weather in one piece, with longitudes that simply continue beyond 180 or 36
 """
 
 import numpy as np
+import pandas as pd
 import pytest
 import xarray as xr
 
+from wam2layers.cli import prep_experiment
 from wam2layers.config import Config
-from wam2layers.preprocessing import era5, shared
+from wam2layers.preprocessing import blocks
+from wam2layers.scripts import era5_model_levels
 from wam2layers.tracking.run import run_experiment
 
 STEP = 20  # degrees
@@ -53,21 +56,24 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
     def run(name, convention):
         """Preprocess and track. Without a convention, keep everything in one piece."""
 
-        def get_input_data(datetime, config):
-            seed, levels = datetime.hour, {"level": [100, 120]}
+        def read_hour(time):
+            seed, levels = time.hour, {"level": [100, 120]}
             data = xr.Dataset(
                 {
                     "u": random_field([seed, 1], -30, 30, longitude, **levels),
                     "v": random_field([seed, 2], -30, 30, longitude, **levels),
                     "q": random_field([seed, 3], 0.004, 0.006, longitude, **levels),
-                    "dp": random_field(4, 4e4, 5e4, longitude, **levels),
-                    "ps": random_field(5, 1e5, 1e5, longitude),
+                    "sp": random_field(5, 1e5, 1e5, longitude),
                     "precip": random_field([seed, 6], 0, 1e-4, longitude),
                     "evap": random_field([seed, 7], 0, 1e-4, longitude),
                 }
             )
-            data = data.assign_coords(time=datetime)
-            return (store(data, convention) if convention else data), {}
+            data = data.assign_coords(time=time)
+            return store(data, convention) if convention else data
+
+        def read(files, day, levels):
+            times = pd.date_range(day - pd.Timedelta("1h"), periods=4, freq="h")
+            return xr.concat([read_hour(time) for time in times], "time")
 
         config = Config.from_yaml("tests/test_data/config_rhine.yaml")
         for stage in ["preprocess", "tracking", "tagging"]:  # two hours is enough
@@ -87,10 +93,11 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
         config.to_file(config_file)
 
         with monkeypatch.context() as patch:
-            patch.setattr(era5, "get_input_data", get_input_data)
+            patch.setattr(era5_model_levels, "read", read)
             if not convention:
-                patch.setattr(shared, "shift_longitude", lambda ds: ds)
-            shared.prep_experiment(config_file, "ERA5")
+                patch.setattr(blocks, "shift_longitude", lambda ds: ds)
+                patch.setattr(era5_model_levels, "check_input", lambda ds: None)
+            prep_experiment(config_file, era5_model_levels)
             run_experiment(config_file)
         output = xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
         return store(output, from_0_to_360)
