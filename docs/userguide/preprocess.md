@@ -44,6 +44,10 @@ You can also run a script without a config file:
 uv run src/wam2layers/scripts/era5_model_levels.py 2021-07-01 2021-07-14 --output wam_input
 ```
 
+A long period goes faster if you start a script several times, each with its own days. That also
+works on a cluster. On one computer you can set `parallel_preprocess` in the config, or use
+`run_in_parallel` from `wam2layers.preprocessing`. Each process needs memory for a day of data.
+
 ### ARCO-ERA5
 
 [ARCO-ERA5](https://github.com/google-research/arco-era5) is a version of ERA5 hosted

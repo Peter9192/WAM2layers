@@ -13,6 +13,7 @@ from wam2layers.preprocessing import (
     check_input,
     close_balance,
     points_to_layers,
+    run_in_parallel,
 )
 
 GRID = {"latitude": [52.0, 51.0, 50.0], "longitude": [4.0, 5.0, 6.0, 7.0]}
@@ -155,3 +156,20 @@ def test_run_as_script(tmp_path):
     subprocess.run([sys.executable, script, *arguments], check=True)
     result = xr.open_dataset(tmp_path / "2020-01-01_fluxes_storages.nc")
     assert list(result.time.dt.hour) == [0, 1, 2, 3]
+
+
+def write_period(start, end, output):
+    """Stand in for the main function of a script."""
+    (output / start.replace(":", "")).write_text(end)
+
+
+def test_run_in_parallel(tmp_path):
+    """Every day is done once, also around the end of February in other calendars."""
+    period = "2020-02-28T06:00", "2020-03-01T18:00"
+    settings = {"processes": 2, "calendar": "noleap", "output": tmp_path}
+    run_in_parallel(write_period, *period, **settings)
+    result = {file.name: file.read_text() for file in tmp_path.iterdir()}
+    assert result == {
+        "2020-02-28T0600": "2020-02-28T23:59",
+        "2020-03-01": "2020-03-01T18:00",
+    }

@@ -39,7 +39,7 @@ wam2layers visualize output config-eiffel.yaml
 
 **Preprocessing** (`scripts/` and `preprocessing.py`): a script per dataset shows all steps: `read` gives `on_levels` (our names and units, original levels), `integrate` gives `layers` (water and transport in two layers), then `average_transport` and `close_balance` give `wam_input`. At the end come `apply_conventions`, `check_input`, `log_balance` and `write_day`, which makes one `YYYY-MM-DD_fluxes_storages.nc` per day.
 - Everything that depends on the dataset is in its script: names, units, signs, averages. Scripts don't import from each other, and a bit of repetition is fine. What all datasets need is in `preprocessing.py`.
-- The table `VARIABLES` in `preprocessing.py` is the specification of the preprocessed data: units, range and description. The check and the attributes in the files both use it.
+- The table `INPUT_VARIABLES` in `reference/variables.py` is the specification of the preprocessed data: units, range and description. The checks in `checks.py` and the attributes in the files both use it.
 - Scripts loop over days, or over hours if a day doesn't fit in memory (ARCO-ERA5). Don't use dask or `open_mfdataset`: with files that have a day in one compressed block, memory depends on the number of cores.
 - `wam2layers preprocess` only passes the config on to a script (`prep_experiment` in `cli.py`).
 

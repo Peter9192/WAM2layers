@@ -1,12 +1,14 @@
 """Building blocks for scripts that prepare data for the tracking.
 
-What we call `wam_input` is a dataset with the variables in the table below, on a regular grid.
+What we call `wam_input` is a dataset with the variables in `INPUT_VARIABLES`, on a regular grid.
 All steps to make it from your own data are in the examples in `wam2layers/scripts`. If you
 make it in another way, use `check_input` to verify that it follows our conventions.
 """
 
 import logging
 from datetime import UTC, datetime
+from functools import partial
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -14,27 +16,22 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers import __version__
+from wam2layers.checks import check_input
+from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import add_bounds, get_grid_info, in_one_piece, is_global
 
 logger = logging.getLogger(__name__)
 
-# Units, lowest and highest value that we expect, and description
-VARIABLES = {
-    "s": ("kg m-2", 0, 100, "water in each layer"),
-    "fx": ("kg m-1 s-1", -3000, 3000, "eastward transport of water in each layer"),
-    "fy": ("kg m-1 s-1", -3000, 3000, "northward transport of water in each layer"),
-    "precip": ("kg m-2 s-1", 0, 0.1, "precipitation, including dew"),
-    "evap": ("kg m-2 s-1", 0, 0.002, "evaporation, without dew"),
-    "fz": ("kg m-2 s-1", -1, 1, "transport of water from the upper to the lower layer"),
-    "residual": (
-        "kg m-2 s-1",
-        -1,
-        1,
-        "water that appears without a cause in the input",
-    ),
-}
-WITH_LAYERS = ["s", "fx", "fy"]
+__all__ = [
+    "apply_conventions",
+    "check_input",
+    "close_balance",
+    "log_balance",
+    "points_to_layers",
+    "run_in_parallel",
+    "write_day",
+]
 
 
 def points_to_layers(
@@ -80,7 +77,7 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
 
     Arguments:
         layers: s at each time, and averages over the interval that ends at that time: fx,
-            fy, precip and evap. See VARIABLES for the units
+            fy, precip and evap. See INPUT_VARIABLES for the units
 
     Returns:
         the same data, with fz (positive downward), residual (water that appears without a
@@ -114,12 +111,12 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
 
 def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Dataset:
     """Return the data with standard longitudes, and a description of everything in it."""
-    wam_input = wam_input[[*VARIABLES, "time_bnds"]]
+    wam_input = wam_input[[*INPUT_VARIABLES, "time_bnds"]]
     wam_input = ensure_longitude_range(wam_input)
     # The tracking reads plain arrays, so it relies on this order. This takes almost no time
     wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", "bnds")
 
-    for name, (units, _, _, description) in VARIABLES.items():
+    for name, (units, _, _, description) in INPUT_VARIABLES.items():
         valid = (
             "at this time" if name == "s" else "average over the interval in time_bnds"
         )
@@ -150,82 +147,6 @@ def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
     """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
     longitude = (ds.longitude + 180) % 360 - 180
     return ds.assign_coords(longitude=longitude).sortby("longitude")
-
-
-def check_input(wam_input: xr.Dataset) -> None:
-    """Check that data follows the conventions of WAM2layers, so that you can track with it.
-
-    - All variables of VARIABLES are there, with those units. The dimensions are time,
-      latitude and longitude, and s, fx and fy also have a layer: "lower" and "upper"
-    - s is the value at each time. All others are averages over the interval that ends at that
-      time, and time_bnds has the start and end of that interval
-    - Rain and evaporation are both positive, and dew is part of the rain
-    - Latitude decreases and longitude increases from -180 to 180, both in equal steps. A
-      region can have one gap, for example if it crosses the antimeridian
-    - Nothing is missing, except for the fluxes at the very first time. The vertical flux and
-      the residual are also missing at the edges of a region
-
-    A wrong structure gives an error, and unusual values a warning. Not all mistakes can be
-    found this way, so also look at the residual, see `log_balance`.
-    """
-    wrong, unusual, unknown = [], [], False
-    for name, (units, lowest, highest, description) in VARIABLES.items():
-        dims = ["time", "latitude", "longitude"] + ["layer"] * (name in WITH_LAYERS)
-        if name not in wam_input or set(wam_input[name].dims) != set(dims):
-            wrong.append(f"{name} ({description}) should exist, with dimensions {dims}")
-            continue
-        values = wam_input[name]
-        if values.attrs.get("units") != units:
-            wrong.append(f"{name} should have the attribute units, with '{units}'")
-
-        low, high = float(values.min()), float(values.max())
-        if low < lowest or high > highest:
-            found = f"{name} is between {low:.3g} and {high:.3g} {units}"
-            unusual.append(
-                f"{found}, and we expect {lowest} to {highest}. Check the units and sign"
-            )
-
-        if name not in ["fz", "residual"]:  # these are also missing at the edges
-            missing = values.isnull().mean([dim for dim in dims if dim != "time"])
-            if ((missing > 0) & (missing < 1)).any() or (name == "s" and missing.any()):
-                wrong.append(f"{name} has missing values")
-            unknown |= missing == 1
-    if np.any(unknown):  # for example, at the very start of a dataset
-        times = unknown.time[unknown.values].dt.strftime("%Y-%m-%d %H:%M").values
-        unusual.append(
-            f"you can't track through the intervals before {', '.join(times)}"
-        )
-
-    if "layer" in wam_input and list(wam_input.layer.values) != ["lower", "upper"]:
-        wrong.append("the layers should be 'lower' and 'upper', in that order")
-
-    # Climate models can have latitudes with steps that differ by almost 1%
-    latitude, longitude = wam_input.latitude.values, wam_input.longitude.values
-    steps = -np.diff(latitude)
-    if (steps <= 0).any() or np.ptp(steps) > 0.01 * steps.mean():
-        wrong.append("latitude should decrease in equal steps")
-    steps = np.diff(longitude, append=longitude[0] + 360)
-    if (steps <= 0).any() or (abs(longitude) > 180).any():
-        wrong.append("longitude should increase, and be between -180 and 180")
-    elif (steps > 1.01 * steps.min()).sum() > 1:  # one gap: the rest of the world
-        wrong.append("longitude should have equal steps")
-
-    times = wam_input.time.values
-    if len(set(np.diff(times))) > 1:
-        wrong.append("time should have equal steps")
-    if "time_bnds" not in wam_input:
-        wrong.append("time_bnds should exist")
-    else:
-        start, end = wam_input.time_bnds.transpose("time", "bnds").values.T
-        if (end != times).any() or (start[1:] != times[:-1]).any():
-            wrong.append(
-                "each interval in time_bnds should end at time, and start at the last"
-            )
-
-    if unusual:
-        logger.warning(f"Unusual input: {'; '.join(unusual)}")
-    if wrong:
-        raise ValueError(f"This input can't be used: {'; '.join(wrong)}")
 
 
 def log_balance(wam_input: xr.Dataset) -> None:
@@ -262,8 +183,22 @@ def write_day(
     day = wam_input.time.dt.strftime("%Y-%m-%d").values[0]
     file = Path(output) / f"{day}_fluxes_storages.nc"
     file.parent.mkdir(exist_ok=True, parents=True)
-    encoding = {name: {"zlib": True} for name in VARIABLES}
+    encoding = {name: {"zlib": True} for name in INPUT_VARIABLES}
     calendar = calendar or wam_input.time.dt.calendar
     encoding["time"] = {"units": "seconds since 1900-01-01", "calendar": calendar}
     wam_input.to_netcdf(file, encoding=encoding, unlimited_dims=["time"])
     logger.info(f"Wrote {file}")
+
+
+def run_in_parallel(main, start, end, processes=None, calendar="standard", **settings):
+    """Run the main function of a script for several days at once.
+
+    Every day gets its own process, on the same computer. Each needs memory for a day of data,
+    so don't use more processes than that fit. On a cluster, you can also start a script
+    several times, each with its own period.
+    """
+    days = xr.date_range(start[:10], end[:10], calendar=calendar, use_cftime=True)
+    days = days.strftime("%Y-%m-%d")
+    periods = [(max(start, day), min(end, f"{day}T23:59")) for day in days]
+    with Pool(processes) as pool:
+        pool.starmap(partial(main, **settings), periods)

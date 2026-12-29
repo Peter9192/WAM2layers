@@ -234,7 +234,6 @@ class Config(BaseModel):
 
     Optional configuration. Should be True of False.
     Parallel preprocessing is a lot faster but much more resource intensive.
-    Note that this feature is still experimental, and needs more testing.
 
     For example:
 
