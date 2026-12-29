@@ -16,6 +16,7 @@ It needs these variables, for one model, experiment and member:
 - 3hr: pr and hfls
 
 Tested with MPI-ESM1-2-LR, historical, r1i1p1f1, on its own grid (gn), for 1 to 5 January 2010.
+That is a Gaussian grid: the steps in latitude differ by less than 1%, so we don't regrid.
 This model has humidity on 28 levels and wind on 7, so we use those 7. Other models should
 work if they have the same variables on a regular grid, but we didn't try any.
 """
@@ -27,7 +28,7 @@ from glob import glob
 import pandas as pd
 import xarray as xr
 
-from wam2layers import preprocessing as prep
+from wam2layers import preprocessing as wamprep
 
 FILES = "cmip/{variable}_*.nc"
 LEVELS = None  # Pa. None uses all levels that humidity and wind have in common
@@ -87,7 +88,7 @@ def integrate(on_levels, boundary):
         "q": on_levels.huss,
         "p": on_levels.ps,
     }
-    layers = prep.points_to_layers(
+    layers = wamprep.points_to_layers(
         on_levels[["u", "v", "q"]], xr.Dataset(surface), factor * on_levels.ps + offset
     )
 
@@ -116,13 +117,15 @@ def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BO
         on_levels = read(files, day, levels)
         layers = integrate(on_levels, boundary)
         layers = average_transport(layers)
-        wam_input = prep.close_balance(layers)
+        wam_input = wamprep.close_balance(layers)
 
         wam_input = wam_input.sel(time=f"{day:%Y-%m-%d}").sel(time=slice(start, end))
-        wam_input = prep.apply_conventions(wam_input, title="CMIP6 data", source=source)
-        prep.check_input(wam_input)
-        prep.log_balance(wam_input)
-        prep.write_day(wam_input, output)
+        wam_input = wamprep.apply_conventions(
+            wam_input, title="CMIP6 data", source=source
+        )
+        wamprep.check_input(wam_input)
+        wamprep.log_balance(wam_input)
+        wamprep.write_day(wam_input, output)
 
 
 if __name__ == "__main__":

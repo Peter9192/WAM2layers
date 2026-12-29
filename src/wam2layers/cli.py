@@ -12,13 +12,10 @@ import logging
 import shutil
 import sys
 from datetime import datetime
-from functools import partial
-from multiprocessing import Pool
 from pathlib import Path
 
 import click
 import pandas as pd
-import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.analysis import visualization
@@ -26,6 +23,7 @@ from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
+from wam2layers.preprocessing import run_in_parallel
 from wam2layers.scripts import (
     arco_era5,
     cmip6,
@@ -156,33 +154,26 @@ def prep_experiment(config_file, script):
     if (config.level_type == "model_levels") != (script is era5_model_levels):
         raise ValueError("For this data, level_type should be pressure_levels")
 
-    boundary = (config.pressure_boundary_factor, config.pressure_boundary_offset)
+    settings = {
+        "output": config.preprocessed_data_folder,
+        "levels": None if config.levels == "All" else config.levels,
+        "boundary": (config.pressure_boundary_factor, config.pressure_boundary_offset),
+    }
     if script is era5_model_levels:
-        boundary = config.level_layer_boundary
-    levels = None if config.levels == "All" else config.levels
-    run = partial(
-        script.main,
-        output=config.preprocessed_data_folder,
-        levels=levels,
-        boundary=boundary,
-    )
+        settings["boundary"] = config.level_layer_boundary
     if script is not arco_era5:  # that comes from the cloud
-        run.keywords["files"] = config.filename_template
+        settings["files"] = config.filename_template
 
     start = config.preprocess_start_date.isoformat()
     end = config.preprocess_end_date.isoformat()
-    if not config.parallel_preprocess:
-        run(start, end)
-        return
-
-    logger.warning("Parallel preprocessing is experimental, and needs more memory")
-    calendar = {"calendar": config.calendar, "use_cftime": True}
-    days = xr.date_range(start[:10], end[:10], freq="D", **calendar).strftime(
-        "%Y-%m-%d"
-    )
-    periods = [(max(start, day), min(end, f"{day}T23:59")) for day in days]
-    with Pool(config.parallel_processes) as pool:
-        pool.starmap(run, periods)
+    if config.parallel_preprocess:
+        settings |= {
+            "processes": config.parallel_processes,
+            "calendar": config.calendar,
+        }
+        run_in_parallel(script.main, start, end, **settings)
+    else:
+        script.main(start, end, **settings)
 
 
 @click.group()
