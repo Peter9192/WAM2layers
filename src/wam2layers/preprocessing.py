@@ -116,6 +116,7 @@ def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Data
     """Return the data with standard longitudes, and a description of everything in it."""
     wam_input = wam_input[[*VARIABLES, "time_bnds"]]
     wam_input = ensure_longitude_range(wam_input)
+    # The tracking reads plain arrays, so it relies on this order. This takes almost no time
     wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", "bnds")
 
     for name, (units, _, _, description) in VARIABLES.items():
