@@ -10,6 +10,7 @@ import xarray as xr
 
 from wam2layers.config import Config
 from wam2layers.tracking.io import (
+    get_bbox,
     input_path,
     load_grid,
     load_tagging_region,
@@ -35,13 +36,11 @@ def package_available(package_name: str) -> bool:
 def get_centre(config: Config) -> float:
     """Return the longitude at the centre of the map.
 
-    That is 0, unless the tracking domain crosses the antimeridian: then the map would be
-    cut in two.
+    That is 0, unless the region that we track crosses the antimeridian: then the map would
+    be cut in two.
     """
-    domain = config.tracking_domain
-    if domain is None or domain.west < domain.east:
-        return 0
-    return (domain.west + domain.east + 360) / 2
+    west, east = load_grid(config)["longitude"].values[[0, -1]]
+    return 0 if west < east else (west + east + 360) / 2
 
 
 def get_projection(centre: float = 0):
@@ -100,8 +99,7 @@ def _plot_input(config: Config, ax):
         concat_dim="time",
         decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
     )
-    if config.tracking_domain is not None:
-        ds = select_subdomain(ds, str(config.tracking_domain))
+    ds = select_subdomain(ds, get_bbox(config))
     if config.tracking_direction == "backward":
         subset = ds.precip.sel(time=slice(start, end))
     else:

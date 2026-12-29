@@ -15,7 +15,7 @@ from wam2layers.preprocessing.utils import add_bounds, log_once
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import CfDateTime, round_cftime
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.utils.grid import get_grid_info, in_one_piece
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
@@ -31,24 +31,27 @@ def output_path(date: CfDateTime, config: Config):
     return f"{output_dir}/{mode}_{date.strftime('%Y-%m-%dT%H-%M')}.nc"
 
 
-def select_subdomain(ds: xr.Dataset, bbox: str):
-    """Limit the data to a subdomain."""
-    west, south, east, north = [float(p) for p in bbox.split(", ")]
-    if west < east:
-        return ds.sel(
-            longitude=slice(west, east),  # -180 to 180
-            latitude=slice(north, south),  # 90 - -90 (decreasing)
-            drop=True,
-        )
-    else:
-        # Need to roll coordinates to maintain a continuous longitude
-        # Roll the first lon that's NOT in the bbox to the front of the array
-        # That way, all values that ARE in the bbox, must be contiguous.
-        in_bbox = (ds.longitude < east) | (ds.longitude > west)
-        n_roll = in_bbox.argmin().item()  # first false value
-        ds_rolled = ds.roll(longitude=-n_roll, roll_coords=True)
-        in_bbox = (ds_rolled.longitude < east) | (ds_rolled.longitude > west)
-        return ds_rolled.sel(longitude=in_bbox, latitude=slice(north, south))
+def get_bbox(config: Config) -> str | None:
+    """Return the tracking domain as text, or None to use all data."""
+    return str(config.tracking_domain) if config.tracking_domain else None
+
+
+def select_subdomain(ds: xr.Dataset, bbox: str | None):
+    """Limit the data to a subdomain, with all neighbouring columns next to each other.
+
+    Without a subdomain, this still puts a region together that the antimeridian splits in
+    two. Otherwise the tracking would remove the tag on both sides of the split.
+    """
+    if bbox is not None:
+        west, south, east, north = [float(p) for p in bbox.split(", ")]
+        lon = ds.longitude
+        if west < east:
+            in_bbox = (west <= lon) & (lon <= east)
+        else:  # across the antimeridian
+            # TODO: include columns exactly on the edge, as above
+            in_bbox = (lon < east) | (lon > west)
+        ds = ds.sel(longitude=in_bbox, latitude=slice(north, south))  # decreasing
+    return in_one_piece(ds)
 
 
 def read_or_retry(filename: str) -> xr.Dataset:
@@ -88,9 +91,7 @@ def load_grid(config: Config) -> DatasetCoordinates:
     with read_or_retry(filename) as ds:
         # With a variable next to the coordinates, latitude always comes before longitude
         grid = ds[["precip"]].isel(time=0, drop=True)
-        if config.tracking_domain:
-            grid = select_subdomain(grid, str(config.tracking_domain))
-        return grid.load().coords
+        return select_subdomain(grid, get_bbox(config)).load().coords
 
 
 @lru_cache(maxsize=3)  # start and end of the interval, and the next one
@@ -99,8 +100,7 @@ def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarr
     logger.debug(f"Loading input at time {time} from {filename}")
     with read_or_retry(filename) as ds:
         ds = ds.sel(time=time).squeeze()
-        if bbox is not None:
-            ds = select_subdomain(ds, bbox)
+        ds = select_subdomain(ds, bbox)
 
         names = ["precip", "evap", "s", "fx", "fy", "fz"]
         data = {name: ds[name].values for name in names if name in ds}
@@ -115,8 +115,7 @@ def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarr
 def read_at(time: CfDateTime, config: Config) -> dict[str, np.ndarray]:
     """Read all variables at one of the times in the input."""
     filename = input_path(time, config.preprocessed_data_folder)
-    domain = str(config.tracking_domain) if config.tracking_domain else None
-    return read_input(filename, time.strftime("%Y-%m-%dT%H:%M:%S"), domain)
+    return read_input(filename, time.strftime("%Y-%m-%dT%H:%M:%S"), get_bbox(config))
 
 
 def get_interval(t: CfDateTime, input_frequency: str) -> tuple[CfDateTime, CfDateTime]:
@@ -234,9 +233,7 @@ def load_tagging_region(config: Config, grid: DatasetCoordinates) -> xr.DataArra
         )
         return mask
 
-    mask = xr.open_dataarray(region)
-    if config.tracking_domain is not None:
-        mask = select_subdomain(mask, str(config.tracking_domain))
+    mask = select_subdomain(xr.open_dataarray(region), get_bbox(config))
     try:
         xr.align(mask, xr.Dataset(coords=grid), join="exact")
     except ValueError as exc:

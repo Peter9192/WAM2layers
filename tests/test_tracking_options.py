@@ -15,7 +15,7 @@ from wam2layers.analysis.visualization import (
     get_centre,
     get_projection,
 )
-from wam2layers.config import Config
+from wam2layers.config import BoundingBox, Config
 from wam2layers.preprocessing.utils import log_once
 from wam2layers.tracking import io
 from wam2layers.tracking.run import run_experiment
@@ -107,26 +107,75 @@ def test_figures_with_moving_region(tmp_path, plot):
     np.testing.assert_allclose(result, expected, rtol=1e-5)
 
 
+def move_to_antimeridian(data):
+    """Move data from 0-10 to 175--175 degrees. The antimeridian splits it in two."""
+    longitude = (data.longitude + 175 + 180) % 360 - 180
+    return data.assign_coords(longitude=longitude).sortby("longitude")
+
+
+@pytest.mark.parametrize(
+    ("domain", "moved_domain"),
+    [
+        (None, None),
+        ([-1, 40, 11, 60], [174, 40, -174, 60]),  # more than all data
+        ([4.7, 46, 9.1, 54], [179.7, 46, -175.9, 54]),  # 179.75 is the first column
+    ],
+)
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+def test_region_across_antimeridian(tmp_path, direction, domain, moved_domain):
+    """The same weather in another place gives the same result."""
+    region = xr.open_dataset(REGION_FILE)
+    region["tagging_region"] = region.tagging_region.where(region.longitude < 7, 0)
+    for name, move in {
+        "here": lambda data: data,
+        "moved": move_to_antimeridian,
+    }.items():
+        (tmp_path / name).mkdir()
+        move(xr.open_dataset(INPUT_DIR / INPUT_FILE)).to_netcdf(
+            tmp_path / name / INPUT_FILE
+        )
+        move(region).to_netcdf(tmp_path / name / "region.nc")
+
+    def track(name, domain):
+        config = Config.from_yaml(CONFIG_FILE)
+        config.tracking_direction = direction
+        config.tracking_domain = BoundingBox(*domain) if domain else None
+        config.preprocessed_data_folder = tmp_path / name
+        config.tagging_region = tmp_path / name / "region.nc"
+        config.output_folder = tmp_path / name / "output"
+        config.to_file(tmp_path / f"{name}.yaml")
+        run_experiment(str(tmp_path / f"{name}.yaml"))
+        return xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
+
+    expected, result = track("here", domain), track("moved", moved_domain)
+
+    found = expected.p_track_lower if direction == "forward" else expected.e_track
+    assert found.sum() > 0
+    assert result.longitude[0] > 174 and result.longitude[-1] < -174  # in one piece
+    for name in expected.data_vars:
+        if "bnds" not in name:
+            np.testing.assert_array_equal(result[name], expected[name])
+
+
+@pytest.mark.parametrize("domain", [None, [176, 46, -176, 54]])
 @pytest.mark.parametrize("plot", [_plot_input, _plot_output])
-def test_figures_across_antimeridian(tmp_path, plot):
+def test_figures_across_antimeridian(tmp_path, plot, domain):
     """The map shows only the tracking domain, in one piece."""
-    ds = xr.open_dataset(INPUT_DIR / INPUT_FILE)
-    longitude = (ds.longitude + 175 + 180) % 360 - 180  # from 0-10 to 175--175
-    ds = ds.assign_coords(longitude=longitude).sortby("longitude")
     (tmp_path / "input").mkdir()
+    ds = move_to_antimeridian(xr.open_dataset(INPUT_DIR / INPUT_FILE))
     ds.to_netcdf(tmp_path / "input" / INPUT_FILE)
 
     track(
         tmp_path / "output",
         preprocessed_data_folder=str(tmp_path / "input"),
-        tracking_domain=[176, 46, -176, 54],
+        tracking_domain=domain,
         tagging_region=[179, 48, -178, 52],
     )
     data = plot_data(tmp_path / "output.yaml", plot)
 
     assert data.sum() > 0
     west, east = plt.gca().get_xlim()
-    assert east - west < 8
+    assert east - west < 11
 
 
 def test_region_on_another_grid(tmp_path):
