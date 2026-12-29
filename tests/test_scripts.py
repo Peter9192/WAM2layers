@@ -45,6 +45,13 @@ def test_same_files_as_command_line(tmp_path, script, config_file, folder, day):
     xr.testing.assert_identical(result.drop_attrs(), expected.drop_attrs())
 
 
+def test_calculate_each_time_once(tmp_path):
+    """A time is the end of one interval and the start of the next, but reading is slow."""
+    files = f"tests/test_data/era5/{era5_model_levels.FILES}"
+    era5_model_levels.main("2022-08-31T10:00", "2022-08-31T15:00", files, tmp_path)
+    assert era5_model_levels.make_layers.cache_info().misses == 7  # and one before
+
+
 @pytest.mark.parametrize("script", [era5_model_levels, era5_pressure_levels, cmip6])
 def test_download_is_not_available_yet(script):
     with pytest.raises(NotImplementedError, match="scripts/download"):
