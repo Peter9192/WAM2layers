@@ -240,7 +240,8 @@ def preprocess(
             dt=interval.total_seconds(),
             periodic_x=is_global(after["longitude"].values),
         )
-        ds = after.assign(fx=fx, fy=fy, fz=(after["precip"].dims, fz))
+        dims = after["precip"].dims
+        ds = after.assign(fx=fx, fy=fy, fz=(dims, fz), residual=(dims, error))
 
         known = np.isfinite(error)  # not at the edges, or at the very first time
         if known.any():

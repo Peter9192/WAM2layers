@@ -108,6 +108,10 @@ def test_report_water_balance(config_file, tmp_path, caplog):
     )
     assert message in caplog.text
 
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
+    residual = output.residual.isel(time=1, latitude=1, longitude=1)
+    np.testing.assert_allclose(residual, RAIN, rtol=1e-5)
+
 
 def test_latitude_is_decreasing(config_file, tmp_path):
     """The input is from south to north, but the tracking needs north to south."""

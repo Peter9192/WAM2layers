@@ -128,6 +128,17 @@ PREPROCESSED_DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
             "on the transport from all neighbouring cells."
         ),
     },
+    "residual": {
+        "long_name": "water that appears without a cause in the input",
+        "units": "kg m-2 s-1",
+        "description": (
+            "Change of the water in both layers together, that wind, precipitation and "
+            "evaporation don't explain. Negative where water vanishes. The vertical flux "
+            "divides it over both layers, in proportion to their water. Average from the "
+            "previous time coordinate to the current one. Missing at the edges of the "
+            "domain. The tracking doesn't use it."
+        ),
+    },
     "evap": {
         "long_name": "Moisture flux from the surface into the atmosphere",
         "units": "kg m-2 s-1",
