@@ -1,7 +1,5 @@
 """Preprocess a small, artificial CMIP dataset for which we know the answer."""
 
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -9,9 +7,9 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.preprocessing.cmip import LATENT_HEAT
-from wam2layers.preprocessing.input_validation import ValidationError
-from wam2layers.preprocessing.shared import prep_experiment
+from wam2layers.cli import prep_experiment
+from wam2layers.scripts import cmip6
+from wam2layers.scripts.cmip6 import LATENT_HEAT
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 
@@ -63,7 +61,7 @@ def config_file(tmp_path):
 
 
 def test_preprocess_cmip(config_file, tmp_path):
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     assert list(output.time.dt.hour) == [6, 12, 18]
@@ -73,9 +71,7 @@ def test_preprocess_cmip(config_file, tmp_path):
     total_water = HUMIDITY * (SURFACE_PRESSURE - 5000 / 2) / 9.80665
     np.testing.assert_allclose(output.s.sum("layer"), total_water, rtol=0.001)
 
-    # The transport is an average since the time before, which is missing for the first
-    assert output.fx.isel(time=0).isnull().all()
-    output = output.isel(time=slice(1, None))
+    # The transport is the average of the wind at two times, that are the same here
     np.testing.assert_allclose(output.fx, WIND["ua"] * output.s, rtol=1e-5)
     np.testing.assert_allclose(output.fy, WIND["va"] * output.s, rtol=1e-5)
 
@@ -90,7 +86,7 @@ def test_transport_at_the_start_of_a_day(config_file, tmp_path):
     config = yaml.safe_load(config_file.read_text())
     config["preprocess_end_date"] = "2000-01-02T00:00"
     config_file.write_text(yaml.safe_dump(config))
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
 
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-02_fluxes_storages.nc")
     np.testing.assert_allclose(output.fx, (18 + 24) / 2 * output.s, rtol=1e-5)
@@ -102,18 +98,19 @@ def test_report_water_balance(config_file, tmp_path, caplog):
         (xr.load_dataset(file) * 0).to_netcdf(file)  # its convergence is a cause
 
     caplog.set_level("INFO")
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
 
     rain = RAIN * 6 * 3600
     message = (
-        f"{rain:.3g} appears, 0 vanishes, net +{rain:.3g}. For comparison: {rain:.3g}"
+        f"{rain:.3g} appears without a cause in the input, 0 vanishes, "
+        f"net +{rain:.3g}. For comparison: {rain:.3g} rain"
     )
     assert message in caplog.text
 
 
 def test_latitude_is_decreasing(config_file, tmp_path):
     """The input is from south to north, but the tracking needs north to south."""
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     np.testing.assert_array_equal(output.latitude, [12, 11, 10])
@@ -123,7 +120,7 @@ def test_latitude_is_decreasing(config_file, tmp_path):
 
 def test_dew_counts_as_rain(config_file, tmp_path):
     """Where evaporation is negative, water condenses. The model adds that to rain."""
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     by_latitude = output.isel(time=0, longitude=0).sortby("latitude")
@@ -142,9 +139,8 @@ def test_select_levels(config_file, tmp_path):
     config["levels"] = [92500, 85000, 70000, 25000, 5000]
     config_file.write_text(yaml.safe_dump(config))
 
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
-    output = output.isel(time=slice(1, None))  # the first has no average transport
     np.testing.assert_allclose(output.fx, WIND["ua"] * output.s, rtol=1e-5)
 
 
@@ -172,7 +168,7 @@ def test_split_region(
     humidity = xr.load_dataset(tmp_path / "hus_test.nc")
     humidity["hus"] *= xr.DataArray([1.0, 1.2, 1.1, 1.4], dims="lon")
     humidity.to_netcdf(tmp_path / "hus_test.nc")
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     expected = xr.load_dataset(file).isel(longitude=output_order)
 
     (tmp_path / "moved").mkdir()
@@ -184,7 +180,7 @@ def test_split_region(
     config["filename_template"] = str(tmp_path / "moved/{variable}_*.nc")
     config["preprocessed_data_folder"] = str(tmp_path / "moved/preprocessed")
     config_file.write_text(yaml.safe_dump(config))
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.load_dataset(tmp_path / "moved/preprocessed" / file.name)
 
     np.testing.assert_array_equal(output.longitude, output_longitude)
@@ -198,24 +194,29 @@ def test_missing_column(config_file, tmp_path):
     for path in tmp_path.glob("*_test.nc"):
         data = xr.load_dataset(path).assign_coords(lon=[1.0, 2.0, 5.0, 6.0])
         data.to_netcdf(path)
-    with pytest.raises(ValidationError, match="missing columns"):
-        prep_experiment(config_file, data_source="CMIP")
+    with pytest.raises(ValueError, match="longitude should have equal steps"):
+        prep_experiment(config_file, cmip6)
 
 
-def test_script_gives_the_same(config_file):
-    """From 12:00, because only the script knows the transport from 00:00 to 06:00."""
-    folder = config_file.parent
-    prep_experiment(config_file, data_source="CMIP")
-    arguments = ["2000-01-01", "2000-01-01", "--files", folder / "{variable}_*.nc"]
-    script = Path("scripts/preprocess/cmip6.py")
-    command = [sys.executable, script, *arguments, "--output", folder / "script"]
-    subprocess.run(command, check=True)
+def test_missing_values(config_file, tmp_path):
+    """They should not count as air without water. Below the surface they don't matter."""
+    humidity = xr.load_dataset(tmp_path / "hus_test.nc")
+    humidity["hus"] = humidity.hus.where(humidity.plev != 70000)
+    humidity.to_netcdf(tmp_path / "hus_test.nc")
+    with pytest.raises(ValueError, match="s has missing values"):
+        prep_experiment(config_file, cmip6)
 
-    name = "2000-01-01_fluxes_storages.nc"
-    result = xr.load_dataset(folder / "script" / name).sel(
-        time=slice("2000-01-01T12", None)
+
+def test_start_of_the_data(config_file, tmp_path, caplog):
+    """The transport before the first time is unknown, but the water is known."""
+    config = yaml.safe_load(config_file.read_text())
+    config["preprocess_start_date"] = "2000-01-01T00:00"
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, cmip6)
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
+    assert output.s.notnull().all()
+    np.testing.assert_array_equal(
+        output.fx.isnull().all(["layer", "latitude", "longitude"]),
+        [True, False, False, False],
     )
-    expected = xr.load_dataset(folder / "preprocessed" / name).isel(time=slice(1, None))
-    for name in ["s", "fx", "fy", "fz", "precip", "evap"]:
-        margin = 1e-4 * float(abs(expected[name]).max()) + 1e-12
-        xr.testing.assert_allclose(result[name], expected[name], rtol=0, atol=margin)
+    assert "can't track through the intervals before 2000-01-01 00:00" in caplog.text
