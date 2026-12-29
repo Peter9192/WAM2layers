@@ -1,5 +1,7 @@
 """Preprocess a small, artificial CMIP dataset for which we know the answer."""
 
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -198,3 +200,22 @@ def test_missing_column(config_file, tmp_path):
         data.to_netcdf(path)
     with pytest.raises(ValidationError, match="missing columns"):
         prep_experiment(config_file, data_source="CMIP")
+
+
+def test_script_gives_the_same(config_file):
+    """From 12:00, because only the script knows the transport from 00:00 to 06:00."""
+    folder = config_file.parent
+    prep_experiment(config_file, data_source="CMIP")
+    arguments = ["2000-01-01", "2000-01-01", "--files", folder / "{variable}_*.nc"]
+    script = Path("scripts/preprocess/cmip6.py")
+    command = [sys.executable, script, *arguments, "--output", folder / "script"]
+    subprocess.run(command, check=True)
+
+    name = "2000-01-01_fluxes_storages.nc"
+    result = xr.load_dataset(folder / "script" / name).sel(
+        time=slice("2000-01-01T12", None)
+    )
+    expected = xr.load_dataset(folder / "preprocessed" / name).isel(time=slice(1, None))
+    for name in ["s", "fx", "fy", "fz", "precip", "evap"]:
+        margin = 1e-4 * float(abs(expected[name]).max()) + 1e-12
+        xr.testing.assert_allclose(result[name], expected[name], rtol=0, atol=margin)
