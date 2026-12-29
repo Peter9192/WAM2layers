@@ -2,6 +2,7 @@ import datetime as pydt
 import logging
 import time
 import traceback
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,6 +20,11 @@ from wam2layers.utils.grid import get_grid_info, in_one_piece
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
+
+# Returns the input at one time, or more: a file, or `prepare` in one of the scripts
+GetInput = Callable[[CfDateTime], xr.Dataset]
+# Returns the same as numpy arrays, in the tracking domain
+Read = Callable[[CfDateTime], dict[str, np.ndarray]]
 
 
 def input_path(date: CfDateTime, input_dir: Path):
@@ -84,21 +90,28 @@ def read_or_retry(filename: str) -> xr.Dataset:
             time.sleep(1e-3 * next_delay)
 
 
-def load_grid(config: Config) -> DatasetCoordinates:
+def input_from_files(config: Config) -> GetInput:
+    """Return a function that opens the preprocessed file with the input at some time."""
+    return lambda time: read_or_retry(input_path(time, config.preprocessed_data_folder))
+
+
+def load_grid(config: Config, get_input: GetInput | None = None) -> DatasetCoordinates:
     """Return the coordinates of the input in the tracking domain."""
-    filename = input_path(config.tracking_start_date, config.preprocessed_data_folder)
-    with read_or_retry(filename) as ds:
+    get_input = get_input or input_from_files(config)
+    with get_input(config.tracking_start_date) as ds:
         # With a variable next to the coordinates, latitude always comes before longitude
         grid = ds[["precip"]].isel(time=0, drop=True)
         return select_subdomain(grid, get_bbox(config)).load().coords
 
 
 @lru_cache(maxsize=3)  # start and end of the interval, and the next one
-def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarray]:
+def read_input(
+    time: CfDateTime, get_input: GetInput, bbox: str | None
+) -> dict[str, np.ndarray]:
     """Read all variables at one time in the input. The lower layer comes first."""
-    logger.debug(f"Loading input at time {time} from {filename}")
-    with read_or_retry(filename) as ds:
-        ds = ds.sel(time=time).squeeze()
+    logger.debug(f"Loading input at time {time}")
+    with get_input(time) as ds:
+        ds = ds.sel(time=time.strftime("%Y-%m-%dT%H:%M:%S")).squeeze()
         ds = select_subdomain(ds, bbox)
 
         names = ["precip", "evap", "s", "fx", "fy", "fz"]
@@ -111,12 +124,6 @@ def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarr
     return data
 
 
-def read_at(time: CfDateTime, config: Config) -> dict[str, np.ndarray]:
-    """Read all variables at one of the times in the input."""
-    filename = input_path(time, config.preprocessed_data_folder)
-    return read_input(filename, time.strftime("%Y-%m-%dT%H:%M:%S"), get_bbox(config))
-
-
 def get_interval(t: CfDateTime, input_frequency: str) -> tuple[CfDateTime, CfDateTime]:
     """Return the start and end of the interval of the input that contains time t."""
     start = round_cftime(t, input_frequency, "floor")
@@ -124,7 +131,7 @@ def get_interval(t: CfDateTime, input_frequency: str) -> tuple[CfDateTime, CfDat
     return start, end
 
 
-def load_data(t: CfDateTime, config: Config, name: str) -> np.ndarray:
+def load_data(t: CfDateTime, read: Read, input_frequency: str, name: str) -> np.ndarray:
     """Return a variable at time t, interpolated between the times in the input.
 
     Precipitation and evaporation are not interpolated, because they are averages over
@@ -132,27 +139,31 @@ def load_data(t: CfDateTime, config: Config, name: str) -> np.ndarray:
 
     Don't modify the result in place: the input stays in memory for the next timesteps.
     """
-    start, end = get_interval(t, config.input_frequency)
-    before, after = read_at(start, config)[name], read_at(end, config)[name]
+    start, end = get_interval(t, input_frequency)
+    before, after = read(start)[name], read(end)[name]
     if t == end or name in ["precip", "evap"]:
         return after
     return before + (t - start) / (end - start) * (after - before)
 
 
 def load_transport(
-    t: CfDateTime, config: Config, grid: DatasetCoordinates
+    t: CfDateTime,
+    read: Read,
+    input_frequency: str,
+    grid: DatasetCoordinates,
+    periodic_x: bool,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return how much water moves in the interval of the input that contains time t.
 
     These are averages: eastward and northward in both layers [kg m-1 s-1], and from the
     upper to the lower layer [kg m-2 s-1].
     """
-    start, end = get_interval(t, config.input_frequency)
-    before, after = read_at(start, config), read_at(end, config)
+    start, end = get_interval(t, input_frequency)
+    before, after = read(start), read(end)
 
     if "fz" not in after:
         dt = (end - start).total_seconds()
-        fx, fy, fz = use_older_input(before, after, grid, dt, config.periodic_boundary)
+        fx, fy, fz = use_older_input(before, after, grid, dt, periodic_x)
     else:
         fx, fy, fz = after["fx"], after["fy"], after["fz"]
         if np.isnan(fz).all():  # otherwise we would continue as if there is no wind

@@ -1,6 +1,7 @@
 """Track moisture, forward or backward in time."""
 
 import logging
+from functools import partial
 from itertools import pairwise
 
 import numpy as np
@@ -14,11 +15,15 @@ from wam2layers.tracking.core import (
     track_step,
 )
 from wam2layers.tracking.io import (
+    GetInput,
+    get_bbox,
+    input_from_files,
     load_data,
     load_grid,
     load_tagging_region,
     load_transport,
     output_path,
+    read_input,
     write_output,
 )
 from wam2layers.tracking.shared import get_times
@@ -35,12 +40,14 @@ TRACKED = {
 }
 
 
-def initialize(config_file: Config) -> tuple[Config, DatasetCoordinates, np.ndarray]:
+def initialize(
+    config_file: Config, get_input: GetInput | None = None
+) -> tuple[Config, DatasetCoordinates, np.ndarray]:
     """Return the config, the grid, and the tracked moisture to start with."""
     logger.info(f"Initializing experiment with config file {config_file}")
 
     config = Config.from_yaml(config_file)
-    grid = load_grid(config)
+    grid = load_grid(config, get_input)
     s_track = np.zeros((2, grid["latitude"].size, grid["longitude"].size), "float32")
 
     if config.restart:
@@ -60,9 +67,17 @@ def initialize(config_file: Config) -> tuple[Config, DatasetCoordinates, np.ndar
 #############################################################################
 
 
-def run_experiment(config_file: Config):
-    """Run a tracking experiment from start to finish, forward or backward."""
-    config, grid, s_track = initialize(config_file)
+def run_experiment(config_file: Config, get_input: GetInput | None = None):
+    """Run a tracking experiment from start to finish, forward or backward.
+
+    The input comes from the preprocessed files. To preprocess on the fly instead, give a
+    function that returns the input at a given time, such as `prepare` in one of the scripts
+    in `wam2layers.scripts`. The folder with preprocessed data is then not used.
+    """
+    config, grid, s_track = initialize(config_file, get_input)
+    get_input = get_input or input_from_files(config)
+    read = partial(read_input, get_input=get_input, bbox=get_bbox(config))
+    frequency, periodic_x = config.input_frequency, config.periodic_boundary
     backward = config.tracking_direction == "backward"
     progress_tracker = ProgressTracker(config, grid, s_track)
 
@@ -83,7 +98,7 @@ def run_experiment(config_file: Config):
     tagging_region = load_tagging_region(config, grid)
 
     a, dy, dx = get_grid_info(xr.Dataset(coords=grid))
-    settings = {"area": a[:, None], "periodic_x": config.periodic_boundary}
+    settings = {"area": a[:, None], "periodic_x": periodic_x}
 
     # Each timestep goes from t_start to t_end, in the direction of the tracking
     for t_start, t_end in pairwise(times):
@@ -94,12 +109,14 @@ def run_experiment(config_file: Config):
 
         # How much water moves: averages over the interval of the input. In total through
         # the side of a grid cell, instead of per m
-        fx, fy, fz = load_transport(th, config, grid)
+        fx, fy, fz = load_transport(th, read, frequency, grid, periodic_x)
         fx, fy = fx * dy, fy * dx
-        precip, evap = load_data(th, config, "precip"), load_data(th, config, "evap")
+        precip = load_data(th, read, frequency, "precip")
+        evap = load_data(th, read, frequency, "evap")
 
         # How much water there is, at the start and end of the timestep
-        s0, s1 = load_data(t0, config, "s"), load_data(t1, config, "s")
+        s0 = load_data(t0, read, frequency, "s")
+        s1 = load_data(t1, read, frequency, "s")
 
         # Only tag during the tagging period. The region can move
         tagging_mask = np.float64(0)  # a plain 0 would continue in single precision
