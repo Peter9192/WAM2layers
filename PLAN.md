@@ -129,7 +129,7 @@ wam.create_report(output, "eiffel.html")
   - Tried `pandera` for the first two kinds (27 December): it supports xarray since this year, and found all mistakes in our test file, but its messages don't explain why something matters. `xarray-schema` had its last release in 2022. First write down the format as one table, with names, units, dimensions, time and required metadata. Then decide if we need a package to check it.
   - Test them with the bugs of section 2: put each mistake back in the input, and see which check finds it.
 - **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
-- **Cyclopts** instead of Click and argparse, after the clean-up of the API for tracking and analysis (Peter, 30 December):
+- **Cyclopts** instead of Click and argparse, after the clean-up of the API for tracking and analysis (Peter, 29 December):
   - First the clean-up: `track` and the figures get arguments instead of a config. Tracking uses 15 settings, analysis 9. The scripts for the preprocessing already work this way.
   - Then the switch, in one PR: cyclopts makes the options and the help from those arguments and their docstrings. The commands and the config files that people have should keep working.
   - Tried with version 5.10: it can also read the arguments from a YAML file, with options on the command line going first, and it checks types, choices and unknown names. So the arguments of `track` could replace most of `Config`. Not tried: existing config files, that have the settings of all stages in one file, with old names and other calendars.
