@@ -40,10 +40,11 @@ dataset, in
 - `cmip6.py`
 
 A script shows all steps from the original data to the input for the tracking, and explains
-what is special about the dataset. You can also run it without a configuration file:
+what is special about the dataset. You can also run it without a configuration file. In a copy of our
+repository, with [uv](https://docs.astral.sh/uv/) to install what the script needs:
 
 ```
-python -m wam2layers.scripts.era5_model_levels 2021-07-01 2021-07-15 --output wam_input
+uv run src/wam2layers/scripts/era5_model_levels.py 2021-07-01 2021-07-15 --output wam_input
 ```
 
 Use `--help` to see the options. To change other settings, such as the levels, copy the script
