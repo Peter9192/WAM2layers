@@ -92,52 +92,40 @@ DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
 
 
 PREPROCESSED_DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
-    "fx_upper": {
-        "long_name": "eastward moisture flux in the upper layer",
-        "units": "kg m-1 s-1",
-        "description": (
-            "Vertical integral of eastward moisture flux in the upper atmospheric "
-            "layer. Instantaneous parameter (i.e. valid at time coordinate)."
-        ),
-    },
-    "fx_lower": {
-        "long_name": "eastward moisture flux in the lower layer",
-        "units": "kg m-1 s-1",
-        "description": (
-            "Vertical integral of eastward moisture flux in the lower atmospheric "
-            "layer. Instantaneous parameter (i.e. valid at time coordinate)."
-        ),
-    },
-    "fy_upper": {
-        "long_name": "northward moisture flux in the upper layer",
-        "units": "kg m-1 s-1",
-        "description": (
-            "Vertical integral of northward moisture flux in the upper atmospheric "
-            "layer. Instantaneous parameter (i.e. valid at time coordinate)."
-        ),
-    },
-    "fy_lower": {
-        "long_name": "northward moisture flux in the lower layer",
-        "units": "kg m-1 s-1",
-        "description": (
-            "Vertical integral of northward moisture flux in the lower atmospheric "
-            "layer. Instantaneous parameter (i.e. valid at time coordinate)."
-        ),
-    },
-    "s_upper": {
-        "long_name": "total moisture in the upper layer",
+    "s": {
+        "long_name": "total moisture in each layer",
         "units": "kg m-2",
         "description": (
-            "Vertical integral of moisture in the upper atmospheric layer. "
+            "Vertical integral of moisture in the lower and upper atmospheric layer. "
             "Instantaneous parameter (i.e. valid at time coordinate)."
         ),
     },
-    "s_lower": {
-        "long_name": "total moisture in the lower layer",
-        "units": "kg m-2",
+    "fx": {
+        "long_name": "average eastward moisture flux in each layer",
+        "units": "kg m-1 s-1",
         "description": (
-            "Vertical integral of moisture in the lower atmospheric layer. "
-            "Instantaneous parameter (i.e. valid at time coordinate)."
+            "Vertical integral of eastward moisture flux in the lower and upper "
+            "atmospheric layer. Average from the previous time coordinate to the current "
+            "one."
+        ),
+    },
+    "fy": {
+        "long_name": "average northward moisture flux in each layer",
+        "units": "kg m-1 s-1",
+        "description": (
+            "Vertical integral of northward moisture flux in the lower and upper "
+            "atmospheric layer. Average from the previous time coordinate to the current "
+            "one."
+        ),
+    },
+    "fz": {
+        "long_name": "average moisture flux from the upper to the lower layer",
+        "units": "kg m-2 s-1",
+        "description": (
+            "Net vertical moisture flux between the layers, positive downward. Closes the "
+            "moisture balance of both layers. Average from the previous time coordinate "
+            "to the current one. Missing at the edges of the domain, because it depends "
+            "on the transport from all neighbouring cells."
         ),
     },
     "evap": {

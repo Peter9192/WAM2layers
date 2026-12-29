@@ -91,12 +91,16 @@ def integrate(levels: xr.Dataset, water: xr.DataArray) -> xr.Dataset:
     Returns the water in each layer (s, kg m-2), and how much of it moves eastward (fx) and
     northward (fy) with the wind [kg m-1 s-1].
     """
-    fx = levels["u"] * water
-    fy = levels["v"] * water
-    layers = {"upper": ~levels["is_lower"], "lower": levels["is_lower"]}
+    layer = xr.Variable("layer", ["lower", "upper"])
+    in_layers = [levels["is_lower"], ~levels["is_lower"]]
 
-    ds = xr.Dataset()
-    for name, data in {"fx": fx, "fy": fy, "s": water}.items():
-        for layer, is_in_layer in layers.items():
-            ds[f"{name}_{layer}"] = data.where(is_in_layer).sum(dim="level")
-    return ds
+    def add_up(data):
+        return xr.concat([data.where(i).sum(dim="level") for i in in_layers], dim=layer)
+
+    return xr.Dataset(
+        {
+            "s": add_up(water),
+            "fx": add_up(levels["u"] * water),
+            "fy": add_up(levels["v"] * water),
+        }
+    )

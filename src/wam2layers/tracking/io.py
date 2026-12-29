@@ -11,9 +11,11 @@ from xarray.core.coordinates import DatasetCoordinates
 
 from wam2layers import __version__
 from wam2layers.config import Config
-from wam2layers.preprocessing.utils import add_bounds
+from wam2layers.preprocessing.utils import add_bounds, log_once
 from wam2layers.reference.variables import DATA_ATTRIBUTES
+from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import CfDateTime, round_cftime
+from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
@@ -85,7 +87,7 @@ def load_grid(config: Config) -> DatasetCoordinates:
     filename = input_path(config.tracking_start_date, config.preprocessed_data_folder)
     with read_or_retry(filename) as ds:
         # With a variable next to the coordinates, latitude always comes before longitude
-        grid = ds[["s_lower"]].isel(time=0, drop=True)
+        grid = ds[["precip"]].isel(time=0, drop=True)
         if config.tracking_domain:
             grid = select_subdomain(grid, str(config.tracking_domain))
         return grid.load().coords
@@ -100,12 +102,28 @@ def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarr
         if bbox is not None:
             ds = select_subdomain(ds, bbox)
 
-        data = {name: ds[name].values for name in ["precip", "evap"]}
-        for name in ["s", "fx", "fy"]:
-            data[name] = np.stack(
-                [ds[f"{name}_lower"].values, ds[f"{name}_upper"].values]
-            )
+        names = ["precip", "evap", "s", "fx", "fy", "fz"]
+        data = {name: ds[name].values for name in names if name in ds}
+        if "fz" not in ds:  # made by an older version, with a variable per layer
+            for name in ["s", "fx", "fy"]:
+                data[name] = np.stack(
+                    [ds[f"{name}_lower"].values, ds[f"{name}_upper"].values]
+                )
     return data
+
+
+def read_at(time: CfDateTime, config: Config) -> dict[str, np.ndarray]:
+    """Read all variables at one of the times in the input."""
+    filename = input_path(time, config.preprocessed_data_folder)
+    domain = str(config.tracking_domain) if config.tracking_domain else None
+    return read_input(filename, time.strftime("%Y-%m-%dT%H:%M:%S"), domain)
+
+
+def get_interval(t: CfDateTime, input_frequency: str) -> tuple[CfDateTime, CfDateTime]:
+    """Return the start and end of the interval of the input that contains time t."""
+    start = round_cftime(t, input_frequency, "floor")
+    end = round_cftime(t, input_frequency, "ceil")
+    return start, end
 
 
 def load_data(t: CfDateTime, config: Config, name: str) -> np.ndarray:
@@ -116,17 +134,77 @@ def load_data(t: CfDateTime, config: Config, name: str) -> np.ndarray:
 
     Don't modify the result in place: the input stays in memory for the next timesteps.
     """
-
-    def read(time):
-        filename = input_path(time, config.preprocessed_data_folder)
-        domain = str(config.tracking_domain) if config.tracking_domain else None
-        return read_input(filename, time.strftime("%Y-%m-%dT%H:%M:%S"), domain)[name]
-
-    start = round_cftime(t, config.input_frequency, "floor")
-    end = round_cftime(t, config.input_frequency, "ceil")
+    start, end = get_interval(t, config.input_frequency)
+    before, after = read_at(start, config)[name], read_at(end, config)[name]
     if t == end or name in ["precip", "evap"]:
-        return read(end)
-    return read(start) + (t - start) / (end - start) * (read(end) - read(start))
+        return after
+    return before + (t - start) / (end - start) * (after - before)
+
+
+def load_transport(
+    t: CfDateTime, config: Config, grid: DatasetCoordinates
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return how much water moves in the interval of the input that contains time t.
+
+    These are averages: eastward and northward in both layers [kg m-1 s-1], and from the
+    upper to the lower layer [kg m-2 s-1].
+    """
+    start, end = get_interval(t, config.input_frequency)
+    before, after = read_at(start, config), read_at(end, config)
+
+    if "fz" not in after:
+        dt = (end - start).total_seconds()
+        fx, fy, fz = use_older_input(before, after, grid, dt, config.periodic_boundary)
+    else:
+        fx, fy, fz = after["fx"], after["fy"], after["fz"]
+        if np.isnan(fz).all():  # otherwise we would continue as if there is no wind
+            raise ValueError(
+                f"The transport between {start} and {end} is unknown, because the "
+                f"preprocessing started at {end}. Preprocess that day again with the "
+                f"input data of {start} available, or don't track before {end}."
+            )
+
+    # The vertical flux is missing at the edges. The tag is removed there anyway
+    return np.nan_to_num(fx), np.nan_to_num(fy), np.nan_to_num(fz)
+
+
+def use_older_input(
+    before: dict[str, np.ndarray],
+    after: dict[str, np.ndarray],
+    grid: DatasetCoordinates,
+    dt: float,
+    periodic_x: bool,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Calculate the transport for input that was preprocessed with an older version.
+
+    It has fx and fy at the start and end of the interval instead of the average, and no
+    vertical flux. This does the same as the preprocessing does now.
+    """
+    log_once(
+        logger,
+        "This input was made with an older version of WAM2layers, and doesn't have the "
+        "vertical flux yet. It is now calculated during tracking, which is slower. This "
+        "may stop working in a future version, so we recommend to preprocess your data "
+        "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md",
+        level=logging.WARNING,
+    )
+    fx = (before["fx"] + after["fx"]) / 2
+    fy = (before["fy"] + after["fy"]) / 2
+    area, dy, dx = get_grid_info(xr.Dataset(coords=grid))
+    fz = calculate_fz(
+        fx,
+        fy,
+        after["precip"],
+        after["evap"],
+        before["s"],
+        after["s"],
+        area=area[:, None],
+        dy=dy,
+        dx=dx,
+        dt=dt,
+        periodic_x=periodic_x,
+    )
+    return fx, fy, fz
 
 
 def load_tagging_region(config: Config, grid: DatasetCoordinates) -> xr.DataArray:

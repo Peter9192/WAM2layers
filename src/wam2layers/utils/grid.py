@@ -69,6 +69,29 @@ def get_grid_info(ds):
     return a, dy, dx[:, None]
 
 
+def is_global(longitude):
+    """Return whether the grid goes all around the world."""
+    step = abs(longitude[1] - longitude[0])
+    return bool(len(longitude) * step > 360 - step / 2)
+
+
+def in_one_piece(ds):
+    """Return the data with all neighbouring columns next to each other.
+
+    A region can be split in two, for example by the antimeridian if longitudes run from
+    -180 to 180, or by Greenwich if they run from 0 to 360. The part after the gap then
+    comes first, and the longitudes of the other part continue from there, beyond 180.
+    """
+    longitude = ds["longitude"].values
+    steps = np.diff(longitude, append=longitude[0] + 360)
+    start = steps.argmax() + 1  # the region begins after the widest gap
+    if start == len(longitude) or steps.max() < 1.5 * steps.min():
+        return ds
+    continuous = np.where(np.arange(len(longitude)) < start, longitude + 360, longitude)
+    ds = ds.assign_coords(longitude=continuous)
+    return ds.roll(longitude=-start, roll_coords=True)
+
+
 def get_boundary(field, periodic=False):
     """Return a mask with 1 along the boundary and 0 in the interior."""
     boundary = np.ones_like(field, dtype=bool)

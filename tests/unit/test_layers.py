@@ -25,9 +25,9 @@ def test_integrate_three_levels():
     np.testing.assert_allclose(water, [5, 10, 20])
 
     layers = integrate(levels, water)
-    expected = {"s_upper": 5, "s_lower": 30, "fx_upper": 100, "fx_lower": 120}
-    expected |= {"fy_upper": 0, "fy_lower": -80}
-    assert {name: round(layers[name].item(), 6) for name in layers} == expected
+    np.testing.assert_allclose(layers.s, [30, 5])  # the lower layer comes first
+    np.testing.assert_allclose(layers.fx, [120, 100])
+    np.testing.assert_allclose(layers.fy, [-80, 0], atol=1e-12)
 
 
 def test_correct_total_water():

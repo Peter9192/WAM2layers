@@ -17,11 +17,11 @@ from wam2layers.tracking.io import (
     load_data,
     load_grid,
     load_tagging_region,
+    load_transport,
     output_path,
     write_output,
 )
-from wam2layers.tracking.shared import get_interval, get_times
-from wam2layers.transport import diagnose_transport
+from wam2layers.tracking.shared import get_times
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.profiling import ProgressTracker
@@ -84,7 +84,6 @@ def run_experiment(config_file: Config):
 
     a, dy, dx = get_grid_info(xr.Dataset(coords=grid))
     settings = {"area": a[:, None], "periodic_x": config.periodic_boundary}
-    interval = None
 
     # Each timestep goes from t_start to t_end, in the direction of the tracking
     for t_start, t_end in pairwise(times):
@@ -93,21 +92,13 @@ def run_experiment(config_file: Config):
         dt = (t1 - t0).total_seconds()
         step_settings = settings | {"dt": dt, "kvf": config.kvf}
 
-        # Transport: how much water moves. The same for the whole interval of the input
-        current_interval = get_interval(th, config)
-        if current_interval != interval:
-            interval = current_interval
-            before, after = [
-                {name: load_data(t, config, name) for name in ["s", "fx", "fy"]}
-                for t in interval
-            ]
-            precip, evap = [load_data(th, config, name) for name in ["precip", "evap"]]
-            length = (interval[1] - interval[0]).total_seconds()  # several timesteps dt
-            transport = diagnose_transport(
-                before, after, precip, evap, dy=dy, dx=dx, dt=length, **settings
-            )
+        # How much water moves: averages over the interval of the input. In total through
+        # the side of a grid cell, instead of per m
+        fx, fy, fz = load_transport(th, config, grid)
+        fx, fy = fx * dy, fy * dx
+        precip, evap = load_data(th, config, "precip"), load_data(th, config, "evap")
 
-        # Tracking: move the tag with it, from the state at the start to that at the end
+        # How much water there is, at the start and end of the timestep
         s0, s1 = load_data(t0, config, "s"), load_data(t1, config, "s")
 
         # Only tag during the tagging period. The region can move
@@ -120,7 +111,6 @@ def run_experiment(config_file: Config):
 
         # In one timestep, only a part of the water in a cell can move
         s_start = s1 if backward else s0
-        fx, fy, fz = transport
         fx, fy, factor = stabilize_fluxes(fx, fy, s_start * a[:, None], dt)
         fz = limit_fz(fz, s0, s1, dt, config.kvf)
         for factor_in_layer in factor[::-1]:

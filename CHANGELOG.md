@@ -14,6 +14,9 @@ All notable changes to this project will be documented in this file.
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
 ### Changed
+- The preprocessing now also calculates the vertical flux, and stores the average transport in each interval of the input. So the tracking only has to follow the tag. Files that were preprocessed with an older version still work and give the same results, with a warning. This may stop working in a future version, and tracking is faster with new files, so we recommend to preprocess your data again
+- Preprocessed files have one variable for both layers, with a dimension `layer`: `fx` instead of `fx_lower` and `fx_upper`, and the same for `fy` and `s`. New is `fz`, the vertical flux. It is missing at the edges of the domain. Older versions of WAM2layers can't read the new files
+- The preprocessing puts a region together that is split in two in the input, for example at the antimeridian, before it calculates the transport. It stops with an error if there are missing columns in the middle of the region
 - The preprocessing has separate functions for model levels, pressure levels, total column water and vertical integration (`wam2layers.preprocessing.layers`), so that you can use them for your own dataset. Results are the same
 - Tracking is more than twice as fast, with the same results
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
@@ -24,6 +27,7 @@ All notable changes to this project will be documented in this file.
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed
+- Rain and evaporation in preprocessed files no longer have the `standard_name` of the original variable, which called both an amount of evaporation
 - A shapefile as tagging region now also works if the preprocessed data comes from a URL (OPeNDAP)
 - If tracking started or ended between two times in the input, latitude and longitude could be swapped in the output. This only happened if longitude comes before latitude in the preprocessed files
 - `wam2layers visualize input` always stopped with an error

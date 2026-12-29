@@ -37,12 +37,12 @@ wam2layers visualize output config-eiffel.yaml
 
 **Config** (`config.py`): one Pydantic model covers all stages. Loading a config creates `preprocessed_data_folder` and `output_folder`. The docstring below each field is the user documentation. A new date option must be added in both `to_string()` and `convert_dates()`.
 
-**Preprocessing** (`preprocessing/`): each source (`era5.py`, `cmip.py`, `arco.py`) provides `get_input_data(datetime, config)` with standardized names; `input_validation.py` defines that contract. `layers.py` integrates vertically into two layers, for model levels and pressure levels. `shared.py` picks the source and writes one `YYYY-MM-DD_fluxes_storages.nc` per day.
+**Preprocessing** (`preprocessing/`): each source (`era5.py`, `cmip.py`, `arco.py`) provides `get_input_data(datetime, config)` with standardized names; `input_validation.py` defines that contract. `layers.py` integrates vertically into two layers, for model levels and pressure levels. `shared.py` picks the source, adds how much water moves in each interval, and writes one `YYYY-MM-DD_fluxes_storages.nc` per day.
 
 **Tracking** (`tracking/`): `run.py` has the time loop for both directions (`run_experiment`), with an `if backward` where the physics differ. The numerics of a single step are in `core.py`: functions without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
 - Fluxes are averages over an interval of the input. Each step uses states `s0` and `s1` at times `t0 < t1`, also when backtracking.
 - `io.load_data` interpolates the states in time. It returns numpy arrays that stay in memory, so never modify them in place.
-- `diagnose_transport` finds out how much water moves, once per interval of the input, with the vertical flux as the closure term of the moisture balance. Then `stabilize_fluxes` and `limit_fz` limit it for each timestep, and `track_step` moves the tag. Backward uses the same `track_step`, with the states swapped and the fluxes reversed.
+- `transport.py` finds out how much water moves in each interval of the input, with the vertical flux as the closure term of the moisture balance. This is calculated once and stored; `io.load_transport` only calculates it for files of older versions, such as those on 4TU. Then `stabilize_fluxes` and `limit_fz` limit it for each timestep, and `track_step` moves the tag. Backward uses the same `track_step`, with the states swapped and the fluxes reversed.
 - With `periodic_boundary`, everything that looks at neighbouring cells in the x direction needs to wrap around.
 - Accumulated output is reset after each write; the `s_track_*_restart` fields carry the state on. `losses` and `gains` keep account of water removed or added by boundaries and clipping.
 
@@ -50,7 +50,7 @@ wam2layers visualize output config-eiffel.yaml
 
 This is the target from `PLAN.md`, not the current code. Get there in small steps.
 
-- **Core**: plain numpy functions without side effects, in two stages: diagnose the transport (how much water moves; later part of the preprocessing) and track (move the tag with it). The time loop stays, and the code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`.
+- **Core**: plain numpy functions without side effects, in two stages: diagnose the transport (how much water moves) and track (move the tag with it). The time loop stays, and the code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`.
 - **Datasets**: a script per dataset delivers water and transport per layer. The core knows nothing about levels.
 - **API first**: three plain xarray datasets, `raw_input`, `wam_input` and `wam_output`. "Levels" are the source's, "layers" are ours. Every output holds its own provenance.
 - **Scripts instead of an engine**: complete workflows per dataset in `scripts/`, outside the package. Config and command line go once these give the same results.
@@ -66,6 +66,7 @@ This is the target from `PLAN.md`, not the current code. Get there in small step
 - Checks on input or config give a warning, or an error that users can suppress.
 - Write the reason for a numerical choice next to it: in the docstring, the test, or the docs for developers.
 - Add user-visible changes to `CHANGELOG.md` under "Unreleased".
+- Only workflow functions, such as `prep_experiment`, `preprocess` and `run_experiment`, take the config. The functions below them take what they need. Not all do yet: change them when you work on them.
 - Prefer small diffs and few abstractions; a one-liner beats a helper. Scientists must be able to read and verify the main loop and the solver.
 
 ## Tests

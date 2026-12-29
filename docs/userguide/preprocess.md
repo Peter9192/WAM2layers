@@ -128,18 +128,17 @@ same standards. To give you an impression, here is an example structure of a
 preprocessed netCDF file:
 
 ```
-Dimensions:    (time: 25, longitude: 321, latitude: 121)
+Dimensions:    (time: 25, layer: 2, longitude: 321, latitude: 121)
 Coordinates:
   * time       (time) datetime64[ns] 2021-07-01 ... 2021-07-02
   * longitude  (longitude) float32 -50.0 -49.75 -49.5 -49.25 ... 29.5 29.75 30.0
+  * layer      (layer) <U5 'lower' 'upper'
   * latitude   (latitude) float32 60.0 59.75 59.5 59.25 ... 30.5 30.25 30.0
 Data variables:
-    fx_upper   (time, latitude, longitude) float32 ...
-    fy_upper   (time, latitude, longitude) float32 ...
-    fx_lower   (time, latitude, longitude) float32 ...
-    fy_lower   (time, latitude, longitude) float32 ...
-    s_upper    (time, latitude, longitude) float32 ...
-    s_lower    (time, latitude, longitude) float32 ...
+    s          (time, layer, latitude, longitude) float32 ...
+    fx         (time, layer, latitude, longitude) float32 ...
+    fy         (time, layer, latitude, longitude) float32 ...
+    fz         (time, latitude, longitude) float32 ...
     evap       (time, latitude, longitude) float32 ...
     precip     (time, latitude, longitude) float32 ...
 ```
@@ -148,16 +147,33 @@ This pre-processed dataset adheres to the following requirements:
 
 - Data should be stored in netcdf files, one file per day.
 - Precipitation and evaporation should both be positive. Dew counts as precipitation.
-- The states (`s_upper` and `s_lower`) should be positive as well
-- States are given in units of "kg m-2", fluxes in "kg m-1 s-1"
-- `evap` and `precip` are given in units of "kg m-2 s-1". They are averages over the
-  interval that ends at their time label: with hourly data, the value at 06:00 is the
-  average between 05:00 and 06:00. States and fluxes are values at that moment.
+- The states (`s`) should be positive as well
+- The lower layer comes first
+- States are given in units of "kg m-2", horizontal fluxes in "kg m-1 s-1", and `evap`,
+  `precip` and the vertical flux `fz` in "kg m-2 s-1".
+- States are values at their time label. All fluxes are averages over the interval that
+  ends at their time label: with hourly data, the value at 06:00 is the average between
+  05:00 and 06:00.
+- The vertical flux is positive downward, and closes the moisture balance of both layers.
+  It is missing at the edges of the domain, where not all neighbouring cells are known.
+  `wam2layers.transport.calculate_fz` calculates it from the averages.
 - Latitude should be decreasing (from north to south), time and longitude increasing.
   The tracking relies on this order, and does not check it: if latitude is increasing,
   moisture moves south where the wind blows north.
 - Eastward and northward fluxes are positive.
-- Longitude values are between -180 and 180 degrees.
+- Longitude values are between -180 and 180 degrees. If your region crosses the
+  antimeridian, calculate the vertical flux before you split the region there.
+
+Older versions of WAM2layers stored a variable per layer, such as `fx_upper` and `fx_lower`.
+They have the horizontal fluxes at their time label instead of averages, and no vertical
+flux.
+You can still use such files. Then the averages are calculated during tracking, which is a
+bit slower, but gives the same results. That is also an easy way to start with another
+dataset.
+
+The average over the first hour of a day needs the last data of the day before. If that is
+not in the input data, the first value is missing, and you can track from the first time in
+the preprocessed data.
 
 If you use a file for the tagging region, it should have the same grid, in the same order.
 

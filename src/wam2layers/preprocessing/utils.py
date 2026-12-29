@@ -1,5 +1,6 @@
 """Generic functions useful for preprocessing various input datasets."""
 
+import logging
 from functools import lru_cache
 
 import numpy as np
@@ -217,8 +218,8 @@ def midpoints(x):
 
 
 @lru_cache(10)
-def log_once(logger, msg: str):
+def log_once(logger, msg: str, level: int = logging.INFO):
     """Keep track of 10 different messages and then warn again.
 
     Adapted from: https://stackoverflow.com/a/66062313"""
-    logger.info(msg)
+    logger.log(level, msg)
