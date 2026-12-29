@@ -149,7 +149,10 @@ def prep_experiment(config_file, script):
     """Run a script that prepares data, with the settings of a config file."""
     config = Config.from_yaml(config_file)
     if pd.Timedelta(config.input_frequency) != script.INTERVAL:
-        raise ValueError(f"For this data, input_frequency should be {script.INTERVAL}")
+        logger.warning(
+            f"This data has an interval of {script.INTERVAL}, but input_frequency in your "
+            f"config file is {config.input_frequency}. Update it before you start tracking"
+        )
     if (config.level_type == "model_levels") != (script is era5_model_levels):
         raise ValueError("For this data, level_type should be pressure_levels")
 
