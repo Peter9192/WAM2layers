@@ -92,7 +92,7 @@ def get_input_data(
         msg = "Only the ERA5 input data loader has been implemented."
         raise NotImplementedError(msg)
 
-    validate_input(data, config)
+    validate_input(data, config.level_type)
     return data, input_data_attrs
 
 

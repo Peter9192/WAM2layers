@@ -1,17 +1,38 @@
 """Preprocessing input data validation."""
 
+import logging
+from typing import Literal
+
 import numpy as np
 import xarray as xr
 
-from wam2layers.config import Config
+from wam2layers.preprocessing import logger
+from wam2layers.preprocessing.utils import log_once
+from wam2layers.utils.grid import in_one_piece
+
+LevelType = Literal["model_levels", "pressure_levels"]
 
 
 class ValidationError(Exception): ...
 
 
-def validate_input(data: xr.Dataset, config: Config) -> None:
+def check_input(data: xr.Dataset, level_type: LevelType) -> xr.Dataset:
+    """Stop if something is missing in the input. Return it with the region in one piece."""
+    validate_input(data, level_type)
+    joined = in_one_piece(data)
+    if joined is not data:
+        log_once(
+            logger,
+            "The region is split in two in the input, for example at the antimeridian. "
+            "Putting it in one piece to calculate the transport.",
+            level=logging.WARNING,
+        )
+    return joined
+
+
+def validate_input(data: xr.Dataset, level_type: LevelType) -> None:
     validate_dims(data)
-    validate_vars(data, config)
+    validate_vars(data, level_type)
     validate_longitude(data)
     check_nans(
         data
@@ -29,12 +50,12 @@ def validate_dims(data: xr.Dataset) -> None:
             raise ValidationError(msg)
 
 
-def validate_vars(data: xr.Dataset, config: Config) -> None:
+def validate_vars(data: xr.Dataset, level_type: LevelType) -> None:
     expected_level_vars = ["q", "u", "v"]
     expected_surface_vars = ["ps", "precip", "evap"]
-    if config.level_type == "pressure_levels":
+    if level_type == "pressure_levels":
         expected_surface_vars.extend(["qs", "us", "vs"])
-    if config.level_type == "model_levels":
+    if level_type == "model_levels":
         expected_level_vars.extend(["dp"])
 
     # Check if the variables are present
