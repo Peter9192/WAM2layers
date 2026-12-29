@@ -13,6 +13,7 @@ All notable changes to this project will be documented in this file.
 - `~` for your home folder works in all paths in the config file
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 - Ruff replaces black, isort and flake8, and CI checks the code style
+- A short script for each dataset (`scripts/preprocess`), that shows all steps from the original data to the input for tracking
 
 ### Changed
 - The preprocessing now also calculates the vertical flux, and stores the average transport in each interval of the input. So the tracking only has to follow the tag. Files that were preprocessed with an older version still work and give the same results, with a warning. This may stop working in a future version, and tracking is faster with new files, so we recommend to preprocess your data again
