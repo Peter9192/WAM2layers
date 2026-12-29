@@ -16,8 +16,11 @@ from wam2layers.analysis.visualization import (
     get_projection,
 )
 from wam2layers.config import Config
+from wam2layers.preprocessing.utils import log_once
 from wam2layers.tracking import io
 from wam2layers.tracking.run import run_experiment
+from wam2layers.transport import calculate_fz
+from wam2layers.utils.grid import get_grid_info
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -202,3 +205,78 @@ def test_start_between_input_times(tmp_path):
     assert next(iter(xr.open_dataset(INPUT_DIR / INPUT_FILE).coords)) == "longitude"
     result = track(tmp_path / "output", tracking_end_date="2022-08-31T20:30")
     assert result.dims == ("time", "latitude", "longitude")
+
+
+@pytest.mark.parametrize("domain", [None, [-4, 1, 4, 9]])
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+def test_input_of_older_versions(tmp_path, caplog, direction, domain):
+    """Files without the average transport give the same result as those that have it.
+
+    Also in a smaller domain. The vertical flux along its edges is known in the new file,
+    but not in the old one. That makes no difference, because the tag is removed there.
+    """
+    config = Config.from_yaml("tests/test_data/config_west_africa.yaml")
+    config.tracking_direction = direction
+    config.tracking_domain = domain
+    file = "1979-07-01_fluxes_storages.nc"
+    old = xr.open_dataset(config.preprocessed_data_folder / file).load()
+    assert "s_lower" in old
+
+    new = old[["precip", "evap"]]
+    for name in ["s", "fx", "fy"]:
+        layers = [old[f"{name}_lower"], old[f"{name}_upper"]]
+        new[name] = xr.concat(layers, xr.Variable("layer", ["lower", "upper"]))
+    new = new.transpose("time", "layer", "latitude", "longitude")
+    before, after = new.shift(time=1), new
+    new = new.assign({n: (before[n] + after[n]) / 2 for n in ["fx", "fy"]})
+    area, dy, dx = get_grid_info(new)
+    grid = {"area": area[:, None], "dy": dy, "dx": dx}
+    fz = [
+        calculate_fz(
+            *[new[n].values[hour] for n in ["fx", "fy", "precip", "evap"]],
+            *[s.values[hour] for s in (before.s, after.s)],
+            **grid,
+            dt=3600,
+        )
+        for hour in range(new.time.size)
+    ]
+    new["fz"] = (new.precip.dims, fz)
+    (tmp_path / "input").mkdir()
+    new.to_netcdf(tmp_path / "input" / file)
+
+    def track(name, input_folder):
+        config.preprocessed_data_folder = input_folder
+        config.output_folder = tmp_path / name
+        config.to_file(tmp_path / f"{name}.yaml")
+        run_experiment(str(tmp_path / f"{name}.yaml"))
+        return xr.open_mfdataset(str(tmp_path / name / "*track_*.nc")).load()
+
+    log_once.cache_clear()  # another test may have given the warning already
+    expected = track("old", config.preprocessed_data_folder)
+    assert "made with an older version" in caplog.text
+    caplog.clear()
+    log_once.cache_clear()
+    result = track("new", tmp_path / "input")
+    assert "made with an older version" not in caplog.text
+    found = expected.p_track_lower if direction == "forward" else expected.e_track
+    assert found.sum() > 0
+    states = ["s_track_lower_restart", "s_track_upper_restart"]
+    for name in [*states, "losses", found.name]:
+        largest = expected[name].max().item()
+        np.testing.assert_allclose(result[name], expected[name], atol=1e-5 * largest)
+
+
+def test_missing_transport(tmp_path):
+    """Without data of the day before, a file has no transport for its first interval."""
+    today = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    yesterday = today.assign_coords(time=today.time - np.timedelta64(1, "D"))
+    (tmp_path / "input").mkdir()
+    today.to_netcdf(tmp_path / "input" / INPUT_FILE)
+    yesterday.to_netcdf(tmp_path / "input/2022-08-30_fluxes_storages.nc")
+
+    with pytest.raises(ValueError, match="transport between 2022-08-30 23:00:00 and"):
+        track(
+            tmp_path / "output",
+            preprocessed_data_folder=str(tmp_path / "input"),
+            tracking_start_date="2022-08-30T20:00",
+        )

@@ -33,8 +33,7 @@ REGRESSION_DATA_PRESSURE_LAYERS = (
     "tests/test_data/verify_output/preprocessed_data/2020-01-01_fluxes_storages.nc"
 )
 
-PREPROCESSED_VARIABLES = ["precip", "evap", "s_upper", "s_lower"]
-PREPROCESSED_VARIABLES += ["fx_upper", "fy_upper", "fx_lower", "fy_lower"]
+PREPROCESSED_VARIABLES = ["precip", "evap", "s", "fx", "fy", "fz"]
 STATE_VARIABLES = ["s_track_upper_restart", "s_track_lower_restart", "losses", "gains"]
 
 TOLERANCE = 1e-5  # 0.001 % of the largest value
@@ -214,7 +213,7 @@ def assert_matches_reference(
 
     diff_figure = figures_directory / f"{output_path.stem}_{var}_diff.png"
     atol = TOLERANCE * float(abs(expected_output).max())
-    if not numpy.allclose(output, expected_output, rtol=0, atol=atol):
+    if not numpy.allclose(output, expected_output, 0, atol, equal_nan=True):
         plot_difference(expected_output.sum("time"), output.sum("time"), diff_figure)
 
     numpy.testing.assert_allclose(

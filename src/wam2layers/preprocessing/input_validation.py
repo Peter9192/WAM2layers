@@ -12,6 +12,7 @@ class ValidationError(Exception): ...
 def validate_input(data: xr.Dataset, config: Config) -> None:
     validate_dims(data)
     validate_vars(data, config)
+    validate_longitude(data)
     check_nans(
         data
     )  # note: needs to load all data in memory... move to pre-output writing
@@ -63,6 +64,17 @@ def validate_vars(data: xr.Dataset, config: Config) -> None:
                 f" Var {var} has dimensions: {data[var].dims}."
             )
             raise ValidationError(msg)
+
+
+def validate_longitude(data: xr.Dataset) -> None:
+    """A region has one gap at most: the part of the world that isn't in it."""
+    longitude = data["longitude"].values
+    steps = np.diff(longitude, append=longitude[0] + 360)
+    if (steps > 1.5 * steps.min()).sum() > 1:
+        msg = (
+            "There are missing columns in the input data, so the transport is unknown."
+        )
+        raise ValidationError(msg)
 
 
 def check_nans(data: xr.Dataset):

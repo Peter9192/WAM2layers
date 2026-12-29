@@ -1,4 +1,7 @@
-"""How much water moves during an interval of the input.
+"""The vertical flux: the part of the transport that is not in the input.
+
+It is calculated once and stored in the preprocessed files. The tracking only calculates it
+for files of older versions, that don't have it yet.
 
 Everything here works on plain numpy arrays, and returns new arrays without changing its
 input. Arrays with both layers have shape [layer, latitude, longitude]; the lower layer
@@ -8,64 +11,51 @@ comes first.
 import numpy as np
 
 
-def divergence(fx, fy, periodic_x=False):
-    if periodic_x:
-        dfx = np.gradient(np.pad(fx, ((0, 0), (1, 1)), mode="wrap"), axis=-1)[:, 1:-1]
-    else:
-        dfx = np.gradient(fx, axis=-1)
-    # Note: latitude decreasing, hence negative fy gradient is divergence
-    return dfx - np.gradient(fy, axis=-2)
+def divergence(fx, fy, area, dy, dx, periodic_x=False):
+    """Return what leaves each grid cell, minus what enters it [kg m-2 s-1].
 
-
-def diagnose_transport(before, after, precip, evap, area, dy, dx, dt, periodic_x=False):
-    """Diagnose how much water moves during one interval of the input.
-
-    This doesn't depend on what we track, on the direction, or on the timestep. It is an
-    average over the interval, as rain and evaporation already are. So the balance can be
-    checked by hand: the water at the end is the water at the start, plus what moved.
-
-    Reanalysis data have the wind at the start and end of the interval, not the average.
-    The mean of the two is an estimate. Interpolating in time would give the same total.
-
-    Arguments:
-        before, after: s [kg m-2], fx and fy [kg m-1 s-1] in both layers, at the start and
-            end of the interval
-        precip, evap: precipitation and evaporation during the interval [kg m-2 s-1]
-        area: area of the grid cells [m2], in a shape that fits the other arrays
-        dy, dx: size of the grid cells [m]
-        dt: length of the interval [s]
-        periodic_x: whether the grid is periodic in the x direction
-
-    Returns:
-        fx, fy: water that moves eastward and northward, in both layers [kg s-1]. Missing
-            values become 0, as if there is no wind
-        fz: water that moves from the upper to the lower layer [kg m-2 s-1]
+    It is missing at the edges, because the transport from the cells outside is unknown.
+    If the grid goes around the world, the first and last column are neighbours.
     """
-    fx = np.nan_to_num((before["fx"] + after["fx"]) / 2 * dy)
-    fy = np.nan_to_num((before["fy"] + after["fy"]) / 2 * dx)
-    fz = calculate_fz(
-        fx, fy, precip, evap, before["s"], after["s"], area, dt, periodic_x
-    )
-    return fx, fy, fz
+    # The total through the side of a grid cell, instead of per m
+    fx, fy = fx * dy, fy * dx
+
+    around_x, around_y = ((0, 0), (0, 0), (1, 1)), ((0, 0), (1, 1), (0, 0))
+    if periodic_x:
+        fx = np.pad(fx, around_x, mode="wrap")
+    else:
+        fx = np.pad(fx, around_x, constant_values=np.nan)
+    fy = np.pad(fy, around_y, constant_values=np.nan)
+    # Latitude is decreasing, so the next row is to the south
+    dfx = (fx[:, :, 2:] - fx[:, :, :-2]) / 2
+    dfy = (fy[:, 2:, :] - fy[:, :-2, :]) / 2
+    return (dfx - dfy) / area
 
 
-def calculate_fz(fx, fy, precip, evap, s0, s1, area, dt, periodic_x=False):
-    """Calculate the vertical flux.
+def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=False):
+    """Calculate the vertical flux during one interval of the input.
 
-    The vertical flux is calculated as a closure term. Residuals are distributed
-    proportionally to the amount of moisture in each layer.
+    The vertical flux is calculated as a closure term: the water at the end is the water
+    at the start, plus what moved. Residuals are distributed proportionally to the amount
+    of moisture in each layer.
+
+    This doesn't depend on what we track, on the direction, or on the timestep. All fluxes
+    are averages over the interval, as rain and evaporation already are. If the input has
+    the wind at the start and end of the interval, the mean of the two is an estimate.
 
     Arguments:
-        fx, fy: horizontal fluxes in both layers [kg s-1]
+        fx, fy: water that moves eastward and northward, in both layers [kg m-1 s-1]
         precip, evap: precipitation and evaporation [kg m-2 s-1]
         s0: states in both layers at the start of the interval [kg m-2]
         s1: states at the end of the interval (always forward looking)
         area: area of the grid cells [m2], in a shape that fits the other arrays
+        dy, dx: size of the grid cells [m]
         dt: length of the interval [s]
-        periodic_x: whether the grid is periodic in the x direction
+        periodic_x: whether the first and last column are neighbours
 
     Returns:
-        fz: vertical flux [kg m-2 s-1], positive downward
+        fz: vertical flux [kg m-2 s-1], positive downward. It is missing at the edges,
+            because it depends on the transport from all neighbouring cells
 
     Examples:
 
@@ -76,14 +66,14 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dt, periodic_x=False):
         >>> none = np.zeros((2, 3, 3))
         >>> s0 = np.stack([np.full((3, 3), 6), np.full((3, 3), 10)])
         >>> s1 = np.stack([np.full((3, 3), 7), np.full((3, 3), 8)])
-        >>> calculate_fz(none, none, none[0], none[0], s0, s1, area=1, dt=1)
-        array([[1.46666667, 1.46666667, 1.46666667],
-               [1.46666667, 1.46666667, 1.46666667],
-               [1.46666667, 1.46666667, 1.46666667]])
+        >>> calculate_fz(none, none, none[0], none[0], s0, s1, area=1, dy=1, dx=1, dt=1)
+        array([[       nan,        nan,        nan],
+               [       nan, 1.46666667,        nan],
+               [       nan,        nan,        nan]])
 
     """
     s_mean = (s1 + s0) / 2
-    outflow = np.stack([divergence(u, v, periodic_x) for u, v in zip(fx, fy)]) / area
+    outflow = divergence(fx, fy, area, dy, dx, periodic_x)
     rain = precip * s_mean / s_mean.sum(axis=0)
 
     # Evaluate all terms in the moisture balance except the unknown fz and the error

@@ -1,11 +1,14 @@
 """General preprocessing routine."""
 
+import logging
 import warnings
 from itertools import product
 from multiprocessing.pool import Pool
 from pathlib import Path
 from typing import Literal
 
+import numpy as np
+import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
@@ -18,10 +21,12 @@ from wam2layers.preprocessing.layers import (
     from_pressure_levels,
     integrate,
 )
-from wam2layers.preprocessing.utils import add_bounds
+from wam2layers.preprocessing.utils import add_bounds, log_once
 from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
+from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
+from wam2layers.utils.grid import get_grid_info, in_one_piece, is_global
 
 
 def get_input_dates(config: Config) -> xr.CFTimeIndex:
@@ -147,6 +152,15 @@ def get_layers(
     And precipitation and evaporation during the interval that ends at that time.
     """
     input_data, input_data_attrs = get_input_data(datetime, config, data_source)
+    joined = in_one_piece(input_data)
+    if joined is not input_data:
+        log_once(
+            logger,
+            "The region is split in two in the input, for example at the antimeridian. "
+            "Putting it in one piece to calculate the transport.",
+            level=logging.WARNING,
+        )
+        input_data = joined
     if config.level_type == "model_levels":
         levels = from_model_levels(
             input_data[["u", "v", "q", "dp"]], config.level_layer_boundary
@@ -172,7 +186,7 @@ def get_layers(
     ds = integrate(levels, water)
     ds["evap"], ds["precip"] = input_data["evap"], input_data["precip"]
     ds.attrs.update(input_data_attrs)
-    return ds.astype("float32")
+    return ds.astype("float32").load()
 
 
 def preprocess(
@@ -185,16 +199,58 @@ def preprocess(
         data_source: The name of the data source ("ERA5" or "CMIP")
         config: The WAM2layers configuration
     """
+    # The transport is an average between two times, so the first time of the day also needs
+    # the last one of the day before. At the very start of the data there is none. Then the
+    # transport is unknown, but we still need the water at that time to start tracking
+    interval = pd.Timedelta(config.input_frequency)
+    previous = datetimes[0] - interval
+    try:
+        before = get_layers(previous, data_source, config)
+    except (FileNotFoundError, KeyError):
+        logger.warning(
+            f"No input data at {previous}, so the transport between {previous} and "
+            f"{datetimes[0]} is missing. You can track from {datetimes[0]}."
+        )
+        before = None
+
     for i, datetime in enumerate(datetimes):
         is_new_day = i == 0
         logger.info(datetime)
 
-        ds = get_layers(datetime, data_source, config, log_correction=is_new_day)
-        ds = ds.expand_dims("time")
+        after = get_layers(datetime, data_source, config, log_correction=is_new_day)
+        if before is None:
+            before = after * np.nan  # unknown, so the transport is too
+
+        # The input has the wind at the start and end of the interval. The mean of the two
+        # is an estimate of the average. Interpolating in time would give the same total
+        fx = (before["fx"] + after["fx"]) / 2
+        fy = (before["fy"] + after["fy"]) / 2
+        area, dy, dx = get_grid_info(after)
+        fz = calculate_fz(
+            fx.values,
+            fy.values,
+            after["precip"].values,
+            after["evap"].values,
+            before["s"].values,
+            after["s"].values,
+            area=area[:, None],
+            dy=dy,
+            dx=dx,
+            dt=interval.total_seconds(),
+            periodic_x=is_global(after["longitude"].values),
+        )
+        ds = after.assign(fx=fx, fy=fy, fz=(after["precip"].dims, fz))
+        before = after
+
+        # Only now, because this splits a region across the antimeridian in two
         ds = shift_longitude(ds)
+        ds = ds.expand_dims("time").astype("float32")
         add_bounds(ds)
 
-        # Add attributes
+        # Add attributes. Variables lose those of the input, because a flux is no longer the
+        # wind that it was calculated from
+        for var in ds.data_vars:
+            ds[var].attrs.clear()
         for var in PREPROCESSED_DATA_ATTRIBUTES:
             ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
 

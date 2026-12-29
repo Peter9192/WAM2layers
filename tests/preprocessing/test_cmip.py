@@ -8,6 +8,7 @@ import xarray as xr
 import yaml
 
 from wam2layers.preprocessing.cmip import LATENT_HEAT
+from wam2layers.preprocessing.input_validation import ValidationError
 from wam2layers.preprocessing.shared import prep_experiment
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
@@ -28,9 +29,10 @@ def config_file(tmp_path):
     six_hourly = {"time": xr.date_range("2000-01-01", periods=5, freq="6h")}
     three_hourly = {"time": xr.date_range("2000-01-01T01:30", periods=8, freq="3h")}
 
-    def write(name, value, coords):
+    def write(name, value, coords, **attrs):
         shape = [len(values) for values in coords.values()]
         field = xr.DataArray(np.broadcast_to(value, shape), coords, name=name)
+        field.attrs = attrs
         field.to_netcdf(tmp_path / f"{name}_test.nc")
 
     write("hus", HUMIDITY, six_hourly | levels | grid)
@@ -42,7 +44,8 @@ def config_file(tmp_path):
     write("ps", SURFACE_PRESSURE, six_hourly | grid)
     write("pr", RAIN, three_hourly | grid)
     evaporation = np.array(EVAPORATION)[:, np.newaxis]
-    write("hfls", evaporation * LATENT_HEAT, three_hourly | grid)
+    name = {"standard_name": "surface_upward_latent_heat_flux"}
+    write("hfls", evaporation * LATENT_HEAT, three_hourly | grid, **name)
 
     config = yaml.safe_load(CONFIG_FILE.read_text())
     config["filename_template"] = str(tmp_path / "{variable}_*.nc")
@@ -62,13 +65,33 @@ def test_preprocess_cmip(config_file, tmp_path):
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     assert list(output.time.dt.hour) == [6, 12, 18]
+    assert "standard_name" not in output.evap.attrs  # it is not latent heat anymore
 
     # The humidity decreases to 0 at the top of the atmosphere, above 5000 Pa
     total_water = HUMIDITY * (SURFACE_PRESSURE - 5000 / 2) / 9.80665
-    states = output.s_upper + output.s_lower
-    np.testing.assert_allclose(states, total_water, rtol=0.001)
-    np.testing.assert_allclose(output.fx_lower, WIND["ua"] * output.s_lower, rtol=1e-5)
-    np.testing.assert_allclose(output.fy_upper, WIND["va"] * output.s_upper, rtol=1e-5)
+    np.testing.assert_allclose(output.s.sum("layer"), total_water, rtol=0.001)
+
+    # The transport is an average since the time before, which is missing for the first
+    assert output.fx.isel(time=0).isnull().all()
+    output = output.isel(time=slice(1, None))
+    np.testing.assert_allclose(output.fx, WIND["ua"] * output.s, rtol=1e-5)
+    np.testing.assert_allclose(output.fy, WIND["va"] * output.s, rtol=1e-5)
+
+
+def test_transport_at_the_start_of_a_day(config_file, tmp_path):
+    """The average needs the wind at the end of the day before, from another file."""
+    for file in [*tmp_path.glob("ua_*.nc"), *tmp_path.glob("uas_*.nc")]:
+        wind = xr.load_dataset(file)
+        hours = xr.DataArray([0, 6, 12, 18, 24], dims="time")
+        (wind * 0 + hours).to_netcdf(file)  # it increases from 0 to 24 m/s
+
+    config = yaml.safe_load(config_file.read_text())
+    config["preprocess_end_date"] = "2000-01-02T00:00"
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, data_source="CMIP")
+
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-02_fluxes_storages.nc")
+    np.testing.assert_allclose(output.fx, (18 + 24) / 2 * output.s, rtol=1e-5)
 
 
 def test_latitude_is_decreasing(config_file, tmp_path):
@@ -104,4 +127,59 @@ def test_select_levels(config_file, tmp_path):
 
     prep_experiment(config_file, data_source="CMIP")
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
-    np.testing.assert_allclose(output.fx_upper, WIND["ua"] * output.s_upper, rtol=1e-5)
+    output = output.isel(time=slice(1, None))  # the first has no average transport
+    np.testing.assert_allclose(output.fx, WIND["ua"] * output.s, rtol=1e-5)
+
+
+def move(folder, longitude):
+    """Move all input data to other longitudes."""
+    for file in folder.glob("*_test.nc"):
+        xr.load_dataset(file).assign_coords(lon=longitude).to_netcdf(file)
+
+
+@pytest.mark.parametrize(
+    ("longitude", "order", "output_longitude", "output_order"),
+    [
+        ([178, 179, 180, 181], [0, 1, 2, 3], [-180, -179, 178, 179], [2, 3, 0, 1]),
+        ([-180, -179, 178, 179], [2, 3, 0, 1], [-180, -179, 178, 179], [2, 3, 0, 1]),
+        ([0, 1, 358, 359], [2, 3, 0, 1], [-2, -1, 0, 1], [0, 1, 2, 3]),
+    ],
+)
+def test_split_region(
+    config_file, tmp_path, longitude, order, output_longitude, output_order
+):
+    """The same weather gives the same result, also if a region is split in two.
+
+    The order says which column, counted from the west, is where in the file."""
+    file = tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc"
+    humidity = xr.load_dataset(tmp_path / "hus_test.nc")
+    humidity["hus"] *= xr.DataArray([1.0, 1.2, 1.1, 1.4], dims="lon")
+    humidity.to_netcdf(tmp_path / "hus_test.nc")
+    prep_experiment(config_file, data_source="CMIP")
+    expected = xr.load_dataset(file).isel(longitude=output_order)
+
+    (tmp_path / "moved").mkdir()
+    for path in tmp_path.glob("*_test.nc"):
+        data = xr.load_dataset(path).isel(lon=order)
+        data = data.assign_coords(lon=np.array(longitude, float))
+        data.to_netcdf(tmp_path / "moved" / path.name)
+    config = yaml.safe_load(config_file.read_text())
+    config["filename_template"] = str(tmp_path / "moved/{variable}_*.nc")
+    config["preprocessed_data_folder"] = str(tmp_path / "moved/preprocessed")
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, data_source="CMIP")
+    output = xr.load_dataset(tmp_path / "moved/preprocessed" / file.name)
+
+    np.testing.assert_array_equal(output.longitude, output_longitude)
+    assert output.fz.isel(time=-1).notnull().any()
+    for name in ["s", "fx", "fy", "fz"]:
+        np.testing.assert_array_equal(output[name], expected[name])
+
+
+def test_missing_column(config_file, tmp_path):
+    """Cells next to a missing column are not neighbours, so the transport is unknown."""
+    for path in tmp_path.glob("*_test.nc"):
+        data = xr.load_dataset(path).assign_coords(lon=[1.0, 2.0, 5.0, 6.0])
+        data.to_netcdf(path)
+    with pytest.raises(ValidationError, match="missing columns"):
+        prep_experiment(config_file, data_source="CMIP")
