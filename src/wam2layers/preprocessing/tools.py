@@ -123,6 +123,7 @@ def create_input(
     # it was calculated from
     for var in ds.data_vars:
         ds[var].attrs.clear()
+    ds["time"].attrs.update(standard_name="time", long_name="time", axis="T")
     for var in PREPROCESSED_DATA_ATTRIBUTES:
         ds[var].attrs.update(PREPROCESSED_DATA_ATTRIBUTES[var])
     return ds

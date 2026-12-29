@@ -9,7 +9,7 @@ import xarray as xr
 
 from wam2layers.config import Config
 from wam2layers.preprocessing.shared import prep_experiment
-from wam2layers.scripts import era5_model_levels
+from wam2layers.scripts import cmip6, era5_model_levels, era5_pressure_levels
 from wam2layers.tracking.run import run_experiment
 
 
@@ -23,24 +23,32 @@ def preprocess(config_file, folder):
     return folder / "command_line"
 
 
-def test_same_files_as_command_line(tmp_path):
-    expected = preprocess("tests/test_data/config_rhine.yaml", tmp_path)
-    files = "tests/test_data/era5/" + era5_model_levels.FILES
-    times = ["2022-08-31", "2022-08-31T23:00"]
-    arguments = [*times, "--files", files, "--output", str(tmp_path / "script")]
+@pytest.mark.parametrize(
+    ("script", "config_file", "folder", "day"),
+    [
+        (era5_model_levels, "config_rhine.yaml", "era5", "2022-08-31"),
+        (era5_pressure_levels, "config_rhine_pl.yaml", "era5_pl", "2020-01-01"),
+    ],
+)
+def test_same_files_as_command_line(tmp_path, script, config_file, folder, day):
+    config = Config.from_yaml(f"tests/test_data/{config_file}")
+    expected = preprocess(f"tests/test_data/{config_file}", tmp_path)
+    times = [str(config.preprocess_start_date), str(config.preprocess_end_date)]
+    times = [time.replace(" ", "T") for time in times]
+    options = ["--files", f"tests/test_data/{folder}/{script.FILES}"]
+    options += ["--output", str(tmp_path / "script")]
 
-    subprocess.run([sys.executable, era5_model_levels.__file__, *arguments], check=True)
+    subprocess.run([sys.executable, script.__file__, *times, *options], check=True)
 
-    name = "2022-08-31_fluxes_storages.nc"
-    result = xr.load_dataset(tmp_path / "script" / name)
-    xr.testing.assert_identical(
-        result.drop_attrs(), xr.load_dataset(expected / name).drop_attrs()
-    )
+    result = xr.load_dataset(tmp_path / f"script/{day}_fluxes_storages.nc")
+    expected = xr.load_dataset(expected / f"{day}_fluxes_storages.nc")
+    xr.testing.assert_identical(result.drop_attrs(), expected.drop_attrs())
 
 
-def test_download_is_not_available_yet():
-    with pytest.raises(NotImplementedError, match="download_era5_ml.py"):
-        era5_model_levels.download("2021-07-01", "2021-07-02")
+@pytest.mark.parametrize("script", [era5_model_levels, era5_pressure_levels, cmip6])
+def test_download_is_not_available_yet(script):
+    with pytest.raises(NotImplementedError, match="scripts/download"):
+        script.download("2021-07-01", "2021-07-02")
 
 
 @pytest.mark.parametrize("direction", ["forward", "backward"])
