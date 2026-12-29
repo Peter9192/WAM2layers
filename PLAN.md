@@ -20,7 +20,7 @@ Agreed on 24 December 2026.
   - `check_input` runs at the very end, on what the tracking gets. Users can also use it on their own files. The table `VARIABLES` is the specification: units, range and description.
   - The residual is only a message in the log. Detailed analysis is up to users. It shows mistakes that the check can't see: v with a wrong sign, u and v swapped, or the water of both layers mixed up.
   - `input_frequency` that differs from the data gives a warning, because only the tracking uses it. Later: get it from the data, and remove this and similar settings from the config (Peter).
-  - Open questions to Peter, with my advice: replace Click and argparse by cyclopts in a separate PR (it makes the options from the function, tried with version 5.10); remove the parallel option of the preprocessing (it works, but only on one computer, and four separate scripts are as fast: 3.9 s against 4.2 s, and 8.8 s one by one); keep longitudes from -180 to 180 (with 0 to 360, a box across the antimeridian silently gives too many columns).
+  - Open questions to Peter, with my advice: remove the parallel option of the preprocessing (added by Bart Schilperoort in upstream #394, December 2024; it works, but only on one computer, and four separate scripts are as fast: 3.9 s against 4.2 s, and 8.8 s one by one); keep longitudes from -180 to 180 (with 0 to 360, a box across the antimeridian silently gives too many columns).
   - Ideas for later: use `check_input` when tracking starts, and store the text of the script in each file for provenance.
 - **Closed:** the first version of a script per dataset (#100). What Peter decided there (29 December), as far as it still applies:
   - The script does everything that depends on the dataset, also averages, the vertical flux and the report on the balance. It has its own input arguments and documents itself. Its function `prepare(time)` returns the same as the file for that time, so that the core can call it later.
@@ -129,6 +129,10 @@ wam.create_report(output, "eiffel.html")
   - Tried `pandera` for the first two kinds (27 December): it supports xarray since this year, and found all mistakes in our test file, but its messages don't explain why something matters. `xarray-schema` had its last release in 2022. First write down the format as one table, with names, units, dimensions, time and required metadata. Then decide if we need a package to check it.
   - Test them with the bugs of section 2: put each mistake back in the input, and see which check finds it.
 - **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
+- **Cyclopts** instead of Click and argparse, after the clean-up of the API for tracking and analysis (Peter, 30 December):
+  - First the clean-up: `track` and the figures get arguments instead of a config. Tracking uses 15 settings, analysis 9. The scripts for the preprocessing already work this way.
+  - Then the switch, in one PR: cyclopts makes the options and the help from those arguments and their docstrings. The commands and the config files that people have should keep working.
+  - Tried with version 5.10: it can also read the arguments from a YAML file, with options on the command line going first, and it checks types, choices and unknown names. So the arguments of `track` could replace most of `Config`. Not tried: existing config files, that have the settings of all stages in one file, with old names and other calendars.
 - **Config and command line go** in `develop_next`, once the scripts do the same work and give the same results. Upstream that is for v4, after discussion. Importing as `wam` fits here too; the name is free on PyPI.
 
 ## 5. Wings: docs pages, outside the package
