@@ -48,8 +48,7 @@ def select_subdomain(ds: xr.Dataset, bbox: str | None):
         if west < east:
             in_bbox = (west <= lon) & (lon <= east)
         else:  # across the antimeridian
-            # TODO: include columns exactly on the edge, as above
-            in_bbox = (lon < east) | (lon > west)
+            in_bbox = (west <= lon) | (lon <= east)
         ds = ds.sel(longitude=in_bbox, latitude=slice(north, south))  # decreasing
     return in_one_piece(ds)
 
