@@ -38,6 +38,7 @@ data = data[list(names)].rename(names)
 first = pd.Timestamp(start) - pd.Timedelta(seconds=seconds)
 data = data.sel(time=slice(first, end))
 data["level"] = data.level * 100.0  # hPa to Pa
+data = data.chunk(latitude=91)  # the whole world at once takes too much memory
 
 # Rain and evaporation are totals over the hour before, in m. Evaporation is negative; positive
 # values are dew, which we add to the rain. Now both are positive, in kg m-2 s-1
