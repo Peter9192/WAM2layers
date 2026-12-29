@@ -141,6 +141,21 @@ The numbers are larger if something is wrong with the input. For the day above, 
 wind with the wrong sign makes 1.12 mm appear and 1.31 mm vanish. Evaporation with the wrong
 sign gives a net amount of +0.21 mm. Not every mistake is this clear, so also look at the data.
 
+### Example: two weeks of ERA5
+
+This is where and when water appears and vanishes in ERA5 over Europe and the Atlantic Ocean,
+from 1 to 14 July 2021:
+
+![Four panels about water that appears and vanishes: by longitude and time, on a map, by hour of the day, and by the size of the area and period over which we average](../_static/water_balance_eiffel.png)
+
+- Water appears and vanishes in patches that travel with the weather. Most of it cancels in a
+  larger area or a longer period. So single grid cells and hours are less certain than totals
+  over a region or a few days.
+- At 10 and 22 UTC the amounts are almost four times as large, and they don't cancel. That
+  fits with the times at which ERA5 starts with new observations.
+- Over mountains, a part stays in the same place. We don't know yet if that comes from ERA5 or
+  from our calculation.
+
 ## Preprocessing other datasets
 
 If you want to use another dataset, you need to make sure that it follows the
