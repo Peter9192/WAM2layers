@@ -14,14 +14,13 @@ Agreed on 24 December 2026.
     - After 14 days 18% is left in a grid cell, mostly over land, and ten times as much in the Alps as over the open ocean. It alternates between nearby cells. Not known why: the resolution of ERA5's own grid and mountains, or our way to calculate the divergence. Worth a test, because the second we can improve.
     - The figure is in the user guide (`docs/_static/water_balance_eiffel.png`). Reuse it for a page about preprocessing ERA5 or a walkthrough of the Eiffel example, and in the upstream PR about transport (Peter, 29 December). The scripts are only on Peter's computer (`closure.py` and `closure_fig.py`, see the memory notes); add them to the repository with that page.
     - What to do with it belongs to "Same water, both directions" below. Not decided: storing it as a field, or a warning above some limit.
-- **Next:** going from levels to layers out of the core. **Second proposal on 29 December, waiting for Peter's answer**; no code yet.
-  - What Peter wants: the script shows everything that happens, also averages, the vertical flux and the report on the balance, because these depend on the dataset. It has its own time range and input arguments (run with `uv`), documents itself, and perhaps downloads the data. The core can also call its function, to preprocess on the fly.
-  - The proposal: each script has a function `prepare(time)`, which returns exactly what a preprocessed file holds for that time. The script calls it in a loop and writes files, or `track` calls it directly. The core only offers small functions (`from_model_levels`, `integrate`, `calculate_fz`, `report_balance`) and no `preprocess`.
-  - Averages: the ERA5 and CMIP6 (`6hrPlevPt`) winds that we use are both instantaneous, but rain is a sum in ERA5 and an average in CMIP6, and other CMIP tables have average winds or moisture fluxes. So this belongs in the script.
-  - Proposed: store the residual as a field in the files, so that each script or user can decide what to do with it.
-  - Proposed: `wam2layers preprocess` stays as it is during v3 and goes in v4, so `shared.py` doesn't need another clean-up.
-  - PRs: (1) script for ERA5 model levels, with a test that it gives the same files as the command line; (2) `track` accepts such a function; (3) scripts for ERA5 pressure levels, ARCO and CMIP; (4) downloading as part of the scripts.
-  - The dynamic timestep comes after this. See "Three stages" in section 3.
+- **Waiting for review:** a script per dataset, that shows all steps from the original data to the input for tracking (#100, "rebase and merge"). What Peter decided (29 December):
+  - The script does everything that depends on the dataset, also averages, the vertical flux and the report on the balance. It has its own input arguments and documents itself. The core can call its function `prepare(time)`, to preprocess on the fly.
+  - The command line calls the scripts with the settings of the config, so the old code could go already in v3. The scripts are therefore in the package, in `src/wam2layers/scripts`. They can move out when the command line goes.
+  - The residual is a field in the preprocessed files, so each script or user can decide what to do with it.
+- **Next**, after #100:
+  - Downloading as part of the scripts; there are stubs. ERA5 needs a key for the CDS, that Peter can put in `.env`. ARCO-ERA5 works already without a key: about 13 seconds for each hour of data. For CMIP, look at how ESMValTool does it, with `intake-esgf` and `esgpull` (https://docs.esmvaltool.org/en/latest/input.html).
+  - The simpler method for pressure levels, and the table that describes the format. Then the dynamic timestep. See "Three stages" in section 3.
 - **Old input files** give a warning that they may stop working in a future version. The example data on 4TU are old files too, so replace those before we remove `use_older_input`.
 - **Names:** "preprocessing" covers several things: standardize, integrate to layers, diagnose transport. Prefer those names. The command `preprocess` stays in v3.
   - Compare with `develop_next` on Eiffel, forward and backward. Result for 480 s, which becomes 450 s: 42.79% found backward, 22.26% forward (tagging 1 and 2 July).
