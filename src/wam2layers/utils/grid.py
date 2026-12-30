@@ -41,3 +41,18 @@ def is_global(longitude: np.ndarray) -> bool:
     """Return whether the grid goes all around the world."""
     step = (longitude[1] - longitude[0]) % 360  # also from 180 to -179
     return bool(len(longitude) * step > 360 - step / 2)
+
+
+def in_one_piece(ds: xr.Dataset) -> xr.Dataset:
+    """Return the data with all neighbouring columns next to each other.
+
+    A region can be split in two, for example by the antimeridian if longitudes run from
+    -180 to 180, or by Greenwich if they run from 0 to 360. The part after the gap then
+    comes first. The longitudes keep their values, for example 179, 180, -179.
+    """
+    longitude = ds["longitude"].values
+    steps = np.diff(longitude, append=longitude[0] + 360)
+    start = steps.argmax() + 1  # the region begins after the widest gap
+    if start == len(longitude) or steps.max() < 1.5 * steps.min():
+        return ds
+    return ds.roll(longitude=-start, roll_coords=True)
