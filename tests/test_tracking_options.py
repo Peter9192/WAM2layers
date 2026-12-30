@@ -84,6 +84,22 @@ def test_without_config(tmp_path):
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
 
 
+def test_calendar_of_the_input(tmp_path):
+    """The calendar comes from the input, so you don't need to set it for the tracking."""
+    wam_input = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    wam_input = wam_input.convert_calendar("noleap", use_cftime=True)
+    (tmp_path / "input").mkdir()
+    wam_input.to_netcdf(tmp_path / "input" / INPUT_FILE)
+
+    expected = track(tmp_path / "standard")
+    result = track(
+        tmp_path / "noleap", preprocessed_data_folder=str(tmp_path / "input")
+    )
+    assert result.time.dt.calendar == "noleap"
+    assert expected.sum() > 0
+    np.testing.assert_array_equal(result, expected)
+
+
 def test_output_of_two_days(tmp_path):
     """One output file for two days is the same as the sum of a file for each day."""
     today = xr.open_dataset(INPUT_DIR / INPUT_FILE)
