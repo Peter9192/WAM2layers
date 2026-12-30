@@ -3,6 +3,7 @@ import logging
 import time
 import traceback
 from functools import lru_cache
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,6 @@ import xarray as xr
 from xarray.core.coordinates import DatasetCoordinates
 
 from wam2layers import __version__
-from wam2layers.config import Config
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import CfDateTime, round_cftime
@@ -19,6 +19,13 @@ from wam2layers.utils.logging import log_once
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
+
+# Output variables with the moisture that is found again in each layer, and what is tagged.
+# Evaporation only comes from the lower layer
+OUTPUT_NAMES = {
+    "backward": {"found": ["e_track"], "tagged": "tagged_precip"},
+    "forward": {"found": ["p_track_lower", "p_track_upper"], "tagged": "tagged_evap"},
+}
 
 
 def input_path(date: CfDateTime, input_dir: Path):
@@ -88,86 +95,106 @@ def load_grid(
         return select_subdomain(grid, domain).load().coords
 
 
+def load_restart(
+    time: CfDateTime, output_dir: Path, direction: str, grid: DatasetCoordinates
+) -> np.ndarray:
+    """Return the tag in both layers at the end of an earlier run [kg per grid cell]."""
+    ds = xr.open_dataset(output_path(time, output_dir, direction)).isel(time=0)
+    tag = np.stack([ds.s_track_lower_restart.values, ds.s_track_upper_restart.values])
+    area, _, _ = get_grid_info(xr.Dataset(coords=grid))
+    return tag * area[:, None]
+
+
 @lru_cache(maxsize=3)  # start and end of the interval, and the next one
-def read_input(filename: str, time: str, bbox: tuple | None) -> dict[str, np.ndarray]:
-    """Read all variables at one time in the input. The lower layer comes first."""
+def read_input(filename: str, time: str, domain: tuple | None) -> xr.Dataset:
+    """Read all variables at one time in the input. The lower layer comes first.
+
+    Don't modify the result: it stays in memory for the next interval.
+    """
     logger.debug(f"Loading input at time {time} from {filename}")
     with read_or_retry(filename) as ds:
         ds = ds.sel(time=time).squeeze()
-        ds = select_subdomain(ds, bbox)
-
-        names = ["precip", "evap", "s", "fx", "fy", "fz"]
-        data = {name: ds[name].values for name in names if name in ds}
+        ds = select_subdomain(ds, domain)
         if "fz" not in ds:  # made by an older version, with a variable per layer
             for name in ["s", "fx", "fy"]:
-                data[name] = np.stack(
-                    [ds[f"{name}_lower"].values, ds[f"{name}_upper"].values]
+                ds[name] = xr.concat(
+                    [ds[f"{name}_lower"], ds[f"{name}_upper"]], "layer"
                 )
-    return data
+        names = ["precip", "evap", "s", "fx", "fy", "fz"]
+        return ds[[name for name in names if name in ds]].load()
 
 
-def read_at(time: CfDateTime, config: Config) -> dict[str, np.ndarray]:
-    """Read all variables at one of the times in the input."""
-    filename = input_path(time, config.preprocessed_data_folder)
-    time = time.strftime("%Y-%m-%dT%H:%M:%S")
-    return read_input(filename, time, config.tracking_domain)
+def get_intervals(
+    start: CfDateTime, end: CfDateTime, input_frequency: str
+) -> list[tuple[CfDateTime, CfDateTime]]:
+    """Return the start and end of each interval of the input that we track.
 
-
-def get_interval(t: CfDateTime, input_frequency: str) -> tuple[CfDateTime, CfDateTime]:
-    """Return the start and end of the interval of the input that contains time t."""
-    start = round_cftime(t, input_frequency, "floor")
-    end = round_cftime(t, input_frequency, "ceil")
-    return start, end
-
-
-def load_data(t: CfDateTime, config: Config, name: str) -> np.ndarray:
-    """Return a variable at time t, interpolated between the times in the input.
-
-    Precipitation and evaporation are not interpolated, because they are averages over
-    the interval that ends at their time label. So use the value at the end.
-
-    Don't modify the result in place: the input stays in memory for the next timesteps.
+    The first and last can be a part of an interval, if tracking starts or ends in between
+    two times in the input.
     """
-    start, end = get_interval(t, config.input_frequency)
-    before, after = read_at(start, config)[name], read_at(end, config)[name]
-    if t == end or name in ["precip", "evap"]:
-        return after
-    return before + (t - start) / (end - start) * (after - before)
+    first = round_cftime(start, input_frequency, "floor")
+    times = xr.date_range(first, end, freq=input_frequency, use_cftime=True)
+    return list(pairwise([start, *[t for t in times if start < t < end], end]))
 
 
-def load_transport(
-    t: CfDateTime, config: Config, grid: DatasetCoordinates
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return how much water moves in the interval of the input that contains time t.
+def read_interval(
+    start: CfDateTime,
+    end: CfDateTime,
+    input_dir: Path,
+    input_frequency: str,
+    domain: tuple | None,
+    periodic: bool,
+) -> dict:
+    """Return the water at the start and end of an interval, and all that moves in between.
 
-    These are averages: eastward and northward in both layers [kg m-1 s-1], and from the
-    upper to the lower layer [kg m-2 s-1].
+    See core.py for the names. All water is in kg per grid cell.
     """
-    start, end = get_interval(t, config.input_frequency)
-    before, after = read_at(start, config), read_at(end, config)
+    # The times in the input around this interval
+    t0 = round_cftime(start, input_frequency, "floor")
+    t1 = round_cftime(end, input_frequency, "ceil")
+    before, after = (
+        read_input(input_path(t, input_dir), t.strftime("%Y-%m-%dT%H:%M:%S"), domain)
+        for t in [t0, t1]
+    )
 
     if "fz" not in after:
-        dt = (end - start).total_seconds()
-        fx, fy, fz = use_older_input(before, after, grid, dt, config.periodic_boundary)
+        seconds = (t1 - t0).total_seconds()
+        fx, fy, fz = use_older_input(before, after, seconds, periodic)
     else:
-        fx, fy, fz = after["fx"], after["fy"], after["fz"]
+        fx, fy, fz = after.fx.values, after.fy.values, after.fz.values
         if np.isnan(fz).all():  # otherwise we would continue as if there is no wind
             raise ValueError(
-                f"The transport between {start} and {end} is unknown, because the "
-                f"preprocessing started at {end}. Preprocess that day again with the "
-                f"input data of {start} available, or don't track before {end}."
+                f"The transport between {t0} and {t1} is unknown, because the "
+                f"preprocessing started at {t1}. Preprocess that day again with the "
+                f"input data of {t0} available, or don't track before {t1}."
             )
 
+    area, dy, dx = get_grid_info(after)
+    area = area[:, None]
+
+    def water_at(time):
+        part = (time - t0) / (t1 - t0)
+        s0, s1 = before.s.values, after.s.values
+        return (s0 + part * (s1 - s0)) * area
+
+    # The fluxes are averages over the interval of the input, per m or m2 and per second.
     # The vertical flux is missing at the edges. The tag is removed there anyway
-    return np.nan_to_num(fx), np.nan_to_num(fy), np.nan_to_num(fz)
+    seconds = (end - start).total_seconds()
+    return {
+        "time_start": start,
+        "time_end": end,
+        "water_start": water_at(start),
+        "water_end": water_at(end),
+        "eastward": np.nan_to_num(fx) * dy * seconds,
+        "northward": np.nan_to_num(fy) * dx * seconds,
+        "downward": np.nan_to_num(fz) * area * seconds,
+        "rain": after.precip.values * area * seconds,
+        "evaporation": after.evap.values * area * seconds,
+    }
 
 
 def use_older_input(
-    before: dict[str, np.ndarray],
-    after: dict[str, np.ndarray],
-    grid: DatasetCoordinates,
-    dt: float,
-    periodic_x: bool,
+    before: xr.Dataset, after: xr.Dataset, seconds: float, periodic: bool
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Calculate the transport for input that was preprocessed with an older version.
 
@@ -182,21 +209,21 @@ def use_older_input(
         "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md",
         level=logging.WARNING,
     )
-    fx = (before["fx"] + after["fx"]) / 2
-    fy = (before["fy"] + after["fy"]) / 2
-    area, dy, dx = get_grid_info(xr.Dataset(coords=grid))
+    fx = (before.fx.values + after.fx.values) / 2
+    fy = (before.fy.values + after.fy.values) / 2
+    area, dy, dx = get_grid_info(after)
     fz, _ = calculate_fz(
         fx,
         fy,
-        after["precip"],
-        after["evap"],
-        before["s"],
-        after["s"],
+        after.precip.values,
+        after.evap.values,
+        before.s.values,
+        after.s.values,
         area=area[:, None],
         dy=dy,
         dx=dx,
-        dt=dt,
-        periodic_x=periodic_x,
+        dt=seconds,
+        periodic_x=periodic,
     )
     return fx, fy, fz
 
@@ -213,7 +240,7 @@ def load_tagging_region(
     move: then it also has a time dimension. What we make of a shapefile is written to a
     debug folder in the output folder.
     """
-    if not isinstance(region, Path):
+    if not isinstance(region, str | Path):
         west, south, east, north = region
         lat, lon = grid["latitude"], grid["longitude"]
         in_lat = (south <= lat) & (lat <= north)
@@ -223,7 +250,7 @@ def load_tagging_region(
             in_lon = (west <= lon) | (lon <= east)
         return xr.where(in_lat & in_lon, 1, 0)
 
-    if region.suffix == ".shp":
+    if Path(region).suffix == ".shp":
         logger.info("Generating mask from shapefile...")
         mask = create_mask(xr.Dataset(coords=grid), region)
         logger.info("Writing mask to debug folder.")
@@ -237,6 +264,13 @@ def load_tagging_region(
     except ValueError as exc:
         raise ValueError(f"{region} has another grid than the input.") from exc
     return mask.transpose(..., "latitude", "longitude")
+
+
+def region_at(region: xr.DataArray, time: CfDateTime) -> np.ndarray:
+    """Return the tagging region. If it moves, take the nearest time in the file."""
+    if "time" in region.dims:
+        region = region.sel(time=time, method="nearest")
+    return region.values
 
 
 def get_main_attrs(direction: str) -> dict[str, str]:
@@ -255,32 +289,38 @@ def get_main_attrs(direction: str) -> dict[str, str]:
 
 
 def write_output(
-    accumulated: dict[str, np.ndarray],
-    s_track: np.ndarray,
+    totals: dict[str, np.ndarray],
+    tag: np.ndarray,
     grid: DatasetCoordinates,
     t_previous: CfDateTime,
     t: CfDateTime,
     output_dir: Path,
     direction: str,
-    attributes: dict[str, str],
+    attributes: dict[str, str] | None = None,
 ) -> None:
-    """Write the output accumulated between the previous output time and t.
+    """Write the totals between the previous output time and t, in mm (kg m-2).
 
-    Also write the tracked moisture at time t, for a restart. The attributes are added to
-    those that all output files have.
+    Also write the tag at time t, for a restart. The input is in kg per grid cell, for both
+    layers. The attributes are added to those that all output files have.
     """
     # TODO: add back (and cleanup) coordinates and units
     path = output_path(t, output_dir, direction)
     logger.info(f"{t} - Writing output to file {path}")
 
-    s_track_lower, s_track_upper = s_track.astype("float32")
+    names = OUTPUT_NAMES[direction]
     variables = {
-        "s_track_upper_restart": s_track_upper,
-        "s_track_lower_restart": s_track_lower,
-        **accumulated,
+        "s_track_upper_restart": tag[1],
+        "s_track_lower_restart": tag[0],
+        **dict(zip(names["found"], totals["found"])),
+        names["tagged"]: totals["tagged"].sum(axis=0),
+        "losses": (totals["left"] + totals["lost"]).sum(axis=0),
+        "gains": totals["gained"].sum(axis=0),
     }
+    area, _, _ = get_grid_info(xr.Dataset(coords=grid))
     dims = ("latitude", "longitude")
-    output = xr.Dataset({k: (dims, v) for k, v in variables.items()}, coords=grid)
+    output = xr.Dataset(
+        {k: (dims, v / area[:, None]) for k, v in variables.items()}, coords=grid
+    )
     output = output.assign_coords({"time": t}).expand_dims(dim="time")
 
     for var in output.data_vars:
@@ -288,7 +328,7 @@ def write_output(
 
     add_bounds(output)
     output["time_bnds"] = (("time", "bnds"), np.array([[t_previous, t]]))
-    output.attrs = get_main_attrs(direction) | attributes
+    output.attrs = get_main_attrs(direction) | (attributes or {})
 
     comp = dict(zlib=True, complevel=8)
     encoding = {var: comp for var in output.data_vars}

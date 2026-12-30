@@ -1,37 +1,56 @@
 from itertools import pairwise
 
+import numpy as np
 import pytest
 
-from wam2layers.config import Config
-from wam2layers.tracking.shared import get_times
+from wam2layers.tracking.core import reverse, split
+from wam2layers.tracking.io import get_intervals
+from wam2layers.utils.calendar import cftime_from_iso
 
 
-def get_minutes(**changes):
-    """Return the times in minutes after 18:00, for hourly input."""
-    config = Config.from_yaml("tests/test_data/config_rhine.yaml")
-    dates = {"tracking_start_date": "T18:00", "tracking_end_date": "T20:00"} | changes
-    settings = config.model_dump() | {"input_frequency": "1h"} | dates
-    for date in ["tracking_start_date", "tracking_end_date"]:
-        settings[date] = "2022-08-31" + settings[date]
-    config = Config(**settings)
-    first = min(get_times(config)).replace(hour=18, minute=0)
-    return [(t - first).total_seconds() / 60 for t in get_times(config)]
+def at(time):
+    return cftime_from_iso(f"2022-08-31T{time}", "standard")
 
 
-@pytest.mark.parametrize("timestep, expected", [(600, 10), (480, 7.5), (7200, 60)])
-def test_equal_timesteps_in_each_interval(timestep, expected):
-    times = get_minutes(timestep=timestep, tracking_direction="forward")
-    assert times[0] == 0 and times[-1] == 120
-    assert {t1 - t0 for t0, t1 in pairwise(times)} == {expected}
+def make_interval():
+    """Return an hour in which all water goes from 6 to 12 kg, and 3 kg of each flux moves."""
+    names = ["eastward", "northward", "downward", "rain", "evaporation"]
+    return {
+        "time_start": at("18:00"),
+        "time_end": at("19:00"),
+        "water_start": np.array(6.0),
+        "water_end": np.array(12.0),
+        **{name: np.array(3.0) for name in names},
+    }
 
 
-def test_start_and_end_between_input_times():
-    """The parts of an interval at the start and end are divided in the same way."""
-    settings = {"tracking_start_date": "T18:30", "tracking_end_date": "T19:20"}
-    times = get_minutes(timestep=1200, tracking_direction="forward", **settings)
-    assert times == [30, 45, 60, 80]
+@pytest.mark.parametrize(
+    "start, end, expected",
+    [
+        ("18:00", "20:00", ["18:00", "19:00", "20:00"]),
+        ("18:30", "20:20", ["18:30", "19:00", "20:00", "20:20"]),
+        ("18:15", "18:45", ["18:15", "18:45"]),
+    ],
+    ids=["whole intervals", "parts at the start and end", "within one interval"],
+)
+def test_intervals(start, end, expected):
+    expected = list(pairwise(at(time) for time in expected))
+    assert get_intervals(at(start), at(end), "1h") == expected
 
 
-def test_backward_has_the_same_times_in_reverse():
-    forward = get_minutes(timestep=480, tracking_direction="forward")
-    assert get_minutes(timestep=480, tracking_direction="backward") == forward[::-1]
+def test_equal_timesteps():
+    """Each step continues where the last one ended, and all steps together are the interval."""
+    steps = list(split(make_interval(), 8))
+    assert {(s["time_end"] - s["time_start"]).total_seconds() for s in steps} == {450}
+    for name in ["time", "water"]:
+        assert steps[0][f"{name}_start"] == make_interval()[f"{name}_start"]
+        assert steps[-1][f"{name}_end"] == make_interval()[f"{name}_end"]
+        for step, next_step in pairwise(steps):
+            assert step[f"{name}_end"] == next_step[f"{name}_start"]
+    assert sum(step["rain"] for step in steps) == 3
+
+
+def test_backward_has_the_same_steps_in_reverse():
+    forward = list(split(make_interval(), 8))
+    backward = list(split(reverse(make_interval()), 8))
+    assert [reverse(step) for step in backward[::-1]] == forward

@@ -3,7 +3,8 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.tracking.io import select_subdomain
+from wam2layers.tracking.io import read_interval, select_subdomain
+from wam2layers.utils.calendar import cftime_from_iso
 
 
 @pytest.fixture
@@ -44,3 +45,25 @@ def test_rolling_subdomain(ds):
     bbox = BoundingBox(130, -20, 40, 60)
     sub = select_subdomain(ds, bbox)
     assert np.array_equal(sub.longitude, [150, -180, -150, -120, -90, -60, -30, 0, 30])
+
+
+def test_part_of_an_interval():
+    """If tracking starts in between two times in the input, both parts are the whole."""
+
+    def read(start, end):
+        start, end = (
+            cftime_from_iso(f"2022-08-31T{time}", "standard") for time in [start, end]
+        )
+        folder = "tests/test_data/verify_output/preprocessed_data"
+        return read_interval(start, end, folder, "1h", domain=None, periodic=False)
+
+    whole = read("12:00", "13:00")
+    first, second = read("12:00", "12:15"), read("12:15", "13:00")
+
+    quarter = 0.75 * whole["water_start"] + 0.25 * whole["water_end"]
+    np.testing.assert_allclose(first["water_end"], quarter, rtol=1e-6)
+    np.testing.assert_array_equal(second["water_start"], first["water_end"])
+    for name in ["eastward", "northward", "downward", "rain", "evaporation"]:
+        assert abs(whole[name]).max() > 0
+        np.testing.assert_allclose(first[name], whole[name] / 4)
+        np.testing.assert_allclose(first[name] + second[name], whole[name])

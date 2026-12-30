@@ -15,9 +15,10 @@ from wam2layers.analysis.visualization import (
     get_centre,
     get_projection,
 )
+from wam2layers.cli import run_experiment
 from wam2layers.config import BoundingBox, Config
 from wam2layers.tracking import io
-from wam2layers.tracking.run import run_experiment
+from wam2layers.tracking.run import track as track_without_config
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.logging import log_once
@@ -63,6 +64,30 @@ def test_moving_tagging_region(tmp_path):
     assert expected.sum() > 0
     # The smallest numbers (1e-40) have few digits, so ignore differences there
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_without_config(tmp_path):
+    """You can call the function yourself, with a list and texts for the box and paths."""
+    box, first, last = [4, 48, 7, 52], "2022-08-31T00:00", "2022-08-31T23:00"
+    expected = track(
+        tmp_path / "config", tagging_region=box, tracking_domain=[1, 46, 9, 54]
+    )
+
+    track_without_config(
+        first,
+        last,
+        region=box,
+        tagging_start="2022-08-31T12:00",
+        tagging_end=last,
+        direction="backward",
+        input_folder=str(INPUT_DIR),
+        output_folder=str(tmp_path / "output"),
+        domain=[1, 46, 9, 54],
+        output_frequency="6h",
+    )
+    result = xr.open_mfdataset(str(tmp_path / "output/backtrack_*.nc")).e_track
+    assert expected.sum() > 0
+    xr.testing.assert_identical(result.load(), expected)
 
 
 def test_box_or_file(tmp_path):

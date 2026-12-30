@@ -1,14 +1,13 @@
 import logging
 import time
+from pathlib import Path
 
 import numpy as np
 import psutil
 import xarray as xr
 from xarray.core.coordinates import DatasetCoordinates
 
-from wam2layers.config import Config
 from wam2layers.utils.calendar import CfDateTime
-from wam2layers.utils.grid import get_boundary
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +30,13 @@ class Profiler:
 
 
 class ProgressTracker:
-    def __init__(self, config: Config, grid: DatasetCoordinates, s_track: np.ndarray):
-        """Keep track of tagged and tracked moisture."""
-        self.config = config
+    def __init__(self, tag: np.ndarray, grid: DatasetCoordinates, output_dir: Path):
+        """Keep track of tagged and tracked moisture, in kg."""
         self.grid = grid
+        self.output_dir = output_dir
         # After a restart, there is already tagged moisture in the atmosphere. Count it as
         # tagged, because we don't know the totals of the previous run.
-        self.tagged = self.total(s_track)
+        self.tagged = np.nansum(tag)
         self.tracked = 0
         self.lost = 0
         self.gained = 0
@@ -46,32 +45,19 @@ class ProgressTracker:
         self.stability_correction_previous_grid = 0.0
         self.stability_correction_previous_factor = 1.0
 
-    def total(self, field: np.ndarray) -> float:
-        """Add up all grid cells, weighted by their area. Ignore missing values."""
-        weights = np.cos(np.deg2rad(self.grid["latitude"].values))
-        return np.nansum(field * weights[:, None])
-
-    def print_progress(self, t, output: dict[str, np.ndarray], s_track: np.ndarray):
+    def print_progress(self, t, totals: dict[str, np.ndarray], tag: np.ndarray):
         """Log where the tagged moisture went, in percentages of all that was tagged.
 
-        The output is what was accumulated since the previous call.
+        The totals are what was accumulated since the previous call, in kg per grid cell.
         """
-        if self.config.tracking_direction == "backward":
-            self.tagged += self.total(output["tagged_precip"])
-            self.tracked += self.total(output["e_track"])
-        else:
-            self.tagged += self.total(output["tagged_evap"])
-            self.tracked += self.total(output["p_track_lower"])
-            self.tracked += self.total(output["p_track_upper"])
-
-        losses = output["losses"]
-        boundary = get_boundary(losses, periodic=self.config.periodic_boundary)
-        self.boundary_transport += self.total(np.where(boundary, losses, 0))
-        self.lost += self.total(np.where(boundary, 0, losses))
-        self.gained += self.total(output["gains"])
+        self.tagged += np.nansum(totals["tagged"])
+        self.tracked += np.nansum(totals["found"])
+        self.boundary_transport += np.nansum(totals["left"])
+        self.lost += np.nansum(totals["lost"])
+        self.gained += np.nansum(totals["gained"])
 
         percent = 100 / self.tagged if self.tagged else np.nan
-        in_atmosphere = self.total(s_track)
+        in_atmosphere = np.nansum(tag)
         out = self.tracked + in_atmosphere + self.boundary_transport + self.lost
         time, memory = self.profile()
 
@@ -85,6 +71,11 @@ class ProgressTracker:
             f"Tagging closure: {(out - self.gained) * percent:.2f}%. "
             f"Time since start: {time}s, RAM: {memory:.2f} MB"
         )
+
+    def check_wind_limit(self, factor: np.ndarray, t: CfDateTime) -> None:
+        """Warn if we limit the wind too much in one of the layers."""
+        for factor_in_layer in factor[::-1]:
+            self.track_stability_correction(factor_in_layer, t)
 
     def track_stability_correction(
         self, correction_factor: np.ndarray, t: CfDateTime
@@ -115,7 +106,7 @@ class ProgressTracker:
 
         if warn:
             # Write correction field to output debug file
-            debug_dir = self.config.output_folder / "debug"
+            debug_dir = self.output_dir / "debug"
             debug_dir.mkdir(exist_ok=True)
             timestamp = t.strftime("%Y%m%d-%H%M%S")
             filename = debug_dir / f"stability_correction_{timestamp}.nc"

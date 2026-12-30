@@ -30,7 +30,7 @@ from wam2layers.scripts import (
     era5_model_levels,
     era5_pressure_levels,
 )
-from wam2layers.tracking.run import run_experiment
+from wam2layers.tracking import run as tracking
 from wam2layers.utils.calendar import validate_calendar_type
 
 logger = logging.getLogger(__name__)
@@ -92,6 +92,30 @@ def cli(ctx, debug):
 
 
 # Command line setup for tracking
+def run_experiment(config_file):
+    """Track moisture, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    tracking.track(
+        start=config.tracking_start_date.isoformat(),
+        end=config.tracking_end_date.isoformat(),
+        region=config.tagging_region,
+        tagging_start=config.tagging_start_date.isoformat(),
+        tagging_end=config.tagging_end_date.isoformat(),
+        direction=config.tracking_direction,
+        input_folder=config.preprocessed_data_folder,
+        output_folder=config.output_folder,
+        domain=config.tracking_domain,
+        periodic=config.periodic_boundary,
+        timestep=config.timestep,
+        mixing=config.kvf,
+        input_frequency=config.input_frequency,
+        output_frequency=config.output_frequency,
+        calendar=config.calendar,
+        restart=config.restart,
+        attributes={"WAM2Layers_config": config.to_string()},
+    )
+
+
 @cli.command()
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))

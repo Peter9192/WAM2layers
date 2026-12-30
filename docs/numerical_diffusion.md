@@ -26,7 +26,7 @@ from IPython.display import HTML
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import LinearSegmentedColormap
 
-from wam2layers.tracking.core import horizontal_advection
+from wam2layers.tracking.core import advect
 
 CELL = 27.8  # size of the grid cells in km (0.25 degrees)
 TIMESTEP = 600  # s
@@ -47,12 +47,12 @@ y = np.arange(44, -25, -1)  # like latitude, from north to south
 def simulate(cx, cy):
     """Track a blob forward and then backward, and return all steps."""
     s = np.exp(-(x**2 + y[:, None] ** 2) / (2 * START_VARIANCE))
-    u = np.full((y.size - 2, x.size - 1), cx)
-    v = np.full((y.size - 1, x.size - 2), cy)
-    steps = [s]
+    s = s[None]  # one layer
+    eastward, northward = np.full(s.shape, cx), np.full(s.shape, cy)
+    steps = [s[0]]
     for direction in [1] * N_STEPS + [-1] * N_STEPS:
-        s = s + horizontal_advection(s, direction * u, direction * v)
-        steps.append(s)
+        s = s + advect(s, direction * eastward, direction * northward)
+        steps.append(s[0])
     return steps
 
 

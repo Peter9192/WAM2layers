@@ -1,170 +1,181 @@
 """Track moisture, forward or backward in time."""
 
 import logging
-from itertools import pairwise
+from math import ceil
+from pathlib import Path
 
 import numpy as np
-import xarray as xr
-from xarray.core.coordinates import DatasetCoordinates
+import pandas as pd
 
-from wam2layers.config import Config
 from wam2layers.tracking.core import (
-    limit_fz,
-    stabilize_fluxes,
-    track_step,
+    advect,
+    exchange,
+    limit_exchange,
+    limit_wind,
+    make_it_fit,
+    reverse,
+    split,
+    to_layers,
 )
 from wam2layers.tracking.io import (
-    load_data,
+    get_intervals,
     load_grid,
+    load_restart,
     load_tagging_region,
-    load_transport,
-    output_path,
+    read_interval,
+    region_at,
     write_output,
 )
-from wam2layers.tracking.shared import get_times
-from wam2layers.utils.calendar import round_cftime
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.utils.calendar import cftime_from_iso, round_cftime
+from wam2layers.utils.grid import get_boundary
 from wam2layers.utils.profiling import ProgressTracker
 
 logger = logging.getLogger(__name__)
 
-# Output variables with the moisture that is tagged, and where it is found again
-TRACKED = {
-    "backward": ["e_track", "tagged_precip"],
-    "forward": ["p_track_upper", "p_track_lower", "tagged_evap"],
-}
 
+def track(
+    start,
+    end,
+    region,
+    tagging_start,
+    tagging_end,
+    direction,
+    input_folder="wam_input",
+    output_folder="wam_output",
+    domain=None,
+    periodic=False,
+    timestep=600,
+    mixing=3,
+    input_frequency="1h",
+    output_frequency="1D",
+    calendar="standard",
+    restart=False,
+    attributes=None,
+):
+    """Tag the rain or evaporation of a region, and find out where it came from or goes.
 
-def initialize(config_file: Config) -> tuple[Config, DatasetCoordinates, np.ndarray]:
-    """Return the config, the grid, and the tracked moisture to start with."""
-    logger.info(f"Initializing experiment with config file {config_file}")
-
-    config = Config.from_yaml(config_file)
-    grid = load_grid(
-        config.tracking_start_date,
-        config.preprocessed_data_folder,
-        config.tracking_domain,
+    Arguments:
+        start, end: first and last time, such as "2021-07-01T00:00". The start is always
+            before the end, also if we track backward
+        region: what to tag: a netCDF file, a shapefile, or a box [west, south, east, north]
+        tagging_start, tagging_end: only tag between these times
+        direction: "backward" tags rain, to find where it evaporated. "forward" tags
+            evaporation, to find where it rains out
+        input_folder: folder or URL with preprocessed data
+        output_folder: folder for the results
+        domain: only use the data in this box [west, south, east, north]
+        periodic: whether the data goes all around the world
+        timestep: in seconds. It becomes shorter if it doesn't fit in the input frequency
+        mixing: extra exchange between the layers, relative to the net vertical flux
+        input_frequency: time between two times in the input
+        output_frequency: time between two output files
+        calendar: calendar of the input
+        restart: continue from the output of an earlier run that ended where this one starts
+        attributes: extra information to store in the output files
+    """
+    start, end, tagging_start, tagging_end = (
+        cftime_from_iso(time, calendar)
+        for time in [start, end, tagging_start, tagging_end]
     )
-    s_track = np.zeros((2, grid["latitude"].size, grid["longitude"].size), "float32")
+    backward = direction == "backward"
+    output_folder = Path(output_folder).absolute()
+    output_folder.mkdir(parents=True, exist_ok=True)
+    logger.info(f"Output will be written to {output_folder}.")
 
-    if config.restart:
-        # Reload last state from existing output
-        path = output_path(
-            get_times(config)[0], config.output_folder, config.tracking_direction
-        )
-        ds = xr.open_dataset(path).isel(time=0)
-        s_track = np.stack(
-            [ds.s_track_lower_restart.values, ds.s_track_upper_restart.values]
-        )
+    domain = tuple(domain) if domain else None
+    grid = load_grid(start, input_folder, domain)
+    region = load_tagging_region(region, grid, domain, output_folder)
+    shape = (2, grid["latitude"].size, grid["longitude"].size)
+    edge = get_boundary(np.zeros(shape[1:]), periodic)
 
-    logger.info(f"Output will be written to {config.output_folder.absolute()}.")
-    return config, grid, s_track
+    # All water is in kg per grid cell, as an array with [layer, latitude, longitude]
+    tag = np.zeros(shape)
+    if restart:
+        time = end if backward else start
+        tag = load_restart(time, output_folder, direction, grid)
 
+    # What happened in each layer since the last output
+    names = ["tagged", "found", "left", "lost", "gained"]
+    totals = {name: np.zeros(shape) for name in names}
+    progress = ProgressTracker(tag, grid, output_folder)
 
-#############################################################################
-# With the correct import statements, the code in the function below could
-# alternatively be be used as a script in a separate python file or notebook.
-#############################################################################
-
-
-def run_experiment(config_file: Config):
-    """Run a tracking experiment from start to finish, forward or backward."""
-    config, grid, s_track = initialize(config_file)
-    backward = config.tracking_direction == "backward"
-    progress_tracker = ProgressTracker(config, grid, s_track)
-
-    # Accumulated between output times
-    output = {
-        name: np.zeros(s_track[0].shape, "float32")
-        for name in [*TRACKED[config.tracking_direction], "losses", "gains"]
-    }
-
-    times = get_times(config)
-    longest = max(abs(t1 - t0).total_seconds() for t0, t1 in pairwise(times))
-    if longest < config.timestep:
+    interval_length = pd.Timedelta(input_frequency).total_seconds()
+    fits = interval_length / ceil(interval_length / timestep)
+    if fits < timestep:
         logger.info(
-            f"Timestep shortened from {config.timestep} to {longest:g} seconds, so that "
-            f"a whole number fits in the interval of the input ({config.input_frequency})"
+            f"Timestep shortened from {timestep} to {fits:g} seconds, so that a whole "
+            f"number fits in the interval of the input ({input_frequency})"
         )
-    previous_output_time = times[0]
-    tagging_region = load_tagging_region(
-        config.tagging_region, grid, config.tracking_domain, config.output_folder
-    )
 
-    a, dy, dx = get_grid_info(xr.Dataset(coords=grid))
-    settings = {"area": a[:, None], "periodic_x": config.periodic_boundary}
-
-    # Each timestep goes from t_start to t_end, in the direction of the tracking
-    for t_start, t_end in pairwise(times):
-        t0, t1 = sorted([t_start, t_end])  # always forward in time
-        th = t0 + (t1 - t0) / 2
-        dt = (t1 - t0).total_seconds()
-        step_settings = settings | {"dt": dt, "kvf": config.kvf}
-
-        # How much water moves: averages over the interval of the input. In total through
-        # the side of a grid cell, instead of per m
-        fx, fy, fz = load_transport(th, config, grid)
-        fx, fy = fx * dy, fy * dx
-        precip, evap = load_data(th, config, "precip"), load_data(th, config, "evap")
-
-        # How much water there is, at the start and end of the timestep
-        s0, s1 = load_data(t0, config, "s"), load_data(t1, config, "s")
-
-        # Only tag during the tagging period. The region can move
-        tagging_mask = np.float64(0)  # a plain 0 would continue in single precision
-        if config.tagging_start_date <= th <= config.tagging_end_date:
-            region = tagging_region
-            if "time" in region.dims:
-                region = region.sel(time=t_start, method="nearest")
-            tagging_mask = region.values
-
-        # In one timestep, only a part of the water in a cell can move
-        s_start = s1 if backward else s0
-        fx, fy, factor = stabilize_fluxes(fx, fy, s_start * a[:, None], dt)
-        fz = limit_fz(fz, s0, s1, dt, config.kvf)
-        for factor_in_layer in factor[::-1]:
-            progress_tracker.track_stability_correction(factor_in_layer, t_start)
-
-        # Rain leaves both layers, evaporation enters the lower one
-        rain = precip * s_start / s_start.sum(axis=0)
-        evaporation = np.stack([evap, 0 * evap])
+    # Go through the intervals of the input, and in each interval through equal timesteps
+    intervals = get_intervals(start, end, input_frequency)
+    last_time = start if backward else end
+    last_output = end if backward else start
+    for t0, t1 in reversed(intervals) if backward else intervals:
+        interval = read_interval(
+            t0, t1, input_folder, input_frequency, domain, periodic
+        )
         if backward:
-            # Tagged rain enters, and evaporation leaves. The states are swapped, and all
-            # fluxes change sign
-            enters, leaves = tagging_mask * rain, evaporation
-            s_track, e_track, losses, gains = track_step(
-                s_track, s1, s0, -fx, -fy, -fz, enters, leaves, **step_settings
-            )
-            output["tagged_precip"] += tagging_mask * precip * dt
-            output["e_track"] += e_track[0]
-        else:
-            # Tagged evaporation enters, and rain leaves
-            enters, leaves = tagging_mask * evaporation, rain
-            s_track, p_track, losses, gains = track_step(
-                s_track, s0, s1, fx, fy, fz, enters, leaves, **step_settings
-            )
-            output["tagged_evap"] += tagging_mask * evap * dt
-            output["p_track_lower"] += p_track[0]
-            output["p_track_upper"] += p_track[1]
-        output["losses"] += losses
-        output["gains"] += gains
+            interval = reverse(interval)
 
-        # Daily output
-        is_output_time = t_end == round_cftime(t_end, config.output_frequency, "floor")
-        if is_output_time or t_end == times[-1]:
-            progress_tracker.print_progress(t_end, output, s_track)
-            write_output(
-                output,
-                s_track,
-                grid,
-                previous_output_time,
-                t_end,
-                config.output_folder,
-                config.tracking_direction,
-                {"WAM2Layers_config": config.to_string()},
+        n_steps = ceil((t1 - t0).total_seconds() / timestep)
+        for step in split(interval, n_steps):
+            step, wind_factor = limit_wind(step)
+            step = limit_exchange(step, mixing)
+
+            # Rain leaves both layers, evaporation enters the lower one. Or back in time,
+            # the other way around
+            rain, evaporation = to_layers(step)
+            enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
+
+            # Only tag during the tagging period. The region can move
+            time_start, time_end = step["time_start"], step["time_end"]
+            middle = time_start + (time_end - time_start) / 2
+            is_tagged = tagging_start <= middle <= tagging_end
+            tagged = is_tagged * region_at(region, time_start) * enters
+
+            # All that moves takes along the fraction that was tagged at the start
+            # TODO: apply terms in successive steps instead of all at once?
+            fraction = np.minimum(tag / step["water_start"], 1)
+            found = fraction * leaves
+            tag = tag + tagged - found
+            tag += advect(fraction, step["eastward"], step["northward"], periodic)
+            tag += exchange(fraction, step["downward"], mixing)
+
+            # TODO: treat water that appears or vanishes without a cause (in ERA5, or because
+            # we limit the wind) the same in both directions. Now it gets no tag if it appears
+            # in the direction of the tracking, and leaves its tag behind if it vanishes. But
+            # what appears forward in time, vanishes backward. So forward, water that appears
+            # gets no tag, while backward, its tag stays, as if the water had been there all
+            # along. See "Forward and backward don't agree" in docs/exploration.md
+
+            # What reaches the edge leaves the domain
+            left = edge * tag
+            tag, lost, gained = make_it_fit(tag - left, step["water_end"])
+
+            totals["tagged"] += tagged
+            totals["found"] += found
+            totals["left"] += left
+            totals["lost"] += lost
+            totals["gained"] += gained
+            progress.check_wind_limit(wind_factor, time_start)
+
+            is_output_time = time_end == round_cftime(
+                time_end, output_frequency, "floor"
             )
-            previous_output_time = t_end
-            for accumulated in output.values():
-                accumulated[:] = 0
+            if is_output_time or time_end == last_time:
+                progress.print_progress(time_end, totals, tag)
+                write_output(
+                    totals,
+                    tag,
+                    grid,
+                    last_output,
+                    time_end,
+                    output_folder,
+                    direction,
+                    attributes,
+                )
+                last_output = time_end
+                totals = {name: np.zeros(shape) for name in names}
 
     logger.info("Experiment complete.")
