@@ -16,6 +16,64 @@ import xarray as xr
 N_STEPS = 6  # timesteps in each interval of the input
 MIXING = 3  # extra exchange between the layers, as a factor of the net exchange
 
+
+def advect(fraction, eastward, northward):
+    """Return how the tracked water changes by the wind: a tracked part of the water moves along.
+
+    Arguments:
+        fraction: which part of the water is tracked, in both layers
+        eastward, northward: water that moves in this timestep [kg], in both layers
+    """
+    change = np.zeros(fraction.shape)
+
+    # Between each cell and the one to the west
+    flow = (eastward[:, :, :-1] + eastward[:, :, 1:]) / 2
+    moves = flow * np.where(flow > 0, fraction[:, :, :-1], fraction[:, :, 1:])
+    change[:, :, 1:] += moves
+    change[:, :, :-1] -= moves
+
+    # Between each cell and the one to the south
+    flow = (northward[:, :-1] + northward[:, 1:]) / 2
+    moves = flow * np.where(flow > 0, fraction[:, 1:], fraction[:, :-1])
+    change[:, :-1] += moves
+    change[:, 1:] -= moves
+    return change
+
+
+def exchange(fraction, downward, mixing):
+    """Return how the tracked water changes by water that moves between the layers.
+
+    Arguments:
+        fraction: which part of the water is tracked, in both layers
+        downward: net water that moves from the upper to the lower layer in this timestep [kg]
+        mixing: extra exchange, as a factor of the net exchange: as much goes up as down
+    """
+    lower, upper = fraction
+    moves = downward * np.where(downward > 0, upper, lower)
+    moves += mixing * abs(downward) * (upper - lower)
+    return np.stack([moves, -moves])
+
+
+def make_it_fit(tracked, water):
+    """Return tracked water that is not negative, and not more than all water.
+
+    Arguments:
+        tracked: tracked water in both layers [kg]
+        water: all water in both layers [kg]
+
+    Returns:
+        the new tracked water, and how much of it is lost and gained in both layers together
+    """
+    # What doesn't fit in one layer goes to the other one
+    too_much = np.maximum(tracked - water, 0)
+    tracked = tracked - too_much + too_much[::-1]
+    # What still doesn't fit is lost
+    fits = np.clip(tracked, 0, water)
+    lost = np.maximum(tracked - fits, 0).sum(axis=0)
+    gained = np.maximum(fits - tracked, 0).sum(axis=0)
+    return fits, lost, gained
+
+
 wam_input = xr.open_dataset(
     "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
 ).transpose("time", "layer", "latitude", "longitude", ...)
@@ -85,39 +143,21 @@ for i in reversed(range(1, wam_input.time.size)):
         found = evaporation * fraction[0]
         tracked[0] -= found
 
-        # Wind between each cell and the one to the west
-        flow = (eastward[:, :, :-1] + eastward[:, :, 1:]) / 2
-        moves = flow * np.where(flow > 0, fraction[:, :, :-1], fraction[:, :, 1:])
-        tracked[:, :, 1:] += moves
-        tracked[:, :, :-1] -= moves
-
-        # Wind between each cell and the one to the south
-        flow = (northward[:, :-1] + northward[:, 1:]) / 2
-        moves = flow * np.where(flow > 0, fraction[:, 1:], fraction[:, :-1])
-        tracked[:, :-1] += moves
-        tracked[:, 1:] -= moves
-
-        # Between the layers: the net exchange, and mixing with as much up as down
-        lower, upper = fraction
-        moves = down * np.where(down > 0, upper, lower)
-        moves += MIXING * abs(down) * (upper - lower)
-        tracked[0] += moves
-        tracked[1] -= moves
+        # Wind, and exchange between the layers
+        tracked += advect(fraction, eastward, northward)
+        tracked += exchange(fraction, down, MIXING)
 
         # What reaches the edge leaves the domain
         left_total += (edge * tracked).sum()
         tracked = tracked * ~edge
 
-        # There can't be more tracked water than water. What doesn't fit in one layer goes to
-        # the other one, and what still doesn't fit is lost
-        too_much = np.maximum(tracked - end, 0)
-        tracked = tracked - too_much + too_much[::-1]
-        lost_total += np.maximum(tracked - end, 0).sum()
-        gained_total += np.maximum(-tracked, 0).sum()
-        tracked = np.clip(tracked, 0, end)
+        # There can't be more tracked water than water, or less than nothing
+        tracked, lost, gained = make_it_fit(tracked, end)
 
         tagged_total += tagged.sum(axis=0)
         found_total += found
+        lost_total += lost.sum()
+        gained_total += gained.sum()
 
 for name, water in {
     "evaporated in the domain": found_total.sum(),
