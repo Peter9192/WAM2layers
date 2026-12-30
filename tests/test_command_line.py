@@ -1,0 +1,104 @@
+"""Tests for the config file and the options on the command line."""
+
+import inspect
+import json
+from pathlib import Path
+
+import cyclopts
+import pytest
+import xarray as xr
+import yaml
+from command_line import run
+
+from wam2layers import workflows
+from wam2layers.cli import read_config
+from wam2layers.config import Config
+from wam2layers.download_preprocessed import download_from_config
+
+CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
+INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
+COMMANDS = [
+    workflows.preprocess_era5,
+    workflows.preprocess_arco_era5,
+    workflows.preprocess_cmip,
+    workflows.run_experiment,
+    workflows.visualize_input,
+    workflows.visualize_output,
+    workflows.visualize_both,
+    workflows.generate_report,
+    download_from_config,
+]
+
+
+@pytest.fixture
+def config_file(tmp_path):
+    """Return a config file of the Rhine case, that needs no preprocessing."""
+    config = yaml.safe_load(CONFIG_FILE.read_text())
+    config["preprocessed_data_folder"] = str(INPUT_DIR)
+    config["output_folder"] = str(tmp_path / "output")
+    file = tmp_path / "config.yaml"
+    file.write_text(yaml.safe_dump(config))
+    return file
+
+
+def read_settings(output_folder):
+    """Return the settings in the first output file."""
+    attrs = xr.open_dataset(next(output_folder.glob("backtrack_*.nc"))).attrs
+    settings = json.loads(attrs["WAM2Layers_config"])
+    assert settings["timestep"] == attrs["timestep"]  # that the tracking really used
+    return settings
+
+
+def test_options_go_before_the_config_file(config_file, tmp_path):
+    box = ["--tagging-region", -4, 48, 7, 52]  # not an option called -4
+    options = ["--timestep", 1800, "--output-folder", tmp_path / "other", *box]
+    run("track", config_file, *options)
+
+    settings = read_settings(tmp_path / "other")
+    assert settings["timestep"] == 1800
+    assert settings["tagging_region"] == [-4, 48, 7, 52]
+    assert settings["kvf"] == yaml.safe_load(config_file.read_text())["kvf"]
+    assert not (tmp_path / "output").exists()
+
+
+def test_without_config_file(config_file, tmp_path):
+    """All settings can be options."""
+    settings = yaml.safe_load(config_file.read_text()) | {"timestep": 1800}
+    options = []
+    for name in inspect.signature(workflows.run_experiment).parameters:
+        option, value = f"--{name.replace('_', '-')}", settings[name]
+        if value is True:
+            options += [option]
+        elif value is False:
+            options += [option.replace("--", "--no-", 1)]
+        elif value is not None:
+            options += [option, value]
+    run("track", *options)
+    assert read_settings(tmp_path / "output")["timestep"] == 1800
+
+
+def test_wrong_option(config_file):
+    with pytest.raises(cyclopts.UnknownOptionError, match="--timestep"):
+        run("track", config_file, "--timestp", 300)
+    with pytest.raises(cyclopts.CoercionError, match="forward"):
+        run("track", config_file, "--tracking-direction", "sideways")
+
+
+def test_older_config_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # for Windows
+    file = tmp_path / "config.yaml"
+    file.write_text("output_folder: ~/output\noutput_frequency: 6H\nkvf: 3")
+    expected = {"output_folder": str(tmp_path / "output"), "output_frequency": "6h"}
+    assert read_config(file) == expected | {"kvf": 3}
+
+
+def test_same_settings_as_config():
+    """Every setting in Config is an argument of some command, with the same default."""
+    arguments = {}
+    for command in COMMANDS:
+        arguments |= inspect.signature(command).parameters
+    assert set(Config.model_fields) <= set(arguments)
+    for name, field in Config.model_fields.items():
+        if not field.is_required():
+            assert arguments[name].default == field.default, name
