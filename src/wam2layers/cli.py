@@ -120,7 +120,7 @@ def run_experiment(config_file):
     restart = None
     if config.restart:
         began = end if backward else start
-        restart = io.read_restart(
+        restart = io.read_output(
             io.output_path(config.output_folder, config.tracking_direction, began)
         )
 
@@ -404,7 +404,7 @@ def visualize_output(config_file):
     for first, last in cut_period(start, end, config.output_frequency):
         time = first if direction == "backward" else last
         files.append(io.output_path(config.output_folder, direction, time))
-    output = io.read_output(files)
+    output = tracking.combine([io.read_output(file) for file in files])
 
     # Where the tagging region was while we tagged, if it moves
     region = io.region_in_period(

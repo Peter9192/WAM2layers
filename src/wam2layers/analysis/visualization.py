@@ -126,13 +126,13 @@ def plot_output(output: xr.Dataset, region: xr.DataArray | None = None):
     """Show where we found the tagged water: where it evaporated, or where it rained out.
 
     Arguments:
-        output: from `track`, or from `read_output`
+        output: from `track` or `read_output`
         region: draw the outline of the tagging region. See `load_region`
 
     Returns:
         the figure and its map (axes of matplotlib), so that you can change them
     """
-    found = output.found.sum("layer") if "layer" in output.dims else output.found
+    found = output.found.sum("layer")
     if output.attrs["direction"] == "backward":
         title = "Where the tagged rain evaporated"
     else:

@@ -14,6 +14,7 @@ from wam2layers.analysis.visualization import plot_output
 from wam2layers.cli import cli
 from wam2layers.config import Config
 from wam2layers.io import read_output
+from wam2layers.tracking import combine
 
 try:  # Use cartopy if it's available
     import cartopy.feature as cfeature
@@ -410,7 +411,7 @@ class TestVisualize:
             for file in files
             for var in variables
         )
-        _, ax = plot_output(read_output(files))
+        _, ax = plot_output(combine([read_output(file) for file in files]))
         numpy.testing.assert_allclose(
             ax.collections[0].get_array(),
             expected_data,
