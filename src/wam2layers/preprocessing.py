@@ -19,7 +19,7 @@ from wam2layers import __version__
 from wam2layers.checks import check_input
 from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
-from wam2layers.utils.grid import add_bounds, get_grid_info, in_one_piece, is_global
+from wam2layers.utils.grid import add_bounds, get_cell_sizes, in_one_piece, is_global
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +85,7 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
     """
     # The transport depends on the neighbours, also if a region is split in two in the data
     layers = in_one_piece(layers).transpose("layer", "time", "latitude", "longitude")
-    area, dy, dx = get_grid_info(layers)
+    area, dy, dx = get_cell_sizes(layers)
     times = layers.indexes["time"]
     step = times[1] - times[0]
 
@@ -96,7 +96,7 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
         layers.evap.values,
         s0=layers.s.shift(time=1).values,
         s1=layers.s.values,
-        area=area[:, None],
+        area=area,
         dy=dy,
         dx=dx,
         dt=step.total_seconds(),
@@ -130,7 +130,7 @@ def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Data
     for name, units in [("latitude", "degrees_north"), ("longitude", "degrees_east")]:
         wam_input[name].attrs = {"units": units, "standard_name": name}
     wam_input.time.attrs = {"standard_name": "time", "bounds": "time_bnds"}
-    add_bounds(wam_input)
+    wam_input = add_bounds(wam_input)
 
     wam_input.attrs = {
         "title": f"{title} preprocessed for use in WAM2layers",
@@ -155,7 +155,9 @@ def log_balance(wam_input: xr.Dataset) -> None:
     known = residual.notnull()  # not at the edges, or at the very first time
     if not known.any():
         return
-    area = xr.DataArray(get_grid_info(wam_input)[0], {"latitude": wam_input.latitude})
+    area = xr.DataArray(
+        get_cell_sizes(wam_input)[0][:, 0], {"latitude": wam_input.latitude}
+    )
     seconds = (wam_input.time_bnds[0, 1] - wam_input.time_bnds[0, 0]).dt.total_seconds()
     appears, vanishes, rain = (
         float(term.weighted(area).mean() * seconds)

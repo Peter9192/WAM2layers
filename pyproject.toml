@@ -91,7 +91,7 @@ extend-exclude = ["*.ipynb"]
 extend-select = ["I"]  # also sort imports
 extend-ignore = [
   "C408",    # allow dict(a=1)
-  "RUF059",  # allow a, dy, dx = get_grid_info(F), also if we only need a
+  "RUF059",  # allow a, dy, dx = get_cell_sizes(F), also if we only need a
 ]
 
 [tool.mypy]
