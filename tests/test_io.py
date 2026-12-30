@@ -5,7 +5,7 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.io import FILE, read_input, select_domain
+from wam2layers.io import FILE, load_region, read_input, select_domain
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 
@@ -62,3 +62,17 @@ def test_several_days(tmp_path):
     assert hours == ["31 22:00", "31 23:00", "01 00:00", "01 01:00"]
     np.testing.assert_array_equal(result.s[1], today.s[23])
     np.testing.assert_array_equal(result.s[2], today.s[0])
+
+
+@pytest.mark.parametrize("domain", [None, [2, 47, 8, 53]])
+def test_region_in_a_file(domain):
+    """A region on a larger grid than the input is fine, but not one on another grid."""
+    file = "tests/test_data/region_rhine.nc"
+    grid = xr.open_dataset(INPUT_DIR / "2022-08-31_fluxes_storages.nc")
+    grid = select_domain(grid, domain)
+    region = load_region(file, grid)
+    assert region.shape == (grid.latitude.size, grid.longitude.size)
+    assert region.sum() == select_domain(xr.open_dataarray(file), domain).sum() > 0
+
+    with pytest.raises(ValueError, match="another grid"):
+        load_region(file, grid.assign_coords(longitude=grid.longitude + 5))
