@@ -47,8 +47,10 @@ All notable changes to this project will be documented in this file.
 - `wam2layers visualize output` stopped with an error if the tagging region moves, or if the tracking domain crosses the antimeridian
 - `wam2layers visualize input` showed too little moisture for a moving tagging region if the file with the region has fewer times than the input, and a map of the whole globe if the tracking domain crosses the antimeridian
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
+- If a download fails, the error page of the server is no longer saved as if it were data
 - The setting `levels` was ignored for CMIP data, and all levels were used. If you use CMIP data, check that your config has the levels that you want, in Pa, or `All`
 - `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
+- The tests no longer fail if the server of 4TU is down
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
 - After a restart, the percentages in the log were wrong or infinite. They now include the tagged moisture that was in the atmosphere at the restart
