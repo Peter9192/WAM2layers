@@ -24,7 +24,7 @@ Agreed on 24 December 2026.
   - Later: a better name than `mixing` (`kvf` in the config), and whether it needs a default value (Peter). A suggestion is `vertical_mixing`.
   - Later: relax the limit of half the water per timestep. With as many steps as the strongest flux needs, it may not be necessary at all.
   - Later: a type for `wam_input`, perhaps with `pandera`, that the checks of the input also use (Peter). The input of one timestep already has one, `Interval`, as a `TypedDict`: these are plain numpy arrays.
-  - Earlier versions, still open for comparison: #102 (changed the existing code) and #103 (from `functions.py`, with `direction`). They can be closed now.
+  - Earlier versions, closed: #102 (changed the existing code) and #103 (from `functions.py`, with `direction`). Nothing is lost, except one message: if the first file has only one time, the log doesn't say that the timestep is shortened.
   - Found on the way, not changed: latitudes in the files have 32 bits, so the area of the grid cells is off by up to 0.004%. With 64 bits it's exact, but the reference data of the tests changes.
   - After it: the figures with arguments instead of the config, made from the output files alone (see `plot.py` in the exercise). Then `cyclopts`.
 - **Done:** a script per dataset (#101). It replaces #100, which Peter closed as too complex. Earlier variants are on the branch `explore/flat-scripts`. Decided on 29 December:
