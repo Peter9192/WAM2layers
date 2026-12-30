@@ -187,6 +187,13 @@ def output_path(output_folder: str | Path, direction: str, time: CfDateTime) -> 
     return Path(output_folder) / f"{PREFIX[direction]}_{time:%Y-%m-%dT%H-%M}.nc"
 
 
+def read_restart(file: str | Path) -> xr.Dataset:
+    """Return the tracked water in the atmosphere from an output file, to continue from there."""
+    ds = xr.open_dataset(file).isel(time=0)
+    layers = [ds.s_track_lower_restart, ds.s_track_upper_restart]
+    return xr.Dataset({"in_atmosphere": xr.concat(layers, "layer")}).load()
+
+
 def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
     """Write the output of `track` to a file, with the names that these files have always had.
 
