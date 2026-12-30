@@ -6,6 +6,7 @@ The tracking itself doesn't know about files: see `tracking.py`.
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -139,18 +140,45 @@ def read_input(
         calendar = first_day.time.dt.calendar
     start, end = as_cftime(start, calendar), as_cftime(end, calendar)
 
-    days = []
+    days, times = [], []
     day = start.replace(hour=0, minute=0, second=0)
-    while day <= end:
+    while not times or times[-1] < end:
         with open_input(files, day) as data:
             data = data.drop_vars(["residual", "time_bnds"], errors="ignore")
-            data = data.sel(time=slice(start, end))
+            # The calendar can differ between files
+            data = data.convert_calendar(calendar, use_cftime=True)
+            hours = data.indexes["time"]
+            times.extend(hours)
+            # From the last time before the start, to the first one after the end
+            first = max(hours.searchsorted(start, side="right") - 1, 0)
+            data = data.isel(time=slice(first, hours.searchsorted(end) + 1))
             days.append(select_domain(data, domain).load())
         day += timedelta(days=1)
+
+    if times[0] > start:
+        raise ValueError(f"The input starts at {times[0]}, but we need {start}")
+    for before, after in pairwise(times):
+        if after - before != times[1] - times[0]:
+            raise ValueError(f"The input has no data between {before} and {after}")
+
     wam_input = xr.concat(days, "time")
     if "fz" not in wam_input:
         wam_input = add_transport(wam_input)
-    return wam_input[["s", "fx", "fy", "fz", "precip", "evap"]]
+    return cut(wam_input[["s", "fx", "fy", "fz", "precip", "evap"]], start, end)
+
+
+def cut(wam_input: xr.Dataset, start: CfDateTime, end: CfDateTime) -> xr.Dataset:
+    """Return the input with exactly this start and end, also in between two of its times.
+
+    Then the first or last interval becomes shorter: the water changes linearly, and all moves
+    at a constant rate.
+    """
+    times = list(wam_input.indexes["time"])
+    new_times = [start, *times[1:-1], end]
+    if new_times == times:
+        return wam_input
+    water = wam_input.s.interp(time=new_times)
+    return wam_input.assign_coords(time=new_times).assign(s=water)
 
 
 def output_path(output_folder: str | Path, direction: str, time: CfDateTime) -> Path:
