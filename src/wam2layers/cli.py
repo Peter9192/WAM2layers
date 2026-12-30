@@ -3,8 +3,8 @@
     wam2layers preprocess era5 config.yaml
     wam2layers track config.yaml --timestep 300
 
-Each command is a function in `workflows.py`. The arguments of that function are the options of the
-command, and its docstring is the help. The package cyclopts takes care of that.
+Each command is a function in one of the `scripts`. The arguments of that function are the options
+of the command, and its docstring is the help. The package cyclopts takes care of that.
 """
 
 import logging
@@ -18,10 +18,22 @@ import yaml
 from cyclopts import App, Parameter
 from cyclopts.config import Dict
 
-from wam2layers import __version__, workflows
+from wam2layers import __version__
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config
 from wam2layers.example_cases import AVAILABLE_CASES
+from wam2layers.scripts.preprocess import (
+    preprocess_arco_era5,
+    preprocess_cmip,
+    preprocess_era5,
+)
+from wam2layers.scripts.report import generate_report
+from wam2layers.scripts.track import run_experiment
+from wam2layers.scripts.visualize import (
+    visualize_both,
+    visualize_input,
+    visualize_output,
+)
 from wam2layers.utils.calendar import fix_deprecated_frequency
 
 logger = logging.getLogger(__name__)
@@ -38,21 +50,21 @@ app = App(
 )
 
 preprocess = App(name="preprocess", help="Prepare data for the tracking.")
-preprocess.command(workflows.preprocess_era5, name="era5")
-preprocess.command(workflows.preprocess_arco_era5, name="arco-era5")
-preprocess.command(workflows.preprocess_cmip, name="cmip")
+preprocess.command(preprocess_era5, name="era5")
+preprocess.command(preprocess_arco_era5, name="arco-era5")
+preprocess.command(preprocess_cmip, name="cmip")
 app.command(preprocess)
 
-app.command(workflows.run_experiment, name="track")
+app.command(run_experiment, name="track")
 
 visualize = App(name="visualize", help="Make figures of the input or the output.")
-visualize.command(workflows.visualize_input, name="input")
-visualize.command(workflows.visualize_output, name="output")
-visualize.command(workflows.visualize_both, name="both")
+visualize.command(visualize_input, name="input")
+visualize.command(visualize_output, name="output")
+visualize.command(visualize_both, name="both")
 app.command(visualize)
 
 generate = App(name="generate", help="Make a report to share your results.")
-generate.command(workflows.generate_report, name="report")
+generate.command(generate_report, name="report")
 app.command(generate)
 
 app.command(download_from_config)
