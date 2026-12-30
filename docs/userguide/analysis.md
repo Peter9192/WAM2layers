@@ -16,7 +16,7 @@ wam2layers visualize input config-file.yaml
 wam2layers visualize output config-file.yaml
 
 # Make a web page with an animation, to share your results
-wam2layers visualize report config-file.yaml
+wam2layers generate report config-file.yaml
 ```
 
 The configuration file is used to find the path to the data. The figures are written to
@@ -64,7 +64,7 @@ liking. These utilities are just meant to quickly inspect the data!
 
 ## A report to share
 
-`wam2layers visualize report` writes `report.html` in your output folder. Open it in a browser,
+`wam2layers generate report` writes `report.html` in your output folder. Open it in a browser,
 or send it to somebody: it is one file that works without internet. It has:
 
 - an animation of the tagged water in the air, and of where we find it
