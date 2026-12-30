@@ -24,10 +24,11 @@ from wam2layers.download import download_from_doi
 from wam2layers.example_cases import AVAILABLE_CASES
 from wam2layers.preprocessing import run_in_parallel
 from wam2layers.scripts import (
+    cmip6,
     era5_model_levels,
     era5_pressure_levels,
 )
-from wam2layers.utils.calendar import as_cftime, cut_period
+from wam2layers.utils.calendar import as_cftime, cut_period, validate_calendar_type
 
 logger = logging.getLogger(__name__)
 
@@ -305,6 +306,42 @@ def era5(ctx, config_file):
     on_model_levels = Config.from_yaml(config_file).level_type == "model_levels"
     script = era5_model_levels if on_model_levels else era5_pressure_levels
     prep_experiment(config_file, script)
+
+
+@preproc_cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+def cmip(ctx, config_file):
+    """Preprocess CMIP data for WAM2layers tracking experiments.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    Note that currently only the right variables from the right MIPs are supported:
+        MIP table "3hr":
+            hfls,
+            pr
+        MIP table "6hrPlevPt":
+            hus,
+            huss,
+            ua,
+            uas,
+            va,
+            vas
+        MIP table "6hrLev":
+            ps
+
+    Usage examples:
+
+        \b
+        - wam2layers preprocess cmip path/to/cases/cmip_2021.yaml
+    """
+    log_path = Config.from_yaml(config_file).preprocessed_data_folder
+    setup_logging(log_path, ctx.obj["debug"])
+    _copy_config_yaml(config_file, log_path)
+    logger.info("Welcome to WAM2layers.")
+    logger.info("Starting preprocessing CMIP data.")
+    validate_calendar_type(Config.from_yaml(config_file))
+    prep_experiment(config_file, cmip6)
 
 
 cli.add_command(preproc_cli, name="preprocess")
