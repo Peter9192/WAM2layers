@@ -189,3 +189,35 @@ def test_time_bounds(tmp_path, module, direction, expected):
     np.testing.assert_array_equal(
         output.time_bnds, np.array(expected, "datetime64[ns]")
     )
+
+
+@pytest.mark.parametrize(
+    "module, direction, tagged",
+    [
+        (forwardtrack, "forward", "tagged_evap"),
+        (backtrack, "backward", "tagged_precip"),
+    ],
+    ids=["forward", "backward"],
+)
+def test_tagging_period(tmp_path, module, direction, tagged):
+    """Tagging two periods in a row gives as much moisture as tagging them in one go.
+
+    So the timestep where one period ends and the other starts must not count twice.
+    """
+
+    def tag(start, end):
+        output = track(
+            module.run_experiment,
+            tmp_path / f"{start}-{end}",
+            tracking_direction=direction,
+            tracking_start_date="1979-07-01T04:00",
+            tracking_end_date="1979-07-01T08:00",
+            tagging_start_date=f"1979-07-01T{start}:00",
+            tagging_end_date=f"1979-07-01T{end}:00",
+        )
+        return output[tagged]
+
+    in_one_go = tag("04", "08")
+    assert in_one_go.sum() > 0
+    in_two_parts = tag("04", "06") + tag("06", "08")
+    np.testing.assert_allclose(in_two_parts, in_one_go, rtol=1e-5)
