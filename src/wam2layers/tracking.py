@@ -6,6 +6,7 @@ the cells and the length of the timestep only matter when we read and write. Arr
 """
 
 import logging
+import time as clock
 from bisect import bisect_right
 from datetime import UTC, datetime
 from itertools import pairwise
@@ -130,9 +131,21 @@ def add_transport(before, after, seconds, around_the_world):
 
 
 def open_input(files, time):
-    """Open the file of the day of some time. All times are cftime, for other calendars."""
+    """Open the file of the day of some time. All times are cftime, for other calendars.
+
+    The file can also be on a server (OPeNDAP). Reading the times sometimes fails then, so
+    try again after half a second, and wait twice as long each time: 4 minutes at most.
+    """
     decoder = xr.coders.CFDatetimeCoder(use_cftime=True)
-    return xr.open_dataset(files.format(time=time), decode_times=decoder)
+    settings = {"engine": "netcdf4", "cache": False, "decode_times": decoder}
+    for attempt in range(8):
+        try:
+            return xr.open_dataset(files.format(time=time), **settings)
+        except IndexError as error:
+            delay = 0.5 * 2**attempt * np.random.uniform(1, 2)
+            logger.debug(f"Reading failed ({error}), trying again after {delay:.1f} s")
+            clock.sleep(delay)
+    return xr.open_dataset(files.format(time=time), **settings)
 
 
 def select_time(data, time):
