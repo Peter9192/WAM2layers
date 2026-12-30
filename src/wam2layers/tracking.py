@@ -26,17 +26,27 @@ OUTPUT = {
 
 
 def track(
-    wam_input, rain=None, evaporation=None, timestep=600, mixing=3, periodic=None
+    wam_input,
+    rain=None,
+    evaporation=None,
+    previous=None,
+    timestep=600,
+    mixing=3,
+    periodic=None,
 ):
     """Follow tagged rain back to where it evaporated, or evaporation to where it rains out.
 
     What you tag decides the direction: rain goes back in time, and evaporation goes forward.
+
+    To track a long period, call this for one part after another, and pass the output of each
+    part on to the next one. Backward, the last part comes first.
 
     Arguments:
         wam_input: dataset with water and transport in two layers, for the whole period
         rain, evaporation: tag one of these. Which part of it, from 0 to 1, in each grid cell.
             If it has a time dimension, it should have the same times as the input. As for the
             rain itself, each value is for the interval that ends at that time
+        previous: output to continue from. By default, there is no tracked water yet
         timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
         mixing: extra exchange between the layers, as a factor of the net exchange
         periodic: whether the first and last column are neighbours. By default, this follows
@@ -44,7 +54,8 @@ def track(
 
     Returns:
         dataset with the variables in `OUTPUT`. All tagged water is somewhere:
-        tagged + gained = found + left_domain + lost + in_atmosphere
+        tagged + gained = found + left_domain + lost + in_atmosphere (with that of the previous
+        output on the left side)
     """
     if (rain is None) == (evaporation is None):
         raise ValueError("Tag either rain (goes back) or evaporation (goes forward)")
@@ -61,6 +72,8 @@ def track(
 
     # The water that we follow, in both layers. In the end it is all in one of the totals
     tracked = np.zeros(wam_input.s.shape[1:])
+    if previous is not None:
+        tracked = previous.in_atmosphere.values * get_cell_sizes(wam_input)[0]
     totals = {}
 
     intervals = range(1, len(times))
