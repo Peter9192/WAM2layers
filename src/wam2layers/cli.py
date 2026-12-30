@@ -19,6 +19,7 @@ import click
 import pandas as pd
 
 from wam2layers import __version__, io, tracking
+from wam2layers.analysis import visualization
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.example_cases import AVAILABLE_CASES
@@ -369,7 +370,65 @@ def arco(ctx, config_file):
     prep_experiment(config_file, arco_era5)
 
 
+def visualize_output(config_file):
+    """Make the figure of the output, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    files = io.list_output(
+        config.output_folder,
+        config.tracking_direction,
+        config.tracking_start_date,
+        config.tracking_end_date,
+        config.output_frequency,
+    )
+    output = tracking.combine([io.read_output(file) for file in files])
+
+    # Where the tagging region was while we tagged, if it moves
+    region = io.region_in_period(
+        io.load_region(config.tagging_region, output),
+        config.tagging_start_date,
+        config.tagging_end_date,
+    )
+    figure, _ = visualization.plot_output(output, region)
+    file = Path(config.output_folder) / "figures" / "cumulative_sources.png"
+    save_figure(figure, file)
+
+
+def save_figure(figure, file):
+    """Write a figure to a file, and tell where it is."""
+    file.parent.mkdir(exist_ok=True, parents=True)
+    figure.savefig(file, dpi=200, bbox_inches="tight")
+    logger.info(f"Wrote {file}")
+
+
+# Command line setup for visualization
+@click.group()
+def visualize_cli():
+    """Visualize input or output data of a WAM2layers experiment"""
+
+
+@visualize_cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+def output(ctx, config_file):
+    """Visualize output data for experiment.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    Usage examples:
+
+        \b
+        - wam2layers visualize output path/to/cases/era5_2021.yaml
+    """
+    log_path = Config.from_yaml(config_file).output_folder
+    setup_logging(log_path, ctx.obj["debug"])
+    _copy_config_yaml(config_file, log_path)
+    logger.info("Welcome to WAM2layers.")
+    logger.info("Starting visualizing output data.")
+    visualize_output(config_file)
+
+
 cli.add_command(preproc_cli, name="preprocess")
+cli.add_command(visualize_cli, name="visualize")
 
 
 # Command line setup for downloading input data

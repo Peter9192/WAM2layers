@@ -18,7 +18,7 @@ import xarray as xr
 from wam2layers import __version__
 from wam2layers.preprocessing import close_balance
 from wam2layers.reference.variables import DATA_ATTRIBUTES
-from wam2layers.utils.calendar import CfDateTime, as_cftime
+from wam2layers.utils.calendar import CfDateTime, as_cftime, cut_period
 from wam2layers.utils.grid import add_bounds, in_one_piece
 
 logger = logging.getLogger(__name__)
@@ -95,6 +95,21 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
         return mask.sel(latitude=grid.latitude, longitude=grid.longitude)
     except KeyError as error:
         raise ValueError(f"{region} has another grid than the input.") from error
+
+
+def region_in_period(
+    region: xr.DataArray, start: CfDateTime, end: CfDateTime
+) -> xr.DataArray:
+    """Return a moving region at the times in some period.
+
+    A region that doesn't move stays as it is.
+    """
+    if "time" not in region.dims:
+        return region
+    region = region.convert_calendar(start.calendar, use_cftime=True)
+    # As in the tracking, the region is where it was at the nearest time in its file
+    nearest = region.time.sel(time=[start, end], method="nearest").values
+    return region.sel(time=slice(*nearest))
 
 
 def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
@@ -274,6 +289,22 @@ def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
     file.parent.mkdir(exist_ok=True, parents=True)
     ds.to_netcdf(file, encoding=encoding)
     logger.info(f"Wrote {file}")
+
+
+def list_output(
+    output_folder: str | Path,
+    direction: str,
+    start: CfDateTime,
+    end: CfDateTime,
+    frequency: str,
+) -> list[Path]:
+    """Return the names of the output files of a run, in the order of the tracking."""
+    periods = cut_period(start, end, frequency)
+    if direction == "backward":
+        times = [first for first, _ in reversed(periods)]
+    else:
+        times = [last for _, last in periods]
+    return [output_path(output_folder, direction, time) for time in times]
 
 
 def read_output(file: str | Path) -> xr.Dataset:
