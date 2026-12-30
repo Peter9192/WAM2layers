@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
 ### Fixed
+- Broken links, commands, units and the interactive example in the documentation
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
 
