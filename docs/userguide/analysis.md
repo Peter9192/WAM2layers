@@ -16,7 +16,30 @@ wam2layers visualize input config-file.yaml
 wam2layers visualize output config-file.yaml
 ```
 
-The configuration file is used to find the path to the data.
+The configuration file is used to find the path to the data. The figures are written to
+the folder `figures` in your output folder.
+
+The figure of the input shows the rain, evaporation, water and transport during the tagging
+period. The figure of the output shows where the tagged rain evaporated, or where the tagged
+evaporation rained out. Both have the outline of the tagging region.
+
+You can also make them in Python, for example to look at new input before you start tracking:
+
+```python
+from wam2layers.analysis.visualization import plot_input, plot_output
+from wam2layers.io import FILE, load_region, read_input, read_output
+
+wam_input = read_input(f"preprocessed_data/{FILE}", "2021-07-13", "2021-07-14")
+region = load_region("region.nc", wam_input)
+plot_input(wam_input, region).savefig("input.png")
+
+# After tracking, with all output files that you want to add up
+output = read_output(["output/backtrack_2021-07-13T00-00.nc"])
+plot_output(output, region).savefig("output.png")
+```
+
+`read_input` keeps the whole period in memory. For a long period, call `average_input` for each
+day, and give the result of `combine_averages` to `plot_input`.
 
 Of course, you are free to analyse and plot the data completely to your own
 liking. These utilities are just meant to quickly inspect the data!

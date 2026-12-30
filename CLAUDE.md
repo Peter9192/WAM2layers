@@ -54,6 +54,8 @@ wam2layers visualize output config-eiffel.yaml
 - If the grid is `periodic`, everything that looks at neighbouring cells in the x direction needs to wrap around.
 - All tagged water is somewhere: `tagged + gained = found + left_domain + lost + in_atmosphere`. The progress messages follow from the output (`get_budget`).
 
+**Figures** (`analysis/visualization.py`): `plot_input` and `plot_output` take datasets and return a figure. Input and output are apart, so that you can look at the input before tracking. `read_output` in `io.py` adds up output files.
+
 ## Where we are going
 
 This is the target from `PLAN.md`, not the current code. Get there in small steps.
@@ -74,7 +76,7 @@ This is the target from `PLAN.md`, not the current code. Get there in small step
 - Checks on input or config give a warning, or an error that users can suppress.
 - Write the reason for a numerical choice next to it: in the docstring, the test, or the docs for developers.
 - Add user-visible changes to `CHANGELOG.md` under "Unreleased".
-- Only workflow functions, such as `prep_experiment` and `run_experiment` in `cli.py`, take the config. The functions below them take what they need. The figures don't do that yet.
+- Only workflow functions, such as `run_experiment` and `visualize_output` in `cli.py`, take the config. The functions below them take what they need.
 - How code should read is under "Readable code".
 
 ## Readable code
