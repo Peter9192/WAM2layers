@@ -12,11 +12,10 @@ import yaml
 from wam2layers import tracking
 from wam2layers.analysis.visualization import (
     _plot_input,
-    _plot_output,
     get_centre,
     get_projection,
 )
-from wam2layers.cli import run_experiment
+from wam2layers.cli import run_experiment, visualize_output
 from wam2layers.config import BoundingBox, Config
 from wam2layers.io import FILE, load_region, read_input
 from wam2layers.transport import calculate_fz
@@ -39,6 +38,16 @@ def track(output_folder: Path, **options) -> xr.DataArray:
     config_file.write_text(yaml.safe_dump(config))
     run_experiment(str(config_file))
     return xr.open_mfdataset(str(output_folder / "backtrack_*.nc")).e_track.load()
+
+
+def output_figure(config_file, monkeypatch):
+    """Make the figure of the output as the command does, and return its map."""
+    figures = []
+    monkeypatch.setattr(
+        "wam2layers.cli.save_figure", lambda fig, _: figures.append(fig)
+    )
+    visualize_output(config_file)
+    return figures[0].axes[0]
 
 
 def plot_data(config_file, plot):
@@ -151,7 +160,7 @@ def test_box_or_file(tmp_path):
     np.testing.assert_allclose(in_debug_folder, region, atol=1e-6)
 
 
-@pytest.mark.parametrize("plot", [_plot_input, _plot_output])
+@pytest.mark.parametrize("plot", [_plot_input])
 def test_figures_with_moving_region(tmp_path, plot):
     """A region that has a time dimension but stays in place gives the same figure, also
     if the file with the region has fewer times than the input."""
@@ -219,7 +228,7 @@ def test_region_across_antimeridian(tmp_path, direction, domain, moved_domain):
 
 
 @pytest.mark.parametrize("domain", [None, [176, 46, -176, 54]])
-@pytest.mark.parametrize("plot", [_plot_input, _plot_output])
+@pytest.mark.parametrize("plot", [_plot_input])
 def test_figures_across_antimeridian(tmp_path, plot, domain):
     """The map shows only the tracking domain, in one piece."""
     (tmp_path / "input").mkdir()
@@ -237,6 +246,62 @@ def test_figures_across_antimeridian(tmp_path, plot, domain):
     assert data.sum() > 0
     west, east = plt.gca().get_xlim()
     assert east - west < 11
+
+
+@pytest.mark.parametrize("domain", [None, [176, 46, -176, 54]])
+def test_output_figure_across_antimeridian(tmp_path, monkeypatch, domain):
+    """The map shows only the tracking domain, in one piece, with the region in it."""
+    (tmp_path / "input").mkdir()
+    ds = move_to_antimeridian(xr.open_dataset(INPUT_DIR / INPUT_FILE))
+    ds.to_netcdf(tmp_path / "input" / INPUT_FILE)
+    found = track(
+        tmp_path / "output",
+        preprocessed_data_folder=str(tmp_path / "input"),
+        tracking_domain=domain,
+        tagging_region=[179, 48, -178, 52],
+    )
+    ax = output_figure(tmp_path / "output.yaml", monkeypatch)
+
+    assert found.sum() > 0
+    np.testing.assert_allclose(
+        ax.collections[0].get_array(), found.sum("time"), rtol=1e-5
+    )
+    west, east = ax.get_xlim()
+    assert east - west < 11
+    # Relative to the centre of the map, which is at 180 degrees
+    outline = ax.collections[1].get_paths()[0].vertices[:, 0]
+    assert -1.5 < outline.min() < outline.max() < 2.5
+
+
+def test_output_figure_of_part_of_a_day(tmp_path, monkeypatch):
+    """The figure finds all files, also if the tracking doesn't start at midnight."""
+    options = {
+        "tracking_start_date": "2022-08-31T01:00",
+        "output_frequency": "6h",
+    }
+    found = track(tmp_path / "output", **options)
+    ax = output_figure(tmp_path / "output.yaml", monkeypatch)
+
+    assert len(found.time) == 4
+    np.testing.assert_allclose(
+        ax.collections[0].get_array(), found.sum("time"), rtol=1e-5
+    )
+
+
+def test_outline_of_moving_region(tmp_path, monkeypatch):
+    """The outline is around everywhere the region was while we tagged, and not before."""
+    region = xr.open_dataarray(REGION_FILE).drop_vars("time")
+    west, east = (region.longitude < 4) * 1, (region.longitude > 6) * 1
+    times = xr.date_range("2022-08-31T00:00", periods=2, freq="18h")
+    moving = xr.concat([west, east], "time").assign_coords(time=times)
+    moving = moving.broadcast_like(region).transpose("time", "latitude", "longitude")
+    moving.to_netcdf(tmp_path / "region.nc")
+
+    file = str(tmp_path / "region.nc")
+    track(tmp_path / "a", tagging_region=file, tagging_start_date="2022-08-31T18:00")
+    ax = output_figure(tmp_path / "a.yaml", monkeypatch)
+    lines = [path.vertices[:, 0] for path in ax.collections[1].get_paths()]
+    assert np.concatenate(lines).min() > 5
 
 
 def test_region_on_another_grid(tmp_path):

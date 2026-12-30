@@ -5,11 +5,12 @@ from pathlib import Path
 
 import cmocean
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.io import FILE, load_region, open_input, output_path, select_domain
+from wam2layers.io import FILE, load_region, open_input, select_domain
 from wam2layers.utils.calendar import round_cftime
 
 logger = logging.getLogger(__name__)
@@ -122,64 +123,96 @@ def _plot_input(config: Config, ax):
     polish(ax, region.where(region > 0, drop=True))
 
 
-def _plot_output(config: Config, ax):
-    """
-    Return subplot with tracked moisture
-    forwardtrack = precipitation
-    backtrack = evaporation
-    """
-    dates = xr.cftime_range(
-        start=config.tracking_start_date,
-        end=config.tracking_end_date,
-        freq=config.output_frequency,
-        inclusive="left",
+def make_maps(grid: xr.Dataset, rows: int = 1, columns: int = 1):
+    """Return a figure with empty maps for data on this grid, and a list of these maps."""
+    longitude = to_map(grid, find_centre(grid)).longitude.values
+    latitude = grid.latitude.values
+    # A wide map gets a wide figure
+    shape = np.ptp(latitude) / np.ptp(longitude)
+    projection = get_projection(find_centre(grid))
+    fig, axes = plt.subplots(
+        rows,
+        columns,
+        figsize=(8 * columns, (6 * shape + 1) * rows),
+        layout="constrained",
+        squeeze=False,
+        subplot_kw={"projection": projection},
     )
+    return fig, list(axes.flat)
 
-    # Files are named after the last time that was calculated. That is the start of
-    # each period for backward tracking, and the end for forward tracking.
-    if config.tracking_direction == "forward":
-        dates = [*dates[1:], config.tracking_end_date]
-    output_files = [
-        output_path(config.output_folder, config.tracking_direction, date)
-        for date in dates
-    ]
 
-    if not all(Path(file).exists() for file in output_files):
-        raise FileNotFoundError(f"Could not find all files: {output_files}.")
-    elif len(output_files) == 0:
-        raise ValueError("Too few output files to visualize.")
+def find_centre(grid: xr.Dataset | xr.DataArray) -> float:
+    """Return the longitude at the centre of the map.
 
-    ds = xr.open_mfdataset(output_files, combine="nested", concat_dim="time")
-    if config.tracking_direction == "backward":
-        out_track = ds.e_track.sum("time")
-    else:
-        out_track = ds.p_track_lower.sum("time") + ds.p_track_upper.sum("time")
+    That is 0, unless the grid crosses the antimeridian: then the map would be cut in two.
+    """
+    west, east = grid["longitude"].values[[0, -1]]
+    return 0 if west < east else (west + east + 360) / 2
 
-    # Make figure
-    centre = get_centre(config)
-    out_track = to_map(out_track, centre)
-    out_track.plot(
+
+def draw_map(
+    ax,
+    data: xr.DataArray,
+    title: str,
+    unit: str,
+    colors,
+    region: xr.DataArray | None = None,
+) -> None:
+    """Draw data on a map from `make_maps`, with coastlines and borders if cartopy is installed.
+
+    Arguments:
+        ax: the map
+        data: one value for each grid cell. The color scale starts at 0, and stops at the
+            value that 2% of the cells exceed
+        title, unit: text above the map, and next to the color scale
+        colors: a colormap
+        region: draw its outline. It is 1 inside, and 0 outside. If it has a time dimension,
+            the outline is around everywhere it has been
+    """
+    data = to_map(data, find_centre(data))
+    data.plot.pcolormesh(
         ax=ax,
+        x="longitude",
+        y="latitude",
         vmin=0,
         robust=True,
-        cmap=cmocean.cm.rain,
-        cbar_kwargs=dict(fraction=0.05, shrink=0.5),
+        cmap=colors,
+        cbar_kwargs={"label": unit, "shrink": 0.7},
     )
+    if region is not None:
+        if "time" in region.dims:
+            region = region.max("time")
+        region = to_map(region, find_centre(region))
+        region.plot.contour(
+            ax=ax, x="longitude", y="latitude", levels=[0.5], colors="k"
+        )
+    if package_available("cartopy"):
+        import cartopy.feature
 
-    ax.set_title("Accumulated tracked moisture [mm]", loc="left")
+        ax.coastlines(linewidth=0.8)
+        ax.add_feature(cartopy.feature.BORDERS, linewidth=0.2)
+    ax.set_xlim(data.longitude.min(), data.longitude.max())
+    ax.set_ylim(data.latitude.min(), data.latitude.max())
+    ax.set_title("")  # that of xarray
+    ax.set_title(title, loc="left")
 
-    # Add outline of the tagging region: if it moves, everywhere it has been
-    tagging_times = xr.date_range(
-        config.tagging_start_date,
-        config.tagging_end_date,
-        freq=config.input_frequency,
-        use_cftime=True,
-    )
-    region = to_map(get_region(config, tagging_times), centre)
-    if "time" in region.dims:
-        region = region.max("time")
-    region.plot.contour(ax=ax, levels=[0.5], colors="k")
-    polish(ax, region)
+
+def plot_output(output: xr.Dataset, region: xr.DataArray | None = None) -> plt.Figure:
+    """Show where we found the tagged water: where it evaporated, or where it rained out.
+
+    Arguments:
+        output: from `track`, or from `read_output`
+        region: draw the outline of the tagging region. See `load_region`
+    """
+    found = output.found.sum("layer") if "layer" in output.dims else output.found
+    if output.attrs["direction"] == "backward":
+        title = "Where the tagged rain evaporated"
+    else:
+        title = "Where the tagged evaporation rained out"
+
+    fig, [ax] = make_maps(output)
+    draw_map(ax, found, title, "mm", cmocean.cm.rain, region)
+    return fig
 
 
 def visualize_input_data(config_file):
@@ -201,48 +234,3 @@ def visualize_input_data(config_file):
     path_to_fig = out_dir / "input_event.png"
     fig.savefig(path_to_fig, dpi=200)
     logger.info(f"Figure of cumulative moisture inputs written to {path_to_fig}.")
-
-
-def visualize_output_data(config_file):
-    """An figure showing the cumulative moisture origins.
-
-    TODO: make figure creation independent of case.
-    """
-    # Load config and some useful stuf.
-    config = Config.from_yaml(config_file)
-
-    # Make figure
-    fig = plt.figure(figsize=(16, 10))
-    ax = fig.add_subplot(111, projection=get_projection(get_centre(config)))
-    _plot_output(config, ax)
-
-    # Save
-    out_dir = Path(config.output_folder) / "figures"
-    out_dir.mkdir(exist_ok=True, parents=True)
-    path_to_fig = out_dir / "cumulative_sources.png"
-    fig.savefig(path_to_fig, dpi=200)
-    logger.info(f"Figure of cumulative moisture sources written to {path_to_fig}.")
-
-
-def visualize_both(config_file):
-    """Diagnostic figure with four subplots combining input and output data."""
-    # Load config and some useful stuf.
-    config = Config.from_yaml(config_file)
-
-    # Make figure
-    fig, [ax1, ax2] = plt.subplots(
-        2,
-        1,
-        figsize=(16, 10),
-        subplot_kw=dict(projection=get_projection(get_centre(config))),
-    )
-
-    _plot_input(config, ax1)
-    _plot_output(config, ax2)
-
-    # Save
-    out_dir = Path(config.output_folder) / "figures"
-    out_dir.mkdir(exist_ok=True, parents=True)
-    path_to_fig = out_dir / "summary_subplots.png"
-    fig.savefig(path_to_fig, dpi=200)
-    logger.info(f"Diagnostic figure of input and output data written to {path_to_fig}.")

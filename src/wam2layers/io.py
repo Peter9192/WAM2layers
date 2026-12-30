@@ -97,6 +97,21 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
         raise ValueError(f"{region} has another grid than the input.") from error
 
 
+def region_in_period(
+    region: xr.DataArray, start: CfDateTime, end: CfDateTime
+) -> xr.DataArray:
+    """Return a moving region at the times in some period.
+
+    A region that doesn't move stays as it is.
+    """
+    if "time" not in region.dims:
+        return region
+    region = region.convert_calendar(start.calendar, use_cftime=True)
+    # As in the tracking, the region is where it was at the nearest time in its file
+    nearest = region.time.sel(time=[start, end], method="nearest").values
+    return region.sel(time=slice(*nearest))
+
+
 def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
     """Open the file with the input of one day.
 
@@ -283,3 +298,21 @@ def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
     file.parent.mkdir(exist_ok=True, parents=True)
     ds.to_netcdf(file, encoding=encoding)
     logger.info(f"Wrote {file}")
+
+
+def read_output(files: Sequence[str | Path]) -> xr.Dataset:
+    """Return the total of several output files of one run.
+
+    It has the names of `track`, but only `tagged` and `found`: the total of both layers, in mm.
+    """
+    total = 0
+    for file in files:
+        with xr.open_dataset(file) as ds:
+            if "e_track" in ds:
+                direction, tagged, found = "backward", ds.tagged_precip, ds.e_track
+            else:
+                direction, tagged = "forward", ds.tagged_evap
+                found = ds.p_track_lower + ds.p_track_upper
+            part = xr.Dataset({"tagged": tagged, "found": found})
+            total = total + part.sum("time").load()
+    return total.assign_attrs(direction=direction)

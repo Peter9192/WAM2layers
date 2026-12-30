@@ -372,6 +372,39 @@ def arco(ctx, config_file):
     prep_experiment(config_file, arco_era5)
 
 
+def visualize_output(config_file):
+    """Make the figure of the output, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    direction = config.tracking_direction
+
+    # Add up the output files. They have the time where the tracking of that period ends
+    start, end = config.tracking_start_date, config.tracking_end_date
+    files = []
+    for first, last in cut_period(start, end, config.output_frequency):
+        time = first if direction == "backward" else last
+        files.append(io.output_path(config.output_folder, direction, time))
+    output = io.read_output(files)
+
+    # Where the tagging region was while we tagged, if it moves
+    region = io.region_in_period(
+        io.load_region(config.tagging_region, output),
+        config.tagging_start_date,
+        config.tagging_end_date,
+    )
+
+    save_figure(
+        visualization.plot_output(output, region),
+        Path(config.output_folder) / "figures" / "cumulative_sources.png",
+    )
+
+
+def save_figure(figure, file):
+    """Write a figure to a file, and tell where it is."""
+    file.parent.mkdir(exist_ok=True, parents=True)
+    figure.savefig(file, dpi=200, bbox_inches="tight")
+    logger.info(f"Wrote {file}")
+
+
 # Command line setup for visualization
 @click.group()
 def visualize_cli():
@@ -417,7 +450,7 @@ def output(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting visualizing output data.")
-    visualization.visualize_output_data(config_file)
+    visualize_output(config_file)
 
 
 @visualize_cli.command()
@@ -430,7 +463,8 @@ def both(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting visualizing both input and output data.")
-    visualization.visualize_both(config_file)
+    visualization.visualize_input_data(config_file)
+    visualize_output(config_file)
 
 
 cli.add_command(preproc_cli, name="preprocess")
