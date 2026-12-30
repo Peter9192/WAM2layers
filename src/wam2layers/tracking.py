@@ -10,7 +10,7 @@ the west.
 from collections.abc import Iterator
 from itertools import pairwise
 from math import ceil
-from typing import Literal
+from typing import Literal, TypedDict
 
 import numpy as np
 import xarray as xr
@@ -18,9 +18,23 @@ import xarray as xr
 from wam2layers.utils.calendar import CfDateTime, as_cftime
 from wam2layers.utils.grid import get_cell_sizes, is_global
 
-# The water in each layer at the "start" and "end" of an interval or a timestep, and all that
-# moves in between: "eastward", "northward", "downward", "rain" and "evaporation". In kg per cell
-Interval = dict[str, np.ndarray]
+
+class Interval(TypedDict):
+    """The input of the tracking for one interval or timestep, in kg per grid cell.
+
+    `get_interval` makes it from the variables of the input (between brackets), and `split` cuts
+    it into timesteps. `start`, `end`, `eastward` and `northward` have two layers, the
+    others are maps.
+    """
+
+    start: np.ndarray  # water in the atmosphere before (s)
+    end: np.ndarray  # water in the atmosphere after (s)
+    eastward: np.ndarray  # water that moves through the cell to the east (fx)
+    northward: np.ndarray  # water that moves through the cell to the north (fy)
+    downward: np.ndarray  # net water from the upper to the lower layer (fz)
+    rain: np.ndarray  # at the surface (precip)
+    evaporation: np.ndarray  # at the surface (evap)
+
 
 # What `track` returns. All in mm, for each grid cell
 OUTPUT = {
@@ -107,6 +121,7 @@ def track(
 
     # Stop if they have different grids or times
     xr.align(wam_input, tags, join="exact")
+    # New preprocessed files already have this order, but older files and other data may not
     wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
     tags = tags.transpose(..., "latitude", "longitude").astype(float)
     times = wam_input.indexes["time"]
@@ -249,7 +264,8 @@ def limit(step: Interval, mixing: float) -> Interval:
 
     The step gets a "wind_factor": 1 if there was no need to limit the wind.
     """
-    # TODO: make 1/2 configurable? And why is the limit for the exchange not 'just' the water in
+    # TODO: relax this limit. With shorter steps from `split`, as many as the strongest flux needs,
+    # it may not be necessary at all. For now, it is the same as in earlier versions. And why is the limit for the exchange not 'just' the water in
     # the layer where it comes from?
     most = step["start"] / 2
     wind = abs(step["eastward"]) + abs(step["northward"])
@@ -362,7 +378,7 @@ def track_step(
 
     Arguments:
         tracked: tracked water in both layers of the atmosphere, at the start
-        step: all water at the start and end, and all that moves in between
+        step: the input for this timestep, see `Interval`
         tag: which part of the rain or evaporation we tag: it is added to the tracked water
         backward: whether we go back in time and tag rain, or forward and tag evaporation
         mixing: extra exchange between the layers, as a factor of the net exchange
