@@ -18,6 +18,9 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
+from wam2layers.transport import calculate_fz
+from wam2layers.utils.grid import get_cell_sizes
+
 FOLDER = "tests/test_data/verify_output/preprocessed_data"
 BACKWARD = sys.argv[1] == "backward"
 if BACKWARD:
@@ -38,17 +41,8 @@ for name in ["s", "fx", "fy"]:
 wam_input = wam_input.transpose("time", "layer", "latitude", "longitude")
 region = xr.open_dataarray(REGION).values  # 1 inside, and 0 outside
 
-# The size of the grid cells: height and width [m], and area [m2]
-latitude, longitude = wam_input.latitude.values[:, None], wam_input.longitude.values
-step_y, step_x = latitude[0, 0] - latitude[1, 0], longitude[1] - longitude[0]
-north, south = np.radians(latitude + step_y / 2), np.radians(latitude - step_y / 2)
-dy = step_y * 111089.56  # metres per degree
-dx = step_x * 111089.56 * (np.cos(north) + np.cos(south)) / 2
-north, south = (
-    north.clip(max=np.pi / 2),
-    south.clip(min=-np.pi / 2),
-)  # not over the poles
-area = 6.371e6**2 * np.radians(step_x) * (np.sin(north) - np.sin(south))
+# The size of the grid cells: area [m2], height and width [m]
+area, dy, dx = get_cell_sizes(wam_input)
 
 # The outer cells. What gets there leaves the domain
 edge = np.ones(region.shape, dtype=bool)
@@ -65,24 +59,24 @@ for i in range(1, wam_input.time.size)[::order]:
     earlier, later = wam_input.isel(time=i - 1), wam_input.isel(time=i)
     seconds = 3600 / N_STEPS
 
-    # All that moves in each timestep. Rain and evaporation are averages over this hour. For the
-    # wind, we use the mean of the values at the start and end
+    # How much water moves, on average in this hour. For rain and evaporation that is in the input.
+    # For the wind, we use the mean of the values at the start and end
     wind = (earlier + later) / 2
-    eastward_wind = wind.fx.values * dy * seconds
-    northward_wind = wind.fy.values * dx * seconds
-    rain = later.precip.values * area * seconds
-    evaporation = later.evap.values * area * seconds
+    fx, fy = wind.fx.values, wind.fy.values
+    precip, evap = later.precip.values, later.evap.values
+    # The vertical flux is what is missing in the balance of the water in both layers
+    fz, _ = calculate_fz(
+        fx, fy, precip, evap, earlier.s.values, later.s.values, area, dy, dx, dt=3600
+    )
 
-    # The input has no vertical flux. It is what is missing in the balance: the change of the
-    # water, plus what the wind and the rain take away, minus evaporation
+    # In kg per grid cell and timestep
     before, after = earlier.s.values * area, later.s.values * area
-    mean = (before + after) / 2
-    missing = (after - before) / N_STEPS + rain * mean / mean.sum(axis=0)
-    missing += np.gradient(eastward_wind, axis=2) - np.gradient(northward_wind, axis=1)
-    missing[0] -= evaporation
-    # One flux can't close the balance of both layers. Choose it so that what is still missing
-    # is in proportion to the water in each layer
-    vertical = missing[0] - after[0] / after.sum(axis=0) * missing.sum(axis=0)
+    eastward_wind = fx * dy * seconds
+    northward_wind = fy * dx * seconds
+    # Unknown at the edges, but there we remove the tracked water anyway
+    vertical = np.nan_to_num(fz) * area * seconds
+    rain = precip * area * seconds
+    evaporation = evap * area * seconds
 
     # Back in time, everything goes the other way: we start with the water after this hour
     if BACKWARD:
