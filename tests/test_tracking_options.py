@@ -7,10 +7,9 @@ import pytest
 import shapefile
 import xarray as xr
 import yaml
-from command_line import run
+from command_line import run, write_config
 
 from wam2layers import tracking
-from wam2layers.config import BoundingBox, Config
 from wam2layers.io import FILE, load_region, read_input
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import get_cell_sizes
@@ -23,13 +22,9 @@ REGION_FILE = Path("tests/test_data/region_rhine.nc")
 
 def track(output_folder: Path, **options) -> xr.DataArray:
     """Run the Rhine case with other options and return e_track at all output times."""
-    config = yaml.safe_load(CONFIG_FILE.read_text())
-    config["preprocessed_data_folder"] = str(INPUT_DIR)
-    config["output_folder"] = str(output_folder)
-    config.update(options)
-
+    folders = {"preprocessed_data_folder": INPUT_DIR, "output_folder": output_folder}
     config_file = output_folder.with_suffix(".yaml")
-    config_file.write_text(yaml.safe_dump(config))
+    write_config(config_file, CONFIG_FILE, **folders | options)
     run("track", config_file)
     return xr.open_mfdataset(str(output_folder / "backtrack_*.nc")).e_track.load()
 
@@ -176,13 +171,15 @@ def test_region_across_antimeridian(tmp_path, direction, domain, moved_domain):
         move(region).to_netcdf(tmp_path / name / "region.nc")
 
     def track(name, domain):
-        config = Config.from_yaml(CONFIG_FILE)
-        config.tracking_direction = direction
-        config.tracking_domain = BoundingBox(*domain) if domain else None
-        config.preprocessed_data_folder = tmp_path / name
-        config.tagging_region = tmp_path / name / "region.nc"
-        config.output_folder = tmp_path / name / "output"
-        config.to_file(tmp_path / f"{name}.yaml")
+        write_config(
+            tmp_path / f"{name}.yaml",
+            CONFIG_FILE,
+            tracking_direction=direction,
+            tracking_domain=domain,
+            preprocessed_data_folder=tmp_path / name,
+            tagging_region=tmp_path / name / "region.nc",
+            output_folder=tmp_path / name / "output",
+        )
         run("track", tmp_path / f"{name}.yaml")
         return xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
 
@@ -338,11 +335,10 @@ def test_input_of_older_versions(tmp_path, caplog, direction, domain):
     Also in a smaller domain. The vertical flux along its edges is known in the new file,
     but not in the old one. That makes no difference, because the tag is removed there.
     """
-    config = Config.from_yaml("tests/test_data/config_west_africa.yaml")
-    config.tracking_direction = direction
-    config.tracking_domain = domain
+    config_file = Path("tests/test_data/config_west_africa.yaml")
+    old_input = yaml.safe_load(config_file.read_text())["preprocessed_data_folder"]
     file = "1979-07-01_fluxes_storages.nc"
-    old = xr.open_dataset(config.preprocessed_data_folder / file).load()
+    old = xr.open_dataset(Path(old_input) / file).load()
     assert "s_lower" in old
 
     new = old[["precip", "evap"]]
@@ -368,13 +364,18 @@ def test_input_of_older_versions(tmp_path, caplog, direction, domain):
     new.to_netcdf(tmp_path / "input" / file)
 
     def track(name, input_folder):
-        config.preprocessed_data_folder = input_folder
-        config.output_folder = tmp_path / name
-        config.to_file(tmp_path / f"{name}.yaml")
+        write_config(
+            tmp_path / f"{name}.yaml",
+            config_file,
+            tracking_direction=direction,
+            tracking_domain=domain,
+            preprocessed_data_folder=input_folder,
+            output_folder=tmp_path / name,
+        )
         run("track", tmp_path / f"{name}.yaml")
         return xr.open_mfdataset(str(tmp_path / name / "*track_*.nc")).load()
 
-    expected = track("old", config.preprocessed_data_folder)
+    expected = track("old", old_input)
     assert "made with an older version" in caplog.text
     caplog.clear()
     result = track("new", tmp_path / "input")

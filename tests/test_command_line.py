@@ -8,47 +8,24 @@ import cyclopts
 import pytest
 import xarray as xr
 import yaml
-from command_line import run
+from command_line import run, write_config
 
 from wam2layers.cli import app, list_settings, read_config
-from wam2layers.config import Config
-from wam2layers.download_preprocessed import download_from_config
-from wam2layers.scripts.preprocess import (
-    preprocess_arco_era5,
-    preprocess_cmip,
-    preprocess_era5,
-)
-from wam2layers.scripts.report import generate_report
 from wam2layers.scripts.track import run_experiment
-from wam2layers.scripts.visualize import (
-    visualize_both,
-    visualize_input,
-    visualize_output,
-)
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
-COMMANDS = [
-    preprocess_era5,
-    preprocess_arco_era5,
-    preprocess_cmip,
-    run_experiment,
-    visualize_input,
-    visualize_output,
-    visualize_both,
-    generate_report,
-    download_from_config,
-]
 
 
 @pytest.fixture
 def config_file(tmp_path):
     """Return a config file of the Rhine case, that needs no preprocessing."""
-    config = yaml.safe_load(CONFIG_FILE.read_text())
-    config["preprocessed_data_folder"] = str(INPUT_DIR)
-    config["output_folder"] = str(tmp_path / "output")
     file = tmp_path / "config.yaml"
-    file.write_text(yaml.safe_dump(config))
+    folders = {
+        "preprocessed_data_folder": INPUT_DIR,
+        "output_folder": tmp_path / "output",
+    }
+    write_config(file, CONFIG_FILE, **folders)
     return file
 
 
@@ -120,6 +97,21 @@ def test_wrong_option(config_file):
         run("track", config_file, "--tracking-direction", "sideways")
 
 
+@pytest.mark.parametrize("stage", ["preprocess", "tracking", "tagging"])
+def test_end_before_start(config_file, tmp_path, stage):
+    command = ["track", config_file]
+    if stage == "preprocess":
+        command = [
+            "preprocess",
+            "era5",
+            CONFIG_FILE,
+            "--preprocessed-data-folder",
+            tmp_path,
+        ]
+    with pytest.raises(ValueError, match="should be later than|before it starts"):
+        run(*command, f"--{stage}-end-date", "2022-08-30")
+
+
 def test_unknown_setting(config_file, caplog):
     """Mention a mistake or a removed setting, but not the settings of other commands."""
     config_file.write_text(config_file.read_text() + "\nperiodic: true")
@@ -149,14 +141,3 @@ def test_older_config_file(tmp_path, monkeypatch):
     file.write_text("output_folder: ~/output\noutput_frequency: 6H\nkvf: 3")
     expected = {"output_folder": str(tmp_path / "output"), "output_frequency": "6h"}
     assert read_config(file) == expected | {"kvf": 3}
-
-
-def test_same_settings_as_config():
-    """Every setting in Config is an argument of some command, with the same default."""
-    arguments = {}
-    for command in COMMANDS:
-        arguments |= inspect.signature(command).parameters
-    assert set(Config.model_fields) <= set(arguments)
-    for name, field in Config.model_fields.items():
-        if not field.is_required():
-            assert arguments[name].default == field.default, name
