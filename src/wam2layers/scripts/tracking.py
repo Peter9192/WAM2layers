@@ -41,7 +41,7 @@ region = xr.open_dataarray(REGION).values  # 1 inside, and 0 outside
 # The size of the grid cells: height and width [m], and area [m2]
 latitude, longitude = wam_input.latitude.values[:, None], wam_input.longitude.values
 step_y, step_x = latitude[0, 0] - latitude[1, 0], longitude[1] - longitude[0]
-north, south = np.radians(latitude + step_x / 2), np.radians(latitude - step_x / 2)
+north, south = np.radians(latitude + step_y / 2), np.radians(latitude - step_y / 2)
 dy = step_y * 111089.56  # metres per degree
 dx = step_x * 111089.56 * (np.cos(north) + np.cos(south)) / 2
 north, south = (
