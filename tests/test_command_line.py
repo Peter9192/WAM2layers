@@ -10,22 +10,33 @@ import xarray as xr
 import yaml
 from command_line import run
 
-from wam2layers import workflows
 from wam2layers.cli import read_config
 from wam2layers.config import Config
 from wam2layers.download_preprocessed import download_from_config
+from wam2layers.scripts.preprocess import (
+    preprocess_arco_era5,
+    preprocess_cmip,
+    preprocess_era5,
+)
+from wam2layers.scripts.report import generate_report
+from wam2layers.scripts.track import run_experiment
+from wam2layers.scripts.visualize import (
+    visualize_both,
+    visualize_input,
+    visualize_output,
+)
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 COMMANDS = [
-    workflows.preprocess_era5,
-    workflows.preprocess_arco_era5,
-    workflows.preprocess_cmip,
-    workflows.run_experiment,
-    workflows.visualize_input,
-    workflows.visualize_output,
-    workflows.visualize_both,
-    workflows.generate_report,
+    preprocess_era5,
+    preprocess_arco_era5,
+    preprocess_cmip,
+    run_experiment,
+    visualize_input,
+    visualize_output,
+    visualize_both,
+    generate_report,
     download_from_config,
 ]
 
@@ -65,7 +76,7 @@ def test_without_config_file(config_file, tmp_path):
     """All settings can be options."""
     settings = yaml.safe_load(config_file.read_text()) | {"timestep": 1800}
     options = []
-    for name in inspect.signature(workflows.run_experiment).parameters:
+    for name in inspect.signature(run_experiment).parameters:
         option, value = f"--{name.replace('_', '-')}", settings[name]
         if value is True:
             options += [option]

@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 FILE = "{date}_fluxes_storages.nc"  # with the input of one day
 PREFIX = {"backward": "backtrack", "forward": "forwardtrack"}  # of the output files
+Box = tuple[float, float, float, float]  # west, south, east, north [degrees]
 USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)  # for other calendars
 
 

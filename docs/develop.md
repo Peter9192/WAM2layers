@@ -324,10 +324,9 @@ files/folders:
 │   ├── checks.py      --> Checks that preprocessed data follows our conventions
 │   ├── cli.py         --> Code for the command line interface - entry point of WAM2layers
 │   ├── preprocessing.py --> Building blocks to prepare data
-│   ├── scripts/       --> A script for each dataset, that prepares it for the tracking
+│   ├── scripts/       --> Complete workflows: a script for each dataset, and for each command
 │   ├── io.py          --> Reading and writing the files of the tracking
 │   ├── tracking.py    --> Actual moisture tracking code
-│   ├── workflows.py   --> The functions behind the commands, from files to files
 │   └── utils/         --> Utilities that can be used in other parts of the code
 ├── docs               --> Sphinx project to create beautiful documentation
 │   ├── _static        --> Place for e.g. images used in documentation
@@ -369,10 +368,10 @@ tells your computer what to run for the command `wam2layers`. You find it in the
 `src/wam2layers/cli.py`. It has a line for each command, such as:
 
 ```py
-app.command(workflows.run_experiment, name="track")
+app.command(run_experiment, name="track")
 ```
 
-The function `run_experiment` is in `workflows.py`. It is the whole workflow: read the input, track,
+The function `run_experiment` is in `scripts/track.py`. It is the whole workflow: read the input, track,
 and write the output. It is an ordinary Python function, and you can also call it yourself. Cyclopts
 makes the command from it:
 

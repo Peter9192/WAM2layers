@@ -18,7 +18,7 @@ from typing import Literal
 
 import xarray as xr
 
-from wam2layers.io import select_domain
+from wam2layers.io import Box, select_domain
 from wam2layers.utils.calendar import cftime_from_iso
 
 ENDPOINT_HTTP = "https://opendap.4tu.nl/thredds/fileServer/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
@@ -88,7 +88,7 @@ def download_from_config(
     preprocessed_data_folder: Path,
     preprocess_start_date: str,
     preprocess_end_date: str,
-    tracking_domain: tuple[float, float, float, float] | None = None,
+    tracking_domain: Box | None = None,
     protocol: Literal["http", "dap4"] = "http",
     crop: bool = True,
 ):
