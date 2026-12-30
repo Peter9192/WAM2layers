@@ -98,6 +98,13 @@ def run_experiment(config_file):
     start, end = config.tracking_start_date, config.tracking_end_date
     grid = io.select_domain(io.open_input(files, start), config.tracking_domain)
     region = io.load_region(config.tagging_region, grid)
+    if "fz" not in grid:
+        logger.warning(
+            "This input was made with an older version of WAM2layers, and doesn't have the "
+            "vertical flux yet. It is now calculated during tracking, which is slower. This "
+            "may stop working in a future version, so we recommend to preprocess your data "
+            "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
+        )
 
     # Write output for each of these periods. Backward, the last one comes first
     periods = cut_period(start, end, config.output_frequency)
