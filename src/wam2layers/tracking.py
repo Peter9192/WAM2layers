@@ -127,6 +127,21 @@ def track(
     return make_output(totals, wam_input, "backward" if backward else "forward")
 
 
+def combine(outputs):
+    """Return one output for several periods, in the order in which we tracked them."""
+    combined = outputs[
+        -1
+    ].copy()  # with the water in the atmosphere where the tracking ends
+    for name in ["tagged", "found", "left_domain", "lost", "gained"]:
+        combined[name] = combined[name].copy(
+            data=sum(ds[name].values for ds in outputs)
+        )
+    return combined.assign_coords(
+        start=min(output.start.values[()] for output in outputs),
+        end=max(output.end.values[()] for output in outputs),
+    )
+
+
 def make_output(totals, wam_input, direction):
     """Return a dataset with the totals in mm, from maps in kg per grid cell."""
     area = get_cell_sizes(wam_input)[0]
