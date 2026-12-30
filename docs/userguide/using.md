@@ -42,11 +42,33 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
-import wam2layers
+from wam2layers.io import load_region, read_input
+from wam2layers.tracking import create_tags, track
 
-config_file = "path_to/example_data/floodcase_2021.yaml"
-wam2layers.tracking.backtrack.run_experiment(config_file)
+files = "preprocessed_data/{date}_fluxes_storages.nc"
+wam_input = read_input(files, "2021-07-14", "2021-07-15")
+region = load_region("region-eiffel.nc", wam_input)
+tags = create_tags(region, wam_input, "2021-07-14T12:00", "2021-07-15")
+
+output = track(wam_input, rain=tags)
+output.found.sum("layer").plot()
 ```
+
+This doesn't need a config file, and doesn't write any files. What you tag decides the direction:
+`rain=tags` goes back to where the rain evaporated, and `evaporation=tags` goes forward to where it
+rains out. The tags say which part of it you follow, from 0 to 1, for each grid cell and time. So you
+can also make them in another way.
+
+`wam_input`, `region`, `tags` and `output` are ordinary xarray data. To track further back, continue
+from the output:
+
+```python
+day_before = read_input(files, "2021-07-13", "2021-07-14")
+no_tags = create_tags(region, day_before, "2021-07-14T12:00", "2021-07-15")
+output = track(day_before, rain=no_tags, previous=output)
+```
+
+All other options are in the documentation of the functions: type `help(track)`.
 
 You can also import specific functions. However, you should be conscious that
 the code was not designed to be used in this way, so it might not be the most

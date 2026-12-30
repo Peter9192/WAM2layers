@@ -39,6 +39,30 @@ In WAM2Layers code, these equations are solved for one upper and one lower layer
 layer). The evaporation term is used for the lower layer only, while the
 precipitation contribution is distributed across the two layers.
 
+### How much water moves, and where the tag goes
+
+The model answers two questions, one after the other:
+
+1. **How much water moves?** For each interval of the input, such as an hour, we take the
+   average transport by the wind, in both layers. The input doesn't have the vertical
+   flux, so we choose it such that the balance fits: the water at the end of the
+   interval is the water at the start, plus what moved. This doesn't depend on what you
+   track, or in which direction.
+2. **Where does the tag go?** The tag moves along with that water, in smaller timesteps.
+
+The answer to the first question is calculated once and stored, together with the amount
+of water. Tracking only has to answer the second.
+
+So all fluxes are averages over an interval of the input, and only the amount of water in
+the layers is interpolated in time. ERA5 has the wind at every full hour, not its average
+over the hour, so we use the mean of the wind at the start and the end.
+
+Reanalysis data don't close the balance exactly. What remains is divided over both
+layers, in proportion to the moisture that they contain.
+
+Solving these equations on a grid also smears out the moisture a little. The page about
+[numerical diffusion](./numerical_diffusion.md) shows how much.
+
 ## Sensitivity analysis time and vertical resolution
 In WAM2layers (and in most other moisture tracking mdodels) several settings are
 optional regarding resolutions in time and space.

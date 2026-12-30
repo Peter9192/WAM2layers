@@ -110,7 +110,8 @@ class Config(BaseModel):
     """Which calendar the input data and preprocessed data is on.
 
     ERA5 uses the standard calendar, however future scenarios in earth system models
-    can be on different calendars.
+    can be on different calendars. The tracking doesn't use this setting: it gets the calendar
+    from the preprocessed data.
 
     For example:
 
@@ -234,7 +235,6 @@ class Config(BaseModel):
 
     Optional configuration. Should be True of False.
     Parallel preprocessing is a lot faster but much more resource intensive.
-    Note that this feature is still experimental, and needs more testing.
 
     For example:
 
@@ -290,8 +290,8 @@ class Config(BaseModel):
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
     start and end date to something different than the total tracking start and
-    end date, you can also indicate the hours that you want to track. The
-    start date is included.
+    end date, you can also indicate the hours that you want to track. Timesteps are
+    tagged if their midpoint is between the start and end date.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.
@@ -309,8 +309,8 @@ class Config(BaseModel):
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
     start and end date to something different than the total tracking start and
-    end date, you can also indicate the hours that you want to track. The
-    end date is included.
+    end date, you can also indicate the hours that you want to track. Timesteps are
+    tagged if their midpoint is between the start and end date.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.
@@ -343,10 +343,14 @@ class Config(BaseModel):
     timestep: int
     """Timestep in seconds with which to perform the tracking.
 
-    The data will be interpolated during model execution. Too large timestep will
+    The amount of moisture in the atmosphere is interpolated in time during tracking. The
+    fluxes are averages over each interval of the input. Too large timestep will
     violate CFL criterion, too small timestep will lead to excessive numerical
-    diffusion and slow progress. For best performance, the input_frequency
-    should be divisible by the timestep.
+    diffusion and slow progress.
+
+    Each interval of the input is divided into equal timesteps. If the timestep doesn't
+    fit, they become a bit shorter: with hourly input, 480 seconds becomes 8 timesteps
+    of 450 seconds.
 
     For example:
 
@@ -385,7 +389,11 @@ class Config(BaseModel):
     """Which levels to use from the raw input data.
 
     A list of integers corresponding to the levels in the input data, or a
-    subset thereof. Shorthand `"all"` will attempt to use all 137 ERA5 levels.
+    subset thereof. Shorthand `All` uses all levels. For ERA5 on model levels,
+    your files should then have all 137.
+
+    For CMIP data, these are pressure levels in Pa. They should be available for
+    humidity and both wind components. `All` uses every level that these three share.
 
     For example:
 
@@ -439,7 +447,7 @@ class Config(BaseModel):
     """Which level to use for the layer boundary.
 
     Defaults to layer number 111 (ERA5). The pressure at this boundary can be found
-    in `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    in `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
         TODO: Check if this is a reasonable choice for boundary
 
     Any layer numbers greater than the specified one will be
@@ -467,7 +475,7 @@ class Config(BaseModel):
 
     Defaults together with pressure_boundary_offset to layer number 111 (ERA5).
     The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
 
     For example:
 
@@ -491,7 +499,7 @@ class Config(BaseModel):
 
     Defaults together with pressure_boundary_factor to layer number 111 (ERA5).
     The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
 
     For example:
 
