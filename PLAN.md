@@ -14,7 +14,8 @@ Agreed on 24 December 2026.
     - After 14 days 18% is left in a grid cell, mostly over land, and ten times as much in the Alps as over the open ocean. It alternates between nearby cells. Not known why: the resolution of ERA5's own grid and mountains, or our way to calculate the divergence. Worth a test, because the second we can improve.
     - The figure is in the user guide (`docs/_static/water_balance_eiffel.png`). Reuse it for a page about preprocessing ERA5 or a walkthrough of the Eiffel example, and in the upstream PR about transport (Peter, 29 December). The scripts are only on Peter's computer (`closure.py` and `closure_fig.py`, see the memory notes); add them to the repository with that page.
     - What to do with it belongs to "Same water, both directions" below. Not decided: storing it as a field, or a warning above some limit.
-- **Waiting for review:** the tracking from scratch (#104, "rebase and merge"). The first commit is one script that imports nothing from the package. Then come the functions, and then one feature per commit. Peter's choice after comparing with `explore/simplify` and the council designs (30 December):
+- **Waiting for review:** how we build changes, and what readable code is, in `CLAUDE.md` (#105). Follow it for the figures, which come next.
+- **Done:** the tracking from scratch (#104). The first commit is one script that imports nothing from the package. Then come the functions, and then one feature per commit. Peter's choice after comparing with `explore/simplify` and the council designs (30 December):
   - What you tag decides the direction: `track(wam_input, rain=tags)` goes back, and `evaporation=tags` goes forward, as in section 4. No class like the council's `Flow`. `create_tags` makes the tags from a region and a period.
   - The output has the same names in both directions (`tagged`, `found`, `left_domain`, `lost`, `gained`, `in_atmosphere`). Only `write_output` knows the names in the files.
   - Each interval of the input has one tag. That changes results slightly if a region moves within an interval, or if tagging starts or ends in one. Otherwise they are the same, except for rounding.
@@ -23,7 +24,7 @@ Agreed on 24 December 2026.
   - Later: a better name than `mixing` (`kvf` in the config), and whether it needs a default value (Peter). A suggestion is `vertical_mixing`.
   - Later: relax the limit of half the water per timestep. With as many steps as the strongest flux needs, it may not be necessary at all.
   - Later: a type for `wam_input`, perhaps with `pandera`, that the checks of the input also use (Peter). The input of one timestep already has one, `Interval`, as a `TypedDict`: these are plain numpy arrays.
-  - Earlier versions, still open for comparison: #102 (changed the existing code) and #103 (from `functions.py`, with `direction`). Close them if #104 is merged.
+  - Earlier versions, still open for comparison: #102 (changed the existing code) and #103 (from `functions.py`, with `direction`). They can be closed now.
   - Found on the way, not changed: latitudes in the files have 32 bits, so the area of the grid cells is off by up to 0.004%. With 64 bits it's exact, but the reference data of the tests changes.
   - After it: the figures with arguments instead of the config, made from the output files alone (see `plot.py` in the exercise). Then `cyclopts`.
 - **Done:** a script per dataset (#101). It replaces #100, which Peter closed as too complex. Earlier variants are on the branch `explore/flat-scripts`. Decided on 29 December:
@@ -41,7 +42,7 @@ Agreed on 24 December 2026.
   - The command line calls the scripts with the settings of the config, so the old code could go already in v3. The scripts are therefore in the package, in `src/wam2layers/scripts`. They can move out when the command line goes.
   - Scripts have one import for all building blocks (`import wam2layers.preprocessing as prep`), don't import from each other, and write out short formulas. What more scripts need for ERA5 is in `prep.era5`. The function that translates the config is in `cli.py`.
   - The residual is a field in the preprocessed files, so each script or user can decide what to do with it.
-- **Next**, after #104 and the figures:
+- **Next**, after the figures:
   - Downloading as part of the scripts. ERA5 works on the local branch `feature/download-era5`; the version on GitHub is older. It is based on an earlier version of #100, so it has to be redone for the scripts of #101. Real downloads of all variables on model and pressure levels equal our test data, except for rounding. It replaces `scripts/download_era5_*.py`. The Climate Data Store (CDS) asks for one request at a time, and can suspend accounts that send many. ARCO-ERA5 works without a key: about 13 seconds for each hour of data. For CMIP, look at how ESMValTool does it, with `intake-esgf` and `esgpull` (https://docs.esmvaltool.org/en/latest/input.html).
   - Preprocessing on the fly: taken out of #100 after Peter's review (29 December), because `run_experiment` became hard to follow, especially passing a function `read` to several others. It works on the branch `feature/on-the-fly`: identical results, and 6 instead of 3 seconds for two days of Eiffel. First find a simpler form, that researchers with little programming experience can follow.
   - Other datasets in the CDS (looked up on 29 December, idea of Peter; not decided):
