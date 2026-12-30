@@ -2,10 +2,10 @@
 
 Agreed on 24 December 2026.
 
-**Status (30 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. No PRs are open in the fork, except the old drafts #20 and #26.
+**Status (30 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, #106 is open, and the old drafts #20 and #26.
 
 **Next, in this order** (Peter, 30 December):
-1. **Figures** with arguments instead of the config. First agree with Peter on what a call looks like, see "How to build a change" in `CLAUDE.md`. See "Figures and report" in section 4.
+1. **Figures** with arguments instead of the config: #106, waits for review. `plot_input(wam_input, region)` shows four maps, and `plot_output(output, region)` where we found the water. Open question there: the input during tagging, or during the whole tracking period.
 2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from. Also in section 4.
 3. **Cyclopts** instead of Click and argparse, see section 4.
 4. **Downloads** as part of the scripts, see "Datasets" below.
