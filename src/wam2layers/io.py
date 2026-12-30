@@ -3,17 +3,25 @@
 The tracking itself doesn't know about files: see `tracking.py`.
 """
 
+import logging
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
+from pathlib import Path
 
+import numpy as np
 import xarray as xr
 
+from wam2layers import __version__
 from wam2layers.preprocessing import close_balance
+from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, as_cftime
-from wam2layers.utils.grid import in_one_piece
+from wam2layers.utils.grid import add_bounds, in_one_piece
+
+logger = logging.getLogger(__name__)
 
 FILE = "{date}_fluxes_storages.nc"  # with the input of one day
+PREFIX = {"backward": "backtrack", "forward": "forwardtrack"}  # of the output files
 USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)  # for other calendars
 
 
@@ -147,3 +155,100 @@ def cut(wam_input: xr.Dataset, start: CfDateTime, end: CfDateTime) -> xr.Dataset
         return wam_input
     water = wam_input.s.interp(time=new_times)
     return wam_input.assign_coords(time=new_times).assign(s=water)
+
+
+def output_path(output_folder: str | Path, direction: str, time: CfDateTime) -> Path:
+    """Return the name of an output file: after the direction, and the time where it ends."""
+    return Path(output_folder) / f"{PREFIX[direction]}_{time:%Y-%m-%dT%H-%M}.nc"
+
+
+def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
+    """Write the output of `track` to a file, with the names that these files have always had.
+
+    Arguments:
+        output: from `track`, with input from `read_input`. Its attributes are also in the file
+        output_folder: it is created if it doesn't exist
+    """
+    direction = output.attrs["direction"]
+    period = [output.start.item(), output.end.item()]
+    output = output.drop_vars(["start", "end"])
+    lower, upper = (output.isel(layer=i, drop=True) for i in [0, 1])
+    if direction == "backward":
+        period = period[::-1]  # it ends at the earliest time
+        # All water evaporates into the lower layer
+        fields = {"e_track": lower.found, "tagged_precip": output.tagged}
+    else:
+        fields = {
+            "p_track_lower": lower.found,
+            "p_track_upper": upper.found,
+            "tagged_evap": output.tagged,
+        }
+    fields |= {
+        "losses": output.left_domain + output.lost,
+        "lost": output.lost,
+        "gains": output.gained,
+        "flux_factor": output.flux_factor,
+        "s_track_lower_restart": lower.in_atmosphere,
+        "s_track_upper_restart": upper.in_atmosphere,
+    }
+
+    ds = xr.Dataset(fields).astype("float32").expand_dims(time=period[1:])
+    for name in ds.data_vars:
+        ds[name].attrs = DATA_ATTRIBUTES[name]
+    ds = add_bounds(ds)
+    ds["time_bnds"] = (["time", "bnds"], [period])
+    ds.attrs = output.attrs | {
+        "title": f"WAM2Layers {direction}tracking output file",
+        "history": f"created on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} using wam2layers "
+        f"version {__version__}; ",
+        "source": f"Moisture tracking applied to {output.attrs['input']}",
+        "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
+        "Conventions": "CF-1.6",
+    }
+
+    encoding = {name: {"zlib": True, "complevel": 8} for name in ds.data_vars}
+    for name in ["time", "time_bnds"]:
+        encoding[name] = {"units": "seconds since 1900-01-01"}
+    file = output_path(output_folder, direction, period[1])
+    file.parent.mkdir(exist_ok=True, parents=True)
+    ds.to_netcdf(file, encoding=encoding)
+    logger.info(f"Wrote {file}")
+
+
+def read_output(file: str | Path) -> xr.Dataset:
+    """Return the output in a file, as `track` gave it.
+
+    Use `combine` to add up several files. The output is also the `previous` of `track`, to
+    continue from there.
+    """
+    with xr.open_dataset(file, decode_times=USE_CFTIME) as ds:
+        ds = ds.load()
+    period = sorted(ds.time_bnds.values[0])  # backward, it ends at the earliest time
+    ds = ds.isel(time=0, drop=True)
+    nothing = xr.zeros_like(ds.losses)
+    # Files of older versions don't have these. There, what is lost is part of left_domain
+    lost = ds.get("lost", nothing)
+    flux_factor = ds.get("flux_factor", nothing * np.nan)
+
+    if "e_track" in ds:
+        direction, tagged, found = "backward", ds.tagged_precip, [ds.e_track, nothing]
+    else:
+        direction, tagged = "forward", ds.tagged_evap
+        found = [ds.p_track_lower, ds.p_track_upper]
+    in_atmosphere = [ds.s_track_lower_restart, ds.s_track_upper_restart]
+    layers = {"dim": "layer", "coords": "minimal", "compat": "override"}
+    output = xr.Dataset(
+        {
+            "tagged": tagged,
+            "found": xr.concat(found, **layers),
+            "left_domain": ds.losses - lost,
+            "lost": lost,
+            "gained": ds.gains,
+            "in_atmosphere": xr.concat(in_atmosphere, **layers),
+            "flux_factor": flux_factor,
+        },
+        attrs=ds.attrs | {"direction": direction},
+    )
+    return output.assign_coords(
+        layer=["lower", "upper"], start=period[0], end=period[1]
+    )

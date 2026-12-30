@@ -8,6 +8,7 @@ from wam2layers.config import BoundingBox
 from wam2layers.io import (
     FILE,
     read_input,
+    read_output,
     select_domain,
 )
 from wam2layers.tracking import get_interval
@@ -100,3 +101,13 @@ def test_missing_times(tmp_path):
     ds.isel(time=slice(5, None)).to_netcdf(tmp_path / "2022-08-30_fluxes_storages.nc")
     with pytest.raises(ValueError, match="starts at 2022-08-31 05:00:00"):
         read_input(f"{tmp_path}/{FILE}", "2022-08-30T00:00", "2022-08-31T12:00")
+
+
+def test_read_older_output(tmp_path):
+    """Files of older versions don't say what is lost, and where we limited the flux."""
+    file = "tests/test_data/verify_output/backtrack_2022-08-31T18-00.nc"
+    old = xr.open_dataset(file).drop_vars(["lost", "flux_factor"], errors="ignore")
+    old.to_netcdf(tmp_path / "old.nc")
+    result = read_output(tmp_path / "old.nc")
+    np.testing.assert_array_equal(result.left_domain, old.losses[0])
+    assert (result.lost == 0).all() and result.flux_factor.isnull().all()

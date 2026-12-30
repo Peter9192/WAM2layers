@@ -77,7 +77,7 @@ def test_tagged(tmp_path, monkeypatch, direction, tagged, source, hours, day, re
     """
     run("scripts/tracking.py", tmp_path, monkeypatch, direction)
     files = list((tmp_path / "output").glob("*.nc"))
-    result = sum(xr.open_dataset(file)[tagged] for file in files)
+    result = sum(xr.open_dataset(file)[tagged].squeeze(drop=True) for file in files)
 
     data = xr.open_dataset(REFERENCE / f"preprocessed_data/{day}_fluxes_storages.nc")
     region = xr.open_dataarray(REFERENCE.parent / f"region_{region}.nc").values

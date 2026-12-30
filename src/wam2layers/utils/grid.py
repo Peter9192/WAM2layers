@@ -56,3 +56,13 @@ def in_one_piece(ds: xr.Dataset) -> xr.Dataset:
     if start == len(longitude) or steps.max() < 1.5 * steps.min():
         return ds
     return ds.roll(longitude=-start, roll_coords=True)
+
+
+def add_bounds(ds: xr.Dataset) -> xr.Dataset:
+    """Return the data with the edges of the grid cells."""
+    for name in ["latitude", "longitude"]:
+        centre = ds[name].values
+        half = np.median(np.diff(centre)) / 2  # not the jump at the antimeridian
+        bounds = np.stack([centre - half, centre + half], axis=1)
+        ds = ds.assign({f"{name}_bnds": ((name, "bnds"), bounds)})
+    return ds

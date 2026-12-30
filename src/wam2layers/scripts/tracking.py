@@ -8,11 +8,10 @@ out? Run it from the root of the repository:
 """
 
 import sys
-from pathlib import Path
 
 import xarray as xr
 
-from wam2layers.io import FILE, read_input
+from wam2layers.io import FILE, read_input, write_output
 from wam2layers.tracking import create_tags, track
 
 FOLDER = "tests/test_data/verify_output/preprocessed_data"
@@ -23,7 +22,6 @@ if BACKWARD:
 else:
     DAY, REGION = "1979-07-01", "tests/test_data/region_lake_volta.nc"
     TAG_PERIOD = "1979-07-01T00:00", "1979-07-01T12:00"
-OUTPUT = Path("output")
 # There is an output file for each of these periods
 HOURS = [("00:00", "06:00"), ("06:00", "12:00"), ("12:00", "18:00"), ("18:00", "23:00")]
 
@@ -41,24 +39,4 @@ for first, last in HOURS[::-1] if BACKWARD else HOURS:
         output = track(wam_input, evaporation=tags, previous=output)
     print(output[["tagged", "found"]].sum())
 
-    # Write a file, with the names that these files have always had
-    lower, upper = output.isel(layer=0, drop=True), output.isel(layer=1, drop=True)
-    maps = xr.Dataset(
-        {
-            "losses": output.left_domain + output.lost,
-            "gains": output.gained,
-            "s_track_lower_restart": lower.in_atmosphere,
-            "s_track_upper_restart": upper.in_atmosphere,
-        }
-    )
-    if BACKWARD:  # all evaporation comes from the lower layer
-        maps["tagged_precip"] = output.tagged
-        maps["e_track"] = lower.found
-        name = f"backtrack_{DAY}T{first[:2]}-00.nc"
-    else:
-        maps["tagged_evap"] = output.tagged
-        maps["p_track_lower"] = lower.found
-        maps["p_track_upper"] = upper.found
-        name = f"forwardtrack_{DAY}T{last[:2]}-00.nc"
-    OUTPUT.mkdir(exist_ok=True)
-    maps.astype("float32").to_netcdf(OUTPUT / name)
+    write_output(output, "output")
