@@ -256,8 +256,9 @@ def output_path(output, direction, time):
     return Path(output) / f"{NAMES[direction][0]}_{time.strftime('%Y-%m-%dT%H-%M')}.nc"
 
 
-def write(output, direction, grid, last_time, time, tag, totals, attributes):
-    """Write what we found since the last time, and the tag at this time, in mm."""
+def write(output, direction, grid, period, tag, totals, attributes):
+    """Write what we found in some period, and the tag at the end of it, in mm."""
+    _, time = period
     _, tagged_name, found_names = NAMES[direction]
     fields = {
         tagged_name: totals["tagged"].sum(axis=0),
@@ -280,12 +281,12 @@ def write(output, direction, grid, last_time, time, tag, totals, attributes):
         "source": "Moisture tracking applied to original data; UNKNOWN",
         "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
         "Conventions": "CF-1.6",
-        **attributes,
+        **(attributes or {}),
     }
     ds = ds.expand_dims(time=[time])
     add_bounds(ds)
     ds = ds.astype("float32")
-    ds["time_bnds"] = (["time", "bnds"], [[last_time, time]])
+    ds["time_bnds"] = (["time", "bnds"], [period])
 
     Path(output).mkdir(exist_ok=True, parents=True)
     file = output_path(output, direction, time)
@@ -360,9 +361,15 @@ def track(
         interval = read_interval(files, before, after, domain, around_the_world)
         if backward:
             interval = reverse(interval)
-        is_tagged = tag_from <= before and after <= tag_until
+            before, after = after, before
+        step_times = [
+            before + i * (after - before) / n_steps for i in range(n_steps + 1)
+        ]
 
-        for step in split(interval, n_steps):
+        for time, end_time, step in zip(
+            step_times[:-1], step_times[1:], split(interval, n_steps)
+        ):
+            is_tagged = tag_from <= time + (end_time - time) / 2 <= tag_until
             step = limit(step, mixing)
             rain, evaporation = to_layers(step)
             enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
@@ -385,20 +392,11 @@ def track(
             totals["lost"] += left + lost
             totals["gained"] += gained
 
-        time = before if backward else after
-        if time == round_cftime(time, output_frequency, "floor") or time in (
-            times[0],
-            times[-1],
-        ):
-            write(
-                output,
-                direction,
-                grid,
-                last_output,
-                time,
-                tag,
-                totals,
-                attributes or {},
+            is_output_time = end_time == round_cftime(
+                end_time, output_frequency, "floor"
             )
-            last_output = time
-            totals = {name: 0 * total for name, total in totals.items()}
+            if is_output_time or end_time in (times[0], times[-1]):
+                period = (last_output, end_time)
+                write(output, direction, grid, period, tag, totals, attributes)
+                last_output = end_time
+                totals = {name: 0 * total for name, total in totals.items()}
