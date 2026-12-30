@@ -171,8 +171,9 @@ def read_input(
             hours = data.indexes["time"]
             times.extend(hours)
             # From the last time before the start, to the first one after the end
-            first = max(hours.searchsorted(start, side="right") - 1, 0)
-            data = data.isel(time=slice(first, hours.searchsorted(end) + 1))
+            first = max(hours[hours <= start], default=hours[0])
+            last = min(hours[hours >= end], default=hours[-1])
+            data = data.sel(time=slice(first, last))
             days.append(select_domain(data, domain).load())
         day += timedelta(days=1)
 
