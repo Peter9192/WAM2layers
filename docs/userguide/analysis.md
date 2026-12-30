@@ -13,14 +13,16 @@ wam2layers visualize --help
 wam2layers visualize input config-file.yaml
 
 # Visualize the output data after tracking
-wam2layers visualize output config-file.yaml
+wam2layers visualize output output_folder
 
 # Make a web page with an animation, to share your results
-wam2layers generate report config-file.yaml
+wam2layers generate report output_folder
 ```
 
-The configuration file is used to find the path to the data. The figures are written to
-the folder `figures` in your output folder.
+The figures are written to the folder `figures` in your output folder. For the output, WAM2layers
+finds the settings in the output files. You can also give your config file instead of the folder.
+If there is more than one run in the folder, choose the files, for example with
+`--files "backtrack_2021-07-*.nc"`.
 
 The figure of the input shows the rain, evaporation, water and transport during the tagging
 period. The figure of the output shows where the tagged rain evaporated, or where the tagged

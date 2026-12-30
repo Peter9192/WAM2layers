@@ -1,3 +1,4 @@
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -7,6 +8,7 @@ import xarray as xr
 from wam2layers.config import BoundingBox
 from wam2layers.io import (
     FILE,
+    list_output,
     load_region,
     open_input,
     read_input,
@@ -158,6 +160,37 @@ def test_read_output(tmp_path, tag):
         assert (result[name].values == output[name].values).all()
     assert output.attrs.items() <= result.attrs.items()
     assert "ERA5" in result.input
+
+
+@pytest.mark.parametrize("tag", ["rain", "evaporation"])
+def test_list_output(tmp_path, tag, caplog):
+    """The output files of one run, in the order of the tracking."""
+    hours = [f"2022-08-31T{hour:02d}:00" for hour in (0, 3, 6, 9, 12)]
+    periods = list(pairwise(hours))[:: -1 if tag == "rain" else 1]
+
+    def write(start, end, folder=tmp_path, **settings):
+        wam_input = read_input(f"{INPUT_DIR}/{FILE}", start, end)
+        region = load_region([4, 48, 7, 52], wam_input)
+        write_output(track(wam_input, **{tag: region}, **settings), folder)
+
+    for period in periods:
+        write(*period)
+    files = list_output(tmp_path)
+    outputs = [read_output(file) for file in files]
+    starts = [output.start.item().strftime("%Y-%m-%dT%H:%M") for output in outputs]
+    assert starts == [start for start, _ in periods]
+    assert "different" not in caplog.text
+
+    write(*periods[1], timestep=300)  # part of an old run is still there
+    assert list_output(tmp_path) == files
+    assert "settings of" in caplog.text and "are different" in caplog.text
+
+    files[1].unlink()
+    with pytest.raises(ValueError, match="don't follow each other"):
+        list_output(tmp_path)
+    assert list_output(tmp_path, files[0].name) == files[:1]
+    with pytest.raises(FileNotFoundError, match="No output files"):
+        list_output(tmp_path / "empty")
 
 
 def test_read_older_output(tmp_path):
