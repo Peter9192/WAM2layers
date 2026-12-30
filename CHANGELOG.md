@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
+- `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
 - The scripts for the preprocessing have options for the levels and the boundary between the layers
 
 ### Changed
@@ -46,6 +47,7 @@ All notable changes to this project will be documented in this file.
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 - `wam2layers visualize input` shows four maps of the whole tracking domain: rain, evaporation, water and transport, with the outline of the tagging region. Before, it was one map of the rain or evaporation in the region
 - The figure of the output fills the page, and its title says what it shows. `wam2layers visualize both` makes the figures of the input and the output, instead of a third one with both
+- The figure of the output and the report use all output files in the folder, instead of those of the dates in the config file. If the files are from different runs, there is a warning, or an error if their periods don't follow each other. Choose the files with `--files`, such as `--files "backtrack_2021-07-*.nc"`
 
 ### Removed
 - The commands `backtrack` and `forwardtrack`, that only told you to use `track`

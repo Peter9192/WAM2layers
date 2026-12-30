@@ -72,6 +72,17 @@ def test_options_go_before_the_config_file(config_file, tmp_path):
     assert not (tmp_path / "output").exists()
 
 
+def test_region_that_is_gone(config_file, tmp_path, caplog):
+    """Without the file of the region, there is still a figure, without the outline."""
+    region = tmp_path / "region.nc"
+    region.write_bytes(Path("tests/test_data/region_rhine.nc").read_bytes())
+    run("track", config_file, "--tagging-region", region)
+    region.unlink()
+    run("visualize", "output", tmp_path / "output")
+    assert f"we can't find {region}" in caplog.text
+    assert (tmp_path / "output/figures/cumulative_sources.png").exists()
+
+
 def test_without_config_file(config_file, tmp_path):
     """All settings can be options."""
     settings = yaml.safe_load(config_file.read_text()) | {"timestep": 1800}
@@ -86,6 +97,20 @@ def test_without_config_file(config_file, tmp_path):
             options += [option, value]
     run("track", *options)
     assert read_settings(tmp_path / "output")["timestep"] == 1800
+
+
+@pytest.mark.parametrize("file", ["figures/cumulative_sources.png", "report.html"])
+def test_settings_from_the_output(config_file, tmp_path, caplog, file):
+    """The figure and the report only need the output folder, and find the region too."""
+    command = ["visualize", "output"] if "png" in file else ["generate", "report"]
+    run("track", config_file)
+    run(*command, config_file)
+    with_config = (tmp_path / "output" / file).read_bytes()
+    (tmp_path / "output" / file).unlink()
+
+    run(*command, tmp_path / "output")
+    assert (tmp_path / "output" / file).read_bytes() == with_config
+    assert "No outline" not in caplog.text
 
 
 def test_wrong_option(config_file):
