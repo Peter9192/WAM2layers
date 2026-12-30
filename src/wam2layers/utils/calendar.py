@@ -123,7 +123,9 @@ def round_cftime(
 
 
 def cftime_from_iso(timestamp: str, calendar: str) -> CfDateTime:
-    if timestamp.count(":") == 1:
+    if "T" not in timestamp:
+        fmt = "%Y-%m-%d"
+    elif timestamp.count(":") == 1:
         fmt = "%Y-%m-%dT%H:%M"
     else:
         fmt = "%Y-%m-%dT%H:%M:%S"

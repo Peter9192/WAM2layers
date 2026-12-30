@@ -107,6 +107,7 @@ def run_experiment(config_file):
         output=config.output_folder,
         domain=config.tracking_domain,
         output_frequency=config.output_frequency,
+        calendar=config.calendar,
         timestep=config.timestep,
         mixing=config.kvf,
         around_the_world=config.periodic_boundary,

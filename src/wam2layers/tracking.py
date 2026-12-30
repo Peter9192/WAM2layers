@@ -11,12 +11,12 @@ from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.transport import calculate_fz
+from wam2layers.utils.calendar import cftime_from_iso, round_cftime
 from wam2layers.utils.grid import (
     add_bounds,
     get_boundary,
@@ -125,14 +125,25 @@ def add_transport(before, after, seconds, around_the_world):
     return s0, after
 
 
+def open_input(files, time):
+    """Open the file of the day of some time. All times are cftime, for other calendars."""
+    decoder = xr.coders.CFDatetimeCoder(use_cftime=True)
+    return xr.open_dataset(files.format(time=time), decode_times=decoder)
+
+
+def select_time(data, time):
+    """Return the data at one time. As text, that also works if the calendars differ in name."""
+    return data.sel(time=time.strftime("%Y-%m-%dT%H:%M:%S")).squeeze("time")
+
+
 def read_interval(files, start, end, domain, around_the_world):
     """Return the water at the start and end of an interval, and all that moves in between."""
-    with xr.open_dataset(files.format(time=start)) as data:
+    with open_input(files, start) as data:
         is_old = "fz" not in data
-        before = data.sel(time=start) if is_old else data[["s"]].sel(time=start)
+        before = select_time(data if is_old else data[["s"]], start)
         before = select_domain(before, domain).load()
-    with xr.open_dataset(files.format(time=end)) as data:
-        data = data.drop_vars("time_bnds", errors="ignore").sel(time=end)
+    with open_input(files, end) as data:
+        data = select_time(data.drop_vars("time_bnds", errors="ignore"), end)
         data = select_domain(data, domain).load()
     seconds = (end - start).total_seconds()
     if is_old:
@@ -295,6 +306,7 @@ def track(
     output="wam_output",
     domain=None,
     output_frequency="1D",
+    calendar="standard",
     timestep=600,
     mixing=3,
     around_the_world=None,
@@ -313,21 +325,24 @@ def track(
         output: folder for the results
         domain: only use the data in this box (west, south, east, north)
         output_frequency: time between two output files
+        calendar: calendar of the input
         timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
         mixing: extra exchange between the layers, as a factor of the net vertical flux
         around_the_world: whether the first and last column are neighbours. By default, this
             follows from the longitudes
         attributes: extra information to store in the output files
     """
-    start, end, tag_from, tag_until = map(pd.Timestamp, [start, end, *tagging])
+    start, end, tag_from, tag_until = (
+        cftime_from_iso(time, calendar) for time in [start, end, *tagging]
+    )
     backward = direction == "backward"
-    example = select_domain(xr.open_dataset(files.format(time=start)), domain)
+    example = select_domain(open_input(files, start), domain)
     grid = example[["latitude", "longitude"]]
     region = load_region(region, grid, domain, output).values
     if around_the_world is None:
         around_the_world = is_global(example.longitude.values)
     edge = get_boundary(region, periodic=around_the_world)
-    length = pd.Timedelta((example.time[1] - example.time[0]).values)
+    length = example.time.values[1] - example.time.values[0]
     n_steps = int(np.ceil(length.total_seconds() / timestep))
 
     tag = np.zeros((2, *region.shape))
@@ -338,7 +353,7 @@ def track(
         "gained": 0 * tag[0],
     }
 
-    times = pd.date_range(start, end, freq=length)
+    times = xr.date_range(start, end, freq=length, use_cftime=True)
     intervals = list(pairwise(times))
     last_output = times[-1] if backward else times[0]
     for before, after in reversed(intervals) if backward else intervals:
@@ -371,7 +386,10 @@ def track(
             totals["gained"] += gained
 
         time = before if backward else after
-        if time == time.floor(output_frequency) or time in (times[0], times[-1]):
+        if time == round_cftime(time, output_frequency, "floor") or time in (
+            times[0],
+            times[-1],
+        ):
             write(
                 output,
                 direction,
