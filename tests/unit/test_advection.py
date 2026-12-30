@@ -27,7 +27,7 @@ def test_nothing_disappears(periodic):
 
     if periodic:  # the world has no first column, so the result can't depend on it
         rolled = [np.roll(x, 2, axis=2) for x in [fraction, eastward, northward]]
-        result = advect(*rolled, around_the_world=True)
+        result = advect(*rolled, periodic=True)
         np.testing.assert_allclose(result, np.roll(change, 2, axis=2))
 
 
@@ -35,7 +35,5 @@ def test_edge_is_closed():
     """Water that reaches the last column only continues in the first one if periodic."""
     fraction, wind = np.zeros((1, 3, 4)), np.ones((1, 3, 4))
     fraction[:, :, -1] = 1
-    assert (advect(fraction, wind, 0 * wind, around_the_world=True)[:, :, 0] == 1).all()
-    assert (
-        advect(fraction, wind, 0 * wind, around_the_world=False)[:, :, 0] == 0
-    ).all()
+    assert (advect(fraction, wind, 0 * wind, periodic=True)[:, :, 0] == 1).all()
+    assert (advect(fraction, wind, 0 * wind, periodic=False)[:, :, 0] == 0).all()

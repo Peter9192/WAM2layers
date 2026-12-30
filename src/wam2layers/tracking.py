@@ -92,7 +92,7 @@ def load_region(region, grid, domain, output):
     return mask.transpose(..., "latitude", "longitude")
 
 
-def add_transport(before, after, seconds, around_the_world):
+def add_transport(before, after, seconds, periodic):
     """Return the data at the end of an interval, with the average transport during it.
 
     Files of older versions have fx and fy at one moment instead of the average, no vertical
@@ -121,7 +121,7 @@ def add_transport(before, after, seconds, around_the_world):
         dy=dy,
         dx=dx,
         dt=seconds,
-        periodic_x=around_the_world,
+        periodic_x=periodic,
     )
     dims = ["latitude", "longitude"]
     after["fz"] = (dims, fz)
@@ -174,7 +174,7 @@ def get_input_times(example, start, end):
     return [first + i * length for i in range(begin, finish + 1)]
 
 
-def read_interval(files, input_times, start, end, domain, around_the_world):
+def read_interval(files, input_times, start, end, domain, periodic):
     """Return the water at the start and end of an interval, and all that moves in between.
 
     This is a whole interval of the input, or a part of it if tracking starts or ends there.
@@ -198,7 +198,7 @@ def read_interval(files, input_times, start, end, domain, around_the_world):
 
     if is_old:
         length = (t1 - t0).total_seconds()
-        s0, data = add_transport(before, data, length, around_the_world)
+        s0, data = add_transport(before, data, length, periodic)
     else:
         s0 = before.s.values
     s1 = data.s.values
@@ -271,11 +271,11 @@ def to_layers(step):
     return rain, evaporation
 
 
-def advect(fraction, eastward, northward, around_the_world=False):
+def advect(fraction, eastward, northward, periodic=False):
     """Return how the tag changes by the wind: water takes along the fraction where it was."""
-    # Between each cell and the one to the west. Around the world, the first follows the last
+    # Between each cell and the one to the west. If periodic, the first follows the last
     flow = (np.roll(eastward, 1, axis=2) + eastward) / 2
-    if not around_the_world:
+    if not periodic:
         flow[:, :, 0] = 0
     moves = flow * np.where(flow > 0, np.roll(fraction, 1, axis=2), fraction)
     change = moves - np.roll(moves, -1, axis=2)
@@ -377,7 +377,7 @@ def track(
     calendar="standard",
     timestep=600,
     mixing=3,
-    around_the_world=None,
+    periodic=None,
     restart=False,
     attributes=None,
 ):
@@ -397,7 +397,7 @@ def track(
         calendar: calendar of the input
         timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
         mixing: extra exchange between the layers, as a factor of the net vertical flux
-        around_the_world: whether the first and last column are neighbours. By default, this
+        periodic: whether the first and last column are neighbours. By default, this
             follows from the longitudes
         restart: continue from the output of an earlier run that ended where this one starts
         attributes: extra information to store in the output files
@@ -409,10 +409,10 @@ def track(
     example = select_domain(open_input(files, start), domain)
     grid = example[["latitude", "longitude"]]
     region = load_region(region, grid, domain, output)
-    if around_the_world is None:
-        around_the_world = is_global(example.longitude.values)
+    if periodic is None:
+        periodic = is_global(example.longitude.values)
     shape = (2, grid.latitude.size, grid.longitude.size)
-    edge = get_boundary(np.zeros(shape[1:]), periodic=around_the_world)
+    edge = get_boundary(np.zeros(shape[1:]), periodic=periodic)
 
     tag = np.zeros(shape)
     if restart:
@@ -438,9 +438,7 @@ def track(
     intervals = list(pairwise(times))
     last_output = times[-1] if backward else times[0]
     for before, after in reversed(intervals) if backward else intervals:
-        interval = read_interval(
-            files, input_times, before, after, domain, around_the_world
-        )
+        interval = read_interval(files, input_times, before, after, domain, periodic)
         if backward:
             interval = reverse(interval)
             before, after = after, before
@@ -465,9 +463,7 @@ def track(
             tagged = is_tagged * region_at(region, time) * enters
             found = fraction * leaves
             tag = tag + tagged - found
-            tag += advect(
-                fraction, step["eastward"], step["northward"], around_the_world
-            )
+            tag += advect(fraction, step["eastward"], step["northward"], periodic)
             tag += exchange(fraction, step["downward"], mixing)
 
             # TODO: treat water that appears or vanishes without a cause (in ERA5, or because

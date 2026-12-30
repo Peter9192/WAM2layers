@@ -111,7 +111,7 @@ def run_experiment(config_file):
         calendar=config.calendar,
         timestep=config.timestep,
         mixing=config.kvf,
-        around_the_world=config.periodic_boundary,
+        periodic=config.periodic_boundary,
         restart=config.restart,
         attributes={"WAM2Layers_config": config.to_string()},
     )
