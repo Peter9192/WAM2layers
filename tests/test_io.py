@@ -8,6 +8,7 @@ from wam2layers.config import BoundingBox
 from wam2layers.io import (
     FILE,
     load_region,
+    open_input,
     read_input,
     read_output,
     select_domain,
@@ -161,3 +162,21 @@ def test_read_older_output(tmp_path):
     result = read_output(tmp_path / "old.nc")
     np.testing.assert_array_equal(result.left_domain, old.losses[0])
     assert (result.lost == 0).all() and result.flux_factor.isnull().all()
+
+
+def test_try_again(monkeypatch):
+    """Reading from a server sometimes fails the first time. This doesn't need a server."""
+    answers = [IndexError("no data yet"), IndexError("no data yet"), "the data"]
+    waiting = []
+
+    def open_dataset(url, **settings):
+        assert url == "https://server/2022-08-31_fluxes_storages.nc"
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("wam2layers.io.xr.open_dataset", open_dataset)
+    monkeypatch.setattr("wam2layers.io.clock.sleep", waiting.append)
+    assert open_input(f"https://server/{FILE}", "2022-08-31") == "the data"
+    assert len(waiting) == 2 and waiting[1] > waiting[0]
