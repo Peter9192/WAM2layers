@@ -18,7 +18,7 @@ from wam2layers.analysis.report import create_report
 from wam2layers.config import Config
 from wam2layers.preprocessing import run_in_parallel
 from wam2layers.scripts import arco_era5, era5_model_levels
-from wam2layers.utils.calendar import as_cftime, cut_period
+from wam2layers.utils.calendar import CALENDAR_TYPES, as_cftime, cut_period
 
 logger = logging.getLogger(__name__)
 
@@ -209,61 +209,161 @@ def log_progress(output, restart):
     )
 
 
-def visualize_input(config_file):
-    """Make the figure of the input while we tag, with the settings of a config file."""
-    config = Config.from_yaml(config_file)
-    files = f"{config.preprocessed_data_folder}/{io.FILE}"
-    start, end = config.tagging_start_date, config.tagging_end_date
+def visualize_input(
+    *,
+    preprocessed_data_folder: str,
+    output_folder: Path,
+    tagging_region: Box | Path,
+    tagging_start_date: str,
+    tagging_end_date: str,
+    tracking_domain: Box | None = None,
+):
+    """Make maps of the input: rain, evaporation, water and transport while we tag.
 
+    Args:
+        preprocessed_data_folder: Folder or URL (OPeNDAP) with the preprocessed input.
+        output_folder: The figure goes to the folder figures in here.
+        tagging_region: Draw the outline of this box, netCDF file or shapefile.
+        tagging_start_date: Start of the period to show.
+        tagging_end_date: End of the period to show.
+        tracking_domain: Only show this box. By default, it is the whole input.
+    """
+    files = f"{preprocessed_data_folder}/{io.FILE}"
+    calendar = io.open_input(files, tagging_start_date).time.dt.calendar
+    start = as_cftime(tagging_start_date, calendar)
+    end = as_cftime(tagging_end_date, calendar)
     logger.info(f"Showing the input during the tagging period, from {start} to {end}.")
 
     # Read one day at a time, to save memory
     averages = []
     for day in cut_period(start, end, "1D"):
-        wam_input = io.read_input(files, *day, config.tracking_domain, start.calendar)
+        wam_input = io.read_input(files, *day, tracking_domain, calendar)
         averages.append(visualization.average_input(wam_input))
     average = visualization.combine_averages(averages)
 
-    region = io.load_region(config.tagging_region, average)
+    region = io.load_region(tagging_region, average)
     region = io.region_in_period(region, start, end)
     figure, _ = visualization.plot_average_input(average, region)
-    save_figure(figure, Path(config.output_folder) / "figures" / "input_event.png")
+    save_figure(figure, Path(output_folder) / "figures" / "input_event.png")
 
 
-def visualize_output(config_file):
-    """Make the figure of the output, with the settings of a config file."""
-    config = Config.from_yaml(config_file)
+def visualize_output(
+    *,
+    output_folder: Path,
+    tracking_direction: Literal["forward", "backward"],
+    tracking_start_date: str,
+    tracking_end_date: str,
+    output_frequency: str,
+    tagging_region: Box | Path,
+    tagging_start_date: str,
+    tagging_end_date: str,
+    calendar: CALENDAR_TYPES = "standard",
+):
+    """Make a map of where the tagged rain evaporated, or where the evaporation rained out.
+
+    Use the same settings as for the tracking, to find its output files.
+
+    Args:
+        output_folder: Folder with the output of the tracking. The figure goes to the folder
+            figures in here.
+        tracking_direction: Direction of the tracking.
+        tracking_start_date: Start of the tracking.
+        tracking_end_date: End of the tracking.
+        output_frequency: Period of each output file, such as 1D or 6h.
+        tagging_region: Draw the outline of this box, netCDF file or shapefile.
+        tagging_start_date: Start of the tagging, for a region that moves.
+        tagging_end_date: End of the tagging, for a region that moves.
+        calendar: Calendar of the output.
+    """
+    start = as_cftime(tracking_start_date, calendar)
+    end = as_cftime(tracking_end_date, calendar)
     files = io.list_output(
-        config.output_folder,
-        config.tracking_direction,
-        config.tracking_start_date,
-        config.tracking_end_date,
-        config.output_frequency,
+        output_folder, tracking_direction, start, end, output_frequency
     )
     output = tracking.combine([io.read_output(file) for file in files])
 
     # Where the tagging region was while we tagged, if it moves
     region = io.region_in_period(
-        io.load_region(config.tagging_region, output),
-        config.tagging_start_date,
-        config.tagging_end_date,
+        io.load_region(tagging_region, output),
+        as_cftime(tagging_start_date, calendar),
+        as_cftime(tagging_end_date, calendar),
     )
     figure, _ = visualization.plot_output(output, region)
-    file = Path(config.output_folder) / "figures" / "cumulative_sources.png"
+    file = Path(output_folder) / "figures" / "cumulative_sources.png"
     save_figure(figure, file)
 
 
-def generate_report(config_file):
-    """Make a web page about the output, with the settings of a config file."""
-    config = Config.from_yaml(config_file)
-    files = io.list_output(
-        config.output_folder,
-        config.tracking_direction,
-        config.tracking_start_date,
-        config.tracking_end_date,
-        config.output_frequency,
+def visualize_both(
+    *,
+    preprocessed_data_folder: str,
+    output_folder: Path,
+    tracking_direction: Literal["forward", "backward"],
+    tracking_start_date: str,
+    tracking_end_date: str,
+    output_frequency: str,
+    tagging_region: Box | Path,
+    tagging_start_date: str,
+    tagging_end_date: str,
+    tracking_domain: Box | None = None,
+    calendar: CALENDAR_TYPES = "standard",
+):
+    """Make the figures of the input and the output. See the help of those commands."""
+    tagging = {
+        "tagging_region": tagging_region,
+        "tagging_start_date": tagging_start_date,
+        "tagging_end_date": tagging_end_date,
+    }
+    visualize_input(
+        preprocessed_data_folder=preprocessed_data_folder,
+        output_folder=output_folder,
+        tracking_domain=tracking_domain,
+        **tagging,
     )
-    if pd.Timedelta(config.output_frequency) > pd.Timedelta("6h"):
+    visualize_output(
+        output_folder=output_folder,
+        tracking_direction=tracking_direction,
+        tracking_start_date=tracking_start_date,
+        tracking_end_date=tracking_end_date,
+        output_frequency=output_frequency,
+        calendar=calendar,
+        **tagging,
+    )
+
+
+def generate_report(
+    *,
+    output_folder: Path,
+    tracking_direction: Literal["forward", "backward"],
+    tracking_start_date: str,
+    tracking_end_date: str,
+    output_frequency: str,
+    tagging_region: Box | Path,
+    tagging_start_date: str,
+    tagging_end_date: str,
+    calendar: CALENDAR_TYPES = "standard",
+):
+    """Make a web page with an animation of the tagged water, and all settings.
+
+    Use the same settings as for the tracking, to find its output files.
+
+    Args:
+        output_folder: Folder with the output of the tracking. The report goes here too.
+        tracking_direction: Direction of the tracking.
+        tracking_start_date: Start of the tracking.
+        tracking_end_date: End of the tracking.
+        output_frequency: Period of each output file, such as 1D or 6h. Each file is one frame of
+            the animation.
+        tagging_region: Draw the outline of this box, netCDF file or shapefile.
+        tagging_start_date: Start of the tagging, for a region that moves.
+        tagging_end_date: End of the tagging, for a region that moves.
+        calendar: Calendar of the output.
+    """
+    start = as_cftime(tracking_start_date, calendar)
+    end = as_cftime(tracking_end_date, calendar)
+    files = io.list_output(
+        output_folder, tracking_direction, start, end, output_frequency
+    )
+    if pd.Timedelta(output_frequency) > pd.Timedelta("6h"):
         logger.info(
             "Each output file is one frame of the animation. For a smoother one, track again "
             "with a shorter output_frequency, such as 3h"
@@ -271,13 +371,13 @@ def generate_report(config_file):
 
     # Where the tagging region was while we tagged, if it moves
     region = io.region_in_period(
-        io.load_region(config.tagging_region, io.read_output(files[0])),
-        config.tagging_start_date,
-        config.tagging_end_date,
+        io.load_region(tagging_region, io.read_output(files[0])),
+        as_cftime(tagging_start_date, calendar),
+        as_cftime(tagging_end_date, calendar),
     )
     # Read one file at a time, to save memory
     outputs = (io.read_output(file) for file in files)
-    create_report(outputs, Path(config.output_folder) / "report.html", region)
+    create_report(outputs, Path(output_folder) / "report.html", region)
 
 
 def save_figure(figure, file):

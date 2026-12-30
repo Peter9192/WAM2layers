@@ -22,6 +22,18 @@ CfDateTime = (
     | cftime.DatetimeProlepticGregorian
 )
 
+CALENDAR_TYPES = Literal[
+    "standard",
+    "gregorian",
+    "proleptic_gregorian",
+    "noleap",
+    "365_day",
+    "360_day",
+    "julian",
+    "all_leap",
+    "366_day",
+]
+
 
 def has_cftime(ds: xr.Dataset) -> bool:
     """Check if the dataset has dimension 'time' with cftime values."""
