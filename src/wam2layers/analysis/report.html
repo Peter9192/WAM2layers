@@ -42,6 +42,8 @@ input { flex: 1 1 200px; min-width: 0; height: 40px; accent-color: var(--blue); 
 table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 th, td { padding: .35rem .6rem .35rem 0; text-align: left; vertical-align: top; font-weight: 400; border-top: 1px solid var(--grid); overflow-wrap: anywhere; }
 th { width: 45%; color: var(--soft); }
+.save { font-size: .85rem; padding: 0 .9rem; margin-top: .8rem; color: var(--ink); background: none; border: 1px solid var(--line); }
+.below { margin-top: 1rem; }
 summary { cursor: pointer; margin: 1rem 0 .5rem; }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: .8rem; line-height: 1.4; padding: .3rem .6rem; border-radius: 6px; white-space: pre; }
 [hidden] { display: none !important; }
@@ -66,10 +68,10 @@ summary { cursor: pointer; margin: 1rem 0 .5rem; }
 
 <h2>What we tagged, and where it went</h2>
 <div class="two">
-  <div class="card"><h3 id="tagged-title"></h3><canvas id="tagged" role="img" aria-label="Map of what we tagged"></canvas>
-    <div class="scale"></div><div class="ends"><span>0</span><span id="most-tagged"></span></div></div>
-  <div class="card"><h3>Where all tagged water went</h3><table><!--BUDGET--></table></div>
+  <div class="card"><canvas id="tagged" role="img" aria-label="Map of what we tagged"></canvas><button class="save">Download image</button></div>
+  <div class="card"><canvas id="result" role="img" aria-label="Map of where we found it, at the end of the tracking"></canvas><button class="save">Download image</button></div>
 </div>
+<div class="card below"><h3>Where all tagged water went</h3><table><!--BUDGET--></table></div>
 
 <h2>Where these results come from</h2>
 <div class="card"><table><!--ORIGIN--></table>
@@ -117,9 +119,9 @@ const mostFound = highest(found.slice(last * cells)), mostAir = highest(inAir), 
 const mm = x => (x < 10 ? Number(x.toPrecision(2)) : Math.round(x)) + " mm";
 
 // ---- Draw a map
-function draw(canvas, values, most, frame, withAir) {
-  const sharp = Math.min(2, devicePixelRatio || 1), ratio = rows * dy / (columns * dx * Math.cos((D.latitude[0] + D.latitude[rows - 1]) * Math.PI / 360));
-  const W = canvas.width = Math.round((canvas.clientWidth || 600) * sharp), H = canvas.height = Math.round(W * ratio);
+function draw(canvas, W, values, most, frame, withAir) { // W is the width in pixels
+  const sharp = W / (canvas.clientWidth || 500), ratio = rows * dy / (columns * dx * Math.cos((D.latitude[0] + D.latitude[rows - 1]) * Math.PI / 360));
+  const H = canvas.height = Math.round(W * ratio); canvas.width = W;
   const c = canvas.getContext("2d"), small = document.createElement("canvas");
   c.imageSmoothingEnabled = false; small.width = columns; small.height = rows;
   function layer(values, most, shade) { // a colour for each grid cell
@@ -139,15 +141,33 @@ function draw(canvas, values, most, frame, withAir) {
   }
 }
 
+// ---- Draw a map with everything that it needs if you save it: title, scale, and where it comes from
+function drawImage(canvas, title, values, most, frame) {
+  const map = document.createElement("canvas"), W = 1000, top = 60;
+  draw(map, W, values, most, frame, false);
+  const bottom = top + map.height; canvas.width = W; canvas.height = bottom + 150;
+  const c = canvas.getContext("2d"), font = getComputedStyle(document.body).fontFamily;
+  const write = (text, x, y, size, name, align = "left") => {
+    c.font = `${name == "ink" ? "bold " : ""}${size}px ${font}`; c.fillStyle = colour(name); c.textAlign = align; c.fillText(text, x, y, W);
+  };
+  c.fillStyle = colour("surface"); c.fillRect(0, 0, W, canvas.height);
+  write(title, 0, 36, 34, "ink"); c.drawImage(map, 0, top);
+  const scale = c.createLinearGradient(0, 0, W, 0);
+  for (let i = 0; i <= 20; i++) scale.addColorStop(i / 20, `rgb(${shade(i / 20)})`);
+  c.fillStyle = scale; c.fillRect(0, bottom + 16, W, 18);
+  write("0", 0, bottom + 62, 24, "soft"); write("≥ " + mm(most), W, bottom + 62, 24, "soft", "right");
+  D.source.forEach((line, i) => write(line, 0, bottom + 106 + 30 * i, 21, "soft"));
+  canvas.map = [top / canvas.height, map.height / canvas.height]; // where the map is, for the mouse
+}
+
 // ---- Texts
 const [event, result] = D.backward ? ["rain", "evaporated"] : ["evaporation", "rained out"];
 $("story").textContent = D.backward
   ? "We tagged the rain in the outlined region, and let time run backward. The tagged water goes back into the air, and the wind carries it back to where it evaporated."
   : "We tagged the evaporation in the outlined region, and followed it forward in time. The wind carries the tagged water along, until it rains out.";
 if (!D.region.length) $("story").textContent = $("story").textContent.replace("in the outlined region", "in a region");
-$("tagged-title").textContent = `The ${event} that we tagged`;
 $("middle").textContent = `${result} here, up to this time`;
-$("most-air").textContent = "≥ " + mm(mostAir); $("most").textContent = "≥ " + mm(mostFound); $("most-tagged").textContent = "≥ " + mm(mostTagged);
+$("most-air").textContent = "≥ " + mm(mostAir); $("most").textContent = "≥ " + mm(mostFound);
 $("config").hidden = !$("config").querySelector("tr");
 
 // ---- Show a frame. The bar shows where the tagged water is
@@ -155,7 +175,7 @@ const PARTS = [["found", result + " on this map", "orange"], ["left", (D.backwar
 let now = last;
 function show(frame) {
   now = frame; $("slider").value = frame; $("time").textContent = D.times[frame].replace("T", " ");
-  draw($("film"), found, mostFound, frame, true);
+  draw($("film"), Math.round(($("film").clientWidth || 600) * Math.min(2, devicePixelRatio || 1)), found, mostFound, frame, true);
   const total = PARTS.reduce((sum, [name]) => sum + D.kg[name][frame], 0) || 1;
   $("parts").replaceChildren(); $("legend").replaceChildren();
   for (const [name, words, paint] of PARTS) {
@@ -167,7 +187,8 @@ function show(frame) {
 function drawAll() {
   for (const e of document.querySelectorAll(".scale")) e.style.background = `linear-gradient(90deg,${Array.from({ length: 21 }, (_, i) => `rgb(${shade(i / 20)})`)})`;
   $("air-scale").style.background = `linear-gradient(90deg,${Array.from({ length: 21 }, (_, i) => { const [r, g, b, a] = shadeAir(i / 20); return `rgb(${r} ${g} ${b} / ${a / 255})`; })})`;
-  draw($("tagged"), tagged, mostTagged, 0, false); show(now);
+  drawImage($("tagged"), `The ${event} that we tagged`, tagged, mostTagged, 0);
+  drawImage($("result"), `Where the tagged ${event} ${result}`, found, mostFound, last); show(now);
 }
 
 // ---- Play: all frames in about 15 seconds
@@ -187,10 +208,21 @@ $("play").onclick = () => {
 };
 $("slider").max = last; $("slider").oninput = e => { stop(); show(+e.target.value); };
 
+// ---- Download an image: wam2layers_tagged.png or wam2layers_result.png
+for (const button of document.querySelectorAll(".save")) button.onclick = () => {
+  const canvas = button.previousElementSibling, link = document.createElement("a");
+  const image = document.createElement("canvas"), c = image.getContext("2d"), margin = 30;
+  image.width = canvas.width + 2 * margin; image.height = canvas.height + 2 * margin;
+  c.fillStyle = colour("surface"); c.fillRect(0, 0, image.width, image.height); c.drawImage(canvas, margin, margin);
+  link.download = `wam2layers_${canvas.id}.png`; link.href = image.toDataURL(); link.click();
+};
+
 // ---- The value under the mouse
 function explain(canvas, words) {
   canvas.onpointermove = e => {
-    const r = canvas.getBoundingClientRect(), row = Math.min(rows - 1, Math.max(0, Math.floor((e.clientY - r.top) / r.height * rows)));
+    const r = canvas.getBoundingClientRect(), [top, height] = canvas.map ?? [0, 1];
+    const row = Math.floor(((e.clientY - r.top) / r.height - top) / height * rows);
+    if (row < 0 || row >= rows) return $("tip").hidden = true;
     const column = Math.min(columns - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * columns)));
     const lat = D.latitude[row], lon = (D.longitude[column] + 540) % 360 - 180;
     $("tip").textContent = `${Math.abs(lat)}° ${lat < 0 ? "S" : "N"}, ${Math.abs(+lon.toFixed(4))}° ${lon < 0 ? "W" : "E"}\n${words(row * columns + column)}`;
@@ -200,6 +232,7 @@ function explain(canvas, words) {
   canvas.onpointerleave = () => $("tip").hidden = true;
 }
 explain($("film"), i => `${result} here: ${mm(found[now * cells + i])}\nin the air: ${mm(inAir[now * cells + i])}`);
+explain($("result"), i => `${result} here: ${mm(found[last * cells + i])}`);
 explain($("tagged"), i => `tagged ${event}: ${mm(tagged[i])}`);
 
 drawAll(); addEventListener("resize", drawAll); dark.addEventListener("change", drawAll);

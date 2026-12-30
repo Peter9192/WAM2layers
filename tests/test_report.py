@@ -105,6 +105,9 @@ def test_text_in_the_page(tmp_path):
     assert "<h1>Rhine &amp; &lt;Eifel&gt;</h1>" in page
     assert "backward, 2022-08-31 00:00 to 2022-08-31 18:00" in page
     assert "<th>Input</th><td>ECMWF Reanalysis v5 (ERA5)" in page
+    version, source = read_page(file)["source"]
+    assert version.endswith("tracking backward, 2022-08-31 00:00 to 2022-08-31 18:00")
+    assert source.startswith("Input: ECMWF Reanalysis v5 (ERA5)")
     assert "<th>kvf</th><td>3</td>" in page and "&lt;b&gt;" in page
     assert not re.search("<!--[A-Z]+-->", page)  # everything is filled in
     assert not re.search(r"<link|\bsrc=|url\(|@import|fetch\(", page)

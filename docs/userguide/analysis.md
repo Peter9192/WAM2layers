@@ -68,6 +68,8 @@ liking. These utilities are just meant to quickly inspect the data!
 or send it to somebody: it is one file that works without internet. It has:
 
 - an animation of the tagged water in the air, and of where we find it
+- maps of what we tagged and where we found it. You can download them as an image, with the
+  title, the scale and the source
 - how much water evaporated or rained out on the map, and how much crossed the edge
 - where the results come from: the input, the version of WAM2layers, and all settings
 
