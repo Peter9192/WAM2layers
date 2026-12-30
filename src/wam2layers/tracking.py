@@ -147,13 +147,10 @@ def track(
 
 def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
     """Return one output for several periods, in the order in which we tracked them."""
-    combined = outputs[
-        -1
-    ].copy()  # with the water in the atmosphere where the tracking ends
+    combined = outputs[-1].copy()  # it has the water that is still in the atmosphere
     for name in ["tagged", "found", "left_domain", "lost", "gained"]:
-        combined[name] = combined[name].copy(
-            data=sum(ds[name].values for ds in outputs)
-        )
+        total = sum(output[name].values for output in outputs)
+        combined[name] = combined[name].copy(data=total)
     lowest = np.min([ds.wind_factor.values for ds in outputs], axis=0)
     combined["wind_factor"] = combined.wind_factor.copy(data=lowest)
     return combined.assign_coords(

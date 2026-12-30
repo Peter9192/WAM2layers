@@ -5,8 +5,15 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.io import FILE, load_region, open_input, read_input, select_domain
-from wam2layers.tracking import get_interval
+from wam2layers.io import (
+    FILE,
+    load_region,
+    open_input,
+    read_input,
+    select_domain,
+    write_output,
+)
+from wam2layers.tracking import get_interval, track
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 
@@ -110,6 +117,17 @@ def test_region_in_a_file(domain):
 
     with pytest.raises(ValueError, match="another grid"):
         load_region(file, grid.assign_coords(longitude=grid.longitude + 5))
+
+
+def test_losses_in_the_output_file(tmp_path):
+    """In the files, water that left the domain and water that didn't fit are together."""
+    files, region = f"{INPUT_DIR}/{FILE}", "tests/test_data/region_rhine.nc"
+    wam_input = read_input(files, "2022-08-31T12:00", "2022-08-31T15:00")
+    output = track(wam_input, rain=load_region(region, wam_input))
+    output["lost"] = output.lost + 1
+    write_output(output, tmp_path)
+    file = xr.open_dataset(tmp_path / "backtrack_2022-08-31T12-00.nc")
+    np.testing.assert_allclose(file.losses[0], output.left_domain + 1, rtol=1e-6)
 
 
 def test_try_again(monkeypatch):
