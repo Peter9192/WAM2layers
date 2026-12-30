@@ -327,6 +327,7 @@ files/folders:
 │   ├── scripts/       --> A script for each dataset, that prepares it for the tracking
 │   ├── io.py          --> Reading and writing the files of the tracking
 │   ├── tracking.py    --> Actual moisture tracking code
+│   ├── workflows.py   --> The functions behind the commands, from files to files
 │   └── utils/         --> Utilities that can be used in other parts of the code
 ├── docs               --> Sphinx project to create beautiful documentation
 │   ├── _static        --> Place for e.g. images used in documentation
@@ -353,86 +354,49 @@ used to get a DOI to make the software citable. Every release will get its own
 DOI, and there is also a "concept DOI" that applies to all versions. ReadTheDocs
 automatically builds and hosts this documentation site.
 
-### Click command line interface
+### Command line interface
 
-The command line interface of WAM2layers is build with
-[click](https://click.palletsprojects.com/en/8.1.x/).
+The command line interface of WAM2layers is built with [cyclopts](https://cyclopts.readthedocs.io).
 
 In `pyproject.toml` the following configuration:
 
 ```toml
 [project.scripts]
-wam2layers = "wam2layers.cli:cli"
+wam2layers = "wam2layers.cli:app.meta"
 ```
 
-tells your computer that the command `wam2layers` should call the function `cli`
-in the file `src/wam2layers/cli.py`. This function does very little, but you will
-see that its docstring corresponds to what is shown on the command line when you
-call `wam2layers`. The `@click.group` decorator tells click that this function has
-subcommands. These are defined below it, in the same file. For example, this is a
-simplified version of the subcommand `track`:
+tells your computer what to run for the command `wam2layers`. You find it in the file
+`src/wam2layers/cli.py`. It has a line for each command, such as:
 
 ```py
-@cli.command()
-@click.argument("config_file", type=click.Path(exists=True))
-def track(config_file):
-    """Run WAM2layers tracking experiment."""
-    run_experiment(config_file)
+app.command(workflows.run_experiment, name="track")
 ```
 
-The function `run_experiment` is in the same file. It is the whole workflow, with the settings of
-the config file: read the input, track, and write the output. The actual tracking happens in the
-function `track` in `tracking.py`, so that is a good place to start reading. The subcommands
-`preprocess` and `visualize` are groups themselves, with their own subcommands such
-as `wam2layers preprocess era5`.
+The function `run_experiment` is in `workflows.py`. It is the whole workflow: read the input, track,
+and write the output. It is an ordinary Python function, and you can also call it yourself. Cyclopts
+makes the command from it:
+
+- the arguments are the options: `timestep` becomes `--timestep`
+- the type hints are used to convert and check the values
+- the docstring is the text of `wam2layers track --help`
+
+So to add a setting, add an argument to the function, and describe it in the docstring. The actual
+tracking happens in the function `track` in `tracking.py`, so that is a good place to start reading.
 
 ### Config file
 
 The configuration file is written in [YAML](https://yaml.org/). YAML is a
-human-friedly file format, very suitable for writting configuration files. A
-YAML file follows the same structure as a (nested) dictorary in Python:
+human-friendly file format, very suitable for writing configuration files. A
+YAML file follows the same structure as a (nested) dictionary in Python:
 key-value pairs.
 
-To parse the config, we read in the yaml file, but on top of that we use a
-package called [Pydantic](https://docs.pydantic.dev/). Using Pydantic is very
-similar to using Python dataclasses, for example:
+All commands share one file, and each uses the settings that are an argument of its function. An
+option on the command line goes before the file. The function `launch` in `cli.py` does this, and
+also starts the log.
 
-```python
-from dataclasses import dataclass
-
-
-@dataclass
-class Config:
-    a: str
-    b: int = 10
-
-
-config = Config(a="test")
-print(config)
-# Config(a='test', b=10)
-
-print(config.a)
-# test
-```
-
-In this small example, we first define an object called `Config`. It has two
-attributes: `a` and `b`. `a` should be a string, `b` an integer. `b` has a
-default value of 10. When we call `config = Config(a='test')`, we are create an
-instance of the class `Config` and assign it to a new variable called `config`.
-Note that `b` will get the default value of `10`, as we didn't supply it.
-
-So far, this is a standard Python dataclass. What Pydantic adds to this, is
-validation. If you try to instantiate the config object above with
-`Config(a=10)`, it will just work. With Pydantic, it will tell you that `a`
-should be a string. The code changes to use Pydantic are minimal:
-
-```
-from pydantic import BaseModel
-
-class Config(BaseModel):
-    a: str
-    b: int = 10
-```
+There is also a class `Config` in `config.py`, made with
+[Pydantic](https://docs.pydantic.dev/). The commands don't use it any more, but you can still use it
+to read, check or write a config file in Python, and it is the documentation of all settings.
 
 In `config.py`, all settings are documented with Python docstrings. They follow
 the guidelines in [PEP 257](https://peps.python.org/pep-0257/). This
