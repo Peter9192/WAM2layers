@@ -1,0 +1,239 @@
+"""Follow water through the atmosphere, forward or backward in time.
+
+This is an exercise: the same as flat.py, but split into functions, and for both directions.
+
+uv run scripts/tracking/functions.py 2021-07-05 2021-07-08 --region region-eiffel.nc \
+    --tagging 2021-07-07 2021-07-08 --direction backward
+
+All water in this script is in kg per grid cell. So the size of the cells and the length of the
+timestep only matter when we read and write. Arrays are [layer, latitude, longitude].
+"""
+
+import argparse
+import logging
+from itertools import pairwise
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+from wam2layers.utils.grid import get_boundary, get_grid_info, is_global
+
+logger = logging.getLogger(__name__)
+
+FILES = "wam_input/{time:%Y-%m-%d}_fluxes_storages.nc"
+NAMES = {  # of the output files, of what we tag, and of what we find in each layer
+    "backward": ("backtrack", "tagged_precip", ["e_track"]),
+    "forward": ("forwardtrack", "tagged_evap", ["p_track_lower", "p_track_upper"]),
+}
+
+
+def read_interval(files, start, end):
+    """Return the water at the start and end of an interval, and all that moves in between."""
+    with xr.open_dataset(files.format(time=start)) as data:
+        water_at_start = data.s.sel(time=start).values
+    with xr.open_dataset(files.format(time=end)) as data:
+        data = data.drop_vars("time_bnds").sel(time=end).load()
+
+    area, dy, dx = get_grid_info(data)
+    area = area[:, None]
+    seconds = (end - start).total_seconds()
+    return {
+        "start": water_at_start * area,
+        "end": data.s.values * area,
+        "eastward": data.fx.values * dy * seconds,
+        "northward": data.fy.values * dx * seconds,
+        # Unknown at the edges, but there we remove the tag anyway
+        "downward": np.nan_to_num(data.fz.values) * area * seconds,
+        "rain": data.precip.values * area * seconds,
+        "evaporation": data.evap.values * area * seconds,
+    }
+
+
+def reverse(interval):
+    """Return the same interval back in time: all water moves in the opposite direction."""
+    return interval | {
+        "start": interval["end"],
+        "end": interval["start"],
+        "eastward": -interval["eastward"],
+        "northward": -interval["northward"],
+        "downward": -interval["downward"],
+    }
+
+
+def split(interval, n_steps):
+    """Go through equal steps: the water changes linearly, and all moves at a constant rate."""
+    start, end = interval["start"], interval["end"]
+    moves = {k: v / n_steps for k, v in interval.items() if k not in ["start", "end"]}
+    for i in range(n_steps):
+        yield {
+            "start": start + i / n_steps * (end - start),
+            "end": start + (i + 1) / n_steps * (end - start),
+            **moves,
+        }
+
+
+def limit(step, mixing):
+    """Return a step in which no more water moves than there is.
+
+    At most half of the water in a cell moves to its neighbours. The exchange between the
+    layers can at most empty the smallest one.
+    """
+    most = step["start"] / 2
+    sideways = abs(step["eastward"]) + abs(step["northward"])
+    factor = most / np.maximum(sideways, most)
+    smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
+    return step | {
+        "eastward": step["eastward"] * factor,
+        "northward": step["northward"] * factor,
+        "downward": np.clip(step["downward"], -smallest, smallest),
+    }
+
+
+def to_layers(step):
+    """Return the rain out of both layers, and the evaporation into the lower one."""
+    rain = step["rain"] * step["start"] / step["start"].sum(axis=0)
+    evaporation = np.stack([step["evaporation"], 0 * step["evaporation"]])
+    return rain, evaporation
+
+
+def advect(fraction, eastward, northward, around_the_world=False):
+    """Return how the tag changes by the wind: water takes along the fraction where it was."""
+    # Between each cell and the one to the west. Around the world, the first follows the last
+    flow = (np.roll(eastward, 1, axis=2) + eastward) / 2
+    if not around_the_world:
+        flow[:, :, 0] = 0
+    moves = flow * np.where(flow > 0, np.roll(fraction, 1, axis=2), fraction)
+    change = moves - np.roll(moves, -1, axis=2)
+
+    # Between each row and the one to the south
+    flow = (northward[:, :-1] + northward[:, 1:]) / 2
+    moves = flow * np.where(flow > 0, fraction[:, 1:], fraction[:, :-1])
+    change[:, :-1] += moves
+    change[:, 1:] -= moves
+    return change
+
+
+def exchange(fraction, downward, mixing):
+    """Return how the tag changes by water that moves between the layers.
+
+    There is also extra mixing: the same amount goes up and down.
+    """
+    lower, upper = fraction
+    moves = downward * np.where(downward > 0, upper, lower)
+    moves += mixing * abs(downward) * (upper - lower)
+    return np.stack([moves, -moves])
+
+
+def make_it_fit(tag, water):
+    """Return a tag that is not negative, and not more than all water, with what we changed."""
+    # What doesn't fit in one layer goes to the other one
+    too_much = np.maximum(tag - water, 0)
+    tag = tag - too_much + too_much[::-1]
+    fits = np.clip(tag, 0, water)
+    lost = np.maximum(tag - fits, 0).sum(axis=0)
+    gained = np.maximum(fits - tag, 0).sum(axis=0)
+    return fits, lost, gained
+
+
+def write(output, direction, grid, time, tag, totals):
+    """Write what we found since the last time, and the tag at this time, in mm."""
+    prefix, tagged_name, found_names = NAMES[direction]
+    fields = {
+        tagged_name: totals["tagged"].sum(axis=0),
+        **dict(zip(found_names, totals["found"])),
+        "losses": totals["lost"],
+        "gains": totals["gained"],
+        "s_track_lower_restart": tag[0],
+        "s_track_upper_restart": tag[1],
+    }
+    area = get_grid_info(grid)[0][:, None]
+    dims = ["latitude", "longitude"]
+    coords = {name: grid[name] for name in dims}
+    ds = xr.Dataset({k: (dims, v / area) for k, v in fields.items()}, coords)
+    Path(output).mkdir(exist_ok=True, parents=True)
+    file = Path(output) / f"{prefix}_{time:%Y-%m-%dT%H-%M}.nc"
+    ds.astype("float32").expand_dims(time=[time]).to_netcdf(file)
+    logger.info(f"Wrote {file}")
+
+
+def main(
+    start,
+    end,
+    region,
+    tagging,
+    direction="backward",
+    files=FILES,
+    output="wam_output",
+    output_frequency="1D",
+    timestep=600,
+    mixing=3,
+):
+    """Tag the rain (backward) or evaporation (forward) of a region, and follow it."""
+    start, end, tag_from, tag_until = map(pd.Timestamp, [start, end, *tagging])
+    backward = direction == "backward"
+    region = xr.open_dataarray(region).values
+    example = xr.open_dataset(files.format(time=start))  # for the grid
+    around_the_world = is_global(example.longitude.values)
+    edge = get_boundary(region, periodic=around_the_world)
+    length = pd.Timedelta((example.time[1] - example.time[0]).values)
+    n_steps = int(np.ceil(length.total_seconds() / timestep))
+
+    tag = np.zeros((2, *region.shape))
+    totals = {
+        "tagged": 0 * tag,
+        "found": 0 * tag,
+        "lost": 0 * tag[0],
+        "gained": 0 * tag[0],
+    }
+
+    times = pd.date_range(start, end, freq=length)
+    intervals = list(pairwise(times))
+    for before, after in reversed(intervals) if backward else intervals:
+        interval = read_interval(files, before, after)
+        if backward:
+            interval = reverse(interval)
+        is_tagged = tag_from <= before and after <= tag_until
+
+        for step in split(interval, n_steps):
+            step = limit(step, mixing)
+            rain, evaporation = to_layers(step)
+            enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
+
+            fraction = np.minimum(tag / step["start"], 1)
+            tagged = is_tagged * region * enters
+            found = fraction * leaves
+            tag = tag + tagged - found
+            tag += advect(
+                fraction, step["eastward"], step["northward"], around_the_world
+            )
+            tag += exchange(fraction, step["downward"], mixing)
+
+            # What reaches the edge leaves the domain
+            left = edge * tag.sum(axis=0)
+            tag, lost, gained = make_it_fit(tag * ~edge, step["end"])
+
+            totals["tagged"] += tagged
+            totals["found"] += found
+            totals["lost"] += left + lost
+            totals["gained"] += gained
+
+        time = before if backward else after
+        if time == time.floor(output_frequency) or time in (times[0], times[-1]):
+            write(output, direction, example, time, tag, totals)
+            totals = {name: 0 * total for name, total in totals.items()}
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("start", help="first time, such as 2021-07-01")
+    parser.add_argument("end", help="last time, such as 2021-07-14T23:00")
+    parser.add_argument("--region", required=True, help="file with 1 in the region")
+    parser.add_argument("--tagging", nargs=2, required=True, help="first and last time")
+    parser.add_argument("--direction", choices=NAMES, default="backward")
+    parser.add_argument("--files", default=FILES)
+    parser.add_argument("--output", default="wam_output")
+    parser.add_argument("--timestep", type=int, default=600)
+    main(**vars(parser.parse_args()))
