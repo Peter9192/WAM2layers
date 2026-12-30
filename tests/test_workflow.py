@@ -436,3 +436,19 @@ class TestVisualize:
             "If it looks good, you can update the reference figure with: \n"
             f"`cp {figure} {reference_dir / reference_figure}`"
         )
+
+    @pytest.mark.parametrize("config", ["test_config_backward", "test_config_forward"])
+    def test_report(self, request, config):
+        config_file = request.getfixturevalue(config)
+        command = ["generate", "report", config_file]
+        CliRunner().invoke(cli, command, catch_exceptions=False)
+        page = (Config.from_yaml(config_file).output_folder / "report.html").read_text()
+        assert "tagging_region" in page  # all settings are in it
+
+    def test_log_file(self, output_dir_backtrack):
+        log_files = [i for i in output_dir_backtrack.glob("wam2layers_*.log")]
+        assert len(log_files) >= 2
+
+    def test_config(self, output_dir_backtrack):
+        config_path = output_dir_backtrack / "config_rhine.yaml"
+        assert config_path.exists()

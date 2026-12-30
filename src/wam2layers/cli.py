@@ -20,6 +20,7 @@ import pandas as pd
 
 from wam2layers import __version__, io, tracking
 from wam2layers.analysis import visualization
+from wam2layers.analysis.report import create_report
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.example_cases import AVAILABLE_CASES
@@ -414,6 +415,33 @@ def visualize_output(config_file):
     save_figure(figure, file)
 
 
+def generate_report(config_file):
+    """Make a web page about the output, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    files = io.list_output(
+        config.output_folder,
+        config.tracking_direction,
+        config.tracking_start_date,
+        config.tracking_end_date,
+        config.output_frequency,
+    )
+    if pd.Timedelta(config.output_frequency) > pd.Timedelta("6h"):
+        logger.info(
+            "Each output file is one frame of the animation. For a smoother one, track again "
+            "with a shorter output_frequency, such as 3h"
+        )
+
+    # Where the tagging region was while we tagged, if it moves
+    region = io.region_in_period(
+        io.load_region(config.tagging_region, io.read_output(files[0])),
+        config.tagging_start_date,
+        config.tagging_end_date,
+    )
+    # Read one file at a time, to save memory
+    outputs = (io.read_output(file) for file in files)
+    create_report(outputs, Path(config.output_folder) / "report.html", region)
+
+
 def save_figure(figure, file):
     """Write a figure to a file, and tell where it is."""
     file.parent.mkdir(exist_ok=True, parents=True)
@@ -483,8 +511,36 @@ def both(ctx, config_file):
     visualize_output(config_file)
 
 
+# Command line setup for everything that we write for others to read
+@click.group()
+def generate_cli():
+    """Generate a report of a WAM2layers experiment"""
+
+
+@generate_cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+def report(ctx, config_file):
+    """Make a web page with an animation of the tagged water, and all settings.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    Usage examples:
+
+        \b
+        - wam2layers generate report path/to/cases/era5_2021.yaml
+    """
+    log_path = Config.from_yaml(config_file).output_folder
+    setup_logging(log_path, ctx.obj["debug"])
+    _copy_config_yaml(config_file, log_path)
+    logger.info("Welcome to WAM2layers.")
+    logger.info("Starting to make a report.")
+    generate_report(config_file)
+
+
 cli.add_command(preproc_cli, name="preprocess")
 cli.add_command(visualize_cli, name="visualize")
+cli.add_command(generate_cli, name="generate")
 
 
 # Command line setup for downloading input data
