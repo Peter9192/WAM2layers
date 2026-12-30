@@ -2,11 +2,11 @@
 
 Agreed on 24 December 2026.
 
-**Status (30 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, #106 is open, and the old drafts #20 and #26.
+**Status (30 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, #107 is open, and the old drafts #20 and #26. The branch `pr-previews` only has images for PRs.
 
 **Next, in this order** (Peter, 30 December):
-1. **Figures** with arguments instead of the config: #106, waits for review. `plot_input(wam_input, region)` shows four maps, and `plot_output(output, region)` where we found the water. Open question there: the input during tagging, or during the whole tracking period.
-2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from. Also in section 4.
+1. **Figures** with arguments instead of the config: done (#106).
+2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from: #107, waits for review.
 3. **Cyclopts** instead of Click and argparse, see section 4.
 4. **Downloads** as part of the scripts, see "Datasets" below.
 5. **Resolving the flux limit**, at the end: the setting and the dynamic timestep, see section 3.
@@ -145,12 +145,10 @@ wam.create_report(output, "eiffel.html")
   - Open question: should the preprocessed files be in kg per grid cell too? Advice: keep mm and kg m-1 s-1, that people can check and compare, and convert in one place when reading. Storing the area and the lengths of the sides in the files could be useful for grids without regular latitudes.
   - Idea of Peter for upstream: start with such a simple script there too, instead of repeating all our steps. Not decided.
 - **Figures and report** (Peter, 30 December):
-  - *Input and output apart*. You must be able to look at the input as soon as it's there, also while you work on the preprocessing. So the figure of the input takes `wam_input`, and doesn't need tracking first. Figures from the output alone, as in `plot.py` of the exercise below, are not enough.
-  - *Report*: `create_report(output, "eiffel.html")` writes one HTML file that works without internet, in the style of the council's explainer. It has an animation of the tracked moisture, maps of what we tagged and found, the budget, and provenance: version, settings and input.
-  - *The example* is `docs/_static/story.html` on [`council/wing-explainer`](https://github.com/Peter9192/WAM2layers/tree/council/wing-explainer) (#40; 4.3 MB). Its code is in `wings/film.py` and `wings/page/`, and builds on the council's core. To reuse: compressed frames in the page, coastlines included, no libraries. Not to take over: the story, the drops, and looking inside a timestep.
-  - *Frames*: the output has the tracked water in the atmosphere at the end of each output period, so `output_frequency` decides how smooth the animation is. To find out: which frequency looks good, and how large the file gets for global data.
-  - *Provenance*: the output files have the version and the config, but `source` says "UNKNOWN". Fill that from the input, and let `read_output` keep it. Then users can also store their own figures with provenance (idea of Peter in #106, not decided): matplotlib writes it into a png with `savefig(file, metadata=...)`, so one line in the docs may be enough.
-  - *Walkthroughs instead of more plots* (Peter, 30 December, in #106): example cases as notebooks in the docs, that double as integration tests of the whole package. Proposal: Markdown pages with `myst_nb`, that the docs already use. Small cases with the data in `tests/test_data` run in CI. Real cases such as Eiffel need 2 GB from a server, so store those with their results, and run them again before a release. The numbers are still checked in `test_workflow.py`. When: not decided, for example after the report.
+  - *Input and output apart*, so that you can look at new input before any tracking. The period is always an argument of `plot_input`, because a default that you can't see is easily misunderstood.
+  - *Report*, in the style of the council's explainer (#40): `create_report(outputs, "eiffel.html", region)`. Each output is a frame of the animation. Measured on Eiffel (two weeks): 1.5 MB with output every 3 hours, and 3 MB every hour.
+  - *Own figures with provenance* (idea of Peter in #106, not decided): the output now has its version, settings and input in the attributes. Matplotlib writes these into a png with `savefig(file, metadata=...)`, so one line in the docs may be enough.
+  - *Walkthroughs instead of more plots* (Peter, 30 December, in #106): example cases as notebooks in the docs, that double as integration tests of the whole package. Proposal: Markdown pages with `myst_nb`, that the docs already use. Small cases with the data in `tests/test_data` run in CI. Real cases such as Eiffel need 2 GB from a server, so store those with their results, and run them again before a release. The numbers are still checked in `test_workflow.py`. Parked for later (Peter, 30 December).
 - **Cyclopts** instead of Click and argparse, after the clean-up of the API for tracking and analysis (Peter, 29 December):
   - First the clean-up: `track` and the figures get arguments instead of a config. Tracking uses 15 settings, analysis 9. The scripts for the preprocessing already work this way.
   - Then the switch, in one PR: cyclopts makes the options and the help from those arguments and their docstrings. The commands and the config files that people have should keep working.
