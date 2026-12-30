@@ -103,11 +103,18 @@ def run_experiment(config_file):
     # Load the tagging region
     region = io.load_region(config.tagging_region, grid)
 
+    # Start without tracked water in the atmosphere, or with that of an earlier run
     backward = config.tracking_direction == "backward"
+    restart = None
+    if config.restart:
+        began = end if backward else start
+        restart = io.read_output(
+            io.output_path(config.output_folder, config.tracking_direction, began)
+        )
 
     # Go through the periods of the output files. Backward, the last one comes first
     order = -1 if backward else 1
-    output = None
+    output = restart
     for period in cut_period(start, end, config.output_frequency)[::order]:
         # Track one day at a time, to save memory. Each continues from the output of the last
         outputs = []
