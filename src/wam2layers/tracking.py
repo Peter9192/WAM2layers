@@ -1,4 +1,4 @@
-"""Moisture tracking: follow tagged rain back to where it evaporated.
+"""Moisture tracking: follow rain back to its origin, or evaporation to where it rains out.
 
 The function `track` does the tracking. All others are steps of the calculation, from the input
 to one timestep. In these, all water is in kg per grid cell, so the size of the cells and the
@@ -16,23 +16,25 @@ from wam2layers.utils.grid import get_cell_sizes
 
 # What `track` returns. All in mm, for each grid cell
 OUTPUT = {
-    "tagged": "rain that we tagged",
-    "found": "evaporation that became tagged rain",
-    "left_domain": "tracked water that reached the edge. We don't know where it came from",
+    "tagged": "rain (backward) or evaporation (forward) that we tagged",
+    "found": "evaporation that became tagged rain, or rain from tagged evaporation",
+    "left_domain": "tracked water that reached the edge, where we stop following it",
     "lost": "tracked water that was removed, because there was more than all water",
     "gained": "tracked water that was added, to prevent negative amounts",
-    "in_atmosphere": "tracked water that is in the atmosphere at the start",
+    "in_atmosphere": "tracked water that is still in the atmosphere where the tracking ends",
 }
 
 
-def track(wam_input, rain, timestep=600, mixing=3):
-    """Follow tagged rain back to where it evaporated.
+def track(wam_input, rain=None, evaporation=None, timestep=600, mixing=3):
+    """Follow tagged rain back to where it evaporated, or evaporation to where it rains out.
+
+    What you tag decides the direction: rain goes back in time, and evaporation goes forward.
 
     Arguments:
         wam_input: dataset with water and transport in two layers, for the whole period
-        rain: which part of the rain to tag, from 0 to 1, in each grid cell. If it has a time
-            dimension, it should have the same times as the input. As for the rain itself, each
-            value is for the interval that ends at that time
+        rain, evaporation: tag one of these. Which part of it, from 0 to 1, in each grid cell.
+            If it has a time dimension, it should have the same times as the input. As for the
+            rain itself, each value is for the interval that ends at that time
         timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
         mixing: extra exchange between the layers, as a factor of the net exchange
 
@@ -40,32 +42,40 @@ def track(wam_input, rain, timestep=600, mixing=3):
         dataset with the variables in `OUTPUT`. All tagged water is somewhere:
         tagged + gained = found + left_domain + lost + in_atmosphere
     """
+    if (rain is None) == (evaporation is None):
+        raise ValueError("Tag either rain (goes back) or evaporation (goes forward)")
+    backward = rain is not None
+    tags = rain if backward else evaporation
+
     # Stop if they have different grids or times
-    xr.align(wam_input, rain, join="exact")
+    xr.align(wam_input, tags, join="exact")
     wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
-    rain = rain.transpose(..., "latitude", "longitude").astype(float)
+    tags = tags.transpose(..., "latitude", "longitude").astype(float)
     times = wam_input.indexes["time"]
 
     # The water that we follow, in both layers. In the end it is all in one of the totals
     tracked = np.zeros(wam_input.s.shape[1:])
     totals = {}
 
-    # Go back in time: from the last interval of the input to the first one
-    for i in reversed(range(1, len(times))):
-        interval = reverse(get_interval(wam_input, i))
-        tag = rain.isel(time=i).values if "time" in rain.dims else rain.values
+    intervals = range(1, len(times))
+    for i in reversed(intervals) if backward else intervals:
+        interval = get_interval(wam_input, i)
+        if backward:
+            interval = reverse(interval)
+        tag = tags.isel(time=i).values if "time" in tags.dims else tags.values
 
         n_steps = ceil((times[i] - times[i - 1]).total_seconds() / timestep)
         for step in split(interval, n_steps):
             step = limit(step, mixing)
-            tracked, amounts = track_step(tracked, step, tag, mixing)
+            tracked, amounts = track_step(tracked, step, tag, backward, mixing)
             for name, water in amounts.items():
                 totals[name] = totals.get(name, 0) + water
 
-    return make_output(totals | {"in_atmosphere": tracked}, wam_input)
+    totals["in_atmosphere"] = tracked
+    return make_output(totals, wam_input, "backward" if backward else "forward")
 
 
-def make_output(totals, wam_input):
+def make_output(totals, wam_input, direction):
     """Return a dataset with the totals in mm, from maps in kg per grid cell."""
     area = get_cell_sizes(wam_input)[0]
     maps = ["latitude", "longitude"]
@@ -75,7 +85,8 @@ def make_output(totals, wam_input):
             **{name: wam_input[name] for name in maps},
             "start": wam_input.time.values[0],
             "end": wam_input.time.values[-1],
-        }
+        },
+        attrs={"direction": direction},
     )
     for name, description in OUTPUT.items():
         dims = ["layer", *maps] if totals[name].ndim == 3 else maps
@@ -214,21 +225,23 @@ def make_it_fit(tracked, water):
     return fits, lost, gained
 
 
-def track_step(tracked, step, tag, mixing):
+def track_step(tracked, step, tag, backward, mixing):
     """Follow the tracked water for one timestep. All water is in kg per grid cell.
 
     Arguments:
         tracked: tracked water in both layers of the atmosphere, at the start
         step: all water at the start and end, and all that moves in between
-        tag: which part of the rain we tag: it is added to the tracked water
+        tag: which part of the rain or evaporation we tag: it is added to the tracked water
+        backward: whether we go back in time and tag rain, or forward and tag evaporation
         mixing: extra exchange between the layers, as a factor of the net exchange
 
     Returns:
         the tracked water at the end, and maps of what was added and removed: "tagged",
-        "found" (evaporated, in both layers), "left_domain", "lost" and "gained"
+        "found" (evaporated or rained out, in both layers), "left_domain", "lost" and "gained"
     """
     # Back in time, rain enters the atmosphere, and evaporation leaves it
-    enters, leaves = to_layers(step)
+    rain, evaporation = to_layers(step)
+    enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
 
     # All water that moves takes along the same fraction of tracked water
     fraction = np.minimum(tracked / step["start"], 1)
