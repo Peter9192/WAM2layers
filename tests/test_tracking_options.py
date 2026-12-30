@@ -15,9 +15,8 @@ from wam2layers.analysis.visualization import (
     get_centre,
     get_projection,
 )
+from wam2layers.cli import run_experiment
 from wam2layers.config import BoundingBox, Config
-from wam2layers.tracking import io
-from wam2layers.tracking.run import run_experiment
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import get_grid_info
 from wam2layers.utils.logging import log_once
@@ -222,20 +221,6 @@ def test_periodic_boundary(tmp_path):
     )
 
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
-
-
-def test_input_is_read_once(tmp_path, monkeypatch):
-    """Reading is slow, so read each time in the input once."""
-    files_opened = []
-    read = io.read_or_retry
-    monkeypatch.setattr(
-        io, "read_or_retry", lambda f: files_opened.append(f) or read(f)
-    )
-    io.read_input.cache_clear()
-
-    track(tmp_path / "output")
-
-    assert len(files_opened) == 1 + 24, "expected once for the grid, and once per hour"
 
 
 def test_timestep_that_does_not_fit(tmp_path, caplog):

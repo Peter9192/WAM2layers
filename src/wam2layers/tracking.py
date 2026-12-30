@@ -1,15 +1,10 @@
 """Follow water through the atmosphere, forward or backward in time.
 
-This is an exercise: the same as flat.py, but split into functions, and for both directions.
-
-uv run scripts/tracking/functions.py 2021-07-05 2021-07-08 --region region-eiffel.nc \
-    --tagging 2021-07-07 2021-07-08 --direction backward
-
-All water in this script is in kg per grid cell. So the size of the cells and the length of the
-timestep only matter when we read and write. Arrays are [layer, latitude, longitude].
+The function `track` goes through all steps. All water is in kg per grid cell, so the size of
+the cells and the length of the timestep only matter when we read and write. Arrays are
+[layer, latitude, longitude]. The lower layer comes first, and the first row is in the north.
 """
 
-import argparse
 import logging
 from itertools import pairwise
 from pathlib import Path
@@ -23,7 +18,7 @@ from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
 
-FILES = "wam_input/{time:%Y-%m-%d}_fluxes_storages.nc"
+FILE = "{time:%Y-%m-%d}_fluxes_storages.nc"  # with the input of one day
 NAMES = {  # of the output files, of what we tag, and of what we find in each layer
     "backward": ("backtrack", "tagged_precip", ["e_track"]),
     "forward": ("forwardtrack", "tagged_evap", ["p_track_lower", "p_track_upper"]),
@@ -190,9 +185,14 @@ def make_it_fit(tag, water):
     return fits, lost, gained
 
 
+def output_path(output, direction, time):
+    """Return the name of the output file for some time."""
+    return Path(output) / f"{NAMES[direction][0]}_{time.strftime('%Y-%m-%dT%H-%M')}.nc"
+
+
 def write(output, direction, grid, time, tag, totals):
     """Write what we found since the last time, and the tag at this time, in mm."""
-    prefix, tagged_name, found_names = NAMES[direction]
+    _, tagged_name, found_names = NAMES[direction]
     fields = {
         tagged_name: totals["tagged"].sum(axis=0),
         **dict(zip(found_names, totals["found"])),
@@ -206,31 +206,50 @@ def write(output, direction, grid, time, tag, totals):
     coords = {name: grid[name] for name in dims}
     ds = xr.Dataset({k: (dims, v / area) for k, v in fields.items()}, coords)
     Path(output).mkdir(exist_ok=True, parents=True)
-    file = Path(output) / f"{prefix}_{time:%Y-%m-%dT%H-%M}.nc"
+    file = output_path(output, direction, time)
     ds.astype("float32").expand_dims(time=[time]).to_netcdf(file)
     logger.info(f"Wrote {file}")
 
 
-def main(
+def track(
     start,
     end,
     region,
     tagging,
     direction="backward",
-    files=FILES,
+    files=f"wam_input/{FILE}",
     output="wam_output",
     domain=None,
     output_frequency="1D",
     timestep=600,
     mixing=3,
+    around_the_world=None,
 ):
-    """Tag the rain (backward) or evaporation (forward) of a region, and follow it."""
+    """Tag the rain (backward) or evaporation (forward) of a region, and follow it.
+
+    Arguments:
+        start, end: first and last time, such as "2021-07-01". The start is always before
+            the end, also if we track backward
+        region: what to tag: a netCDF file, a shapefile, or a box (west, south, east, north)
+        tagging: only tag between these two times
+        direction: "backward" tags rain, to find where it evaporated. "forward" tags
+            evaporation, to find where it rains out
+        files: name of the preprocessed files, with {time} for the date
+        output: folder for the results
+        domain: only use the data in this box (west, south, east, north)
+        output_frequency: time between two output files
+        timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
+        mixing: extra exchange between the layers, as a factor of the net vertical flux
+        around_the_world: whether the first and last column are neighbours. By default, this
+            follows from the longitudes
+    """
     start, end, tag_from, tag_until = map(pd.Timestamp, [start, end, *tagging])
     backward = direction == "backward"
     example = select_domain(xr.open_dataset(files.format(time=start)), domain)
     grid = example[["latitude", "longitude"]]
     region = load_region(region, grid, domain, output).values
-    around_the_world = is_global(example.longitude.values)
+    if around_the_world is None:
+        around_the_world = is_global(example.longitude.values)
     edge = get_boundary(region, periodic=around_the_world)
     length = pd.Timedelta((example.time[1] - example.time[0]).values)
     n_steps = int(np.ceil(length.total_seconds() / timestep))
@@ -278,17 +297,3 @@ def main(
         if time == time.floor(output_frequency) or time in (times[0], times[-1]):
             write(output, direction, grid, time, tag, totals)
             totals = {name: 0 * total for name, total in totals.items()}
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("start", help="first time, such as 2021-07-01")
-    parser.add_argument("end", help="last time, such as 2021-07-14T23:00")
-    parser.add_argument("--region", required=True, help="netCDF file or shapefile")
-    parser.add_argument("--tagging", nargs=2, required=True, help="first and last time")
-    parser.add_argument("--direction", choices=NAMES, default="backward")
-    parser.add_argument("--files", default=FILES)
-    parser.add_argument("--output", default="wam_output")
-    parser.add_argument("--timestep", type=int, default=600)
-    main(**vars(parser.parse_args()))

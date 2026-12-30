@@ -9,14 +9,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.tracking.io import (
-    get_bbox,
-    input_path,
-    load_grid,
-    load_tagging_region,
-    output_path,
-    select_subdomain,
-)
+from wam2layers.tracking import FILE, load_region, output_path, select_domain
 from wam2layers.utils.calendar import round_cftime
 
 logger = logging.getLogger(__name__)
@@ -33,13 +26,20 @@ def package_available(package_name: str) -> bool:
     return importlib.util.find_spec(package_name) is not None
 
 
+def get_grid(config: Config):
+    """Return the latitudes and longitudes in the tracking domain."""
+    file = f"{config.preprocessed_data_folder}/{FILE}"
+    ds = xr.open_dataset(file.format(time=config.tracking_start_date))
+    return select_domain(ds, config.tracking_domain)[["latitude", "longitude"]]
+
+
 def get_centre(config: Config) -> float:
     """Return the longitude at the centre of the map.
 
     That is 0, unless the region that we track crosses the antimeridian: then the map would
     be cut in two.
     """
-    west, east = load_grid(config)["longitude"].values[[0, -1]]
+    west, east = get_grid(config)["longitude"].values[[0, -1]]
     return 0 if west < east else (west + east + 360) / 2
 
 
@@ -61,9 +61,14 @@ def to_map(data: xr.DataArray, centre: float) -> xr.DataArray:
     return data.assign_coords(longitude=(data.longitude - centre + 180) % 360 - 180)
 
 
-def load_region(config: Config, times) -> xr.DataArray:
+def get_region(config: Config, times) -> xr.DataArray:
     """Load the tagging region. If it moves, select the region at the given times."""
-    region = load_tagging_region(config, load_grid(config))
+    region = load_region(
+        config.tagging_region,
+        get_grid(config),
+        config.tracking_domain,
+        config.output_folder,
+    )
     if "time" in region.dims:
         region = region.reindex(time=times, method="nearest")
     return region
@@ -92,20 +97,20 @@ def _plot_input(config: Config, ax):
     first_day = round_cftime(start, "1D", "floor")
     ds = xr.open_mfdataset(
         [
-            input_path(day, config.preprocessed_data_folder)
+            f"{config.preprocessed_data_folder}/{FILE}".format(time=day)
             for day in xr.cftime_range(start=first_day, end=end, freq="1D")
         ],
         combine="nested",
         concat_dim="time",
         decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
     )
-    ds = select_subdomain(ds, get_bbox(config))
+    ds = select_domain(ds, config.tracking_domain)
     if config.tracking_direction == "backward":
         subset = ds.precip.sel(time=slice(start, end))
     else:
         subset = ds.evap.sel(time=slice(start, end))
 
-    region = load_region(config, subset.time.values)
+    region = get_region(config, subset.time.values)
 
     # TODO: check if backtrack files or forwardtrack files were in output
     seconds = pd.Timedelta(config.input_frequency).total_seconds()
@@ -137,7 +142,10 @@ def _plot_output(config: Config, ax):
     # each period for backward tracking, and the end for forward tracking.
     if config.tracking_direction == "forward":
         dates = [*dates[1:], config.tracking_end_date]
-    output_files = [output_path(date, config) for date in dates]
+    output_files = [
+        output_path(config.output_folder, config.tracking_direction, date)
+        for date in dates
+    ]
 
     if not all(Path(file).exists() for file in output_files):
         raise FileNotFoundError(f"Could not find all files: {output_files}.")
@@ -170,7 +178,7 @@ def _plot_output(config: Config, ax):
         freq=config.input_frequency,
         use_cftime=True,
     )
-    region = to_map(load_region(config, tagging_times), centre)
+    region = to_map(get_region(config, tagging_times), centre)
     if "time" in region.dims:
         region = region.max("time")
     region.plot.contour(ax=ax, levels=[0.5], colors="k")
