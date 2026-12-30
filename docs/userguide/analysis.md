@@ -14,6 +14,9 @@ wam2layers visualize input config-file.yaml
 
 # Visualize the output data after tracking
 wam2layers visualize output config-file.yaml
+
+# Make a web page with an animation, to share your results
+wam2layers generate report config-file.yaml
 ```
 
 The configuration file is used to find the path to the data. The figures are written to
@@ -58,6 +61,34 @@ day, and give the result of `combine_averages` to
 
 Of course, you are free to analyse and plot the data completely to your own
 liking. These utilities are just meant to quickly inspect the data!
+
+## A report to share
+
+`wam2layers generate report` writes `report.html` in your output folder. Open it in a browser,
+or send it to somebody: it is one file that works without internet. It has:
+
+- an animation of the tagged water in the air, and of where we find it
+- maps of what we tagged and where we found it. You can download them as an image, with the
+  title, the scale and the source
+- how much water evaporated or rained out on the map, and how much crossed the edge
+- where the results come from: the input, the version of WAM2layers, and all settings
+
+Each output file is one frame of the animation, so `output_frequency` decides how smooth it is.
+We recommend 3 hours. This has no effect on the results.
+
+The settings include the names of your folders. Keep that in mind if you publish the page.
+
+In Python, you can also choose the title:
+
+```python
+from wam2layers.analysis.report import create_report
+
+# In the order of the tracking: backward, the last period comes first
+outputs = [read_output(file) for file in files]
+create_report(
+    outputs, "report.html", region, title="Where did the Eifel flood come from?"
+)
+```
 
 ## More examples
 
