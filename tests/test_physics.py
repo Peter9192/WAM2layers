@@ -10,7 +10,7 @@ import yaml
 
 from wam2layers.cli import run_experiment
 from wam2layers.tracking import advect
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.utils.grid import get_cell_sizes
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
 
@@ -61,17 +61,17 @@ def test_round_trip(wind):
     # A grid with cells of 1 degree, so distances in degrees are also in grid cells
     latitude, longitude = np.arange(30.0, -31, -1), np.arange(-30.0, 31)
     grid = xr.Dataset(coords={"latitude": latitude, "longitude": longitude})
-    area, dy, dx = get_grid_info(grid)
+    area, dy, dx = get_cell_sizes(grid)
 
     # The same wind everywhere, and no rain, evaporation or vertical exchange. In kg
     u, v = wind
     s = np.stack([np.full((61, 61), 20.0), np.full((61, 61), 10.0)])
-    water = s * area[:, None]
+    water = s * area
     eastward, northward = s * u * dy * timestep, s * v * dx * timestep
 
     # Start with a round blob of tracked moisture in the middle of the grid
     blob = np.exp(-(latitude[:, None] ** 2 + longitude**2) / 18)
-    tag = np.stack([blob, blob]) * area[:, None]
+    tag = np.stack([blob, blob]) * area
 
     start_mass, start_position, start_covariance = measure_blob(tag, grid)
     # In theory, each way adds the same amount of spread to that of the blob itself
@@ -116,7 +116,7 @@ def track(output_folder, **options):
 
 def total_in_region(field, region):
     west, south, east, north = region
-    area = xr.DataArray(get_grid_info(field)[0], {"latitude": field.latitude})
+    area = xr.DataArray(get_cell_sizes(field)[0][:, 0], {"latitude": field.latitude})
     in_region = {"longitude": slice(west, east), "latitude": slice(north, south)}
     return (field * area).sel(in_region).sum().item()
 
@@ -429,8 +429,8 @@ def test_distance(tmp_path, direction, wind):
         **period,
     )
 
-    area, dy, dx = get_grid_info(output)
-    found, tagged = output.found * area[:, None], output.tagged * area[:, None]
+    area, dy, dx = get_cell_sizes(output)
+    found, tagged = output.found * area, output.tagged * area
     np.testing.assert_allclose(found.sum(), tagged.sum(), rtol=0.01)
 
     metres_per_degree = dy  # the cells are 1 degree from south to north

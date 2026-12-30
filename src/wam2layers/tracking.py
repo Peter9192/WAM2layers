@@ -22,8 +22,7 @@ from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import cftime_from_iso, round_cftime
 from wam2layers.utils.grid import (
     add_bounds,
-    get_boundary,
-    get_grid_info,
+    get_cell_sizes,
     in_one_piece,
     is_global,
 )
@@ -40,6 +39,17 @@ NAMES = {  # of the output files, of what we tag, and of what we find in each la
 }
 
 
+def in_box(grid, box):
+    """Return which rows and which columns are in a box (west, south, east, north)."""
+    west, south, east, north = box
+    after_west, before_east = west <= grid["longitude"], grid["longitude"] <= east
+    if west <= east:
+        in_longitude = after_west & before_east
+    else:  # across the antimeridian
+        in_longitude = after_west | before_east
+    return (south <= grid["latitude"]) & (grid["latitude"] <= north), in_longitude
+
+
 def select_domain(ds, domain):
     """Limit the data to a box (west, south, east, north), or use all data if it is None.
 
@@ -48,13 +58,8 @@ def select_domain(ds, domain):
     sides of the split.
     """
     if domain is not None:
-        west, south, east, north = domain
-        lon = ds.longitude
-        if west < east:
-            in_domain = (west <= lon) & (lon <= east)
-        else:  # across the antimeridian
-            in_domain = (west <= lon) | (lon <= east)
-        ds = ds.sel(longitude=in_domain, latitude=slice(north, south))  # decreasing
+        in_latitude, in_longitude = in_box(ds, domain)
+        ds = ds.sel(latitude=in_latitude, longitude=in_longitude)
     return in_one_piece(ds)
 
 
@@ -66,14 +71,8 @@ def load_region(region, grid, domain, output):
     make of a shapefile is written to a debug folder in the output folder.
     """
     if not isinstance(region, str | Path):
-        west, south, east, north = region
-        lat, lon = grid["latitude"], grid["longitude"]
-        in_lat = (south <= lat) & (lat <= north)
-        if west <= east:
-            in_lon = (west <= lon) & (lon <= east)
-        else:  # across the antimeridian
-            in_lon = (west <= lon) | (lon <= east)
-        return xr.where(in_lat & in_lon, 1, 0)
+        in_latitude, in_longitude = in_box(grid, region)
+        return xr.where(in_latitude & in_longitude, 1, 0)
 
     if Path(region).suffix == ".shp":
         logger.info("Generating mask from shapefile...")
@@ -109,7 +108,7 @@ def add_transport(before, after, seconds, periodic):
     s0, s1 = (np.stack([ds.s_lower, ds.s_upper]) for ds in [before, after])
     fx = sum(np.stack([ds.fx_lower, ds.fx_upper]) for ds in [before, after]) / 2
     fy = sum(np.stack([ds.fy_lower, ds.fy_upper]) for ds in [before, after]) / 2
-    area, dy, dx = get_grid_info(after)
+    area, dy, dx = get_cell_sizes(after)
     fz, _ = calculate_fz(
         fx,
         fy,
@@ -117,7 +116,7 @@ def add_transport(before, after, seconds, periodic):
         after.evap.values,
         s0,
         s1,
-        area=area[:, None],
+        area=area,
         dy=dy,
         dx=dx,
         dt=seconds,
@@ -205,8 +204,7 @@ def read_interval(files, input_times, start, end, domain, periodic):
     water_at_start = s0 + (start - t0) / (t1 - t0) * (s1 - s0)
     water_at_end = s0 + (end - t0) / (t1 - t0) * (s1 - s0)
 
-    area, dy, dx = get_grid_info(data)
-    area = area[:, None]
+    area, dy, dx = get_cell_sizes(data)
     seconds = (end - start).total_seconds()
     return {
         "start": water_at_start * area,
@@ -299,6 +297,13 @@ def exchange(fraction, downward, mixing):
     return np.stack([moves, -moves])
 
 
+def find_edge(shape, periodic):
+    """Return True for the cells along the edge of the grid. We remove the tag there."""
+    edge = np.ones(shape, dtype=bool)
+    edge[1:-1, slice(None) if periodic else slice(1, -1)] = False
+    return edge
+
+
 def make_it_fit(tag, water):
     """Return a tag that is not negative, and not more than all water, with what we changed."""
     # What doesn't fit in one layer goes to the other one
@@ -327,7 +332,7 @@ def write(output, direction, grid, period, tag, totals, attributes):
         "s_track_lower_restart": tag[0],
         "s_track_upper_restart": tag[1],
     }
-    area = get_grid_info(grid)[0][:, None]
+    area = get_cell_sizes(grid)[0]
     dims = ["latitude", "longitude"]
     coords = {name: grid[name] for name in dims}
     ds = xr.Dataset({k: (dims, v / area) for k, v in fields.items()}, coords)
@@ -343,7 +348,7 @@ def write(output, direction, grid, period, tag, totals, attributes):
         **(attributes or {}),
     }
     ds = ds.expand_dims(time=[time])
-    add_bounds(ds)
+    ds = add_bounds(ds)
     ds = ds.astype("float32")
     ds["time_bnds"] = (["time", "bnds"], [period])
 
@@ -360,8 +365,7 @@ def read_restart(output, direction, grid, time):
     """Return the tag at the end of an earlier run."""
     ds = xr.open_dataset(output_path(output, direction, time)).isel(time=0)
     tag = np.stack([ds.s_track_lower_restart, ds.s_track_upper_restart])
-    area = get_grid_info(grid)[0]
-    return tag * area[:, None]
+    return tag * get_cell_sizes(grid)[0]
 
 
 def track(
@@ -412,7 +416,7 @@ def track(
     if periodic is None:
         periodic = is_global(example.longitude.values)
     shape = (2, grid.latitude.size, grid.longitude.size)
-    edge = get_boundary(np.zeros(shape[1:]), periodic=periodic)
+    edge = find_edge(shape[1:], periodic)
 
     tag = np.zeros(shape)
     if restart:

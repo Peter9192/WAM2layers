@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.utils.grid import get_boundary, get_grid_info
+from wam2layers.tracking import find_edge
+from wam2layers.utils.grid import get_cell_sizes
 
 
 @pytest.mark.parametrize("dlat, dlon", [(1, 1), (1, 2), (2, 1)])
@@ -14,15 +15,13 @@ def test_cell_area(dlat, dlon):
             "longitude": np.arange(-180, 180, dlon),
         }
     )
-    area, _, _ = get_grid_info(grid)
+    area, _, _ = get_cell_sizes(grid)
     earth_surface = 4 * np.pi * 6.371e6**2
     np.testing.assert_allclose(area.sum() * grid.longitude.size, earth_surface)
 
 
-def test_get_boundary():
-    a = np.arange(12).reshape(3, 4)
-    a_xr = xr.DataArray(a)
-    result = get_boundary(a_xr)
+def test_find_edge():
+    result = find_edge((3, 4), periodic=False)
     expected = np.array(
         [
             [True, True, True, True],
@@ -33,10 +32,8 @@ def test_get_boundary():
     np.testing.assert_array_equal(result, expected)
 
 
-def test_get_boundary_periodic():
-    a = np.arange(12).reshape(3, 4)
-    a_xr = xr.DataArray(a)
-    result = get_boundary(a_xr, periodic=True)
+def test_find_edge_periodic():
+    result = find_edge((3, 4), periodic=True)
     expected = np.array(
         [
             [True, True, True, True],

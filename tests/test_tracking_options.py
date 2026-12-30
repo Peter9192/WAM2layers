@@ -20,7 +20,7 @@ from wam2layers.cli import run_experiment
 from wam2layers.config import BoundingBox, Config
 from wam2layers.tracking import FILE
 from wam2layers.transport import calculate_fz
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.utils.grid import get_cell_sizes
 from wam2layers.utils.logging import log_once
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
@@ -288,8 +288,8 @@ def test_input_of_older_versions(tmp_path, caplog, direction, domain):
     new = new.transpose("time", "layer", "latitude", "longitude")
     before, after = new.shift(time=1), new
     new = new.assign({n: (before[n] + after[n]) / 2 for n in ["fx", "fy"]})
-    area, dy, dx = get_grid_info(new)
-    grid = {"area": area[:, None], "dy": dy, "dx": dx}
+    area, dy, dx = get_cell_sizes(new)
+    grid = {"area": area, "dy": dy, "dx": dx}
     fz = [
         calculate_fz(
             *[new[n].values[hour] for n in ["fx", "fy", "precip", "evap"]],
