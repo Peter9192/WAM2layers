@@ -20,6 +20,7 @@ import pandas as pd
 
 from wam2layers import __version__, io, tracking
 from wam2layers.analysis import visualization
+from wam2layers.analysis.report import create_report
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
@@ -396,14 +397,13 @@ def visualize_input(config_file):
 def visualize_output(config_file):
     """Make the figure of the output, with the settings of a config file."""
     config = Config.from_yaml(config_file)
-    direction = config.tracking_direction
-
-    # Add up the output files. They have the time where the tracking of that period ends
-    start, end = config.tracking_start_date, config.tracking_end_date
-    files = []
-    for first, last in cut_period(start, end, config.output_frequency):
-        time = first if direction == "backward" else last
-        files.append(io.output_path(config.output_folder, direction, time))
+    files = io.list_output(
+        config.output_folder,
+        config.tracking_direction,
+        config.tracking_start_date,
+        config.tracking_end_date,
+        config.output_frequency,
+    )
     output = tracking.combine([io.read_output(file) for file in files])
 
     # Where the tagging region was while we tagged, if it moves
@@ -412,10 +412,36 @@ def visualize_output(config_file):
         config.tagging_start_date,
         config.tagging_end_date,
     )
-
     figure, _ = visualization.plot_output(output, region)
     file = Path(config.output_folder) / "figures" / "cumulative_sources.png"
     save_figure(figure, file)
+
+
+def visualize_report(config_file):
+    """Make a web page about the output, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    files = io.list_output(
+        config.output_folder,
+        config.tracking_direction,
+        config.tracking_start_date,
+        config.tracking_end_date,
+        config.output_frequency,
+    )
+    if pd.Timedelta(config.output_frequency) > pd.Timedelta("6h"):
+        logger.info(
+            "Each output file is one frame of the animation. For a smoother one, track again "
+            "with a shorter output_frequency, such as 3h"
+        )
+
+    # Where the tagging region was while we tagged, if it moves
+    region = io.region_in_period(
+        io.load_region(config.tagging_region, io.read_output(files[0])),
+        config.tagging_start_date,
+        config.tagging_end_date,
+    )
+    # Read one file at a time, to save memory
+    outputs = (io.read_output(file) for file in files)
+    create_report(outputs, Path(config.output_folder) / "report.html", region)
 
 
 def save_figure(figure, file):
@@ -485,6 +511,27 @@ def both(ctx, config_file):
     logger.info("Starting visualizing both input and output data.")
     visualize_input(config_file)
     visualize_output(config_file)
+
+
+@visualize_cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+def report(ctx, config_file):
+    """Make a web page with an animation of the tagged water, and all settings.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    Usage examples:
+
+        \b
+        - wam2layers visualize report path/to/cases/era5_2021.yaml
+    """
+    log_path = Config.from_yaml(config_file).output_folder
+    setup_logging(log_path, ctx.obj["debug"])
+    _copy_config_yaml(config_file, log_path)
+    logger.info("Welcome to WAM2layers.")
+    logger.info("Starting to make a report.")
+    visualize_report(config_file)
 
 
 cli.add_command(preproc_cli, name="preprocess")
