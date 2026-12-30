@@ -255,7 +255,7 @@ def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
     fields |= {
         "losses": output.left_domain + output.lost,
         "gains": output.gained,
-        "wind_factor": output.wind_factor,
+        "flux_factor": output.flux_factor,
         "s_track_lower_restart": lower.in_atmosphere,
         "s_track_upper_restart": upper.in_atmosphere,
     }

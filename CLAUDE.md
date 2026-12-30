@@ -58,7 +58,7 @@ wam2layers visualize output config-eiffel.yaml
 
 This is the target from `PLAN.md`, not the current code. Get there in small steps.
 
-- **Core**: plain numpy functions without side effects, in two stages: diagnose the transport (how much water moves) and track (move the tag with it). The time loop stays, and the code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`.
+- **Core**: plain numpy functions without side effects, in two stages: diagnose the transport (how much water moves) and track (move the tag with it). The time loop stays, and the code reads as physics: `advect`, `redistribute`, `mix`, `rain_out`, `evaporate`.
 - **Datasets**: a script per dataset delivers water and transport per layer. The core knows nothing about levels.
 - **API first**: three plain xarray datasets, `raw_input`, `wam_input` and `wam_output`. "Levels" are the source's, "layers" are ours. Every output holds its own provenance.
 - **Scripts instead of an engine**: complete workflows per dataset in `scripts/`, outside the package. Config and command line go once these give the same results.

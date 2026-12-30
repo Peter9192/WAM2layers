@@ -89,11 +89,11 @@ DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
             "is strongly recommended!)"
         ),
     },
-    "wind_factor": {
-        "long_name": "strongest limit on the wind",
+    "flux_factor": {
+        "long_name": "strongest limit on the moisture flux",
         "units": "1",
         "description": (
-            "how much of the wind we used, in the timestep and layer where that was least. "
+            "which part of the moisture flux we used, in the timestep and layer where that was least. "
             "It is below 1 where more than half of the water would leave a grid cell in one "
             "timestep. A shorter timestep prevents that"
         ),

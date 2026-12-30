@@ -160,12 +160,12 @@ def run_experiment(config_file):
         since_start = tracking.combine([since_start, total]) if since_start else total
         log_progress(since_start, restart)
 
-    limited = float((since_start.wind_factor < 1).mean())
+    limited = float((since_start.flux_factor < 1).mean())
     if limited:
         logger.warning(
-            f"At times, the wind was too strong for this timestep in {limited:.1%} of the grid "
-            f"cells, so we limited it, to {float(since_start.wind_factor.min()):.0%} at the "
-            "lowest. A shorter timestep prevents this. See wind_factor in the output files."
+            f"At times, the moisture flux was too strong for this timestep in {limited:.1%} of the grid "
+            f"cells, so we limited it, to {float(since_start.flux_factor.min()):.0%} at the "
+            "lowest. A shorter timestep prevents this. See flux_factor in the output files."
         )
     logger.info("Experiment complete.")
 
@@ -178,10 +178,10 @@ def log_progress(output, restart):
         f"{percent:.2f}% {name.replace('_', ' ')}" for name, percent in budget.items()
     ]
     balance = sum(budget.values()) - 2 * budget["gained"]  # it came in, not out
-    limited = float((output.wind_factor < 1).mean())
+    limited = float((output.flux_factor < 1).mean())
     logger.info(
         f"{time.item()}: of all tagged water, {', '.join(parts)} (balance {balance:.2f}%). "
-        f"Wind limited at least once in {limited:.1%} of the grid cells"
+        f"Moisture flux limited at least once in {limited:.1%} of the grid cells"
     )
 
 
