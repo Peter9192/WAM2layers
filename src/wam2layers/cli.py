@@ -12,6 +12,7 @@ import logging
 import shutil
 import sys
 from datetime import datetime
+from math import ceil
 from pathlib import Path
 
 import click
@@ -106,16 +107,26 @@ def run_experiment(config_file):
             "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
         )
 
+    times = grid.indexes["time"]
+    step = (times[1] - times[0]).total_seconds() if len(times) > 1 else 0
+    if step % config.timestep:
+        logger.info(
+            f"Timestep shortened from {config.timestep} to "
+            f"{step / ceil(step / config.timestep):g} seconds, so that a whole number fits "
+            "in the interval of the input"
+        )
+
     backward = config.tracking_direction == "backward"
     order = -1 if backward else 1  # backward, the last period comes first
 
-    output = None
+    restart = None
     if config.restart:
         began = end if backward else start
-        output = io.read_restart(
+        restart = io.read_restart(
             io.output_path(config.output_folder, config.tracking_direction, began)
         )
 
+    output, since_start = restart, None
     for period in cut_period(start, end, config.output_frequency)[::order]:
         outputs = []
         for day in cut_period(*period, "1D")[::order]:  # to save memory
@@ -138,7 +149,33 @@ def run_experiment(config_file):
         total = tracking.combine(outputs)
         total.attrs["WAM2Layers_config"] = config.to_string()
         io.write_output(total, config.output_folder)
+
+        since_start = tracking.combine([since_start, total]) if since_start else total
+        log_progress(since_start, restart)
+
+    limited = float((since_start.wind_factor < 1).mean())
+    if limited:
+        logger.warning(
+            f"At times, the wind was too strong for this timestep in {limited:.1%} of the grid "
+            f"cells, so we limited it, to {float(since_start.wind_factor.min()):.0%} at the "
+            "lowest. A shorter timestep prevents this. See wind_factor in the output files."
+        )
     logger.info("Experiment complete.")
+
+
+def log_progress(output, restart):
+    """Tell where the tagged water went, since the start of this run."""
+    budget = tracking.get_budget(output, restart)
+    time = output.start if output.direction == "backward" else output.end
+    parts = [
+        f"{percent:.2f}% {name.replace('_', ' ')}" for name, percent in budget.items()
+    ]
+    balance = sum(budget.values()) - 2 * budget["gained"]  # it came in, not out
+    limited = float((output.wind_factor < 1).mean())
+    logger.info(
+        f"{time.item()}: of all tagged water, {', '.join(parts)} (balance {balance:.2f}%). "
+        f"Wind limited at least once in {limited:.1%} of the grid cells"
+    )
 
 
 # Command line setup for tracking

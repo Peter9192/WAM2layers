@@ -86,7 +86,8 @@ def track(
     Returns:
         dataset with the variables in `OUTPUT`. All tagged water is somewhere:
         tagged + gained = found + left_domain + lost + in_atmosphere (with that of the previous
-        output on the left side)
+        output on the left side). If wind_factor is below 1, the timestep is too long: the wind
+        would move more than half of the water in a cell, so there we limited it
     """
     if (rain is None) == (evaporation is None):
         raise ValueError("Tag either rain (goes back) or evaporation (goes forward)")
@@ -106,6 +107,7 @@ def track(
     if previous is not None:
         tracked = previous.in_atmosphere.values * get_cell_sizes(wam_input)[0]
     totals = {}
+    wind_factor = np.ones(tracked.shape[1:])
 
     intervals = range(1, len(times))
     for i in reversed(intervals) if backward else intervals:
@@ -122,9 +124,14 @@ def track(
             )
             for name, water in amounts.items():
                 totals[name] = totals.get(name, 0) + water
+            wind_factor = np.minimum(wind_factor, step["wind_factor"].min(axis=0))
 
     totals["in_atmosphere"] = tracked
-    return make_output(totals, wam_input, "backward" if backward else "forward")
+    output = make_output(totals, wam_input, "backward" if backward else "forward")
+    description = "part of the wind that we used, where the timestep is too long for it"
+    about = {"units": "1", "description": description}
+    output["wind_factor"] = (["latitude", "longitude"], wind_factor, about)
+    return output
 
 
 def combine(outputs):
@@ -136,10 +143,26 @@ def combine(outputs):
         combined[name] = combined[name].copy(
             data=sum(ds[name].values for ds in outputs)
         )
+    lowest = np.min([ds.wind_factor.values for ds in outputs], axis=0)
+    combined["wind_factor"] = combined.wind_factor.copy(data=lowest)
     return combined.assign_coords(
         start=min(output.start.values[()] for output in outputs),
         end=max(output.end.values[()] for output in outputs),
     )
+
+
+def get_budget(output, previous=None):
+    """Return where the tagged water went, in % of all tagged water.
+
+    Water that was already in the atmosphere in the previous output also counts as tagged.
+    """
+    area = get_cell_sizes(output)[0]
+    kg = (output * area).sum()
+    tagged = kg.tagged.item()
+    if previous is not None:
+        tagged += (previous.in_atmosphere.values * area).sum()
+    names = ["found", "left_domain", "in_atmosphere", "lost", "gained"]
+    return {n: 100 * kg[n].item() / tagged if tagged else 0.0 for n in names}
 
 
 def make_output(totals, wam_input, direction):
@@ -209,12 +232,15 @@ def limit(step, mixing):
     At most half of the water in a cell moves with the wind. This is a safety margin: it leaves
     water for the exchange between the layers, that can empty the cell further. The exchange
     can at most empty the smallest layer.
+
+    The step gets a "wind_factor": 1 if there was no need to limit the wind.
     """
     most = step["start"] / 2
     wind = abs(step["eastward"]) + abs(step["northward"])
     factor = most / np.maximum(wind, most)
     smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
     return step | {
+        "wind_factor": factor,
         "eastward": step["eastward"] * factor,
         "northward": step["northward"] * factor,
         "downward": np.clip(step["downward"], -smallest, smallest),
