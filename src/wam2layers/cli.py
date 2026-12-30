@@ -378,6 +378,8 @@ def visualize_input(config_file):
     files = f"{config.preprocessed_data_folder}/{io.FILE}"
     start, end = config.tagging_start_date, config.tagging_end_date
 
+    logger.info(f"Showing the input during the tagging period, from {start} to {end}.")
+
     # Read one day at a time, to save memory
     averages = []
     for day in cut_period(start, end, "1D"):
@@ -387,7 +389,7 @@ def visualize_input(config_file):
 
     region = io.load_region(config.tagging_region, average)
     region = io.region_in_period(region, start, end)
-    figure, _ = visualization.plot_input(average, region)
+    figure, _ = visualization.plot_average_input(average, region)
     save_figure(figure, Path(config.output_folder) / "figures" / "input_event.png")
 
 

@@ -233,6 +233,22 @@ def cut(wam_input: xr.Dataset, start: CfDateTime, end: CfDateTime) -> xr.Dataset
     return wam_input.assign_coords(time=new_times).assign(s=water)
 
 
+def select_period(
+    wam_input: xr.Dataset, start: str | CfDateTime, end: str | CfDateTime
+) -> xr.Dataset:
+    """Return the part of the input with exactly this start and end, such as "2021-07-01T12:00"."""
+    calendar = wam_input.time.dt.calendar
+    start, end = as_cftime(start, calendar), as_cftime(end, calendar)
+    wam_input = wam_input.convert_calendar(calendar, use_cftime=True)
+    times = wam_input.indexes["time"]
+    if not times[0] <= start < end <= times[-1]:
+        raise ValueError(
+            f"The input is from {times[0]} to {times[-1]}, so it can't be used from {start} to {end}"
+        )
+    first, last = max(times[times <= start]), min(times[times >= end])
+    return cut(wam_input.sel(time=slice(first, last)), start, end)
+
+
 def output_path(output_folder: str | Path, direction: str, time: CfDateTime) -> Path:
     """Return the name of an output file: after the direction, and the time where it ends."""
     return Path(output_folder) / f"{PREFIX[direction]}_{time:%Y-%m-%dT%H-%M}.nc"

@@ -29,9 +29,10 @@ You can also make them in Python, for example to look at new input before you st
 from wam2layers.analysis.visualization import plot_input, plot_output
 from wam2layers.io import FILE, load_region, read_input, read_output
 
-wam_input = read_input(f"preprocessed_data/{FILE}", "2021-07-13", "2021-07-14")
+start, end = "2021-07-13", "2021-07-14"
+wam_input = read_input(f"preprocessed_data/{FILE}", start, end)
 region = load_region("region.nc", wam_input)
-figure, axes = plot_input(wam_input, region)
+figure, axes = plot_input(wam_input, start, end, region)
 figure.savefig("input.png")
 
 # After tracking, with all output files that you want to add up
@@ -50,7 +51,8 @@ figure.savefig("output.png", dpi=200, bbox_inches="tight")  # without white edge
 ```
 
 `read_input` keeps the whole period in memory. For a long period, call `average_input` for each
-day, and give the result of `combine_averages` to `plot_input`.
+day, and give the result of `combine_averages` to
+`plot_average_input`.
 
 Of course, you are free to analyse and plot the data completely to your own
 liking. These utilities are just meant to quickly inspect the data!

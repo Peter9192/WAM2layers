@@ -14,6 +14,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
+from wam2layers.io import select_period
+from wam2layers.utils.calendar import CfDateTime
+
 MISSING_CARTOPY_MSG = (
     "Cartopy is not available, plots may look different than expected.\n"
     "To install the optional visualization packages do `pip install wam2layers[viz]`."
@@ -171,20 +174,40 @@ def combine_averages(averages: list[xr.Dataset]) -> xr.Dataset:
     )
 
 
-def plot_input(wam_input: xr.Dataset, region: xr.DataArray | None = None):
+def plot_input(
+    wam_input: xr.Dataset,
+    start: str | CfDateTime,
+    end: str | CfDateTime,
+    region: xr.DataArray | None = None,
+):
     """Show the rain, evaporation, water and transport in the input of the tracking.
 
     You can use this as soon as you have some input, before any tracking.
 
     Arguments:
-        wam_input: from `read_input`, a preprocessed file, or `average_input`
+        wam_input: from `read_input`, or a preprocessed file
+        start, end: show the total or average of this period, such as "2021-07-01T12:00"
         region: draw the outline of the tagging region. See `load_region`
 
     Returns:
-        the figure, and a list of its maps (axes of matplotlib) in this order, so that you can
-        change them
+        the figure, and a list of its maps, see `plot_average_input`
     """
-    average = average_input(wam_input) if "time" in wam_input.dims else wam_input
+    return plot_average_input(
+        average_input(select_period(wam_input, start, end)), region
+    )
+
+
+def plot_average_input(average: xr.Dataset, region: xr.DataArray | None = None):
+    """Show the same as `plot_input`, for a period that doesn't fit in memory.
+
+    Arguments:
+        average: from `average_input` or `combine_averages`. It knows its own period
+        region: draw the outline of the tagging region
+
+    Returns:
+        the figure, and a list of its maps (axes of matplotlib): rain, evaporation, water and
+        transport. So you can change them
+    """
     rain = average.precip * average.seconds
     evaporation = average.evap * average.seconds
     water = average.s.sum("layer")
