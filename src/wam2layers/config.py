@@ -388,6 +388,9 @@ class Config(BaseModel):
     subset thereof. Shorthand `All` uses all levels. For ERA5 on model levels,
     your files should then have all 137.
 
+    For CMIP data, these are pressure levels in Pa. They should be available for
+    humidity and both wind components. `All` uses every level that these three share.
+
     For example:
 
     .. code-block:: yaml

@@ -40,7 +40,10 @@ def get_input_data(datetime: CfDateTime, config: Config):
     q = load_cmip_var("q", datetime, config)  # in kg kg-1
     u = load_cmip_var("u", datetime, config)  # in m/s
     v = load_cmip_var("v", datetime, config)  # in m/s
-    levels = common_levels(q["level"], u["level"], v["level"])
+    if isinstance(config.levels, list):
+        levels = config.levels
+    else:
+        levels = common_levels(q["level"], u["level"], v["level"])
 
     data["q"] = load_cmip_var("q", datetime, config).sel(level=levels)
     data["u"] = load_cmip_var("u", datetime, config).sel(level=levels)
@@ -55,10 +58,12 @@ def get_input_data(datetime: CfDateTime, config: Config):
     data["precip"] = load_cmip_var("tp", datetime, config)
     data["evap"] = load_cmip_var("e", datetime, config)
 
-    data["precip"] = np.maximum(data["precip"], 0) + np.minimum(data["evap"], 0)
-    data["evap"] = np.abs(np.maximum(data["evap"], 0))
+    # Transfer negative evaporation (dew) to precipitation
+    data["precip"] = np.maximum(data["precip"], 0) - np.minimum(data["evap"], 0)
+    data["evap"] = np.maximum(data["evap"], 0)
 
-    return data
+    # Many CMIP models store their data from south to north
+    return data.sortby("latitude", ascending=False)
 
 
 @cache  # Cache this function: keep output in memory for reuse

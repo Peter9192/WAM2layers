@@ -19,6 +19,7 @@ All notable changes to this project will be documented in this file.
 - Two commands within the same second no longer overwrite each other's log file. The time in the name of the log file now includes microseconds
 - If a download fails, the error page of the server is no longer saved as if it were data
 - Broken links, commands, units and the interactive example in the documentation
+- The setting `levels` was ignored for CMIP data, and all levels were used. If you use CMIP data, check that your config has the levels that you want, in Pa, or `All`
 - Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` had the value 0.5 if you combined two regions, and could be the wrong region if the grid doesn't cover all of them
 - `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
 - The tests no longer fail if the server of 4TU is down
@@ -29,8 +30,10 @@ All notable changes to this project will be documented in this file.
 - For ERA5 on pressure levels, the surface pressure was rounded down to whole pascals. This changes the preprocessed data by up to 0.6% in a grid cell
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
 - Precipitation and evaporation were used half an input interval too late. With 6-hourly input, 6% of the rain was missing in our example of the Eifel; with hourly input 0.4%, but more if you tag only a few hours. You don't need to run the preprocessing again
+- For CMIP data, dew was subtracted from precipitation instead of added. Preprocess the data again to correct this; for MPI-ESM1.2 it gives 1.5% more precipitation
 - The figure of the output left out the last period of the simulation
 - The time bounds in the output were wrong for periods that are not complete, such as the last one
+- For CMIP data stored from south to north, as many models do, moisture moved north where the wind blows south, and the other way around. If you used such data, run both the preprocessing and the tracking again. A file with your tagging region should now also be from north to south
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
 - Grid cells had the wrong area if the spacing in longitude and latitude differs, as in many climate models. For HadGEM3 the area was 50% too large. Run the tracking again if you used such data
 
