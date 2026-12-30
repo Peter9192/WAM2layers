@@ -144,7 +144,7 @@ def preprocess_precip_and_evap(
 
 def load_era5_ab():
     """Load a and b coefficients."""
-    table = Path(__file__).parent / "tableERA5model_to_pressure.csv"
+    table = Path(__file__).parents[2] / "scripts/tableERA5model_to_pressure.csv"
     df = pd.read_csv(table)
     a = df["a [Pa]"].values
     b = df.b.values
