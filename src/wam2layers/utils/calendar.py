@@ -23,35 +23,6 @@ CfDateTime = Union[
 ]
 
 
-def subclass_cftime(dt: cftime.datetime) -> CfDateTime:
-    """Convert the base cftime.datetime to the correct subclass.
-
-    Base cftime.datetime objects don't place nice with xarray, by converting them to
-    the specific subclasses things work better.
-
-    This code is obsolete once https://github.com/pydata/xarray/pull/8942 is merged.
-    """
-    ordial = dt.toordinal(fractional=True)  # julian day ordinal
-    if dt.calendar in ["noleap", "365_day"]:
-        return cftime.DatetimeNoLeap.fromordinal(ordial, dt.calendar, dt.has_year_zero)
-    elif dt.calendar == "360_day":
-        return cftime.Datetime360Day.fromordinal(ordial, dt.calendar, dt.has_year_zero)
-    elif dt.calendar in ["all_leap", "366_day"]:
-        return cftime.DatetimeAllLeap.fromordinal(ordial, dt.calendar, dt.has_year_zero)
-    elif dt.calendar in ["standard", "gregorian"]:
-        return cftime.DatetimeGregorian.fromordinal(
-            ordial, dt.calendar, dt.has_year_zero
-        )
-    elif dt.calendar == "julian":
-        return cftime.DatetimeJulian.fromordinal(ordial, dt.calendar, dt.has_year_zero)
-    elif dt.calendar == "proleptic_gregorian":
-        return cftime.DatetimeProlepticGregorian.fromordinal(
-            ordial, dt.calendar, dt.has_year_zero
-        )
-    else:
-        raise ValueError
-
-
 def has_cftime(ds: xr.Dataset) -> bool:
     """Check if the dataset has dimension 'time' with cftime values."""
     return "cftime" in str(type(ds["time"].values[0]))
@@ -123,11 +94,14 @@ def round_cftime(
 
 
 def cftime_from_iso(timestamp: str, calendar: str) -> CfDateTime:
-    if timestamp.count(":") == 1:
-        fmt = "%Y-%m-%dT%H:%M"
-    else:
-        fmt = "%Y-%m-%dT%H:%M:%S"
-    return subclass_cftime(cftime.datetime.strptime(timestamp, fmt, calendar))
+    """Return the time in a text such as 2021-07-01 or 2021-07-01T12:30."""
+    return xr.date_range(timestamp, periods=1, calendar=calendar, use_cftime=True)[0]
+
+
+def as_cftime(time: str | CfDateTime, calendar: str) -> CfDateTime:
+    """Return the time in some calendar, from a text or from a time in a similar calendar."""
+    text = time if isinstance(time, str) else time.isoformat()
+    return cftime_from_iso(text, calendar)
 
 
 def cftime_from_timestamp(timestamp: pd.Timestamp, calendar: str) -> CfDateTime:
