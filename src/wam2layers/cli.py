@@ -7,6 +7,7 @@ Each command is a function in one of the `scripts`. The arguments of that functi
 of the command, and its docstring is the help. The package cyclopts takes care of that.
 """
 
+import inspect
 import logging
 import shutil
 import sys
@@ -118,6 +119,13 @@ def launch(
         logger.debug(f"With these settings: {used}")
     else:
         logging.basicConfig(level=logging.INFO)
+    for file in config_files:
+        for name in read_config(file).keys() - list_settings(app):
+            logger.warning(
+                f"Ignored {name} in {file}, because there is no setting with this name. Check "
+                "the spelling, or if it was removed: "
+                "https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
+            )
     command(*settings.args, **settings.kwargs)
 
 
@@ -130,6 +138,17 @@ def read_config(file: str) -> dict:
         if name.endswith("_frequency"):  # older files can have 1H instead of 1h
             settings[name] = fix_deprecated_frequency(str(value))
     return settings
+
+
+def list_settings(commands: App) -> set[str]:
+    """Return the names of the settings of all commands."""
+    names = set()
+    for command in commands.subapps:
+        if command.default_command:
+            names |= inspect.signature(command.default_command).parameters.keys()
+        else:  # a group, such as visualize
+            names |= list_settings(command)
+    return names
 
 
 def setup_logging(log_path: str | Path, debug: bool):

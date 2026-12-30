@@ -49,6 +49,7 @@ All notable changes to this project will be documented in this file.
 - `wam2layers visualize input` shows four maps of the whole tracking domain: rain, evaporation, water and transport, with the outline of the tagging region. Before, it was one map of the rain or evaporation in the region
 - The figure of the output fills the page, and its title says what it shows. `wam2layers visualize both` makes the figures of the input and the output, instead of a third one with both
 - The figure of the output and the report use all output files in the folder, instead of those of the dates in the config file. If the files are from different runs, there is a warning, or an error if their periods don't follow each other. Choose the files with `--files`, such as `--files "backtrack_2021-07-*.nc"`
+- There is a warning for settings in the config file that don't exist, for example because of a typing mistake. Older versions had `chunks` and `log_level`, that you can remove, and `event_start_date` and `event_end_date`, that are now `tagging_start_date` and `tagging_end_date`
 
 ### Removed
 - The commands `backtrack` and `forwardtrack`, that only told you to use `track`

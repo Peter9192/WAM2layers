@@ -6,6 +6,7 @@ the model code. The configuration files are written in
 [yaml](https://yaml.org/spec/1.2.2/#chapter-1-introduction-to-yaml) format. The name of
 the file should end with `.yaml` or `.yml`. All settings are listed below. One file can have the
 settings of all commands: each command uses those that it needs.
+There is a warning if a setting doesn't exist.
 
 You can change a setting for one run on the command line. For example, to see what a shorter
 timestep does:
