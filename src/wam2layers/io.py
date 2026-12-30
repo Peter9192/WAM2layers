@@ -126,6 +126,7 @@ def read_input(
     start: str | CfDateTime,
     end: str | CfDateTime,
     domain: Sequence[float] | None = None,
+    calendar: str = "standard",
 ) -> xr.Dataset:
     """Return the input of the tracking from start to end, in memory.
 
@@ -136,9 +137,8 @@ def read_input(
         files: path of the preprocessed files, with {date} in it. See `FILE`
         start, end: such as "2021-07-01" or "2021-07-01T12:00"
         domain: only use the data in this box (west, south, east, north)
+        calendar: of the times that we return. Climate models can have others, such as "noleap"
     """
-    with open_input(files, start) as first_day:
-        calendar = first_day.time.dt.calendar
     start, end = as_cftime(start, calendar), as_cftime(end, calendar)
 
     days, times = [], []
@@ -146,7 +146,6 @@ def read_input(
     while not times or times[-1] < end:
         with open_input(files, day) as data:
             data = data.drop_vars(["residual", "time_bnds"], errors="ignore")
-            # The calendar can differ between files
             data = data.convert_calendar(calendar, use_cftime=True)
             hours = data.indexes["time"]
             times.extend(hours)
