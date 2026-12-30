@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from wam2layers.scripts import era5_model_levels
+from wam2layers.scripts import arco_era5, era5_model_levels, era5_pressure_levels
 from wam2layers.scripts.era5_model_levels import ALL_LEVELS, LEVELS, level_thickness
 
 INPUT_DIR = Path("tests/test_data/era5")
@@ -58,3 +58,33 @@ def test_missing_model_levels():
     """Don't continue with a part of the atmosphere. The test data has 22 levels."""
     with pytest.raises(KeyError):
         era5_model_levels.read(str(INPUT_DIR / TEMPLATE), DAY, ALL_LEVELS)
+
+
+def test_names_of_new_climate_data_store(tmp_path):
+    """Since 2024, files have other names and extra coordinates."""
+    folder = Path("tests/test_data/era5_pl")
+    names = {"time": "valid_time", "level": "pressure_level"}
+    for file in folder.glob("*.nc"):
+        data = xr.load_dataset(file).assign_coords(number=0)
+        data = data.rename({a: b for a, b in names.items() if a in data.dims})
+        data.to_netcdf(tmp_path / file.name)
+
+    day = pd.Timestamp("2020-01-01")
+    expected = era5_pressure_levels.read(str(folder / TEMPLATE), day, None)
+    result = era5_pressure_levels.read(str(tmp_path / TEMPLATE), day, None)
+    xr.testing.assert_equal(result, expected)
+
+
+def test_all_levels_arco():
+    """All levels of ARCO-ERA5 are used, and the pressure is in Pa."""
+    coords = {"time": [DAY], "level": [500, 850, 1000], "latitude": [1.0, 0.0]}
+    ones = xr.DataArray(np.ones((1, 3, 2)), coords)
+    on_levels = ["u_component_of_wind", "v_component_of_wind", "specific_humidity"]
+    arco = xr.Dataset(
+        {
+            name: ones if name in on_levels else 280 * ones.isel(level=0, drop=True)
+            for name in arco_era5.NAMES
+        }
+    )
+    result = arco_era5.read(arco, DAY, levels=None)
+    np.testing.assert_array_equal(result.level, [50000, 85000, 100000])
