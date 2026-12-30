@@ -7,9 +7,9 @@ import pytest
 import shapefile
 import xarray as xr
 import yaml
+from command_line import run
 
 from wam2layers import tracking
-from wam2layers.cli import run_experiment, visualize_input, visualize_output
 from wam2layers.config import BoundingBox, Config
 from wam2layers.io import FILE, load_region, read_input
 from wam2layers.transport import calculate_fz
@@ -30,17 +30,17 @@ def track(output_folder: Path, **options) -> xr.DataArray:
 
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
-    run_experiment(str(config_file))
+    run("track", config_file)
     return xr.open_mfdataset(str(output_folder / "backtrack_*.nc")).e_track.load()
 
 
-def get_map(visualize, config_file, monkeypatch):
+def get_map(input_or_output, config_file, monkeypatch):
     """Make a figure as the command does, and return the first map in it."""
     figures = []
     monkeypatch.setattr(
         "wam2layers.cli.save_figure", lambda fig, _: figures.append(fig)
     )
-    visualize(config_file)
+    run("visualize", input_or_output, config_file)
     return figures[0].axes[0]
 
 
@@ -183,7 +183,7 @@ def test_region_across_antimeridian(tmp_path, direction, domain, moved_domain):
         config.tagging_region = tmp_path / name / "region.nc"
         config.output_folder = tmp_path / name / "output"
         config.to_file(tmp_path / f"{name}.yaml")
-        run_experiment(str(tmp_path / f"{name}.yaml"))
+        run("track", tmp_path / f"{name}.yaml")
         return xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
 
     expected, result = track("here", domain), track("moved", moved_domain)
@@ -197,8 +197,8 @@ def test_region_across_antimeridian(tmp_path, direction, domain, moved_domain):
 
 
 @pytest.mark.parametrize("domain", [None, [176, 46, -176, 54]])
-@pytest.mark.parametrize("visualize", [visualize_input, visualize_output])
-def test_figures_across_antimeridian(tmp_path, monkeypatch, visualize, domain):
+@pytest.mark.parametrize("input_or_output", ["input", "output"])
+def test_figures_across_antimeridian(tmp_path, monkeypatch, input_or_output, domain):
     """The map shows only the tracking domain, in one piece, with the region in it."""
     (tmp_path / "input").mkdir()
     ds = move_to_antimeridian(xr.open_dataset(INPUT_DIR / INPUT_FILE))
@@ -209,7 +209,7 @@ def test_figures_across_antimeridian(tmp_path, monkeypatch, visualize, domain):
         tracking_domain=domain,
         tagging_region=[179, 48, -178, 52],
     )
-    ax = get_map(visualize, tmp_path / "output.yaml", monkeypatch)
+    ax = get_map(input_or_output, tmp_path / "output.yaml", monkeypatch)
 
     assert ax.collections[0].get_array().sum() > 0
     west, east = ax.get_xlim()
@@ -226,7 +226,7 @@ def test_output_figure_of_part_of_a_day(tmp_path, monkeypatch):
         "output_frequency": "6h",
     }
     found = track(tmp_path / "output", **options)
-    ax = get_map(visualize_output, tmp_path / "output.yaml", monkeypatch)
+    ax = get_map("output", tmp_path / "output.yaml", monkeypatch)
 
     assert len(found.time) == 4
     np.testing.assert_allclose(
@@ -234,8 +234,8 @@ def test_output_figure_of_part_of_a_day(tmp_path, monkeypatch):
     )
 
 
-@pytest.mark.parametrize("visualize", [visualize_input, visualize_output])
-def test_outline_of_moving_region(tmp_path, monkeypatch, visualize):
+@pytest.mark.parametrize("input_or_output", ["input", "output"])
+def test_outline_of_moving_region(tmp_path, monkeypatch, input_or_output):
     """The outline is around everywhere the region was while we tagged, and not before."""
     region = xr.open_dataarray(REGION_FILE).drop_vars("time")
     west, east = (region.longitude < 4) * 1, (region.longitude > 6) * 1
@@ -246,7 +246,7 @@ def test_outline_of_moving_region(tmp_path, monkeypatch, visualize):
 
     file = str(tmp_path / "region.nc")
     track(tmp_path / "a", tagging_region=file, tagging_start_date="2022-08-31T18:00")
-    ax = get_map(visualize, tmp_path / "a.yaml", monkeypatch)
+    ax = get_map(input_or_output, tmp_path / "a.yaml", monkeypatch)
     lines = [path.vertices[:, 0] for path in ax.collections[1].get_paths()]
     assert np.concatenate(lines).min() > 5
 
@@ -371,7 +371,7 @@ def test_input_of_older_versions(tmp_path, caplog, direction, domain):
         config.preprocessed_data_folder = input_folder
         config.output_folder = tmp_path / name
         config.to_file(tmp_path / f"{name}.yaml")
-        run_experiment(str(tmp_path / f"{name}.yaml"))
+        run("track", tmp_path / f"{name}.yaml")
         return xr.open_mfdataset(str(tmp_path / name / "*track_*.nc")).load()
 
     expected = track("old", config.preprocessed_data_folder)

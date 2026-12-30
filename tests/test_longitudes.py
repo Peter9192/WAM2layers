@@ -8,9 +8,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from command_line import run as run_command
 
 from wam2layers import preprocessing
-from wam2layers.cli import prep_experiment, run_experiment
 from wam2layers.config import Config
 from wam2layers.scripts import era5_model_levels
 
@@ -96,8 +96,8 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
             if not convention:
                 patch.setattr(preprocessing, "ensure_longitude_range", lambda ds: ds)
                 patch.setattr(preprocessing, "check_input", lambda ds: None)
-            prep_experiment(config_file, era5_model_levels)
-            run_experiment(config_file)
+            run_command("preprocess", "era5", config_file)
+            run_command("track", config_file)
         output = xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
         return store(output, from_0_to_360)
 
