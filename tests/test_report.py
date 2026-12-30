@@ -14,6 +14,7 @@ from wam2layers.analysis import report
 from wam2layers.analysis.report import create_report
 from wam2layers.io import FILE, read_input
 from wam2layers.tracking import combine, track
+from wam2layers.utils.grid import get_cell_sizes
 
 INPUT_FILES = f"tests/test_data/verify_output/preprocessed_data/{FILE}"
 HOURS = [f"2022-08-31T{hour:02d}:00" for hour in (0, 6, 12, 18)]
@@ -72,7 +73,7 @@ def test_maps_and_budget(tmp_path, tag):
     assert_close("in_air", 1, outputs[1].in_atmosphere.sum("layer"))
     assert_close("tagged", 0, total.tagged)
 
-    area = np.array(data["area"])[:, None]
+    area = get_cell_sizes(total)[0]
     np.testing.assert_allclose(data["kg"]["found"][-1], (total.found * area).sum())
     everything = sum(data["kg"][name][-1] for name in ["found", "left", "in_air"])
     np.testing.assert_allclose(
@@ -92,7 +93,7 @@ def test_text_in_the_page(tmp_path):
     assert "backward, 2022-08-31 00:00 to 2022-08-31 18:00" in page
     assert "<th>Input</th><td>ECMWF Reanalysis v5 (ERA5)" in page
     assert "<th>kvf</th><td>3</td>" in page and "&lt;b&gt;" in page
-    assert "<!--" not in page
+    assert not re.search("<!--[A-Z]+-->", page)  # everything is filled in
     assert not re.search(r"<link|\bsrc=|url\(|@import|fetch\(", page)
 
 
@@ -132,7 +133,8 @@ def test_coarser_maps(tmp_path, monkeypatch):
     create_report(outputs, tmp_path / "report.html")
     data = read_page(tmp_path / "report.html")
     assert len(data["longitude"]) == 21
-    in_kg = (data["found"][-1] * np.array(data["area"])[:, None]).sum()
+    grid = xr.Dataset(coords={name: data[name] for name in ["latitude", "longitude"]})
+    in_kg = (data["found"][-1] * get_cell_sizes(grid)[0]).sum()
     np.testing.assert_allclose(in_kg, data["kg"]["found"][-1], rtol=0.01)
 
 
