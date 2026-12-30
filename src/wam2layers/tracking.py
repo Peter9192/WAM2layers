@@ -174,6 +174,14 @@ def read_interval(files, input_times, start, end, domain, around_the_world):
     with open_input(files, t1) as data:
         data = select_time(data.drop_vars("time_bnds", errors="ignore"), t1)
         data = select_domain(data, domain).load()
+    if not is_old and np.isnan(data.fz).all():
+        # Otherwise we would continue as if there is no wind
+        raise ValueError(
+            f"The transport between {t0} and {t1} is unknown, because the preprocessing "
+            f"started at {t1}. Preprocess that day again with the input data of {t0} "
+            f"available, or don't track before {t1}."
+        )
+
     if is_old:
         length = (t1 - t0).total_seconds()
         s0, data = add_transport(before, data, length, around_the_world)
