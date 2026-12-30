@@ -8,8 +8,8 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.tracking import backtrack, forwardtrack
 from wam2layers.tracking.core import advect
+from wam2layers.tracking.run import run_experiment
 from wam2layers.utils.grid import get_cell_sizes
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
@@ -100,7 +100,7 @@ def test_round_trip(wind):
     )
 
 
-def track(run_experiment, output_folder, **options):
+def track(output_folder, **options):
     """Run the West Africa case with other options and return the total output."""
     config = yaml.safe_load(CONFIG_FILE.read_text())
     config["tagging_end_date"] = config["tracking_end_date"]
@@ -130,20 +130,17 @@ def test_forward_and_backward_agree(tmp_path):
 
     The two are not exactly equal, because water appears and vanishes in ERA5 without a
     cause, and the directions treat that differently. This adds up along the way, so A
-    and B are close together on purpose. Over long distances the difference is larger:
-    see "Forward and backward don't agree" in docs/exploration.md.
+    and B are close together on purpose. Over long distances the difference is larger.
     """
     A = [-3, 2, -0.25, 8]  # west, south, east, north
     B = [0, 2, 3, 8]  # next to A, on the east side
 
     forward = track(
-        forwardtrack.run_experiment,
         tmp_path / "forward",
         tracking_direction="forward",
         tagging_region=A,
     )
     backward = track(
-        backtrack.run_experiment,
         tmp_path / "backward",
         tracking_direction="backward",
         tagging_region=B,
@@ -156,20 +153,19 @@ def test_forward_and_backward_agree(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "module, direction, expected",
+    "direction, expected",
     [
-        (forwardtrack, "forward", [("04", "06"), ("06", "12"), ("12", "13")]),
-        (backtrack, "backward", [("06", "04"), ("12", "06"), ("13", "12")]),
+        ("forward", [("04", "06"), ("06", "12"), ("12", "13")]),
+        ("backward", [("06", "04"), ("12", "06"), ("13", "12")]),
     ],
     ids=["forward", "backward"],
 )
-def test_time_bounds(tmp_path, module, direction, expected):
+def test_time_bounds(tmp_path, direction, expected):
     """The time bounds are the period of the output, also if it is incomplete.
 
     There is output every 6 hours, but the first and last period are shorter.
     """
     track(
-        module.run_experiment,
         tmp_path / direction,
         tracking_direction=direction,
         tracking_start_date="1979-07-01T04:00",
@@ -183,14 +179,14 @@ def test_time_bounds(tmp_path, module, direction, expected):
 
 
 @pytest.mark.parametrize(
-    "module, direction, tagged",
+    "direction, tagged",
     [
-        (forwardtrack, "forward", "tagged_evap"),
-        (backtrack, "backward", "tagged_precip"),
+        ("forward", "tagged_evap"),
+        ("backward", "tagged_precip"),
     ],
     ids=["forward", "backward"],
 )
-def test_tagging_period(tmp_path, module, direction, tagged):
+def test_tagging_period(tmp_path, direction, tagged):
     """Tagging two periods in a row gives as much moisture as tagging them in one go.
 
     So the timestep where one period ends and the other starts must not count twice.
@@ -198,7 +194,6 @@ def test_tagging_period(tmp_path, module, direction, tagged):
 
     def tag(start, end):
         output = track(
-            module.run_experiment,
             tmp_path / f"{start}-{end}",
             tracking_direction=direction,
             tracking_start_date="1979-07-01T04:00",
@@ -215,14 +210,14 @@ def test_tagging_period(tmp_path, module, direction, tagged):
 
 
 @pytest.mark.parametrize(
-    "module, direction, tagged, source",
+    "direction, tagged, source",
     [
-        (forwardtrack, "forward", "tagged_evap", "evap"),
-        (backtrack, "backward", "tagged_precip", "precip"),
+        ("forward", "tagged_evap", "evap"),
+        ("backward", "tagged_precip", "precip"),
     ],
     ids=["forward", "backward"],
 )
-def test_rain_and_evaporation_per_hour(tmp_path, module, direction, tagged, source):
+def test_rain_and_evaporation_per_hour(tmp_path, direction, tagged, source):
     """All rain or evaporation of an hour is used, and in the right hour.
 
     The input at 06:00 is the average between 05:00 and 06:00.
@@ -234,7 +229,6 @@ def test_rain_and_evaporation_per_hour(tmp_path, module, direction, tagged, sour
     assert not np.allclose(hours[0], hours[1], rtol=0.01)
 
     output = track(
-        module.run_experiment,
         tmp_path / direction,
         tracking_direction=direction,
         tagging_region=[-180, -80, 180, 80],
@@ -276,9 +270,8 @@ def idealized(folder, latitude, longitude, hours, **variables):
 
 def track_idealized(direction, output_folder, **options):
     """Return the output, with the same names for tagged and found in both directions."""
-    module = forwardtrack if direction == "forward" else backtrack
     options["tracking_direction"] = direction
-    output = track(module.run_experiment, output_folder, **options)
+    output = track(output_folder, **options)
     if direction == "forward":
         found = output.p_track_lower + output.p_track_upper
         return output.assign(tagged=output.tagged_evap, found=found)

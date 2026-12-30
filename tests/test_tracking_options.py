@@ -6,7 +6,7 @@ import numpy as np
 import xarray as xr
 import yaml
 
-from wam2layers.tracking.backtrack import run_experiment
+from wam2layers.tracking.run import run_experiment
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")

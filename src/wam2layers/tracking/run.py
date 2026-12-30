@@ -1,4 +1,7 @@
+"""Track moisture, forward or backward in time."""
+
 import logging
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -16,14 +19,20 @@ from wam2layers.tracking.io import (
 from wam2layers.tracking.shared import (
     both_layers,
     get_step,
+    get_times,
     initialize_tagging_region,
-    initialize_time,
 )
-from wam2layers.utils.calendar import cftime_from_timestamp, round_cftime
+from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.grid import get_cell_sizes
 from wam2layers.utils.profiling import ProgressTracker
 
 logger = logging.getLogger(__name__)
+
+# Output variables with the moisture that is tagged, and where it is found again
+TRACKED = {
+    "backward": ["e_track", "tagged_precip"],
+    "forward": ["p_track_upper", "p_track_lower", "tagged_evap"],
+}
 
 
 def initialize(config_file: Config) -> tuple[Config, xr.Dataset, DatasetCoordinates]:
@@ -33,25 +42,20 @@ def initialize(config_file: Config) -> tuple[Config, xr.Dataset, DatasetCoordina
     config = Config.from_yaml(config_file)
 
     # Initialize outputs as empty fields based on the input coords
-    t = config.tracking_start_date
-    grid = load_data(t, config, "states").coords
+    start = get_times(config)[0]
+    grid = load_data(start, config, "states").coords
+    names = [
+        "s_track_upper_restart",
+        "s_track_lower_restart",
+    ]  # last state for a restart
+    names += [*TRACKED[config.tracking_direction], "losses", "gains"]
     output = xr.Dataset(
-        {
-            # Keep last state for a restart
-            "s_track_upper_restart": xr.DataArray(0, coords=grid).astype("float32"),
-            "s_track_lower_restart": xr.DataArray(0, coords=grid).astype("float32"),
-            "p_track_upper": xr.DataArray(0, coords=grid).astype("float32"),
-            "p_track_lower": xr.DataArray(0, coords=grid).astype("float32"),
-            "tagged_evap": xr.DataArray(0, coords=grid).astype("float32"),
-            "losses": xr.DataArray(0, coords=grid).astype("float32"),
-            "gains": xr.DataArray(0, coords=grid).astype("float32"),
-        }
+        {name: xr.DataArray(0, coords=grid).astype("float32") for name in names}
     )
 
     if config.restart:
         # Reload last state from existing output
-        date = config.tracking_start_date
-        ds = xr.open_dataset(output_path(date, config)).isel(time=0)
+        ds = xr.open_dataset(output_path(start, config)).isel(time=0)
         output["s_track_upper_restart"].values = ds.s_track_upper_restart.values
         output["s_track_lower_restart"].values = ds.s_track_lower_restart.values
 
@@ -66,17 +70,20 @@ def initialize(config_file: Config) -> tuple[Config, xr.Dataset, DatasetCoordina
 
 
 def run_experiment(config_file: Config):
-    """Run a forwardtracking experiment from start to finish."""
+    """Run a tracking experiment from start to finish, forward or backward."""
     config, output, grid = initialize(config_file)
+    backward = config.tracking_direction == "backward"
     area, _, _ = get_cell_sizes(grid)
     tracked = both_layers(output, "s_track_{}_restart") * area
 
     progress_tracker = ProgressTracker(
-        output, mode="forwardtrack", periodic_x=config.periodic_boundary
+        output,
+        mode="backtrack" if backward else "forwardtrack",
+        periodic_x=config.periodic_boundary,
     )
 
-    t0, th, t1, dt = initialize_time(config, direction="forward")
-    previous_output_time = t0
+    times = get_times(config)
+    previous_output_time = times[0]
 
     if isinstance(config.tagging_region, Path):
         tagging_region = load_tagging_region(config)
@@ -87,62 +94,58 @@ def run_experiment(config_file: Config):
         tagging_region = initialize_tagging_region(bbox, lat, lon)
         tagging_region_stationary = True
 
-    while t1 <= cftime_from_timestamp(config.tracking_end_date, config.calendar):
+    # Each timestep goes from t_start to t_end, in the direction of the tracking
+    for t_start, t_end in pairwise(times):
+        t0, t1 = sorted([t_start, t_end])  # always forward in time
+        th = t0 + (t1 - t0) / 2
         S0 = load_data(t0, config, "states")
         F = load_data(th, config, "fluxes")
         S1 = load_data(t1, config, "states")
 
         # Load/update tagging mask
         tagging_mask = np.zeros(tracked.shape[1:])
-        if (
-            cftime_from_timestamp(config.tagging_start_date, config.calendar)
-            <= th
-            <= cftime_from_timestamp(config.tagging_end_date, config.calendar)
-        ):
+        if config.tagging_start_date <= th <= config.tagging_end_date:
             if tagging_region_stationary:
                 tagging_mask = np.asarray(tagging_region)
             else:
-                tagging_mask = load_tagging_region(config, t=t0).values
+                tagging_mask = load_tagging_region(config, t=t_start).values
 
         # Follow the tracked water for one timestep, in kg per grid cell
-        step = get_step(F, S0, S1, config)
+        step = get_step(F, S0, S1, (t1 - t0).total_seconds(), config)
         for factor in step["flux_factor"][::-1]:
             progress_tracker.track_stability_correction(
-                xr.DataArray(factor, grid), config, t0
+                xr.DataArray(factor, grid), config, t_start
             )
         tracked, amounts = track_step(
             tracked,
             step,
             tagging_mask,
-            backward=False,
+            backward=backward,
             mixing=config.kvf,
             periodic=config.periodic_boundary,
         )
 
         # Update output fields, in mm
-        output["tagged_evap"] += amounts["tagged"] / area
-        output["p_track_lower"] += amounts["found"][0] / area
-        output["p_track_upper"] += amounts["found"][1] / area
+        if backward:
+            output["tagged_precip"] += amounts["tagged"] / area
+            output["e_track"] += amounts["found"][0] / area
+        else:
+            output["tagged_evap"] += amounts["tagged"] / area
+            output["p_track_lower"] += amounts["found"][0] / area
+            output["p_track_upper"] += amounts["found"][1] / area
         output["losses"] += (amounts["left_domain"] + amounts["lost"]) / area
         output["gains"] += amounts["gained"] / area
         output["s_track_lower_restart"].values = tracked[0] / area
         output["s_track_upper_restart"].values = tracked[1] / area
 
-        t1 += dt
-        th += dt
-        t0 += dt
-
         # Daily output
-        is_output_time = t0 == round_cftime(t0, config.output_frequency, "floor")
-        is_final_step = t1 > config.tracking_end_date
-        if is_output_time or is_final_step:
-            progress_tracker.print_progress(t0, output)
+        is_output_time = t_end == round_cftime(t_end, config.output_frequency, "floor")
+        if is_output_time or t_end == times[-1]:
+            progress_tracker.print_progress(t_end, output)
             progress_tracker.store_intermediate_states(output)
-            write_output(output, previous_output_time, t0, config)
-            previous_output_time = t0
+            write_output(output, previous_output_time, t_end, config)
+            previous_output_time = t_end
             # Flush previous outputs
-            output[
-                ["p_track_upper", "p_track_lower", "tagged_evap", "losses", "gains"]
-            ] *= 0
+            output[[*TRACKED[config.tracking_direction], "losses", "gains"]] *= 0
 
     logger.info("Experiment complete.")

@@ -1,5 +1,3 @@
-from typing import Literal
-
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -11,24 +9,17 @@ from wam2layers.utils.calendar import CfDateTime
 from wam2layers.utils.grid import get_cell_sizes
 
 
-def initialize_time(
-    config: Config,
-    direction: Literal["forward", "backward"] = "forward",
-) -> tuple[CfDateTime, CfDateTime, CfDateTime, pd.Timedelta]:
+def get_times(config: Config) -> list[CfDateTime]:
+    """Return the start of each timestep and the end of the last one.
+
+    They are in the order of the tracking, so backward tracking starts at the end date.
+    """
+    start, end = config.tracking_start_date, config.tracking_end_date
     dt = pd.Timedelta(seconds=config.timestep)
-
-    if direction == "forward":
-        t0 = config.tracking_start_date
-        th = t0 + dt / 2  # th is "half" time, i.e. between t0 and t1
-        t1 = t0 + dt
-    elif direction == "backward":
-        t1 = config.tracking_end_date
-        th = t1 - dt / 2  # th is "half" time, i.e. between t0 and t1
-        t0 = t1 - dt
-    else:
-        raise ValueError("Direction should be forward or backward")
-
-    return t0, th, t1, dt
+    n_steps = (end - start) // dt
+    if config.tracking_direction == "backward":
+        return [end - i * dt for i in range(n_steps + 1)]
+    return [start + i * dt for i in range(n_steps + 1)]
 
 
 def initialize_tagging_region(bbox: BoundingBox, lat, lon):
@@ -47,15 +38,17 @@ def both_layers(ds: xr.Dataset, name: str) -> np.ndarray:
     return np.stack([ds[name.format(layer)].values for layer in ["lower", "upper"]])
 
 
-def get_step(F: xr.Dataset, S0: xr.Dataset, S1: xr.Dataset, config: Config) -> Interval:
+def get_step(
+    F: xr.Dataset, S0: xr.Dataset, S1: xr.Dataset, seconds: float, config: Config
+) -> Interval:
     """Return the input for one timestep in kg per grid cell, in the direction of the tracking.
 
     Arguments:
         F: fluxes, halfway the timestep
         S0, S1: states at the start and end of the timestep (always forward looking)
+        seconds: length of the timestep
     """
     area, dy, dx = get_cell_sizes(F)
-    seconds = config.timestep
     step = {
         "start": both_layers(S0, "s_{}") * area,
         "end": both_layers(S1, "s_{}") * area,
