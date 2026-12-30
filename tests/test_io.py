@@ -10,6 +10,7 @@ from wam2layers.io import (
     load_region,
     open_input,
     read_input,
+    read_output,
     select_domain,
     write_output,
 )
@@ -128,6 +129,28 @@ def test_losses_in_the_output_file(tmp_path):
     write_output(output, tmp_path)
     file = xr.open_dataset(tmp_path / "backtrack_2022-08-31T12-00.nc")
     np.testing.assert_allclose(file.losses[0], output.left_domain + 1, rtol=1e-6)
+
+
+@pytest.mark.parametrize("tag", ["rain", "evaporation"])
+def test_read_output(tmp_path, tag):
+    """Reading gives the total of what we wrote, with the same names."""
+    files = f"{INPUT_DIR}/{FILE}"
+    expected = 0
+    for period in [("T00:00", "T12:00"), ("T12:00", "T23:00")]:
+        wam_input = read_input(files, *[f"2022-08-31{time}" for time in period])
+        region = load_region([4, 48, 7, 52], wam_input)
+        output = track(wam_input, **{tag: region})
+        write_output(output, tmp_path)
+        expected = expected + output[["tagged", "found"]]
+
+    result = read_output(list(tmp_path.glob("*.nc")))
+    assert result.direction == output.direction
+    assert result.found.sum() > 0
+    # The smallest numbers (1e-40) have few digits, so ignore differences there
+    np.testing.assert_allclose(result.tagged, expected.tagged, rtol=1e-5, atol=1e-30)
+    np.testing.assert_allclose(
+        result.found, expected.found.sum("layer"), rtol=1e-5, atol=1e-30
+    )
 
 
 def test_try_again(monkeypatch):

@@ -10,9 +10,10 @@ import xarray as xr
 from click.testing import CliRunner
 from matplotlib import pyplot as plt
 
-from wam2layers.analysis.visualization import _plot_output, get_projection
+from wam2layers.analysis.visualization import plot_output
 from wam2layers.cli import cli
 from wam2layers.config import Config
+from wam2layers.io import read_output
 
 try:  # Use cartopy if it's available
     import cartopy.feature as cfeature
@@ -403,15 +404,15 @@ class TestVisualize:
             )
 
         # 2. Does the figure show the sum of all output files?
-        ax = plt.figure().add_subplot(projection=get_projection())
-        _plot_output(config, ax)
+        files = list(config.output_folder.glob("*track_*.nc"))
         expected_data = sum(
             xr.open_dataset(file)[var].squeeze().values
-            for file in config.output_folder.glob("*track_*.nc")
+            for file in files
             for var in variables
         )
+        figure = plot_output(read_output(files))
         numpy.testing.assert_allclose(
-            ax.collections[0].get_array(),
+            figure.axes[0].collections[0].get_array(),
             expected_data,
             rtol=1e-5,
             err_msg=(
