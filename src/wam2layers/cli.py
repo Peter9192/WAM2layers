@@ -372,6 +372,26 @@ def arco(ctx, config_file):
     prep_experiment(config_file, arco_era5)
 
 
+def visualize_input(config_file):
+    """Make the figure of the input while we tag, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    files = f"{config.preprocessed_data_folder}/{io.FILE}"
+    start, end = config.tagging_start_date, config.tagging_end_date
+
+    # Read one day at a time, to save memory
+    averages = []
+    for day in cut_period(start, end, "1D"):
+        wam_input = io.read_input(files, *day, config.tracking_domain, start.calendar)
+        averages.append(visualization.average_input(wam_input))
+    average = visualization.combine_averages(averages)
+
+    region = io.load_region(config.tagging_region, average)
+    save_figure(
+        visualization.plot_input(average, io.region_in_period(region, start, end)),
+        Path(config.output_folder) / "figures" / "input_event.png",
+    )
+
+
 def visualize_output(config_file):
     """Make the figure of the output, with the settings of a config file."""
     config = Config.from_yaml(config_file)
@@ -429,7 +449,7 @@ def input(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting visualizing input data.")
-    visualization.visualize_input_data(config_file)
+    visualize_input(config_file)
 
 
 @visualize_cli.command()
@@ -463,7 +483,7 @@ def both(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting visualizing both input and output data.")
-    visualization.visualize_input_data(config_file)
+    visualize_input(config_file)
     visualize_output(config_file)
 
 
