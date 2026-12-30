@@ -27,7 +27,7 @@ def get_filename(date):
     return f"{date.strftime('%Y-%m-%d')}_fluxes_storages.nc"
 
 
-def download_http(date, output_dir, bbox: str | None = None):
+def download_http(date, output_dir, bbox: tuple | None = None):
     """Download a file using curl.
 
     This downloads the entire domain, then crops the domain.
@@ -51,7 +51,7 @@ def download_http(date, output_dir, bbox: str | None = None):
         print("Done")
 
 
-def download_dap4(date, output_dir, bbox: str | None = None):
+def download_dap4(date, output_dir, bbox: tuple | None = None):
     """Download a file using opendap workaround.
 
     This can subset the domain on the server, resulting in smaller data
@@ -107,10 +107,8 @@ def download_from_config(config_file: str, protocol="http", crop=True):
 
     # Get the tracking domain if needed
     if crop:
-        bbox = str(cfg.tracking_domain)
+        bbox = cfg.tracking_domain
         print(f"Tracking domain: {bbox}")
-        if bbox == "None":
-            bbox = None
     else:
         bbox = None
 

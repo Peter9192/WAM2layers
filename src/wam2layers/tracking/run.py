@@ -40,12 +40,19 @@ def initialize(config_file: Config) -> tuple[Config, DatasetCoordinates, np.ndar
     logger.info(f"Initializing experiment with config file {config_file}")
 
     config = Config.from_yaml(config_file)
-    grid = load_grid(config)
+    grid = load_grid(
+        config.tracking_start_date,
+        config.preprocessed_data_folder,
+        config.tracking_domain,
+    )
     s_track = np.zeros((2, grid["latitude"].size, grid["longitude"].size), "float32")
 
     if config.restart:
         # Reload last state from existing output
-        ds = xr.open_dataset(output_path(get_times(config)[0], config)).isel(time=0)
+        path = output_path(
+            get_times(config)[0], config.output_folder, config.tracking_direction
+        )
+        ds = xr.open_dataset(path).isel(time=0)
         s_track = np.stack(
             [ds.s_track_lower_restart.values, ds.s_track_upper_restart.values]
         )
@@ -80,7 +87,9 @@ def run_experiment(config_file: Config):
             f"a whole number fits in the interval of the input ({config.input_frequency})"
         )
     previous_output_time = times[0]
-    tagging_region = load_tagging_region(config, grid)
+    tagging_region = load_tagging_region(
+        config.tagging_region, grid, config.tracking_domain, config.output_folder
+    )
 
     a, dy, dx = get_grid_info(xr.Dataset(coords=grid))
     settings = {"area": a[:, None], "periodic_x": config.periodic_boundary}
@@ -144,7 +153,16 @@ def run_experiment(config_file: Config):
         is_output_time = t_end == round_cftime(t_end, config.output_frequency, "floor")
         if is_output_time or t_end == times[-1]:
             progress_tracker.print_progress(t_end, output, s_track)
-            write_output(output, s_track, grid, previous_output_time, t_end, config)
+            write_output(
+                output,
+                s_track,
+                grid,
+                previous_output_time,
+                t_end,
+                config.output_folder,
+                config.tracking_direction,
+                {"WAM2Layers_config": config.to_string()},
+            )
             previous_output_time = t_end
             for accumulated in output.values():
                 accumulated[:] = 0

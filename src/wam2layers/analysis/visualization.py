@@ -10,7 +10,6 @@ import xarray as xr
 
 from wam2layers.config import Config
 from wam2layers.tracking.io import (
-    get_bbox,
     input_path,
     load_grid,
     load_tagging_region,
@@ -33,13 +32,22 @@ def package_available(package_name: str) -> bool:
     return importlib.util.find_spec(package_name) is not None
 
 
+def get_grid(config: Config):
+    """Return the coordinates of the input, in the tracking domain."""
+    return load_grid(
+        config.tracking_start_date,
+        config.preprocessed_data_folder,
+        config.tracking_domain,
+    )
+
+
 def get_centre(config: Config) -> float:
     """Return the longitude at the centre of the map.
 
     That is 0, unless the region that we track crosses the antimeridian: then the map would
     be cut in two.
     """
-    west, east = load_grid(config)["longitude"].values[[0, -1]]
+    west, east = get_grid(config)["longitude"].values[[0, -1]]
     return 0 if west < east else (west + east + 360) / 2
 
 
@@ -63,7 +71,12 @@ def to_map(data: xr.DataArray, centre: float) -> xr.DataArray:
 
 def load_region(config: Config, times) -> xr.DataArray:
     """Load the tagging region. If it moves, select the region at the given times."""
-    region = load_tagging_region(config, load_grid(config))
+    region = load_tagging_region(
+        config.tagging_region,
+        get_grid(config),
+        config.tracking_domain,
+        config.output_folder,
+    )
     if "time" in region.dims:
         region = region.reindex(time=times, method="nearest")
     return region
@@ -99,7 +112,7 @@ def _plot_input(config: Config, ax):
         concat_dim="time",
         decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
     )
-    ds = select_subdomain(ds, get_bbox(config))
+    ds = select_subdomain(ds, config.tracking_domain)
     if config.tracking_direction == "backward":
         subset = ds.precip.sel(time=slice(start, end))
     else:
@@ -137,7 +150,10 @@ def _plot_output(config: Config, ax):
     # each period for backward tracking, and the end for forward tracking.
     if config.tracking_direction == "forward":
         dates = [*dates[1:], config.tracking_end_date]
-    output_files = [output_path(date, config) for date in dates]
+    output_files = [
+        output_path(date, config.output_folder, config.tracking_direction)
+        for date in dates
+    ]
 
     if not all(Path(file).exists() for file in output_files):
         raise FileNotFoundError(f"Could not find all files: {output_files}.")

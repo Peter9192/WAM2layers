@@ -25,25 +25,19 @@ def input_path(date: CfDateTime, input_dir: Path):
     return f"{input_dir}/{date.strftime('%Y-%m-%d')}_fluxes_storages.nc"
 
 
-def output_path(date: CfDateTime, config: Config):
-    output_dir = config.output_folder
-    mode = "backtrack" if config.tracking_direction == "backward" else "forwardtrack"
+def output_path(date: CfDateTime, output_dir: Path, direction: str):
+    mode = "backtrack" if direction == "backward" else "forwardtrack"
     return f"{output_dir}/{mode}_{date.strftime('%Y-%m-%dT%H-%M')}.nc"
 
 
-def get_bbox(config: Config) -> str | None:
-    """Return the tracking domain as text, or None to use all data."""
-    return str(config.tracking_domain) if config.tracking_domain else None
-
-
-def select_subdomain(ds: xr.Dataset, bbox: str | None):
+def select_subdomain(ds: xr.Dataset, bbox: tuple | None):
     """Limit the data to a subdomain, with all neighbouring columns next to each other.
 
     Without a subdomain, this still puts a region together that the antimeridian splits in
     two. Otherwise the tracking would remove the tag on both sides of the split.
     """
     if bbox is not None:
-        west, south, east, north = [float(p) for p in bbox.split(", ")]
+        west, south, east, north = bbox
         lon = ds.longitude
         if west < east:
             in_bbox = (west <= lon) & (lon <= east)
@@ -84,17 +78,18 @@ def read_or_retry(filename: str) -> xr.Dataset:
             time.sleep(1e-3 * next_delay)
 
 
-def load_grid(config: Config) -> DatasetCoordinates:
-    """Return the coordinates of the input in the tracking domain."""
-    filename = input_path(config.tracking_start_date, config.preprocessed_data_folder)
-    with read_or_retry(filename) as ds:
+def load_grid(
+    date: CfDateTime, input_dir: Path, domain: tuple | None
+) -> DatasetCoordinates:
+    """Return the coordinates of the input of some day, in the tracking domain."""
+    with read_or_retry(input_path(date, input_dir)) as ds:
         # With a variable next to the coordinates, latitude always comes before longitude
         grid = ds[["precip"]].isel(time=0, drop=True)
-        return select_subdomain(grid, get_bbox(config)).load().coords
+        return select_subdomain(grid, domain).load().coords
 
 
 @lru_cache(maxsize=3)  # start and end of the interval, and the next one
-def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarray]:
+def read_input(filename: str, time: str, bbox: tuple | None) -> dict[str, np.ndarray]:
     """Read all variables at one time in the input. The lower layer comes first."""
     logger.debug(f"Loading input at time {time} from {filename}")
     with read_or_retry(filename) as ds:
@@ -114,7 +109,8 @@ def read_input(filename: str, time: str, bbox: str | None) -> dict[str, np.ndarr
 def read_at(time: CfDateTime, config: Config) -> dict[str, np.ndarray]:
     """Read all variables at one of the times in the input."""
     filename = input_path(time, config.preprocessed_data_folder)
-    return read_input(filename, time.strftime("%Y-%m-%dT%H:%M:%S"), get_bbox(config))
+    time = time.strftime("%Y-%m-%dT%H:%M:%S")
+    return read_input(filename, time, config.tracking_domain)
 
 
 def get_interval(t: CfDateTime, input_frequency: str) -> tuple[CfDateTime, CfDateTime]:
@@ -205,13 +201,18 @@ def use_older_input(
     return fx, fy, fz
 
 
-def load_tagging_region(config: Config, grid: DatasetCoordinates) -> xr.DataArray:
+def load_tagging_region(
+    region: Path | tuple,
+    grid: DatasetCoordinates,
+    domain: tuple | None,
+    output_dir: Path,
+) -> xr.DataArray:
     """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
 
     The region is a bounding box, a shapefile or a netCDF file. In a netCDF file it can
-    move: then it also has a time dimension.
+    move: then it also has a time dimension. What we make of a shapefile is written to a
+    debug folder in the output folder.
     """
-    region = config.tagging_region
     if not isinstance(region, Path):
         west, south, east, north = region
         lat, lon = grid["latitude"], grid["longitude"]
@@ -226,13 +227,11 @@ def load_tagging_region(config: Config, grid: DatasetCoordinates) -> xr.DataArra
         logger.info("Generating mask from shapefile...")
         mask = create_mask(xr.Dataset(coords=grid), region)
         logger.info("Writing mask to debug folder.")
-        (config.output_folder / "debug").mkdir(exist_ok=True)
-        mask.to_dataset().to_netcdf(
-            config.output_folder / "debug" / "tagging_region.nc"
-        )
+        (output_dir / "debug").mkdir(exist_ok=True)
+        mask.to_dataset().to_netcdf(output_dir / "debug" / "tagging_region.nc")
         return mask
 
-    mask = select_subdomain(xr.open_dataarray(region), get_bbox(config))
+    mask = select_subdomain(xr.open_dataarray(region), domain)
     try:
         xr.align(mask, xr.Dataset(coords=grid), join="exact")
     except ValueError as exc:
@@ -240,27 +239,19 @@ def load_tagging_region(config: Config, grid: DatasetCoordinates) -> xr.DataArra
     return mask.transpose(..., "latitude", "longitude")
 
 
-def get_main_attrs(attrs: dict, config: Config):
-    """Create the main dataset attributes, including appending to the history."""
-    new_history = (
+def get_main_attrs(direction: str) -> dict[str, str]:
+    """Return the attributes that describe an output file."""
+    history = (
         f"created on {pydt.datetime.now(pydt.UTC):%Y-%m-%dT%H:%M:%SZ} "
         f"using wam2layers version {__version__}; "
     )
-    new_attrs = {
-        "title": f"WAM2Layers {config.tracking_direction}tracking output file",
-        "history": (
-            new_history + attrs["history"] if "history" in attrs else new_history
-        ),
-        "source": (
-            "Moisture tracking applied to original data; "
-            f"{attrs.get('source', 'UNKNOWN')}"
-        ),
+    return {
+        "title": f"WAM2Layers {direction}tracking output file",
+        "history": history,
+        "source": "Moisture tracking applied to original data; UNKNOWN",
         "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
         "Conventions": "CF-1.6",
-        "WAM2Layers_config": config.to_string(),
     }
-
-    return new_attrs
 
 
 def write_output(
@@ -269,14 +260,17 @@ def write_output(
     grid: DatasetCoordinates,
     t_previous: CfDateTime,
     t: CfDateTime,
-    config: Config,
+    output_dir: Path,
+    direction: str,
+    attributes: dict[str, str],
 ) -> None:
     """Write the output accumulated between the previous output time and t.
 
-    Also write the tracked moisture at time t, for a restart.
+    Also write the tracked moisture at time t, for a restart. The attributes are added to
+    those that all output files have.
     """
     # TODO: add back (and cleanup) coordinates and units
-    path = output_path(t, config)
+    path = output_path(t, output_dir, direction)
     logger.info(f"{t} - Writing output to file {path}")
 
     s_track_lower, s_track_upper = s_track.astype("float32")
@@ -294,7 +288,7 @@ def write_output(
 
     add_bounds(output)
     output["time_bnds"] = (("time", "bnds"), np.array([[t_previous, t]]))
-    output.attrs = get_main_attrs(output.attrs, config)
+    output.attrs = get_main_attrs(direction) | attributes
 
     comp = dict(zlib=True, complevel=8)
     encoding = {var: comp for var in output.data_vars}
