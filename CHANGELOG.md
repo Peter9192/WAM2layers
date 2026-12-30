@@ -4,10 +4,38 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- Tests for the physics of the tracking, with idealized cases where the answer is known, for moving tagging regions, and regression tests for all output variables
+- You can do the tracking from Python without a config file: `from wam2layers.tracking import track`. It takes and returns xarray datasets, and all settings are ordinary arguments. What you tag decides the direction: `track(wam_input, rain=tags)` goes back to where the rain evaporated, and `evaporation=tags` goes forward. `wam2layers.io` reads and writes the files
+- The output has a new variable `flux_factor`, that shows where the timestep is too long for the moisture flux. It replaces the files with the stability correction in the debug folder
+- Output files tell where they come from: the source of the input (it was "UNKNOWN"), the version and the settings, also without a config file. A new variable `lost` is the part of the `losses` that didn't leave the domain
+
+### Changed
+- During tracking, there is one line about the progress for each output file. There is one warning at the end if the moisture flux was limited, instead of a new one each time it gets worse. The memory use is no longer reported
+- Tracking is more than twice as fast, with the same results
+- If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
+- If a tagging region moves, or if the tagging period starts or ends in between two times in the input, each interval of the input now has one tag. Before, it could change in every timestep. This changes results slightly
+- Tracking with a moving tagging region is faster, because the file with the region is opened only once
+- Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code with a config file, import `run_experiment` from `wam2layers.cli`. The direction comes from the config file
+- The calculation of a timestep is split into short functions, such as `advect` and `redistribute`, that work with kg of water per grid cell. Results are the same, except for rounding
+- The wind and the vertical flux are now averages over each interval of the input, such as an hour, instead of different in every timestep. Rain and evaporation already were. This makes the model easier to understand and to check. Results change slightly: in our example with hourly input, 0.8% of the sources end up elsewhere backward, and 0.3% of the rain forward. With 6-hourly input it is 2%
+- If `timestep` doesn't fit in `input_frequency`, the timesteps become a bit shorter, so that a whole number fits: with hourly input, 480 seconds becomes 450 seconds. Before, a timestep could cover two intervals of the input. This changes the results slightly, but only if the timestep doesn't fit
+- Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed
+- A `tracking_domain` across the antimeridian now includes the columns exactly on its east and west edge, as other domains already did. So it can be up to two columns wider
+- Tracking lost all moisture that reached the antimeridian (180°) if the input is a region that crosses it, unless you used a smaller `tracking_domain`. The grid cells also got the wrong size if the first column of the region was just west of the antimeridian. Output of such a region now has its columns from west to east, for example 179, 180, -179
+- A shapefile as tagging region now also works if the preprocessed data comes from a URL (OPeNDAP)
+- If tracking started or ended between two times in the input, latitude and longitude could be swapped in the output. This only happened if longitude comes before latitude in the preprocessed files
+- Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
+- The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
+- After a restart, the percentages in the log were wrong or infinite. They now include the tagged moisture that was in the atmosphere at the restart
+- A grid cell without any wind made most of the output invalid (NaN)
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
+- Precipitation and evaporation were used half an input interval too late. With 6-hourly input, 6% of the rain was missing in our example of the Eifel; with hourly input 0.4%, but more if you tag only a few hours. You don't need to run the preprocessing again
+- The time bounds in the output were wrong for periods that are not complete, such as the last one
+- With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
+- Grid cells had the wrong area if the spacing in longitude and latitude differs, as in many climate models. For HadGEM3 the area was 50% too large. Run the tracking again if you used such data
 
 ## Release v3.3.1 (2026-03-20)
 

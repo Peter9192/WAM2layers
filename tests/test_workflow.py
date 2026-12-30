@@ -30,6 +30,9 @@ REGRESSION_DATA_PRESSURE_LAYERS = (
     "tests/test_data/verify_output/preprocessed_data/2020-01-01_fluxes_storages.nc"
 )
 
+STATE_VARIABLES = ["s_track_upper_restart", "s_track_lower_restart", "losses", "gains"]
+
+TOLERANCE = 1e-5  # 0.001 % of the largest value
 RTOL = 1e-5  # 0.001 %
 ATOL = 1e-7  # kg/m2 == 1e-7 mm (accumulated per timestep)
 
@@ -198,6 +201,34 @@ def plot_difference(
     fig.savefig(fpath, dpi=200)
 
 
+def assert_matches_reference(
+    output_path: Path, reference_path: Path, var: str, figures_directory: Path
+) -> None:
+    """Compare a variable to the reference data, and plot the difference if any."""
+    assert output_path.exists()
+    output = xr.open_dataset(output_path)[var]
+    expected_output = xr.open_dataset(reference_path)[var]
+
+    diff_figure = figures_directory / f"{output_path.stem}_{var}_diff.png"
+    atol = TOLERANCE * float(abs(expected_output).max())
+    if not numpy.allclose(output, expected_output, 0, atol, equal_nan=True):
+        plot_difference(expected_output.sum("time"), output.sum("time"), diff_figure)
+
+    numpy.testing.assert_allclose(
+        output.values,
+        expected_output.values,
+        err_msg=(
+            f"Results for {var} are different! Please verify your results. \n"
+            f"A difference plot is available under {diff_figure}. \n"
+            "If you want to keep the new results and include it in your commit, \n"
+            "you can update the reference data with the following command: \n"
+            f"`cp {output_path} {reference_path}`"
+        ),
+        rtol=0,
+        atol=atol,
+    )
+
+
 def different_output_message(fig_path, output_path, expected_path):
     return (
         "Output results are different! Please verify your results. \n"
@@ -287,30 +318,10 @@ class TestBacktrack:
     def output_path(self, output_dir_backtrack: Path):
         return output_dir_backtrack / "backtrack_2022-08-31T18-00.nc"
 
-    def test_backtrack_result(self, output_path: Path, figures_directory: Path):
-        assert output_path.exists()
-
-        # verify outputs
-        expected_path = Path(
-            "tests/test_data/verify_output/backtrack_2022-08-31T18-00.nc"
-        )
-        expected_output = xr.open_dataset(expected_path)
-        output = xr.open_dataset(output_path)
-
-        diff_figure = figures_directory / "backtrack_diff.png"
-        plot_difference(
-            expected_output["e_track"].isel(time=0),
-            output["e_track"].isel(time=0),
-            diff_figure,
-        )
-
-        numpy.testing.assert_allclose(
-            expected_output["e_track"].values,
-            output["e_track"].values,
-            err_msg=different_output_message(diff_figure, output_path, expected_path),
-            rtol=RTOL,
-            atol=ATOL,
-        )
+    @pytest.mark.parametrize("var", ["e_track", "tagged_precip", *STATE_VARIABLES])
+    def test_backtrack_result(self, output_path: Path, figures_directory: Path, var):
+        reference_path = Path("tests/test_data/verify_output") / output_path.name
+        assert_matches_reference(output_path, reference_path, var, figures_directory)
 
     def test_time_coord(self, output_path: Path):
         expected_time = numpy.datetime64("2022-08-31T18:00:00")
@@ -330,7 +341,7 @@ class TestBacktrack:
 
     def test_log_file(self, output_dir_backtrack):
         log_files = [i for i in output_dir_backtrack.glob("wam2layers_*.log")]
-        len(log_files) >= 1
+        assert len(log_files) >= 1
 
     def test_config(self, output_dir_backtrack):
         config_path = output_dir_backtrack / "config_rhine.yaml"
@@ -346,30 +357,12 @@ class TestForwardtrack:
     def output_path(self, output_dir_forwardtrack: Path):
         return output_dir_forwardtrack / "forwardtrack_1979-07-01T23-00.nc"
 
-    def test_forwardtrack(self, output_path: Path, figures_directory: Path):
-        assert output_path.exists()
-        # verify outputs
-        expected_path = Path(
-            "tests/test_data/verify_output/forwardtrack_1979-07-01T23-00.nc"
-        )
-        expected_output = xr.open_dataset(expected_path)
-        output = xr.open_dataset(output_path)
-
-        for var in ["p_track_upper", "p_track_lower"]:
-            diff_figure = figures_directory / f"forwardtrack_diff_{var}.png"
-            plot_difference(
-                expected_output[var].isel(time=0), output[var].isel(time=0), diff_figure
-            )
-
-            numpy.testing.assert_allclose(
-                expected_output[var].values,
-                output[var].values,
-                err_msg=different_output_message(
-                    diff_figure, output_path, expected_path
-                ),
-                rtol=RTOL,
-                atol=ATOL,
-            )
+    @pytest.mark.parametrize(
+        "var", ["p_track_upper", "p_track_lower", "tagged_evap", *STATE_VARIABLES]
+    )
+    def test_forwardtrack(self, output_path: Path, figures_directory: Path, var):
+        reference_path = Path("tests/test_data/verify_output") / output_path.name
+        assert_matches_reference(output_path, reference_path, var, figures_directory)
 
     def test_time_coord(self, output_path: Path):
         expected_time = numpy.datetime64("1979-07-01T23:00:00.00")

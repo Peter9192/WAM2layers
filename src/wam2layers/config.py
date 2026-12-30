@@ -110,7 +110,8 @@ class Config(BaseModel):
     """Which calendar the input data and preprocessed data is on.
 
     ERA5 uses the standard calendar, however future scenarios in earth system models
-    can be on different calendars.
+    can be on different calendars. The tracking doesn't use this setting: it gets the calendar
+    from the preprocessed data.
 
     For example:
 
@@ -292,8 +293,8 @@ class Config(BaseModel):
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
     start and end date to something different than the total tracking start and
-    end date, you can also indicate the hours that you want to track. The
-    start date is included.
+    end date, you can also indicate the hours that you want to track. Timesteps are
+    tagged if their midpoint is between the start and end date.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.
@@ -311,8 +312,8 @@ class Config(BaseModel):
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
     start and end date to something different than the total tracking start and
-    end date, you can also indicate the hours that you want to track. The
-    end date is included.
+    end date, you can also indicate the hours that you want to track. Timesteps are
+    tagged if their midpoint is between the start and end date.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.
@@ -345,10 +346,14 @@ class Config(BaseModel):
     timestep: int
     """Timestep in seconds with which to perform the tracking.
 
-    The data will be interpolated during model execution. Too large timestep will
+    The amount of moisture in the atmosphere is interpolated in time during tracking. The
+    fluxes are averages over each interval of the input. Too large timestep will
     violate CFL criterion, too small timestep will lead to excessive numerical
-    diffusion and slow progress. For best performance, the input_frequency
-    should be divisible by the timestep.
+    diffusion and slow progress.
+
+    Each interval of the input is divided into equal timesteps. If the timestep doesn't
+    fit, they become a bit shorter: with hourly input, 480 seconds becomes 8 timesteps
+    of 450 seconds.
 
     For example:
 
