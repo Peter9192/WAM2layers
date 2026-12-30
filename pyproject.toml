@@ -97,3 +97,6 @@ extend-ignore = [
 
 [tool.mypy]
 ignore_missing_imports = true
+
+[tool.uv]
+required-version = ">=0.14"  # e.g. 0.5 cannot read our uv.lock
