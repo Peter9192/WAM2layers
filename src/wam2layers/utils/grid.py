@@ -1,46 +1,49 @@
-"""Functionality related to the grid."""
+"""The grid: the size of the cells, and which cells are neighbours."""
 
 import numpy as np
 import xarray as xr
 
-
-def get_grid_info(ds):
-    """Return grid cell area and lenght of the sides."""
-    dg = 111089.56  # [m] length of 1 degree latitude
-    erad = 6.371e6  # [m] Earth radius
-
-    latitude = ds.latitude.values
-    longitude = ds.longitude.values
-    dx_deg = (longitude[1] - longitude[0]) % 360  # [degrees], also from 180 to -179
-    dy_deg = np.abs(latitude[1] - latitude[0])  # [degrees]
-
-    # Calculate area
-    lat_n = np.minimum(90.0, latitude + 0.5 * dy_deg)
-    lat_s = np.maximum(-90.0, latitude - 0.5 * dy_deg)
-
-    a = (
-        np.pi
-        / 180.0
-        * erad**2
-        * dx_deg
-        * abs(np.sin(lat_s * np.pi / 180.0) - np.sin(lat_n * np.pi / 180.0))
-    )
-
-    # Calculate faces
-    dy = dy_deg * dg  # [m] grid spacing in meridional direction
-    dx_n_gridcell = dx_deg * dg * np.cos((latitude + dy_deg / 2) * np.pi / 180)
-    dx_s_gridcell = dx_deg * dg * np.cos((latitude - dy_deg / 2) * np.pi / 180)
-    dx = 0.5 * (dx_n_gridcell + dx_s_gridcell)  # [m] grid spacing in zonal direction
-    return a, dy, dx[:, None]
+EARTH_RADIUS = 6.371e6  # [m]
+DEGREE = 111089.56  # [m] length of 1 degree latitude
 
 
-def is_global(longitude):
+def sin(degrees):
+    return np.sin(degrees * np.pi / 180)
+
+
+def cos(degrees):
+    return np.cos(degrees * np.pi / 180)
+
+
+def get_cell_sizes(
+    grid: xr.Dataset | xr.DataArray,
+) -> tuple[np.ndarray, float, np.ndarray]:
+    """Return the area of the grid cells [m2], and the length of their sides dy and dx [m].
+
+    Area and dx only depend on the latitude. They are columns, so that they fit arrays with
+    shape [..., latitude, longitude].
+    """
+    latitude = grid["latitude"].values[:, None]
+    longitude = grid["longitude"].values
+    step_y = abs(latitude[1, 0] - latitude[0, 0])
+    step_x = (longitude[1] - longitude[0]) % 360  # also from 180 to -179
+
+    north, south = latitude + step_y / 2, latitude - step_y / 2
+    dy = step_y * DEGREE
+    dx = step_x * DEGREE * (cos(north) + cos(south)) / 2
+    # Cells at the poles stop there
+    height = sin(north.clip(max=90)) - sin(south.clip(min=-90))
+    area = EARTH_RADIUS**2 * step_x * np.pi / 180 * height
+    return area, dy, dx
+
+
+def is_global(longitude: np.ndarray) -> bool:
     """Return whether the grid goes all around the world."""
     step = (longitude[1] - longitude[0]) % 360  # also from 180 to -179
     return bool(len(longitude) * step > 360 - step / 2)
 
 
-def in_one_piece(ds):
+def in_one_piece(ds: xr.Dataset) -> xr.Dataset:
     """Return the data with all neighbouring columns next to each other.
 
     A region can be split in two, for example by the antimeridian if longitudes run from
@@ -55,18 +58,11 @@ def in_one_piece(ds):
     return ds.roll(longitude=-start, roll_coords=True)
 
 
-def add_bounds(ds: xr.Dataset) -> None:
-    """Infer the lat and lon bounds and add to the dataset (in-place)."""
-    lats = ds["latitude"].to_numpy()
-    lons = ds["longitude"].to_numpy()
-    res_lat = np.median(np.diff(lats))  # infer resolution
-    res_lon = np.median(np.diff(lons))
-
-    ds["latitude_bnds"] = (
-        ("latitude", "bnds"),
-        np.array((lats - res_lat / 2, lats + res_lat / 2)).T,
-    )
-    ds["longitude_bnds"] = (
-        ("longitude", "bnds"),
-        np.array((lons - res_lon / 2, lons + res_lon / 2)).T,
-    )
+def add_bounds(ds: xr.Dataset) -> xr.Dataset:
+    """Return the data with the edges of the grid cells."""
+    for name in ["latitude", "longitude"]:
+        centre = ds[name].values
+        half = np.median(np.diff(centre)) / 2  # not the jump at the antimeridian
+        bounds = np.stack([centre - half, centre + half], axis=1)
+        ds = ds.assign({f"{name}_bnds": ((name, "bnds"), bounds)})
+    return ds

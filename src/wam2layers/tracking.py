@@ -13,13 +13,16 @@ first, the first row is in the north, and the first column in the west.
 import numpy as np
 import xarray as xr
 
+from wam2layers.utils.grid import get_cell_sizes
+
 N_STEPS = 6  # timesteps in each interval of the input
 MIXING = 3  # extra exchange between the layers, as a factor of the net exchange
 
 
-def get_interval(wam_input, i, dy, dx, area):
+def get_interval(wam_input, i):
     """Return the water at the start and end of interval i, and all that moves in between [kg]."""
     before, after = wam_input.isel(time=i - 1), wam_input.isel(time=i)
+    area, dy, dx = get_cell_sizes(wam_input)
     seconds = (after.time - before.time).dt.total_seconds().item()
     return {
         "start": before.s.values * area,
@@ -138,16 +141,7 @@ wam_input = xr.open_dataset(
 # Which part of the rain we tag, in each grid cell
 tag = xr.open_dataarray("tests/test_data/region_rhine.nc").values
 
-# The size of the grid cells: height and width [m], and area [m2]
-latitude, longitude = wam_input.latitude.values, wam_input.longitude.values
-half = (latitude[0] - latitude[1]) / 2
-width = longitude[1] - longitude[0]
-north = np.radians(np.minimum(latitude + half, 90))[:, None]
-south = np.radians(np.maximum(latitude - half, -90))[:, None]
-metres_per_degree = 111089.56
-dy = 2 * half * metres_per_degree
-dx = width * metres_per_degree * (np.cos(north) + np.cos(south)) / 2
-area = 6.371e6**2 * np.radians(width) * (np.sin(north) - np.sin(south))
+area = get_cell_sizes(wam_input)[0]
 
 # The outer cells. What gets there leaves the domain
 edge = np.ones(tag.shape, dtype=bool)
@@ -160,7 +154,7 @@ left_total, lost_total, gained_total = 0, 0, 0
 
 # Go back in time: from the last interval of the input to the first one
 for i in reversed(range(1, wam_input.time.size)):
-    interval = reverse(get_interval(wam_input, i, dy, dx, area))
+    interval = reverse(get_interval(wam_input, i))
     for step in split(interval, N_STEPS):
         step = limit(step, MIXING)
 
