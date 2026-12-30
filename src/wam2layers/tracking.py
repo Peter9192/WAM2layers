@@ -6,6 +6,7 @@ the cells and the length of the timestep only matter when we read and write. Arr
 """
 
 import logging
+from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
 
@@ -13,8 +14,16 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from wam2layers import __version__
+from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.transport import calculate_fz
-from wam2layers.utils.grid import get_boundary, get_grid_info, in_one_piece, is_global
+from wam2layers.utils.grid import (
+    add_bounds,
+    get_boundary,
+    get_grid_info,
+    in_one_piece,
+    is_global,
+)
 from wam2layers.utils.logging import log_once
 from wam2layers.utils.shapefile_mask import create_mask
 
@@ -236,7 +245,7 @@ def output_path(output, direction, time):
     return Path(output) / f"{NAMES[direction][0]}_{time.strftime('%Y-%m-%dT%H-%M')}.nc"
 
 
-def write(output, direction, grid, time, tag, totals):
+def write(output, direction, grid, last_time, time, tag, totals, attributes):
     """Write what we found since the last time, and the tag at this time, in mm."""
     _, tagged_name, found_names = NAMES[direction]
     fields = {
@@ -251,9 +260,28 @@ def write(output, direction, grid, time, tag, totals):
     dims = ["latitude", "longitude"]
     coords = {name: grid[name] for name in dims}
     ds = xr.Dataset({k: (dims, v / area) for k, v in fields.items()}, coords)
+    for name in ds.data_vars:
+        ds[name].attrs = DATA_ATTRIBUTES[name]
+    ds.attrs = {
+        "title": f"WAM2Layers {direction}tracking output file",
+        "history": f"created on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} using wam2layers "
+        f"version {__version__}; ",
+        "source": "Moisture tracking applied to original data; UNKNOWN",
+        "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
+        "Conventions": "CF-1.6",
+        **attributes,
+    }
+    ds = ds.expand_dims(time=[time])
+    add_bounds(ds)
+    ds = ds.astype("float32")
+    ds["time_bnds"] = (["time", "bnds"], [[last_time, time]])
+
     Path(output).mkdir(exist_ok=True, parents=True)
     file = output_path(output, direction, time)
-    ds.astype("float32").expand_dims(time=[time]).to_netcdf(file)
+    encoding = {name: {"zlib": True, "complevel": 8} for name in ds.data_vars}
+    for name in ["time", "time_bnds"]:
+        encoding[name] = {"units": "seconds since 1900-01-01"}
+    ds.to_netcdf(file, encoding=encoding)
     logger.info(f"Wrote {file}")
 
 
@@ -270,6 +298,7 @@ def track(
     timestep=600,
     mixing=3,
     around_the_world=None,
+    attributes=None,
 ):
     """Tag the rain (backward) or evaporation (forward) of a region, and follow it.
 
@@ -288,6 +317,7 @@ def track(
         mixing: extra exchange between the layers, as a factor of the net vertical flux
         around_the_world: whether the first and last column are neighbours. By default, this
             follows from the longitudes
+        attributes: extra information to store in the output files
     """
     start, end, tag_from, tag_until = map(pd.Timestamp, [start, end, *tagging])
     backward = direction == "backward"
@@ -310,6 +340,7 @@ def track(
 
     times = pd.date_range(start, end, freq=length)
     intervals = list(pairwise(times))
+    last_output = times[-1] if backward else times[0]
     for before, after in reversed(intervals) if backward else intervals:
         interval = read_interval(files, before, after, domain, around_the_world)
         if backward:
@@ -341,5 +372,15 @@ def track(
 
         time = before if backward else after
         if time == time.floor(output_frequency) or time in (times[0], times[-1]):
-            write(output, direction, grid, time, tag, totals)
+            write(
+                output,
+                direction,
+                grid,
+                last_output,
+                time,
+                tag,
+                totals,
+                attributes or {},
+            )
+            last_output = time
             totals = {name: 0 * total for name, total in totals.items()}

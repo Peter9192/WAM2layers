@@ -110,6 +110,7 @@ def run_experiment(config_file):
         timestep=config.timestep,
         mixing=config.kvf,
         around_the_world=config.periodic_boundary,
+        attributes={"WAM2Layers_config": config.to_string()},
     )
 
 
