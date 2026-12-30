@@ -24,11 +24,15 @@ def wam_input():
     return read_input(INPUT_FILES, NOON, EVENING)
 
 
-def get_maps(figure):
-    """Return the data in each map of a figure."""
-    maps = [ax.collections[0].get_array() for ax in figure.axes if ax.get_title("left")]
-    plt.close(figure)
-    return maps
+@pytest.fixture(autouse=True)
+def close_figures():
+    yield
+    plt.close("all")
+
+
+def get_data(ax):
+    """Return the data in a map."""
+    return ax.collections[0].get_array()
 
 
 def test_input_figure(wam_input):
@@ -44,11 +48,10 @@ def test_input_figure(wam_input):
         np.sqrt(fx**2 + fy**2),
     ]
 
-    maps = get_maps(plot_input(wam_input))
-    assert len(maps) == 4
-    for result, values in zip(maps, expected, strict=True):
+    _, axes = plot_input(wam_input)
+    for ax, values in zip(axes, expected, strict=True):
         assert values.max() > 0
-        np.testing.assert_allclose(result, values, rtol=1e-4, atol=1e-7)
+        np.testing.assert_allclose(get_data(ax), values, rtol=1e-4, atol=1e-7)
 
 
 def test_rain_is_what_we_tag(wam_input):
@@ -56,8 +59,8 @@ def test_rain_is_what_we_tag(wam_input):
     everywhere = xr.ones_like(wam_input.precip[0])
     tags = create_tags(everywhere, wam_input, NOON, EVENING)
     output = track(wam_input, rain=tags)
-    rain = get_maps(plot_input(wam_input))[0]
-    np.testing.assert_allclose(rain, output.tagged, rtol=1e-4, atol=1e-7)
+    _, axes = plot_input(wam_input)
+    np.testing.assert_allclose(get_data(axes[0]), output.tagged, rtol=1e-4, atol=1e-7)
 
 
 @pytest.mark.parametrize("hours", [3, 5])
@@ -73,21 +76,19 @@ def test_combine_averages(wam_input, hours):
 
 def test_raw_file():
     """You can also give it a preprocessed file, for a quick look."""
-    figure = plot_input(xr.open_dataset(INPUT_FILES.format(date=NOON[:10])))
+    figure, _ = plot_input(xr.open_dataset(INPUT_FILES.format(date=NOON[:10])))
     assert figure.get_suptitle() == (
         "Input from 2022-08-31 00:00:00 to 2022-08-31 23:00:00"
     )
-    plt.close(figure)
 
 
 def test_arrows(wam_input):
     """They point to where the water goes."""
     north = xr.zeros_like(wam_input.fx)
     west = xr.full_like(north, -100)
-    figure = plot_input(wam_input.assign(fx=west, fy=north))
-    arrows = figure.axes[3].collections[-1]
+    _, axes = plot_input(wam_input.assign(fx=west, fy=north))
+    arrows = axes[3].collections[-1]
     assert (arrows.U < 0).all() and (arrows.V == 0).all()
-    plt.close(figure)
 
 
 @pytest.mark.parametrize(
@@ -97,8 +98,7 @@ def test_output_figure(wam_input, tag, title):
     """It also takes the output of track, that has two layers and was never in a file."""
     region = load_region([4, 48, 7, 52], wam_input)
     output = track(wam_input, **{tag: region})
-    figure = plot_output(output, region)
-    assert title in figure.axes[0].get_title("left")
-    [found] = get_maps(figure)
-    assert found.sum() > 0
-    np.testing.assert_allclose(found, output.found.sum("layer"))
+    _, ax = plot_output(output, region)
+    assert title in ax.get_title("left")
+    assert get_data(ax).sum() > 0
+    np.testing.assert_allclose(get_data(ax), output.found.sum("layer"))

@@ -119,12 +119,15 @@ def draw_map(
     ax.set_title(title, loc="left")
 
 
-def plot_output(output: xr.Dataset, region: xr.DataArray | None = None) -> plt.Figure:
+def plot_output(output: xr.Dataset, region: xr.DataArray | None = None):
     """Show where we found the tagged water: where it evaporated, or where it rained out.
 
     Arguments:
         output: from `track`, or from `read_output`
         region: draw the outline of the tagging region. See `load_region`
+
+    Returns:
+        the figure and its map (axes of matplotlib), so that you can change them
     """
     found = output.found.sum("layer") if "layer" in output.dims else output.found
     if output.attrs["direction"] == "backward":
@@ -134,7 +137,7 @@ def plot_output(output: xr.Dataset, region: xr.DataArray | None = None) -> plt.F
 
     fig, [ax] = make_maps(output)
     draw_map(ax, found, title, "mm", cmocean.cm.rain, region)
-    return fig
+    return fig, ax
 
 
 def average_input(wam_input: xr.Dataset) -> xr.Dataset:
@@ -168,7 +171,7 @@ def combine_averages(averages: list[xr.Dataset]) -> xr.Dataset:
     )
 
 
-def plot_input(wam_input: xr.Dataset, region: xr.DataArray | None = None) -> plt.Figure:
+def plot_input(wam_input: xr.Dataset, region: xr.DataArray | None = None):
     """Show the rain, evaporation, water and transport in the input of the tracking.
 
     You can use this as soon as you have some input, before any tracking.
@@ -176,6 +179,10 @@ def plot_input(wam_input: xr.Dataset, region: xr.DataArray | None = None) -> plt
     Arguments:
         wam_input: from `read_input`, a preprocessed file, or `average_input`
         region: draw the outline of the tagging region. See `load_region`
+
+    Returns:
+        the figure, and a list of its maps (axes of matplotlib) in this order, so that you can
+        change them
     """
     average = average_input(wam_input) if "time" in wam_input.dims else wam_input
     rain = average.precip * average.seconds
@@ -193,7 +200,7 @@ def plot_input(wam_input: xr.Dataset, region: xr.DataArray | None = None) -> plt
     title, unit = "Average transport of water", "kg m$^{-1}$ s$^{-1}$"
     draw_map(axes[3], transport, title, unit, cmocean.cm.speed, region)
     draw_arrows(axes[3], eastward, northward)
-    return fig
+    return fig, axes
 
 
 def draw_arrows(ax, eastward: xr.DataArray, northward: xr.DataArray) -> None:

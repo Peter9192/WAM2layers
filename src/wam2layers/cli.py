@@ -386,10 +386,9 @@ def visualize_input(config_file):
     average = visualization.combine_averages(averages)
 
     region = io.load_region(config.tagging_region, average)
-    save_figure(
-        visualization.plot_input(average, io.region_in_period(region, start, end)),
-        Path(config.output_folder) / "figures" / "input_event.png",
-    )
+    region = io.region_in_period(region, start, end)
+    figure, _ = visualization.plot_input(average, region)
+    save_figure(figure, Path(config.output_folder) / "figures" / "input_event.png")
 
 
 def visualize_output(config_file):
@@ -412,10 +411,9 @@ def visualize_output(config_file):
         config.tagging_end_date,
     )
 
-    save_figure(
-        visualization.plot_output(output, region),
-        Path(config.output_folder) / "figures" / "cumulative_sources.png",
-    )
+    figure, _ = visualization.plot_output(output, region)
+    file = Path(config.output_folder) / "figures" / "cumulative_sources.png"
+    save_figure(figure, file)
 
 
 def save_figure(figure, file):

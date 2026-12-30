@@ -410,9 +410,9 @@ class TestVisualize:
             for file in files
             for var in variables
         )
-        figure = plot_output(read_output(files))
+        _, ax = plot_output(read_output(files))
         numpy.testing.assert_allclose(
-            figure.axes[0].collections[0].get_array(),
+            ax.collections[0].get_array(),
             expected_data,
             rtol=1e-5,
             err_msg=(

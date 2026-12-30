@@ -31,11 +31,22 @@ from wam2layers.io import FILE, load_region, read_input, read_output
 
 wam_input = read_input(f"preprocessed_data/{FILE}", "2021-07-13", "2021-07-14")
 region = load_region("region.nc", wam_input)
-plot_input(wam_input, region).savefig("input.png")
+figure, axes = plot_input(wam_input, region)
+figure.savefig("input.png")
 
 # After tracking, with all output files that you want to add up
 output = read_output(["output/backtrack_2021-07-13T00-00.nc"])
-plot_output(output, region).savefig("output.png")
+figure, ax = plot_output(output, region)
+figure.savefig("output.png")
+```
+
+You get the figure and its maps from matplotlib, so you can change them before you save:
+
+```python
+ax.set_title("Eifel, July 2021", loc="left")
+ax.set_xlim(-10, 20)
+ax.plot(6.8, 50.5, "r*")  # mark a place
+figure.savefig("output.png", dpi=200, bbox_inches="tight")  # without white edges
 ```
 
 `read_input` keeps the whole period in memory. For a long period, call `average_input` for each
