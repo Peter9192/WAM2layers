@@ -1,0 +1,69 @@
+"""Tests for the tracking from Python, without files or a config."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import xarray as xr
+
+from wam2layers.tracking import track
+from wam2layers.utils.grid import get_cell_sizes
+
+DATA = Path("tests/test_data")
+
+
+@pytest.fixture
+def wam_input():
+    folder = DATA / "verify_output/preprocessed_data"
+    return xr.open_dataset(folder / "2022-08-31_fluxes_storages.nc").load()
+
+
+@pytest.fixture
+def region():
+    return xr.open_dataarray(DATA / "region_rhine.nc").load()
+
+
+@pytest.mark.parametrize("tag", ["rain", "evaporation"])
+def test_all_water_is_somewhere(wam_input, region, tag):
+    output = track(wam_input, **{tag: region})
+    kg = (output * get_cell_sizes(output)[0]).sum()
+    assert kg.tagged > 0 and kg.found > 0
+    goes_out = kg.found + kg.left_domain + kg.lost + kg.in_atmosphere
+    np.testing.assert_allclose(goes_out, kg.tagged + kg.gained)
+
+
+@pytest.mark.parametrize("tag, first", [("rain", 1), ("evaporation", 0)])
+def test_in_two_parts(wam_input, region, tag, first):
+    """Two parts of the day give the same result as the whole day. Backward, the last is first."""
+    parts = [wam_input.isel(time=slice(0, 13)), wam_input.isel(time=slice(12, 24))]
+    whole = track(wam_input, **{tag: region})
+    one = track(parts[first], **{tag: region})
+    two = track(parts[1 - first], **{tag: region}, previous=one)
+
+    assert one.found.sum() > 0
+    np.testing.assert_allclose(one.found + two.found, whole.found)
+    np.testing.assert_allclose(two.in_atmosphere, whole.in_atmosphere)
+
+
+def test_tag_each_hour(wam_input, region):
+    """A tag can have another value for each interval, with the time where that ends."""
+    hours = wam_input.time.dt.hour
+    morning, afternoon = region * (hours <= 12), region * (hours > 12)
+    whole = track(wam_input, rain=region)
+    parts = [track(wam_input, rain=tag) for tag in [morning, afternoon]]
+
+    rain = (wam_input.precip * region * 3600).isel(time=slice(1, 13)).sum("time")
+    np.testing.assert_allclose(parts[0].tagged, rain, rtol=1e-5)
+    np.testing.assert_allclose(parts[0].tagged + parts[1].tagged, whole.tagged)
+
+
+def test_one_direction(wam_input, region):
+    for tags in [{}, {"rain": region, "evaporation": region}]:
+        with pytest.raises(ValueError, match="either rain"):
+            track(wam_input, **tags)
+
+
+def test_tag_on_another_grid(wam_input, region):
+    moved = region.assign_coords(longitude=region.longitude + 1)
+    with pytest.raises(ValueError, match="longitude"):
+        track(wam_input, rain=moved)
