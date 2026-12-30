@@ -17,7 +17,7 @@ from pathlib import Path
 import click
 import pandas as pd
 
-from wam2layers import __version__
+from wam2layers import __version__, io, tracking
 from wam2layers.analysis import visualization
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
@@ -30,8 +30,7 @@ from wam2layers.scripts import (
     era5_model_levels,
     era5_pressure_levels,
 )
-from wam2layers.tracking.run import run_experiment
-from wam2layers.utils.calendar import validate_calendar_type
+from wam2layers.utils.calendar import cut_period, validate_calendar_type
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +88,41 @@ def cli(ctx, debug):
     """Command line interface to WAM2layers."""
     ctx.obj = dict()
     ctx.obj["debug"] = debug
+
+
+def run_experiment(config_file):
+    """Track moisture, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    logger.info(f"Output will be written to {config.output_folder}.")
+    files = f"{config.preprocessed_data_folder}/{io.FILE}"
+    start, end = config.tracking_start_date, config.tracking_end_date
+    grid = io.select_domain(io.open_input(files, start), config.tracking_domain)
+    region = io.load_region(config.tagging_region, grid)
+
+    # Write output for each of these periods. Backward, the last one comes first
+    periods = cut_period(start, end, config.output_frequency)
+    backward = config.tracking_direction == "backward"
+    if backward:
+        periods = periods[::-1]
+
+    output = None
+    for period in periods:
+        wam_input = io.read_input(files, *period, config.tracking_domain)
+        tags = tracking.create_tags(
+            region, wam_input, config.tagging_start_date, config.tagging_end_date
+        )
+        output = tracking.track(
+            wam_input,
+            rain=tags if backward else None,
+            evaporation=None if backward else tags,
+            previous=output,
+            timestep=config.timestep,
+            mixing=config.kvf,
+            periodic=config.periodic_boundary,
+        )
+        output.attrs["WAM2Layers_config"] = config.to_string()
+        io.write_output(output, config.output_folder)
+    logger.info("Experiment complete.")
 
 
 # Command line setup for tracking

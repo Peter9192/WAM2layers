@@ -2,6 +2,7 @@
 
 import re
 import warnings
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -101,3 +102,15 @@ def as_cftime(time: str | CfDateTime, calendar: str) -> CfDateTime:
     """Return the time in some calendar, from a text or from a time in a similar calendar."""
     text = time if isinstance(time, str) else time.isoformat()
     return cftime_from_iso(text, calendar)
+
+
+def cut_period(
+    start: CfDateTime, end: CfDateTime, frequency: str
+) -> list[tuple[CfDateTime, CfDateTime]]:
+    """Return the parts of a period, that is cut at whole days, hours, et cetera.
+
+    From 22:30 to 2:00 with a frequency of 1D, it is cut at midnight.
+    """
+    first = round_cftime(start, frequency, "floor")
+    times = xr.date_range(first, end, freq=frequency, use_cftime=True)
+    return list(pairwise([start, *[t for t in times if start < t < end], end]))

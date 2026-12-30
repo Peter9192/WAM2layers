@@ -8,9 +8,9 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.tracking.core import track_step
-from wam2layers.tracking.run import run_experiment
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.cli import run_experiment
+from wam2layers.tracking import advect
+from wam2layers.utils.grid import get_cell_sizes
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
 
@@ -36,10 +36,9 @@ def expected_movement(wind, timestep, cell_size, n_steps):
     return displacement, covariance
 
 
-def measure_blob(s_track, grid):
+def measure_blob(tag, grid):
     """Return the mass, the average position and the covariance of tracked moisture."""
-    area, _, _ = get_grid_info(grid)
-    mass = (s_track.sum(axis=0) * area[:, None]).flatten()
+    mass = tag.sum(axis=0).flatten()
     x, y = np.meshgrid(grid.longitude, grid.latitude)
     coordinates = np.array([x.flatten(), y.flatten()])
 
@@ -62,20 +61,19 @@ def test_round_trip(wind):
     # A grid with cells of 1 degree, so distances in degrees are also in grid cells
     latitude, longitude = np.arange(30.0, -31, -1), np.arange(-30.0, 31)
     grid = xr.Dataset(coords={"latitude": latitude, "longitude": longitude})
-    area, dy, dx = get_grid_info(grid)
+    area, dy, dx = get_cell_sizes(grid)
 
-    # The same wind everywhere, and no rain, evaporation or vertical exchange
+    # The same wind everywhere, and no rain, evaporation or vertical exchange. In kg
     u, v = wind
     s = np.stack([np.full((61, 61), 20.0), np.full((61, 61), 10.0)])
-    fx, fy = s * u * dy, s * v * dx
-    none = 0 * s
-    settings = {"area": area[:, None], "dt": timestep, "kvf": 3}
+    water = s * area
+    eastward, northward = s * u * dy * timestep, s * v * dx * timestep
 
     # Start with a round blob of tracked moisture in the middle of the grid
     blob = np.exp(-(latitude[:, None] ** 2 + longitude**2) / 18)
-    s_track = np.stack([blob, blob])
+    tag = np.stack([blob, blob]) * area
 
-    start_mass, start_position, start_covariance = measure_blob(s_track, grid)
+    start_mass, start_position, start_covariance = measure_blob(tag, grid)
     # In theory, each way adds the same amount of spread to that of the blob itself
     displacement, covariance_one_way = expected_movement(
         wind, timestep, cell_size=dy, n_steps=n_steps
@@ -83,8 +81,8 @@ def test_round_trip(wind):
 
     # Forward: the blob has moved with the wind, and is smeared out
     for _ in range(n_steps):
-        s_track, *_ = track_step(s_track, s, s, fx, fy, none[0], none, none, **settings)
-    mass, position, covariance = measure_blob(s_track, grid)
+        tag = tag + advect(tag / water, eastward, northward)
+    mass, position, covariance = measure_blob(tag, grid)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position + displacement, atol=0.05)
     np.testing.assert_allclose(
@@ -93,10 +91,8 @@ def test_round_trip(wind):
 
     # Backward: the blob is back where it started, but smeared out twice
     for _ in range(n_steps):
-        s_track, *_ = track_step(
-            s_track, s, s, -fx, -fy, none[0], none, none, **settings
-        )
-    mass, position, covariance = measure_blob(s_track, grid)
+        tag = tag + advect(tag / water, -eastward, -northward)
+    mass, position, covariance = measure_blob(tag, grid)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position, atol=0.05)
     np.testing.assert_allclose(
@@ -120,7 +116,7 @@ def track(output_folder, **options):
 
 def total_in_region(field, region):
     west, south, east, north = region
-    area = xr.DataArray(get_grid_info(field)[0], {"latitude": field.latitude})
+    area = xr.DataArray(get_cell_sizes(field)[0][:, 0], {"latitude": field.latitude})
     in_region = {"longitude": slice(west, east), "latitude": slice(north, south)}
     return (field * area).sel(in_region).sum().item()
 
@@ -433,8 +429,8 @@ def test_distance(tmp_path, direction, wind):
         **period,
     )
 
-    area, dy, dx = get_grid_info(output)
-    found, tagged = output.found * area[:, None], output.tagged * area[:, None]
+    area, dy, dx = get_cell_sizes(output)
+    found, tagged = output.found * area, output.tagged * area
     np.testing.assert_allclose(found.sum(), tagged.sum(), rtol=0.01)
 
     metres_per_degree = dy  # the cells are 1 degree from south to north

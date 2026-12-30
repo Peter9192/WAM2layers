@@ -9,18 +9,18 @@ import shapefile
 import xarray as xr
 import yaml
 
+from wam2layers import tracking
 from wam2layers.analysis.visualization import (
     _plot_input,
     _plot_output,
     get_centre,
     get_projection,
 )
+from wam2layers.cli import run_experiment
 from wam2layers.config import BoundingBox, Config
-from wam2layers.tracking import io
-from wam2layers.tracking.run import run_experiment
+from wam2layers.io import FILE, load_region, read_input
 from wam2layers.transport import calculate_fz
-from wam2layers.utils.grid import get_grid_info
-from wam2layers.utils.logging import log_once
+from wam2layers.utils.grid import get_cell_sizes
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -63,6 +63,45 @@ def test_moving_tagging_region(tmp_path):
     assert expected.sum() > 0
     # The smallest numbers (1e-40) have few digits, so ignore differences there
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_without_config(tmp_path):
+    """You can call the functions yourself, with texts and lists, and without output files."""
+    box, domain, day = [4, 48, 7, 52], [1, 46, 9, 54], "2022-08-31"
+    expected = track(tmp_path / "config", tagging_region=box, tracking_domain=domain)
+
+    start, end = f"{day}T00:00", f"{day}T23:00"
+    wam_input = read_input(f"{INPUT_DIR}/{FILE}", start, end, domain)
+    region = load_region(box, wam_input)
+    tags = tracking.create_tags(region, wam_input, f"{day}T12:00", end)
+    output = tracking.track(wam_input, rain=tags)
+
+    result, expected = output.found.sum("layer"), expected.sum("time")
+    assert expected.sum() > 0
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_output_of_two_days(tmp_path):
+    """One output file for two days is the same as the sum of a file for each day."""
+    today = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    today = today.fillna(0)  # the transport at the first time is unknown
+    yesterday = today.assign_coords(time=today.time - np.timedelta64(1, "D"))
+    (tmp_path / "input").mkdir()
+    today.to_netcdf(tmp_path / "input" / INPUT_FILE)
+    yesterday.to_netcdf(tmp_path / "input/2022-08-30_fluxes_storages.nc")
+
+    options = {
+        "preprocessed_data_folder": str(tmp_path / "input"),
+        "tracking_start_date": "2022-08-30T00:00",
+        "tagging_start_date": "2022-08-30T00:00",
+    }
+    expected = track(tmp_path / "1D", output_frequency="1D", **options)
+    result = track(tmp_path / "2D", output_frequency="2D", **options)
+    assert (expected.time.size, result.time.size) == (2, 1)
+    assert (expected.sum(["latitude", "longitude"]) > 0).all()
+    np.testing.assert_allclose(
+        result.sum("time"), expected.sum("time"), rtol=1e-5, atol=1e-30
+    )
 
 
 def test_box_or_file(tmp_path):
@@ -224,20 +263,6 @@ def test_periodic_boundary(tmp_path):
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
 
 
-def test_input_is_read_once(tmp_path, monkeypatch):
-    """Reading is slow, so read each time in the input once."""
-    files_opened = []
-    read = io.read_or_retry
-    monkeypatch.setattr(
-        io, "read_or_retry", lambda f: files_opened.append(f) or read(f)
-    )
-    io.read_input.cache_clear()
-
-    track(tmp_path / "output")
-
-    assert len(files_opened) == 1 + 24, "expected once for the grid, and once per hour"
-
-
 def test_timestep_that_does_not_fit(tmp_path, caplog):
     """480 seconds doesn't fit in an hour, so it becomes 8 equal timesteps of 450."""
     caplog.set_level("INFO")
@@ -246,6 +271,19 @@ def test_timestep_that_does_not_fit(tmp_path, caplog):
     result = track(tmp_path / "does_not_fit", timestep=480)
     assert "Timestep shortened from 480 to 450 seconds" in caplog.text
     xr.testing.assert_identical(result, expected)
+
+
+def test_strong_wind(tmp_path, caplog):
+    """Say where the timestep is too long for the wind, and advise a shorter one."""
+    caplog.set_level("INFO")
+    track(tmp_path / "short", timestep=120)
+    assert "Wind limited at least once in 0.0% of the grid cells" in caplog.text
+    assert "A shorter timestep" not in caplog.text
+
+    track(tmp_path / "long", timestep=1800)
+    assert "A shorter timestep prevents this" in caplog.text
+    output = xr.open_mfdataset(str(tmp_path / "long/backtrack_*.nc"))
+    assert 0 < output.wind_factor.min() < 1 and output.wind_factor.max() == 1
 
 
 def test_start_between_input_times(tmp_path):
@@ -278,8 +316,8 @@ def test_input_of_older_versions(tmp_path, caplog, direction, domain):
     new = new.transpose("time", "layer", "latitude", "longitude")
     before, after = new.shift(time=1), new
     new = new.assign({n: (before[n] + after[n]) / 2 for n in ["fx", "fy"]})
-    area, dy, dx = get_grid_info(new)
-    grid = {"area": area[:, None], "dy": dy, "dx": dx}
+    area, dy, dx = get_cell_sizes(new)
+    grid = {"area": area, "dy": dy, "dx": dx}
     fz = [
         calculate_fz(
             *[new[n].values[hour] for n in ["fx", "fy", "precip", "evap"]],
@@ -300,11 +338,9 @@ def test_input_of_older_versions(tmp_path, caplog, direction, domain):
         run_experiment(str(tmp_path / f"{name}.yaml"))
         return xr.open_mfdataset(str(tmp_path / name / "*track_*.nc")).load()
 
-    log_once.cache_clear()  # another test may have given the warning already
     expected = track("old", config.preprocessed_data_folder)
     assert "made with an older version" in caplog.text
     caplog.clear()
-    log_once.cache_clear()
     result = track("new", tmp_path / "input")
     assert "made with an older version" not in caplog.text
     found = expected.p_track_lower if direction == "forward" else expected.e_track
