@@ -75,10 +75,23 @@ def test_maps_and_budget(tmp_path, tag):
 
     area = get_cell_sizes(total)[0]
     np.testing.assert_allclose(data["kg"]["found"][-1], (total.found * area).sum())
-    everything = sum(data["kg"][name][-1] for name in ["found", "left", "in_air"])
+    everything = sum(amounts[-1] for amounts in data["kg"].values())
     np.testing.assert_allclose(
         everything, ((total.tagged + total.gained) * area).sum(), rtol=1e-6
     )
+
+
+def test_lost(tmp_path):
+    """Water that the model loses is apart from what went over the edge."""
+    outputs, _ = track_parts("rain")
+    outputs[1]["lost"] = outputs[1].lost + 0.1
+    create_report(outputs, tmp_path / "report.html")
+    kg = read_page(tmp_path / "report.html")["kg"]
+    total = combine(outputs)
+    area = get_cell_sizes(total)[0]
+    lost = 0.1 * area.sum() * total.sizes["longitude"] / area.shape[1]
+    np.testing.assert_allclose(kg["lost"], [0, lost, lost], rtol=1e-6)
+    np.testing.assert_allclose(kg["left"][-1], (total.left_domain * area).sum())
 
 
 def test_text_in_the_page(tmp_path):

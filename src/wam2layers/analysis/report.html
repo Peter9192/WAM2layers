@@ -151,7 +151,7 @@ $("most-air").textContent = "≥ " + mm(mostAir); $("most").textContent = "≥ "
 $("config").hidden = !$("config").querySelector("tr");
 
 // ---- Show a frame. The bar shows where the tagged water is
-const PARTS = [["found", result + " on this map", "orange"], ["left", (D.backward ? "came in" : "left") + " over the edge", "aqua"], ["in_air", "in the air", "blue"]];
+const PARTS = [["found", result + " on this map", "orange"], ["left", (D.backward ? "came in" : "left") + " over the edge", "aqua"], ["lost", "lost in the model", "soft"], ["in_air", "in the air", "blue"]];
 let now = last;
 function show(frame) {
   now = frame; $("slider").value = frame; $("time").textContent = D.times[frame].replace("T", " ");
