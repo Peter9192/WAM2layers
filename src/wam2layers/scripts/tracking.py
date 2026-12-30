@@ -111,8 +111,8 @@ for i in range(1, wam_input.time.size)[::order]:
         rain = rain * start / start.sum(axis=0)
         evaporation = np.stack([evaporation, 0 * evaporation])
         enters, leaves = (rain, evaporation) if BACKWARD else (evaporation, rain)
-        hour = earlier.time.dt.hour.item() + (j + BACKWARD) / N_STEPS  # where we start
-        tag = region if TAG_START <= hour <= TAG_END else 0 * region
+        hour = earlier.time.dt.hour  # where this hour starts
+        tag = region if TAG_START <= hour < TAG_END else 0 * region
         tagged = tag * enters
         found = fraction * leaves
         tracked = tracked + tagged - found

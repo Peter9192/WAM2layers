@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 import xarray as xr
 
 REFERENCE = Path("tests/test_data/verify_output").absolute()
@@ -63,3 +64,25 @@ def test_pressure_levels(tmp_path, monkeypatch):
     file = "2020-01-01_fluxes_storages.nc"
     reference = REFERENCE / "preprocessed_data" / file
     compare(tmp_path / "output" / file, reference, rounding=1e-4)
+
+
+@pytest.mark.parametrize(
+    "direction, tagged, source, hours, day, region",
+    [
+        ("backward", "tagged_precip", "precip", slice(13, 24), "2022-08-31", "rhine"),
+        ("forward", "tagged_evap", "evap", slice(1, 13), "1979-07-01", "lake_volta"),
+    ],
+)
+def test_tagged(tmp_path, monkeypatch, direction, tagged, source, hours, day, region):
+    """We tag all rain in the tagging period, or all evaporation, and nothing else.
+
+    The first hour of that is the one that ends at 13:00 or at 1:00.
+    """
+    run("scripts/tracking.py", tmp_path, monkeypatch, direction)
+    files = list((tmp_path / "output").glob("*.nc"))
+    result = sum(xr.open_dataset(file)[tagged] for file in files)
+
+    data = xr.open_dataset(REFERENCE / f"preprocessed_data/{day}_fluxes_storages.nc")
+    region = xr.open_dataarray(REFERENCE.parent / f"region_{region}.nc").values
+    expected = data[source].isel(time=hours).sum("time") * 3600 * region
+    np.testing.assert_allclose(result, expected, rtol=1e-5)
