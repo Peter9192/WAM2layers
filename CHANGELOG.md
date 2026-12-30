@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 - The license is written in the new standard notation, because the old one stops working in 2027
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
+- Ruff replaces black, isort and flake8, and CI checks the code style
 
 ### Fixed
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))

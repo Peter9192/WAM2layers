@@ -14,7 +14,7 @@ from wam2layers.utils.calendar import CfDateTime
 PREPROCESS_ATTRS = {
     "title": "ARCO-ERA5 data preprocessed for use in WAM2layers",
     "history": (
-        f"created on {pydt.datetime.now(pydt.timezone.utc):%Y-%m-%dT%H:%M:%SZ} "
+        f"created on {pydt.datetime.now(pydt.UTC):%Y-%m-%dT%H:%M:%SZ} "
         f"using wam2layers version {__version__}."
     ),
     "source": (

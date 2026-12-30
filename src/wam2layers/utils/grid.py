@@ -1,7 +1,6 @@
 """Functionality related to the grid."""
 
 import numpy as np
-import xarray as xr
 
 
 def stagger_x(fx, periodic_x=False):

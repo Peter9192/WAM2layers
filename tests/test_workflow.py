@@ -332,7 +332,7 @@ class TestBacktrack:
 
     def test_log_file(self, output_dir_backtrack):
         log_files = [i for i in output_dir_backtrack.glob("wam2layers_*.log")]
-        len(log_files) >= 1
+        assert len(log_files) >= 1
 
     def test_config(self, output_dir_backtrack):
         config_path = output_dir_backtrack / "config_rhine.yaml"
