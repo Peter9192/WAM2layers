@@ -125,6 +125,38 @@ def test_latitude_is_decreasing(config_file, tmp_path):
     np.testing.assert_allclose(evaporation, [0, 0, EVAPORATION[0]], rtol=1e-6)
 
 
+def test_dew_counts_as_rain(config_file, tmp_path):
+    """Where evaporation is negative, water condenses. The model adds that to rain."""
+    prep_experiment(config_file, cmip6)
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
+
+    by_latitude = output.isel(time=0, longitude=0).sortby("latitude")
+    np.testing.assert_allclose(by_latitude.evap, [3e-5, 0, 0])
+    np.testing.assert_allclose(by_latitude.precip, [RAIN, RAIN, RAIN + 2e-5])
+
+
+def test_select_levels(config_file, tmp_path):
+    """Only use the levels in the config. Here the wind is wrong at the other level."""
+    for file in tmp_path.glob("ua_*.nc"):
+        ua = xr.load_dataset(file)
+        ua["ua"] = ua.ua.where(ua.plev != 50000, 100)
+        ua.to_netcdf(file)
+
+    config = yaml.safe_load(config_file.read_text())
+    config["levels"] = [92500, 85000, 70000, 25000, 5000]
+    config_file.write_text(yaml.safe_dump(config))
+
+    prep_experiment(config_file, cmip6)
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
+    np.testing.assert_allclose(output.fx, WIND["ua"] * output.s, rtol=1e-5)
+
+
+def move(folder, longitude):
+    """Move all input data to other longitudes."""
+    for file in folder.glob("*_test.nc"):
+        xr.load_dataset(file).assign_coords(lon=longitude).to_netcdf(file)
+
+
 @pytest.mark.parametrize(
     ("longitude", "order", "output_longitude", "output_order"),
     [

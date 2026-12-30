@@ -58,6 +58,8 @@ def read(files, day, levels):
     variables = [open_variable(name, files, times) for name in names]
     # Humidity can have more levels than wind: "inner" keeps those that they have in common
     on_levels = xr.merge(variables, join="inner", combine_attrs="drop")
+    if levels:
+        on_levels = on_levels.sel(plev=levels)
 
     # Averages over 3 hours from the table 3hr, with the time in the middle. Combine two of
     # them, with the time at the end
@@ -67,9 +69,9 @@ def read(files, day, levels):
     surface = surface.coarsen(time=2).mean()
     surface["time"] = surface.indexes["time"] + pd.Timedelta("3h")
 
-    # Negative evaporation is dew
+    # Negative evaporation is dew: add it to the rain
     evaporation = surface.hfls / LATENT_HEAT  # W m-2 to kg m-2 s-1
-    on_levels["precip"] = surface.pr.clip(min=0) + evaporation.clip(max=0)
+    on_levels["precip"] = surface.pr.clip(min=0) - evaporation.clip(max=0)
     on_levels["evap"] = evaporation.clip(min=0)
 
     names = {"lat": "latitude", "lon": "longitude", "plev": "level"}
