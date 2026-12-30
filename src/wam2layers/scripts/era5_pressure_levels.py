@@ -10,10 +10,10 @@
 uv run src/wam2layers/scripts/era5_pressure_levels.py 2021-07-01 2021-07-14 --output wam_input
 """
 
-import argparse
 import logging
 from pathlib import Path
 
+import cyclopts
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -118,8 +118,26 @@ def average_transport(layers):
     return layers.assign(fx=fx, fy=fy)
 
 
-def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BOUNDARY):
-    """Prepare all times from start up to and including end, with a file for each day."""
+def main(
+    start: str,
+    end: str,
+    *,
+    files: str = FILES,
+    output: str | Path = "wam_input",
+    levels: list[int] | None = LEVELS,
+    boundary: tuple[float, float] = BOUNDARY,
+):
+    """Prepare all times from start up to and including end, with a file for each day.
+
+    Args:
+        start: First time, such as 2021-07-01.
+        end: Last time, such as 2021-07-14 or 2021-07-14T06:00.
+        files: Path of the input, with {year}, {month}, {day}, {levtype} and {variable} in it.
+        output: Folder for the results.
+        levels: Pressures to use [hPa]. By default, all in the files.
+        boundary: The boundary between the layers is at this factor times the surface
+            pressure, plus this offset [Pa].
+    """
     for day in pd.date_range(start[:10], end[:10]):
         on_levels = read(files, day, levels)
         layers = integrate(on_levels, boundary)
@@ -137,9 +155,4 @@ def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BO
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("start", help="first time, such as 2021-07-01")
-    parser.add_argument("end", help="last time, such as 2021-07-14 or 2021-07-14T06:00")
-    parser.add_argument("--files", default=FILES)
-    parser.add_argument("--output", default="wam_input")
-    main(**vars(parser.parse_args()))
+    cyclopts.run(main)

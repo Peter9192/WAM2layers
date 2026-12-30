@@ -21,10 +21,11 @@ This model has humidity on 28 levels and wind on 7, so we use those 7. Other mod
 work if they have the same variables on a regular grid, but we didn't try any.
 """
 
-import argparse
 import logging
 from glob import glob
+from pathlib import Path
 
+import cyclopts
 import pandas as pd
 import xarray as xr
 
@@ -106,8 +107,26 @@ def average_transport(layers):
     return layers.assign(fx=fx, fy=fy)
 
 
-def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BOUNDARY):
-    """Prepare all times from start up to and including end, with a file for each day."""
+def main(
+    start: str,
+    end: str,
+    *,
+    files: str = FILES,
+    output: str | Path = "wam_input",
+    levels: list[int] | None = LEVELS,
+    boundary: tuple[float, float] = BOUNDARY,
+):
+    """Prepare all times from start up to and including end, with a file for each day.
+
+    Args:
+        start: First time, such as 2010-01-01.
+        end: Last time, such as 2010-01-14 or 2010-01-14T06:00.
+        files: Path of the input, with {variable} in it.
+        output: Folder for the results.
+        levels: Pressures to use [Pa]. By default, all that humidity and wind have in common.
+        boundary: The boundary between the layers is at this factor times the surface
+            pressure, plus this offset [Pa].
+    """
     file = glob(files.format(variable="ua"))[0]
     example = xr.open_dataset(file, decode_times=CALENDAR)
     source = SOURCE.format(**example.attrs)  # all CMIP6 files say where they come from
@@ -130,9 +149,4 @@ def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BO
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("start", help="first time, such as 2010-01-01")
-    parser.add_argument("end", help="last time, such as 2010-01-31 or 2010-01-31T06:00")
-    parser.add_argument("--files", default=FILES)
-    parser.add_argument("--output", default="wam_input")
-    main(**vars(parser.parse_args()))
+    cyclopts.run(main)
