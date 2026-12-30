@@ -385,7 +385,8 @@ class Config(BaseModel):
     """Which levels to use from the raw input data.
 
     A list of integers corresponding to the levels in the input data, or a
-    subset thereof. Shorthand `"all"` will attempt to use all 137 ERA5 levels.
+    subset thereof. Shorthand `All` uses all levels. For ERA5 on model levels,
+    your files should then have all 137.
 
     For example:
 

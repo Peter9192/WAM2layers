@@ -42,7 +42,8 @@ def extend_pressurelevels(
 
     da_p = level_data["level"].broadcast_like(level_data["u"])
 
-    p = da_p.to_numpy()
+    # As floats: ERA5 has whole numbers, and would cut off decimals inserted below
+    p = da_p.to_numpy().astype(float)
     u = level_data["u"].to_numpy()
     v = level_data["v"].to_numpy()
     q = level_data["q"].to_numpy()

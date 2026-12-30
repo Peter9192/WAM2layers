@@ -20,11 +20,13 @@ All notable changes to this project will be documented in this file.
 - If a download fails, the error page of the server is no longer saved as if it were data
 - Broken links, commands, units and the interactive example in the documentation
 - Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` had the value 0.5 if you combined two regions, and could be the wrong region if the grid doesn't cover all of them
+- `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
 - The tests no longer fail if the server of 4TU is down
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
 - After a restart, the percentages in the log were wrong or infinite. They now include the tagged moisture that was in the atmosphere at the restart
 - A grid cell without any wind made most of the output invalid (NaN)
+- For ERA5 on pressure levels, the surface pressure was rounded down to whole pascals. This changes the preprocessed data by up to 0.6% in a grid cell
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
 - Precipitation and evaporation were used half an input interval too late. With 6-hourly input, 6% of the rain was missing in our example of the Eifel; with hourly input 0.4%, but more if you tag only a few hours. You don't need to run the preprocessing again
 - The figure of the output left out the last period of the simulation
