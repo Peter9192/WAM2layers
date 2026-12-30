@@ -263,8 +263,12 @@ def limit(step: Interval, mixing: float) -> Interval:
     }
 
 
-def to_layers(step: Interval) -> tuple[np.ndarray, np.ndarray]:
-    """Return the rain out of both layers, and the evaporation into the lower one."""
+def divide_over_layers(step: Interval) -> tuple[np.ndarray, np.ndarray]:
+    """Return the rain and evaporation of each layer, from those at the surface.
+
+    Rain comes out of both layers, in proportion to how much water they have. Evaporation only
+    goes into the lower layer.
+    """
     rain = step["rain"] * step["start"] / step["start"].sum(axis=0)
     evaporation = np.stack([step["evaporation"], 0 * step["evaporation"]])
     return rain, evaporation
@@ -298,7 +302,9 @@ def advect(
     return change
 
 
-def exchange(fraction: np.ndarray, downward: np.ndarray, mixing: float) -> np.ndarray:
+def redistribute(
+    fraction: np.ndarray, downward: np.ndarray, mixing: float
+) -> np.ndarray:
     """Return how the tracked water changes by water that moves between the layers.
 
     Arguments:
@@ -367,7 +373,7 @@ def track_step(
         "found" (evaporated or rained out, in both layers), "left_domain", "lost" and "gained"
     """
     # Back in time, rain enters the atmosphere, and evaporation leaves it
-    rain, evaporation = to_layers(step)
+    rain, evaporation = divide_over_layers(step)
     enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
 
     # All water that moves takes along the same fraction of tracked water
@@ -377,7 +383,7 @@ def track_step(
     found = fraction * leaves
     tracked = tracked + tagged - found
     tracked += advect(fraction, step["eastward"], step["northward"], periodic)
-    tracked += exchange(fraction, step["downward"], mixing)
+    tracked += redistribute(fraction, step["downward"], mixing)
 
     # TODO: treat water that appears or vanishes without a cause (in ERA5, or because we limit
     # the wind) the same in both directions. Now it gets no tag if it appears in the direction of
