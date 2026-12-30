@@ -5,9 +5,12 @@ matter when we read the input. Arrays are [layer, latitude, longitude]. The lowe
 comes first, the first row is in the north, and the first column in the west.
 """
 
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 import numpy as np
+import xarray as xr
+
+from wam2layers.utils.grid import get_cell_sizes
 
 
 class Interval(TypedDict):
@@ -24,6 +27,71 @@ class Interval(TypedDict):
     downward: np.ndarray  # net water from the upper to the lower layer (fz)
     rain: np.ndarray  # at the surface (precip)
     evaporation: np.ndarray  # at the surface (evap)
+
+
+# What `track` returns. All in mm, for each grid cell
+OUTPUT = {
+    "tagged": "rain (backward) or evaporation (forward) that we tagged",
+    "found": "evaporation that became tagged rain, or rain from tagged evaporation",
+    "left_domain": "tracked water that reached the edge, where we stop following it",
+    "lost": "tracked water that was removed, because there was more than all water",
+    "gained": "tracked water that was added, to prevent negative amounts",
+    "in_atmosphere": "tracked water that is still in the atmosphere where the tracking ends",
+}
+
+
+def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
+    """Return one output for several periods, in the order in which we tracked them."""
+    combined = outputs[-1].copy()  # it has the water that is still in the atmosphere
+    for name in ["tagged", "found", "left_domain", "lost", "gained"]:
+        total = sum(output[name].values for output in outputs)
+        combined[name] = combined[name].copy(data=total)
+    lowest = np.min([ds.flux_factor.values for ds in outputs], axis=0)
+    combined["flux_factor"] = combined.flux_factor.copy(data=lowest)
+    return combined.assign_coords(
+        start=min(output.start.values[()] for output in outputs),
+        end=max(output.end.values[()] for output in outputs),
+    )
+
+
+def get_budget(
+    output: xr.Dataset, previous: xr.Dataset | None = None
+) -> dict[str, float]:
+    """Return where the tagged water went, in % of all tagged water.
+
+    Water that was already in the atmosphere in the previous output also counts as tagged.
+    """
+    area = get_cell_sizes(output)[0]
+    kg = (output * area).sum()
+    tagged = kg.tagged.item()
+    if previous is not None:
+        tagged += (previous.in_atmosphere.values * area).sum()
+    names = ["found", "left_domain", "in_atmosphere", "lost", "gained"]
+    return {n: 100 * kg[n].item() / tagged if tagged else 0.0 for n in names}
+
+
+def make_output(
+    totals: dict[str, np.ndarray],
+    wam_input: xr.Dataset,
+    direction: Literal["backward", "forward"],
+) -> xr.Dataset:
+    """Return a dataset with the totals in mm, from maps in kg per grid cell."""
+    area = get_cell_sizes(wam_input)[0]
+    maps = ["latitude", "longitude"]
+    output = xr.Dataset(
+        coords={
+            "layer": ["lower", "upper"],
+            **{name: wam_input[name] for name in maps},
+            "start": wam_input.time.values[0],
+            "end": wam_input.time.values[-1],
+        },
+        attrs={"direction": direction},
+    )
+    for name, description in OUTPUT.items():
+        dims = ["layer", *maps] if totals[name].ndim == 3 else maps
+        about = {"units": "mm", "description": description}
+        output[name] = (dims, totals[name] / area, about)
+    return output
 
 
 def reverse(interval: Interval) -> Interval:

@@ -3,7 +3,7 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.tracking.io import select_subdomain
+from wam2layers.tracking.io import read_output, select_subdomain
 
 
 @pytest.fixture
@@ -36,3 +36,13 @@ def test_rolling_subdomain(ds):
     bbox = BoundingBox(130, -20, 40, 60)
     sub = select_subdomain(ds, str(bbox))
     assert np.array_equal(sub.longitude, [150, -180, -150, -120, -90, -60, -30, 0, 30])
+
+
+def test_read_older_output(tmp_path):
+    """Files of older versions don't say what is lost, and where we limited the flux."""
+    file = "tests/test_data/verify_output/backtrack_2022-08-31T18-00.nc"
+    old = xr.open_dataset(file).drop_vars(["lost", "flux_factor"], errors="ignore")
+    old.to_netcdf(tmp_path / "old.nc")
+    result = read_output(tmp_path / "old.nc")
+    np.testing.assert_array_equal(result.left_domain, old.losses[0])
+    assert (result.lost == 0).all() and result.flux_factor.isnull().all()

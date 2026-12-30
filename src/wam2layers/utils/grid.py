@@ -35,3 +35,13 @@ def get_cell_sizes(
     height = sin(north.clip(max=90)) - sin(south.clip(min=-90))
     area = EARTH_RADIUS**2 * step_x * np.pi / 180 * height
     return area, dy, dx
+
+
+def add_bounds(ds: xr.Dataset) -> xr.Dataset:
+    """Return the data with the edges of the grid cells."""
+    for name in ["latitude", "longitude"]:
+        centre = ds[name].values
+        half = np.median(np.diff(centre)) / 2  # not the jump at the antimeridian
+        bounds = np.stack([centre - half, centre + half], axis=1)
+        ds = ds.assign({f"{name}_bnds": ((name, "bnds"), bounds)})
+    return ds

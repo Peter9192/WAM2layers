@@ -11,9 +11,9 @@ import xarray as xr
 from wam2layers.config import Config
 from wam2layers.tracking.io import (
     input_path,
+    list_output,
     load_data,
     load_tagging_region,
-    output_path,
 )
 from wam2layers.tracking.shared import initialize_tagging_region
 from wam2layers.utils.calendar import round_cftime
@@ -126,18 +126,13 @@ def _plot_output(config: Config, ax):
     # region = load_tagging_region(config)
 
     # Load data
-    dates = xr.cftime_range(
-        start=config.tracking_start_date,
-        end=config.tracking_end_date,
-        freq=config.output_frequency,
-        inclusive="left",
+    output_files = list_output(
+        config.output_folder,
+        config.tracking_direction,
+        config.tracking_start_date,
+        config.tracking_end_date,
+        config.output_frequency,
     )
-
-    # Files are named after the last time that was calculated. That is the start of
-    # each period for backward tracking, and the end for forward tracking.
-    if config.tracking_direction == "forward":
-        dates = [*dates[1:], config.tracking_end_date]
-    output_files = [output_path(date, config) for date in dates]
 
     if not all(Path(file).exists() for file in output_files):
         raise FileNotFoundError(f"Could not find all files: {output_files}.")

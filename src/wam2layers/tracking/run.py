@@ -5,19 +5,18 @@ from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
-import xarray as xr
-from xarray.core.coordinates import DatasetCoordinates
 
+from wam2layers import __version__
 from wam2layers.config import Config
-from wam2layers.tracking.core import track_step
+from wam2layers.tracking.core import combine, get_budget, make_output, track_step
 from wam2layers.tracking.io import (
     load_data,
     load_tagging_region,
     output_path,
+    read_output,
     write_output,
 )
 from wam2layers.tracking.shared import (
-    both_layers,
     get_step,
     get_times,
     get_vertical_flux,
@@ -25,63 +24,14 @@ from wam2layers.tracking.shared import (
 )
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.grid import get_cell_sizes
-from wam2layers.utils.profiling import ProgressTracker
 
 logger = logging.getLogger(__name__)
 
-# Output variables with the moisture that is tagged, and where it is found again
-TRACKED = {
-    "backward": ["e_track", "tagged_precip"],
-    "forward": ["p_track_upper", "p_track_lower", "tagged_evap"],
-}
 
-
-def initialize(config_file: Config) -> tuple[Config, xr.Dataset, DatasetCoordinates]:
-    """Read config, region, and initial states."""
-    logger.info(f"Initializing experiment with config file {config_file}")
-
+def run_experiment(config_file: str | Path):
+    """Track moisture, with the settings of a config file."""
     config = Config.from_yaml(config_file)
-
-    # Initialize outputs as empty fields based on the input coords
-    start = get_times(config)[0]
-    grid = load_data(start, config, "states").coords
-    names = [
-        "s_track_upper_restart",
-        "s_track_lower_restart",
-    ]  # last state for a restart
-    names += [*TRACKED[config.tracking_direction], "losses", "gains"]
-    output = xr.Dataset(
-        {name: xr.DataArray(0, coords=grid).astype("float32") for name in names}
-    )
-
-    if config.restart:
-        # Reload last state from existing output
-        ds = xr.open_dataset(output_path(start, config)).isel(time=0)
-        output["s_track_upper_restart"].values = ds.s_track_upper_restart.values
-        output["s_track_lower_restart"].values = ds.s_track_lower_restart.values
-
-    logger.info(f"Output will be written to {config.output_folder.absolute()}.")
-    return config, output, grid
-
-
-#############################################################################
-# With the correct import statements, the code in the function below could
-# alternatively be be used as a script in a separate python file or notebook.
-#############################################################################
-
-
-def run_experiment(config_file: Config):
-    """Run a tracking experiment from start to finish, forward or backward."""
-    config, output, grid = initialize(config_file)
-    backward = config.tracking_direction == "backward"
-    area, _, _ = get_cell_sizes(grid)
-    tracked = both_layers(output, "s_track_{}_restart") * area
-
-    progress_tracker = ProgressTracker(
-        output,
-        mode="backtrack" if backward else "forwardtrack",
-        periodic_x=config.periodic_boundary,
-    )
+    logger.info(f"Output will be written to {config.output_folder}.")
 
     times = get_times(config)
     previous_output_time = times[0]
@@ -91,6 +41,22 @@ def run_experiment(config_file: Config):
             f"Timestep shortened from {config.timestep} to {longest:g} seconds, "
             "so that a whole number fits in the interval of the input"
         )
+
+    # Start without tracked water in the atmosphere, or with that of an earlier run
+    backward = config.tracking_direction == "backward"
+    grid = load_data(times[0], config, "states")
+    area, _, _ = get_cell_sizes(grid)
+    tracked = np.zeros((2, *grid.s_lower.shape))
+    restart = None
+    if config.restart:
+        restart = read_output(
+            output_path(config.output_folder, config.tracking_direction, times[0])
+        )
+        tracked = restart.in_atmosphere.values * area
+
+    # Totals in kg since the last output file, and the output since the start of this run
+    totals, since_start = {}, None
+    flux_factor = np.ones(tracked.shape[1:])
 
     if isinstance(config.tagging_region, Path):
         tagging_region = load_tagging_region(config)
@@ -129,10 +95,6 @@ def run_experiment(config_file: Config):
 
         # Follow the tracked water for one timestep, in kg per grid cell
         step = get_step(F, fz, S0, S1, (t1 - t0).total_seconds(), config)
-        for factor in step["flux_factor"][::-1]:
-            progress_tracker.track_stability_correction(
-                xr.DataArray(factor, grid), config, t_start
-            )
         tracked, amounts = track_step(
             tracked,
             step,
@@ -141,28 +103,55 @@ def run_experiment(config_file: Config):
             mixing=config.kvf,
             periodic=config.periodic_boundary,
         )
-
-        # Update output fields, in mm
-        if backward:
-            output["tagged_precip"] += amounts["tagged"] / area
-            output["e_track"] += amounts["found"][0] / area
-        else:
-            output["tagged_evap"] += amounts["tagged"] / area
-            output["p_track_lower"] += amounts["found"][0] / area
-            output["p_track_upper"] += amounts["found"][1] / area
-        output["losses"] += (amounts["left_domain"] + amounts["lost"]) / area
-        output["gains"] += amounts["gained"] / area
-        output["s_track_lower_restart"].values = tracked[0] / area
-        output["s_track_upper_restart"].values = tracked[1] / area
+        for name, water in amounts.items():
+            totals[name] = totals.get(name, 0) + water
+        flux_factor = np.minimum(flux_factor, step["flux_factor"].min(axis=0))
 
         # Daily output
         is_output_time = t_end == round_cftime(t_end, config.output_frequency, "floor")
         if is_output_time or t_end == times[-1]:
-            progress_tracker.print_progress(t_end, output)
-            progress_tracker.store_intermediate_states(output)
-            write_output(output, previous_output_time, t_end, config)
-            previous_output_time = t_end
-            # Flush previous outputs
-            output[[*TRACKED[config.tracking_direction], "losses", "gains"]] *= 0
+            totals["in_atmosphere"] = tracked
+            period = grid.assign_coords(time=sorted([previous_output_time, t_end]))
+            output = make_output(totals, period, config.tracking_direction)
+            output["flux_factor"] = (["latitude", "longitude"], flux_factor)
+            output = output.assign_attrs(
+                version=__version__,
+                input=grid.attrs.get("source", "unknown"),
+                timestep=config.timestep,
+                mixing=config.kvf,
+                periodic=str(config.periodic_boundary),
+                WAM2Layers_config=config.to_string(),
+            )
+            write_output(output, config.output_folder)
 
+            # Show where the tagged water is now
+            since_start = combine([since_start, output]) if since_start else output
+            log_progress(since_start, restart)
+
+            previous_output_time = t_end
+            totals, flux_factor = {}, np.ones(flux_factor.shape)
+
+    # Warn if the timestep was too long
+    limited = float((since_start.flux_factor < 1).mean())
+    if limited:
+        logger.warning(
+            f"At times, the moisture flux was too strong for this timestep in {limited:.1%} of "
+            f"the grid cells, so we limited it, to {float(since_start.flux_factor.min()):.0%} at "
+            "the lowest. A shorter timestep prevents this. See flux_factor in the output files."
+        )
     logger.info("Experiment complete.")
+
+
+def log_progress(output, restart):
+    """Tell where the tagged water went, since the start of this run."""
+    budget = get_budget(output, restart)
+    time = output.start if output.direction == "backward" else output.end
+    parts = [
+        f"{percent:.2f}% {name.replace('_', ' ')}" for name, percent in budget.items()
+    ]
+    balance = sum(budget.values()) - 2 * budget["gained"]  # it came in, not out
+    limited = float((output.flux_factor < 1).mean())
+    logger.info(
+        f"{time.item()}: of all tagged water, {', '.join(parts)} (balance {balance:.2f}%). "
+        f"Moisture flux limited at least once in {limited:.1%} of the grid cells"
+    )
