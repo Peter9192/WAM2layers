@@ -2,11 +2,11 @@
 
 Agreed on 24 December 2026.
 
-**Status (30 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, #107 is open, and the old drafts #20 and #26. The branch `pr-previews` only has images for PRs.
+**Status (30 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, only the old drafts #20 and #26 are open. The branch `pr-previews` only has images for PRs.
 
 **Next, in this order** (Peter, 30 December):
 1. **Figures** with arguments instead of the config: done (#106).
-2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from: #107, waits for review.
+2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from: done (#107).
 3. **Cyclopts** instead of Click and argparse, see section 4.
 4. **Downloads** as part of the scripts, see "Datasets" below.
 5. **Resolving the flux limit**, at the end: the setting and the dynamic timestep, see section 3.
