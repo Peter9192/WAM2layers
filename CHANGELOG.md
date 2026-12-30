@@ -4,14 +4,20 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- The preprocessing reports how well the water balance of the input closes, with a line per day in the log. A mistake in the input, such as a wrong unit or sign, often shows up there
 - Tests for the physics of the tracking, with idealized cases where the answer is known, for moving tagging regions, and regression tests for all output variables
+- A script for each dataset (`wam2layers/scripts`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
 - You can do the tracking from Python without a config file: `from wam2layers.tracking import track`. It takes and returns xarray datasets, and all settings are ordinary arguments. What you tag decides the direction: `track(wam_input, rain=tags)` goes back to where the rain evaporated, and `evaporation=tags` goes forward. `wam2layers.io` reads and writes the files
 - The output has a new variable `flux_factor`, that shows where the timestep is too long for the moisture flux. It replaces the files with the stability correction in the debug folder
 - Output files tell where they come from: the source of the input (it was "UNKNOWN"), the version and the settings, also without a config file. A new variable `lost` is the part of the `losses` that didn't leave the domain
 - `check_input` verifies that preprocessed data follows our conventions, also if you made it yourself (`wam2layers.preprocessing`)
+- Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
 ### Changed
 - During tracking, there is one line about the progress for each output file. There is one warning at the end if the moisture flux was limited, instead of a new one each time it gets worse. The memory use is no longer reported
+- The preprocessing now also calculates the vertical flux, and stores the average transport in each interval of the input. So the tracking only has to follow the tag. Files that were preprocessed with an older version still work and give the same results, with a warning. This may stop working in a future version, and tracking is faster with new files, so we recommend to preprocess your data again
+- Preprocessed files have one variable for both layers, with a dimension `layer`: `fx` instead of `fx_lower` and `fx_upper`, and the same for `fy` and `s`. New is `fz`, the vertical flux. It is missing at the edges of the domain. Older versions of WAM2layers can't read the new files
+- The preprocessing puts a region together that is split in two in the input, for example at the antimeridian, before it calculates the transport. It stops with an error if there are missing columns in the middle of the region
 - Tracking is more than twice as fast, with the same results
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - If a tagging region moves, or if the tagging period starts or ends in between two times in the input, each interval of the input now has one tag. Before, it could change in every timestep. This changes results slightly
@@ -28,10 +34,12 @@ All notable changes to this project will be documented in this file.
 - A shapefile as tagging region now also works if the preprocessed data comes from a URL (OPeNDAP)
 - If tracking started or ended between two times in the input, latitude and longitude could be swapped in the output. This only happened if longitude comes before latitude in the preprocessed files
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
+- `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
 - After a restart, the percentages in the log were wrong or infinite. They now include the tagged moisture that was in the atmosphere at the restart
 - A grid cell without any wind made most of the output invalid (NaN)
+- For ERA5 on pressure levels, the surface pressure was rounded down to whole pascals. This changes the preprocessed data by up to 0.6% in a grid cell
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
 - Precipitation and evaporation were used half an input interval too late. With 6-hourly input, 6% of the rain was missing in our example of the Eifel; with hourly input 0.4%, but more if you tag only a few hours. You don't need to run the preprocessing again
 - The time bounds in the output were wrong for periods that are not complete, such as the last one

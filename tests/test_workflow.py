@@ -25,16 +25,17 @@ CFG_FILE_BACKWARD = Path("tests/test_data/config_rhine.yaml")
 CFG_FILE_BACKWARD_PL = Path("tests/test_data/config_rhine_pl.yaml")
 CFG_FILE_FORWARD = Path("tests/test_data/config_west_africa.yaml")
 
-REGRESSION_DATA_MODEL_LAYERS = "tests/old/2022-08-31_fluxes_storages.nc"
+REGRESSION_DATA_MODEL_LAYERS = (
+    "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
+)
 REGRESSION_DATA_PRESSURE_LAYERS = (
     "tests/test_data/verify_output/preprocessed_data/2020-01-01_fluxes_storages.nc"
 )
 
+PREPROCESSED_VARIABLES = ["precip", "evap", "s", "fx", "fy", "fz"]
 STATE_VARIABLES = ["s_track_upper_restart", "s_track_lower_restart", "losses", "gains"]
 
 TOLERANCE = 1e-5  # 0.001 % of the largest value
-RTOL = 1e-5  # 0.001 %
-ATOL = 1e-7  # kg/m2 == 1e-7 mm (accumulated per timestep)
 
 
 ## First we define fixtures to help us write the tests more concisely
@@ -229,43 +230,17 @@ def assert_matches_reference(
     )
 
 
-def different_output_message(fig_path, output_path, expected_path):
-    return (
-        "Output results are different! Please verify your results. \n"
-        f"A difference plot is available under {fig_path}. \n"
-        "If you want to keep the new results and include it in your commit, \n"
-        "you can update the reference data with the following command: \n"
-        f"`cp {output_path} {expected_path}`"
-    )
-
-
 # Tests start now
 class TestPreprocess:
     @pytest.fixture(autouse=True)
     def run_preprocess(self, preprocess):
         pass
 
-    def test_preprocess(self, preprocessed_dir: Path, figures_directory: Path):
+    @pytest.mark.parametrize("var", PREPROCESSED_VARIABLES)
+    def test_preprocess(self, preprocessed_dir: Path, figures_directory: Path, var):
         output_path = preprocessed_dir / "2022-08-31_fluxes_storages.nc"
-        assert output_path.exists()
-        # verify outputs
-        expected_path = Path(REGRESSION_DATA_MODEL_LAYERS)
-        expected_output = xr.open_dataset(expected_path)
-        output = xr.open_dataset(output_path)
-
-        diff_figure = figures_directory / "preprocess_precip_diff.png"
-        plot_difference(
-            expected_output["precip"].sum("time"),
-            output["precip"].sum("time"),
-            diff_figure,
-        )
-
-        numpy.testing.assert_allclose(
-            expected_output["precip"].values,
-            output["precip"].values,
-            err_msg=different_output_message(diff_figure, output_path, expected_path),
-            rtol=RTOL,
-            atol=ATOL,
+        assert_matches_reference(
+            output_path, REGRESSION_DATA_MODEL_LAYERS, var, figures_directory
         )
 
     def test_log_file(self, preprocessed_dir):
@@ -282,23 +257,12 @@ class TestPreprocessPl:
     def run_preprocess(self, preprocess_pl):
         pass
 
-    def test_preprocess(self, preprocessed_dir_pl: Path):
+    @pytest.mark.parametrize("var", PREPROCESSED_VARIABLES)
+    def test_preprocess(self, preprocessed_dir_pl: Path, figures_directory: Path, var):
         output_path = preprocessed_dir_pl / "2020-01-01_fluxes_storages.nc"
-        assert output_path.exists()
-
-        # verify outputs
-        expected_path = Path(REGRESSION_DATA_PRESSURE_LAYERS)
-        expected_output = xr.open_dataset(expected_path)
-        output = xr.open_dataset(output_path)
-
-        for var in expected_output.data_vars:
-            numpy.testing.assert_allclose(
-                expected_output[var].values,
-                output[var].values,
-                err_msg=f"{var} not close enough.",
-                rtol=RTOL,
-                atol=ATOL,
-            )
+        assert_matches_reference(
+            output_path, REGRESSION_DATA_PRESSURE_LAYERS, var, figures_directory
+        )
 
     def test_log_file(self, preprocessed_dir_pl):
         log_files = [i for i in preprocessed_dir_pl.glob("wam2layers_*.log")]

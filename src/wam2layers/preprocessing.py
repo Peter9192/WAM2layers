@@ -7,6 +7,8 @@ make it in another way, use `check_input` to verify that it follows our conventi
 
 import logging
 from datetime import UTC, datetime
+from functools import partial
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +29,7 @@ __all__ = [
     "close_balance",
     "log_balance",
     "points_to_layers",
+    "run_in_parallel",
     "write_day",
 ]
 
@@ -187,3 +190,17 @@ def write_day(
     encoding["time"] = {"units": "seconds since 1900-01-01", "calendar": calendar}
     wam_input.to_netcdf(file, encoding=encoding, unlimited_dims=["time"])
     logger.info(f"Wrote {file}")
+
+
+def run_in_parallel(main, start, end, processes=None, calendar="standard", **settings):
+    """Run the main function of a script for several days at once.
+
+    Every day gets its own process, on the same computer. Each needs memory for a day of data,
+    so don't use more processes than that fit. On a cluster, you can also start a script
+    several times, each with its own period.
+    """
+    days = xr.date_range(start[:10], end[:10], calendar=calendar, use_cftime=True)
+    days = days.strftime("%Y-%m-%d")
+    periods = [(max(start, day), min(end, f"{day}T23:59")) for day in days]
+    with Pool(processes) as pool:
+        pool.starmap(partial(main, **settings), periods)
