@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
 ### Changed
+- Tracking is more than twice as fast, with the same results
+- The calculation of a timestep is split into short functions, such as `advect` and `redistribute`, that work with kg of water per grid cell. Results are the same, except for rounding
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed

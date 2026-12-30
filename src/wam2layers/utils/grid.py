@@ -1,81 +1,37 @@
-"""Functionality related to the grid."""
+"""The grid: the size of the cells."""
 
 import numpy as np
+import xarray as xr
+
+EARTH_RADIUS = 6.371e6  # [m]
+DEGREE = 111089.56  # [m] length of 1 degree latitude
 
 
-def stagger_x(fx, periodic_x=False):
-    """Interpolate f to the grid cell interfaces.
+def sin(degrees):
+    return np.sin(degrees * np.pi / 180)
 
-    Only the values at the interior interfaces are returned, except when
-    periodic is True. In that case, the same value is inserted at both the east
-    and west interfaces.
 
-    Arguments:
-        fx: 2d array of shape [M, N]
-    Returns:
-        2d array of shape [M-2, N-1] or [M-2, N+1] when periodic_x = True
+def cos(degrees):
+    return np.cos(degrees * np.pi / 180)
+
+
+def get_cell_sizes(
+    grid: xr.Dataset | xr.DataArray,
+) -> tuple[np.ndarray, float, np.ndarray]:
+    """Return the area of the grid cells [m2], and the length of their sides dy and dx [m].
+
+    Area and dx only depend on the latitude. They are columns, so that they fit arrays with
+    shape [..., latitude, longitude].
     """
-    if not periodic_x:
-        return 0.5 * (fx[:, :-1] + fx[:, 1:])[1:-1, :]
+    latitude = grid["latitude"].values[:, None]
+    longitude = grid["longitude"].values
+    step_y = abs(latitude[1, 0] - latitude[0, 0])
+    step_x = (longitude[1] - longitude[0]) % 360  # also from 180 to -179
 
-    ny, nx = fx.shape
-    fx_new = np.zeros((ny, nx + 1))
-    fx_new[:, 1:-1] = 0.5 * (fx[:, :-1] + fx[:, 1:])
-    fx_new[:, 0] = 0.5 * (fx[:, 0] + fx[:, -1])
-    fx_new[:, -1] = 0.5 * (fx[:, 0] + fx[:, -1])
-    return fx_new[1:-1, :]
-
-
-def stagger_y(fy, periodic_x=False):
-    """Interpolate fy to the grid cell interfaces.
-    Only the values at the interior interfaces are returned
-    Arguments:
-        fy: 2d array of shape [M, N]
-    Returns:
-        2d array of shape [M-1, N-2] or [M-1, N] when periodic_x = True
-    """
-    if periodic_x:
-        return 0.5 * (fy[:-1, :] + fy[1:, :])
-    return 0.5 * (fy[:-1, :] + fy[1:, :])[:, 1:-1]
-
-
-def get_grid_info(ds):
-    """Return grid cell area and lenght of the sides."""
-    dg = 111089.56  # [m] length of 1 degree latitude
-    erad = 6.371e6  # [m] Earth radius
-
-    latitude = ds.latitude.values
-    longitude = ds.longitude.values
-    dx_deg = np.abs(longitude[1] - longitude[0])  # [degrees]
-    dy_deg = np.abs(latitude[1] - latitude[0])  # [degrees]
-
-    # Calculate area
-    lat_n = np.minimum(90.0, latitude + 0.5 * dy_deg)
-    lat_s = np.maximum(-90.0, latitude - 0.5 * dy_deg)
-
-    a = (
-        np.pi
-        / 180.0
-        * erad**2
-        * dx_deg
-        * abs(np.sin(lat_s * np.pi / 180.0) - np.sin(lat_n * np.pi / 180.0))
-    )
-
-    # Calculate faces
-    dy = dy_deg * dg  # [m] grid spacing in meridional direction
-    dx_n_gridcell = dx_deg * dg * np.cos((latitude + dy_deg / 2) * np.pi / 180)
-    dx_s_gridcell = dx_deg * dg * np.cos((latitude - dy_deg / 2) * np.pi / 180)
-    dx = 0.5 * (dx_n_gridcell + dx_s_gridcell)  # [m] grid spacing in zonal direction
-    return a, dy, dx[:, None]
-
-
-def get_boundary(field, periodic=False):
-    """Return a mask with 1 along the boundary and 0 in the interior."""
-    boundary = np.ones_like(field, dtype=bool)
-    # Mask interior
-    if periodic:
-        boundary[1:-1, :] = 0
-    else:
-        boundary[1:-1, 1:-1] = 0
-
-    return boundary
+    north, south = latitude + step_y / 2, latitude - step_y / 2
+    dy = step_y * DEGREE
+    dx = step_x * DEGREE * (cos(north) + cos(south)) / 2
+    # Cells at the poles stop there
+    height = sin(north.clip(max=90)) - sin(south.clip(min=-90))
+    area = EARTH_RADIUS**2 * step_x * np.pi / 180 * height
+    return area, dy, dx

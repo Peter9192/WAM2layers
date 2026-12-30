@@ -2,7 +2,6 @@
 
 from itertools import pairwise
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,7 +9,8 @@ import xarray as xr
 import yaml
 
 from wam2layers.tracking import backtrack, forwardtrack
-from wam2layers.utils.grid import get_grid_info
+from wam2layers.tracking.core import advect
+from wam2layers.utils.grid import get_cell_sizes
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
 
@@ -36,12 +36,10 @@ def expected_movement(wind, timestep, cell_size, n_steps):
     return displacement, covariance
 
 
-def measure_blob(output):
+def measure_blob(tag, grid):
     """Return the mass, the average position and the covariance of tracked moisture."""
-    area, _, _ = get_grid_info(output)
-    s_track = output.s_track_upper_restart + output.s_track_lower_restart
-    mass = (s_track * area[:, None]).values.flatten()
-    x, y = np.meshgrid(output.longitude, output.latitude)
+    mass = tag.sum(axis=0).flatten()
+    x, y = np.meshgrid(grid.longitude, grid.latitude)
     coordinates = np.array([x.flatten(), y.flatten()])
 
     position = np.average(coordinates, axis=1, weights=mass)
@@ -58,47 +56,33 @@ def test_round_trip(wind):
     It gets smeared out on the way there, and again on the way back. This numerical
     diffusion should be as large as we expect from theory.
     """
-    n_steps = 48  # 24 hours
-    config = SimpleNamespace(timestep=1800, periodic_boundary=False, kvf=3)
+    n_steps, timestep = 48, 1800  # 24 hours
 
     # A grid with cells of 1 degree, so distances in degrees are also in grid cells
-    latitude = xr.DataArray(np.arange(30.0, -31, -1), dims="latitude")
-    longitude = xr.DataArray(np.arange(-30.0, 31), dims="longitude")
+    latitude, longitude = np.arange(30.0, -31, -1), np.arange(-30.0, 31)
     grid = xr.Dataset(coords={"latitude": latitude, "longitude": longitude})
-    uniform = xr.ones_like(latitude * longitude)
-    _, dy, dx = get_grid_info(grid)
+    area, dy, dx = get_cell_sizes(grid)
 
-    # The same wind everywhere, and no rain, evaporation or vertical exchange
+    # The same wind everywhere, and no rain, evaporation or vertical exchange. In kg
     u, v = wind
-    S = grid.assign(s_upper=10 * uniform, s_lower=20 * uniform)
-    F = grid.assign(
-        fx_upper=S.s_upper * u * dy,
-        fx_lower=S.s_lower * u * dy,
-        fy_upper=S.s_upper * v * dx,
-        fy_lower=S.s_lower * v * dx,
-        f_vert=0 * uniform,
-        precip=0 * uniform,
-        evap=0 * uniform,
-    )
+    s = np.stack([np.full((61, 61), 20.0), np.full((61, 61), 10.0)])
+    water = s * area
+    eastward, northward = s * u * dy * timestep, s * v * dx * timestep
 
     # Start with a round blob of tracked moisture in the middle of the grid
-    blob = np.exp(-(latitude**2 + longitude**2) / 18)
-    totals = ["p_track_upper", "p_track_lower", "e_track"]
-    totals += ["tagged_evap", "tagged_precip", "losses", "gains"]
-    output = grid.assign({name: 0 * uniform for name in totals})
-    output["s_track_upper_restart"] = blob.copy()
-    output["s_track_lower_restart"] = blob.copy()
+    blob = np.exp(-(latitude[:, None] ** 2 + longitude**2) / 18)
+    tag = np.stack([blob, blob]) * area
 
-    start_mass, start_position, start_covariance = measure_blob(output)
+    start_mass, start_position, start_covariance = measure_blob(tag, grid)
     # In theory, each way adds the same amount of spread to that of the blob itself
     displacement, covariance_one_way = expected_movement(
-        wind, config.timestep, cell_size=dy, n_steps=n_steps
+        wind, timestep, cell_size=dy, n_steps=n_steps
     )
 
     # Forward: the blob has moved with the wind, and is smeared out
     for _ in range(n_steps):
-        forwardtrack.forwardtrack(F, S, S, 0, output, config)
-    mass, position, covariance = measure_blob(output)
+        tag = tag + advect(tag / water, eastward, northward)
+    mass, position, covariance = measure_blob(tag, grid)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position + displacement, atol=0.05)
     np.testing.assert_allclose(
@@ -107,8 +91,8 @@ def test_round_trip(wind):
 
     # Backward: the blob is back where it started, but smeared out twice
     for _ in range(n_steps):
-        backtrack.backtrack(F, S, S, 0, output, config)
-    mass, position, covariance = measure_blob(output)
+        tag = tag + advect(tag / water, -eastward, -northward)
+    mass, position, covariance = measure_blob(tag, grid)
     np.testing.assert_allclose(mass, start_mass, rtol=1e-5)
     np.testing.assert_allclose(position, start_position, atol=0.05)
     np.testing.assert_allclose(
@@ -132,7 +116,7 @@ def track(run_experiment, output_folder, **options):
 
 def total_in_region(field, region):
     west, south, east, north = region
-    area = xr.DataArray(get_grid_info(field)[0], {"latitude": field.latitude})
+    area = xr.DataArray(get_cell_sizes(field)[0][:, 0], {"latitude": field.latitude})
     in_region = {"longitude": slice(west, east), "latitude": slice(north, south)}
     return (field * area).sel(in_region).sum().item()
 
@@ -451,8 +435,8 @@ def test_distance(tmp_path, direction, wind):
         **period,
     )
 
-    area, dy, dx = get_grid_info(output)
-    found, tagged = output.found * area[:, None], output.tagged * area[:, None]
+    area, dy, dx = get_cell_sizes(output)
+    found, tagged = output.found * area, output.tagged * area
     np.testing.assert_allclose(found.sum(), tagged.sum(), rtol=0.01)
 
     metres_per_degree = dy  # the cells are 1 degree from south to north

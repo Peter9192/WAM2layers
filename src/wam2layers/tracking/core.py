@@ -1,258 +1,201 @@
-from functools import partial
+"""The steps of the tracking, for one timestep, in both directions.
+
+All water is in kg per grid cell, so the size of the cells and the length of the timestep only
+matter when we read the input. Arrays are [layer, latitude, longitude]. The lower layer
+comes first, the first row is in the north, and the first column in the west.
+"""
+
+from typing import TypedDict
 
 import numpy as np
 
-from wam2layers.config import Config
-from wam2layers.utils.grid import get_grid_info
-from wam2layers.utils.profiling import ProgressTracker
 
-# Functions to pad boundaries of arrays
-pad_x_wrap = partial(np.pad, pad_width=((0, 0), (1, 1)), mode="wrap")
-pad_y_zero = partial(
-    np.pad, pad_width=((1, 1), (0, 0)), mode="constant", constant_values=0
-)
-pad_xy_zero = partial(np.pad, pad_width=1, mode="constant", constant_values=0)
+class Interval(TypedDict):
+    """The input of the tracking for one interval or timestep, in kg per grid cell.
+
+    The names of the variables in the input are between brackets. `start`, `end`, `eastward` and
+    `northward` have two layers, the others are maps.
+    """
+
+    start: np.ndarray  # water in the atmosphere before (s)
+    end: np.ndarray  # water in the atmosphere after (s)
+    eastward: np.ndarray  # water that moves through the cell to the east (fx)
+    northward: np.ndarray  # water that moves through the cell to the north (fy)
+    downward: np.ndarray  # net water from the upper to the lower layer (fz)
+    rain: np.ndarray  # at the surface (precip)
+    evaporation: np.ndarray  # at the surface (evap)
 
 
-def horizontal_advection(s, u, v, periodic_x=False) -> np.ndarray:
-    """Calculate advection on a staggered grid using a donor cell scheme.
+def reverse(interval: Interval) -> Interval:
+    """Return the same interval back in time: all water moves in the opposite direction."""
+    return interval | {
+        "start": interval["end"],
+        "end": interval["start"],
+        "eastward": -interval["eastward"],
+        "northward": -interval["northward"],
+        "downward": -interval["downward"],
+    }
 
-    Boundaries are padded with 0 or periodic boundaries to maintain the original
-    grid size.
 
-    The advection equation reads `grad(u*s)` where u is the velocity vector and
-    s is any scalar. Using i for grid cell indices in the x direction and j for
-    the y-direction (increasing northwards), the donor cell scheme reads:
+def limit(step: Interval, mixing: float) -> Interval:
+    """Return a step in which no more water moves than there is.
 
-    s(i-1/2) = s(i-1) if u(i-1/2) > 0
-               s(i+1) otherwise
-    s(j-1/2) = s(j-1) if v(j-1/2) > 0
-               s(j+1) otherwise
+    At most half of the water in a cell moves to its neighbours. This is a safety margin: it leaves
+    water for the exchange between the layers, that can empty the cell further. The exchange
+    can at most empty the smallest layer.
 
-    d(us)/dx = u(i-1/2)*s(i-1/2) - u(i+1/2)*s(i+1/2)
-    d(vs)/dy = v(j-1/2)*s(j-1/2) - v(j+1/2)*s(j+1/2)
+    The step gets a "flux_factor": 1 if there was no need to limit the moisture flux.
+    """
+    # TODO: relax this limit. With shorter steps from `split`, as many as the strongest flux needs,
+    # it may not be necessary at all. For now, it is the same as in earlier versions. And why is the limit for the exchange not 'just' the water in
+    # the layer where it comes from?
+    most = step["start"] / 2
+    flux = abs(step["eastward"]) + abs(step["northward"])
+    factor = most / np.maximum(flux, most)
+    smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
+    return step | {
+        "flux_factor": factor,
+        "eastward": step["eastward"] * factor,
+        "northward": step["northward"] * factor,
+        "downward": np.clip(step["downward"], -smallest, smallest),
+    }
 
-    adv(s) = d(us)/dx + d(vs)/dy
+
+def divide_over_layers(step: Interval) -> tuple[np.ndarray, np.ndarray]:
+    """Return the rain and evaporation of each layer, from those at the surface.
+
+    Rain comes out of both layers, in proportion to how much water they have. Evaporation only
+    goes into the lower layer.
+    """
+    rain = step["rain"] * step["start"] / step["start"].sum(axis=0)
+    evaporation = np.stack([step["evaporation"], 0 * step["evaporation"]])
+    return rain, evaporation
+
+
+def advect(
+    fraction: np.ndarray,
+    eastward: np.ndarray,
+    northward: np.ndarray,
+    periodic: bool = False,
+) -> np.ndarray:
+    """Return how the tracked water changes by the wind: a tracked part of the water moves along.
 
     Arguments:
-        s: array of shape [M, N]. It is assumed that the grid dimensions are
-            [latitude, longitude] and latitude is in decreasing order.
-        u: array of shape = [M-2, N-1] or [M-2, N+1] if periodic_x = True
-        v: array of shape = [M-1, N-2] or [M-1, N] if periodic_x = True
+        fraction: which part of the water is tracked, in both layers
+        eastward, northward: water that moves in this timestep [kg], in both layers
+        periodic: whether the first and last column are neighbours
+    """
+    # Between each cell and the one to the west. If periodic, the first follows the last
+    flow = (np.roll(eastward, 1, axis=2) + eastward) / 2
+    if not periodic:
+        flow[:, :, 0] = 0
+    moves = flow * np.where(flow > 0, np.roll(fraction, 1, axis=2), fraction)
+    change = moves - np.roll(moves, -1, axis=2)
+
+    # Between each cell and the one to the south
+    flow = (northward[:, :-1] + northward[:, 1:]) / 2
+    moves = flow * np.where(flow > 0, fraction[:, 1:], fraction[:, :-1])
+    change[:, :-1] += moves
+    change[:, 1:] -= moves
+    return change
+
+
+def redistribute(
+    fraction: np.ndarray, downward: np.ndarray, mixing: float
+) -> np.ndarray:
+    """Return how the tracked water changes by water that moves between the layers.
+
+    Arguments:
+        fraction: which part of the water is tracked, in both layers
+        downward: net water that moves from the upper to the lower layer in this timestep [kg]
+        mixing: extra exchange, as a factor of the net exchange: as much goes up as down
+    """
+    lower, upper = fraction
+    moves = downward * np.where(downward > 0, upper, lower)
+    moves += mixing * abs(downward) * (upper - lower)
+    return np.stack([moves, -moves])
+
+
+def find_edge(shape: tuple[int, int], periodic: bool = False) -> np.ndarray:
+    """Return True for the cells along the edge of the grid. There, water leaves the domain.
+
+    If the grid is periodic, there is no edge in the west and east.
+    """
+    edge = np.ones(shape, dtype=bool)
+    edge[1:-1, slice(None) if periodic else slice(1, -1)] = False
+    return edge
+
+
+def make_it_fit(
+    tracked: np.ndarray, water: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return tracked water that is not negative, and not more than all water.
+
+    Arguments:
+        tracked: tracked water in both layers [kg]
+        water: all water in both layers [kg]
 
     Returns:
-        array of shape [M, N]
-
-    Examples:
-
-        Create a simple array:
-        >>> s = np.zeros((5, 5))
-        >>> s[2, 2] = 1
-        >>> u = np.ones((3, 4)) * .5
-        >>> v = np.ones((4, 3)) * .5
-        >>> s
-        array([[0., 0., 0., 0., 0.],
-               [0., 0., 0., 0., 0.],
-               [0., 0., 1., 0., 0.],
-               [0., 0., 0., 0., 0.],
-               [0., 0., 0., 0., 0.]])
-
-        Calculate the advection for a single time step (forward)
-        >>> horizontal_advection(s, u, v)
-        array([[ 0. ,  0. ,  0. ,  0. ,  0. ],
-               [ 0. ,  0. ,  0.5,  0. ,  0. ],
-               [ 0. ,  0. , -1. ,  0.5,  0. ],
-               [ 0. ,  0. ,  0. ,  0. ,  0. ],
-               [ 0. ,  0. ,  0. ,  0. ,  0. ]])
-
-        Backtracking can be done by reversing the velocities:
-        >>> horizontal_advection(s, -u, -v)
-        array([[ 0. ,  0. ,  0. ,  0. ,  0. ],
-               [ 0. ,  0. ,  0. ,  0. ,  0. ],
-               [ 0. ,  0.5, -1. ,  0. ,  0. ],
-               [ 0. ,  0. ,  0.5,  0. ,  0. ],
-               [ 0. ,  0. ,  0. ,  0. ,  0. ]])
-
+        the new tracked water, and how much of it is lost and gained in both layers together
     """
-    # Pad boundaries with ghost cells
-    if periodic_x:
-        sp = pad_y_zero(pad_x_wrap(s))  # [M, N] -> [M+2, N+2]
-        up = pad_y_zero(u)  # [M-2, N+1] -> [M, N+1]
-        vp = pad_y_zero(v)  # [M-1, N] -> [M+1, N]
-    else:
-        sp = pad_xy_zero(s)  # [M, N] -> [M+2, N+2]
-        up = pad_xy_zero(u)  # [M-2, N-1] -> [M, N+1]
-        vp = pad_xy_zero(v)  # [M-1, N-2] -> [M+1, N]
-
-    # Useful for indexing the arrays later on
-    west = np.s_[:-1]
-    east = np.s_[1:]
-    south = np.s_[1:]
-    north = np.s_[:-1]
-    inner = np.s_[1:-1]
-
-    # Donor cell upwind scheme (2 directions seperately)
-    us = np.where(up > 0, up * sp[inner, west], up * sp[inner, east])  # [M, N+1]
-    vs = np.where(vp > 0, vp * sp[south, inner], vp * sp[north, inner])  # [M+1, N]
-
-    # Combine advection from all surrounding cells into one
-    adv_x = us[:, west] - us[:, east]  # [M, N]
-    adv_y = vs[south, :] - vs[north, :]  # [M, N]
-
-    return adv_x + adv_y  # [M, N]
+    # What doesn't fit in one layer goes to the other one
+    too_much = np.maximum(tracked - water, 0)
+    tracked = tracked - too_much + too_much[::-1]
+    # What still doesn't fit is lost
+    fits = np.clip(tracked, 0, water)
+    lost = np.maximum(tracked - fits, 0).sum(axis=0)
+    gained = np.maximum(fits - tracked, 0).sum(axis=0)
+    return fits, lost, gained
 
 
-def vertical_advection(fv, s_lower, s_upper):
-    """Calculate 1d upwind advection of vertical flux.
-
-    Upwind advection with fv positive downwards, so:
-
-    fv * s = fv * s_upper if fv > 0
-           = fv * s_lower otherwise
-    """
-    return np.where(fv >= 0, fv * s_upper, fv * s_lower)
-
-
-def vertical_dispersion(fv, s_lower, s_upper, kvf):
-    """Calculate additional vertical mixing due to convective dispersion.
-
-    dispersion = kvf * |Fv| * dS/dz
-    """
-    return kvf * np.abs(fv) * (s_upper - s_lower)
-
-
-def stabilize_fluxes(F, S, progress_tracker: ProgressTracker, config: Config, t):
-    """Stabilize the outfluxes / influxes.
-
-    CFL: Water cannot move further than one grid cell per timestep.
+def track_step(
+    tracked: np.ndarray,
+    step: Interval,
+    tag: np.ndarray,
+    backward: bool,
+    mixing: float,
+    periodic: bool = False,
+) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    """Follow the tracked water for one timestep. All water is in kg per grid cell.
 
     Arguments:
-        F: xr.Dataset holding the fluxes
-        S: xr.Dataset holding the states
-        progress_tracker: ProgressTracker object for writing log messages
-        config: Config object with the configuration for this experiment
-        t: current time (for writing output)
-    """
-    a, dy, dx = get_grid_info(F)
-
-    for level in ["upper", "lower"]:
-        fx = F["fx_" + level] * config.timestep
-        fy = F["fy_" + level] * config.timestep
-        s = S["s_" + level] * a[:, None]
-
-        fx_abs = np.abs(fx)
-        fy_abs = np.abs(fy)
-        ft_abs = fx_abs + fy_abs
-
-        # TODO: make 1/2 configurable?
-        fx_limit = 1 / 2 * fx_abs / ft_abs * s.values
-        fx_stable = np.minimum(fx_abs, fx_limit)
-
-        fy_limit = 1 / 2 * fy_abs / ft_abs * s.values
-        fy_stable = np.minimum(fy_abs, fy_limit)
-
-        progress_tracker.track_stability_correction(fy_stable, fy_abs, config, t)
-
-        # Get rid of any nan values
-        fx_stable = fx_stable.fillna(0)
-        fy_stable = fy_stable.fillna(0)
-
-        # Re-instate the sign and convert back to flux instead of accumulation
-        F["fx_" + level] = np.sign(fx) * fx_stable / config.timestep
-        F["fy_" + level] = np.sign(fy) * fy_stable / config.timestep
-
-
-def divergence(fx, fy, periodic_x=False):
-    if periodic_x:
-        dfx = np.gradient(pad_x_wrap(fx), axis=-1)[:, 1:-1]
-    else:
-        dfx = np.gradient(fx, axis=-1)
-    # Note: latitude decreasing, hence negative fy gradient is divergence
-    return dfx - np.gradient(fy, axis=-2)
-
-
-def calculate_fz(F, S0, S1, dt, kvf, periodic_x=False):
-    """Calculate the vertical fluxes.
-
-    The vertical flux is calculated as a closure term. Residuals are distributed
-    proportionally to the amount of moisture in each layer.
-
-    The flux is constrained such that it can never exceed
-
-    Arguments:
-        F: xarray dataset with fluxes evaluated at temporal midpoints between states
-        S0: xarray dataset with states at current time t
-        S1: xarray dataset with states at updated time t+1 (always forward looking)
-        dt: timestep
-        kvf: net to gross vertical flux multiplication parameter. With the a value of 0,
-            the net and gross fluxes are equal.
-        periodic_x: whether the grid is periodic in the x direction
+        tracked: tracked water in both layers of the atmosphere, at the start
+        step: the input for this timestep, see `Interval`
+        tag: which part of the rain or evaporation we tag: it is added to the tracked water
+        backward: whether we go back in time and tag rain, or forward and tag evaporation
+        mixing: extra exchange between the layers, as a factor of the net exchange
+        periodic: whether the first and last column are neighbours
 
     Returns:
-        fz: vertical flux, positive downward
-
-    Examples:
-
-        Create dummy input data. In the absence of any horizontal fluxes and
-        sources or sinks, this result can be verified manually.
-
-        >>> import numpy as np
-        >>> import xarray as xr
-        >>> from wam2layers.preprocessing.shared import calculate_fz
-        >>>
-        >>> F = xr.Dataset({
-        ...     'precip': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'evap': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'fx_upper': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'fy_upper': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'fx_lower': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ...     'fy_lower': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),
-        ... })
-        >>> S0 = xr.Dataset({
-        ...     's_upper': 10 * xr.DataArray(np.ones(((3, 3))), dims=['lat', 'lon']),
-        ...     's_lower': 6 * xr.DataArray(np.ones(((3, 3))), dims=['lat', 'lon']),
-        ... })
-        >>> S1 = xr.Dataset({
-        ...     's_upper': 8 * xr.DataArray(np.ones(((3, 3))), dims=['lat', 'lon']),
-        ...     's_lower': 7 * xr.DataArray(np.ones(((3, 3))), dims=['lat', 'lon']),
-        ... })
-        >>> calculate_fz(F, S0, S1, dt=1)
-        <xarray.DataArray (lat: 3, lon: 3)>
-        array([[1.46666667, 1.46666667, 1.46666667],
-               [1.46666667, 1.46666667, 1.46666667],
-               [1.46666667, 1.46666667, 1.46666667]])
-        Dimensions without coordinates: lat, lon
-
+        the tracked water at the end, and maps of what was added and removed: "tagged",
+        "found" (evaporated or rained out, in both layers), "left_domain", "lost" and "gained"
     """
-    a, dy, dx = get_grid_info(F)
-    s_mean = (S1 + S0) / 2
-    s_total = s_mean.s_upper + s_mean.s_lower
-    s_rel = s_mean / s_total
+    # Back in time, rain enters the atmosphere, and evaporation leaves it
+    rain, evaporation = divide_over_layers(step)
+    enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
 
-    # Evaluate all terms in the moisture balance execpt the unknown Fz and err
-    foo_upper = (S1 - S0).s_upper + dt * (
-        divergence(F.fx_upper, F.fy_upper, periodic_x) / a[:, None]
-        + F.precip.values * s_rel.s_upper
-    )
-    foo_lower = (S1 - S0).s_lower + dt * (
-        divergence(F.fx_lower, F.fy_lower, periodic_x) / a[:, None]
-        + F.precip.values * s_rel.s_lower
-        - F.evap
-    )
+    # All water that moves takes along the same fraction of tracked water
+    # TODO: apply terms in successive steps instead of all at once?
+    fraction = np.minimum(tracked / step["start"], 1)
+    tagged = tag * enters
+    found = fraction * leaves
+    tracked = tracked + tagged - found
+    tracked += advect(fraction, step["eastward"], step["northward"], periodic)
+    tracked += redistribute(fraction, step["downward"], mixing)
 
-    # compute the resulting vertical moisture flux; the vertical velocity so
-    # that the new err_lower/s_lower = err_upper/s_upper (positive downward)
-    fz = foo_lower - S1.s_lower / (S1.s_lower + S1.s_upper) * (foo_upper + foo_lower)
+    # TODO: treat water that appears or vanishes without a cause (in ERA5, or because we limit
+    # the flux) the same in both directions. Now it gets no tag if it appears in the direction of
+    # the tracking, and leaves its tag behind if it vanishes. But what appears forward in time,
+    # vanishes backward. So forward, water that appears gets no tag, while backward, its tag
+    # stays, as if the water had been there all along.
 
-    # TODO: verify that err_lower/s_lower = err_upper/s_upper is satisfied on debug log
-
-    # stabilize the outfluxes / influxes; during the reduced timestep the
-    # vertical flux can maximally empty/fill 1/x of the top or down storage
-    stab = 1.0 / (kvf + 1.0)
-    flux_limit = np.minimum(
-        s_mean.s_upper, s_mean.s_lower
-    )  # TODO why is this not 'just' the upstream bucket?
-    fz_stable = np.minimum(np.abs(fz), stab * flux_limit)
-
-    # Reinstate the sign and convert accumulation back to flux
-    return np.sign(fz) * fz_stable / dt
+    # What reaches the edge leaves the domain
+    left = tracked * find_edge(tag.shape, periodic)
+    tracked, lost, gained = make_it_fit(tracked - left, step["end"])
+    return tracked, {
+        "tagged": tagged.sum(axis=0),
+        "found": found,
+        "left_domain": left.sum(axis=0),
+        "lost": lost,
+        "gained": gained,
+    }
