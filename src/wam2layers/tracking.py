@@ -59,7 +59,8 @@ def select_domain(ds, domain):
 def load_region(region, grid, domain, output):
     """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
 
-    The region is a netCDF file, a shapefile, or a box (west, south, east, north). What we
+    The region is a netCDF file, a shapefile, or a box (west, south, east, north). In a netCDF
+    file it can move: then it also has a time dimension. What we
     make of a shapefile is written to a debug folder in the output folder.
     """
     if not isinstance(region, str | Path):
@@ -136,6 +137,13 @@ def open_input(files, time):
 def select_time(data, time):
     """Return the data at one time. As text, that also works if the calendars differ in name."""
     return data.sel(time=time.strftime("%Y-%m-%dT%H:%M:%S")).squeeze("time")
+
+
+def region_at(region, time):
+    """Return the tagging region. If it moves, take the nearest time in the file."""
+    if "time" in region.dims:
+        region = region.sel(time=time, method="nearest")
+    return region.values
 
 
 def get_input_times(example, start, end):
@@ -363,12 +371,13 @@ def track(
     backward = direction == "backward"
     example = select_domain(open_input(files, start), domain)
     grid = example[["latitude", "longitude"]]
-    region = load_region(region, grid, domain, output).values
+    region = load_region(region, grid, domain, output)
     if around_the_world is None:
         around_the_world = is_global(example.longitude.values)
-    edge = get_boundary(region, periodic=around_the_world)
+    shape = (2, grid.latitude.size, grid.longitude.size)
+    edge = get_boundary(np.zeros(shape[1:]), periodic=around_the_world)
 
-    tag = np.zeros((2, *region.shape))
+    tag = np.zeros(shape)
     totals = {
         "tagged": 0 * tag,
         "found": 0 * tag,
@@ -401,7 +410,7 @@ def track(
             enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
 
             fraction = np.minimum(tag / step["start"], 1)
-            tagged = is_tagged * region * enters
+            tagged = is_tagged * region_at(region, time) * enters
             found = fraction * leaves
             tag = tag + tagged - found
             tag += advect(
