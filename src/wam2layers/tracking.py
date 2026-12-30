@@ -77,6 +77,13 @@ def limit(step, mixing):
     }
 
 
+def to_layers(step):
+    """Return the rain out of both layers, and the evaporation into the lower one."""
+    rain = step["rain"] * step["start"] / step["start"].sum(axis=0)
+    evaporation = np.stack([step["evaporation"], 0 * step["evaporation"]])
+    return rain, evaporation
+
+
 def advect(fraction, eastward, northward):
     """Return how the tracked water changes by the wind: a tracked part of the water moves along.
 
@@ -114,6 +121,13 @@ def exchange(fraction, downward, mixing):
     return np.stack([moves, -moves])
 
 
+def find_edge(shape):
+    """Return True for the cells along the edge of the grid. There, water leaves the domain."""
+    edge = np.ones(shape, dtype=bool)
+    edge[1:-1, 1:-1] = False
+    return edge
+
+
 def make_it_fit(tracked, water):
     """Return tracked water that is not negative, and not more than all water.
 
@@ -134,6 +148,42 @@ def make_it_fit(tracked, water):
     return fits, lost, gained
 
 
+def track_step(tracked, step, tag, mixing):
+    """Follow the tracked water for one timestep. All water is in kg per grid cell.
+
+    Arguments:
+        tracked: tracked water in both layers of the atmosphere, at the start
+        step: all water at the start and end, and all that moves in between
+        tag: which part of the rain we tag: it is added to the tracked water
+        mixing: extra exchange between the layers, as a factor of the net exchange
+
+    Returns:
+        the tracked water at the end, and maps of what was added and removed: "tagged",
+        "found" (evaporated, in both layers), "left_domain", "lost" and "gained"
+    """
+    # Back in time, rain enters the atmosphere, and evaporation leaves it
+    enters, leaves = to_layers(step)
+
+    # All water that moves takes along the same fraction of tracked water
+    fraction = np.minimum(tracked / step["start"], 1)
+    tagged = tag * enters
+    found = fraction * leaves
+    tracked = tracked + tagged - found
+    tracked += advect(fraction, step["eastward"], step["northward"])
+    tracked += exchange(fraction, step["downward"], mixing)
+
+    # What reaches the edge leaves the domain
+    left = tracked * find_edge(tag.shape)
+    tracked, lost, gained = make_it_fit(tracked - left, step["end"])
+    return tracked, {
+        "tagged": tagged.sum(axis=0),
+        "found": found,
+        "left_domain": left.sum(axis=0),
+        "lost": lost,
+        "gained": gained,
+    }
+
+
 wam_input = xr.open_dataset(
     "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
 ).transpose("time", "layer", "latitude", "longitude", ...)
@@ -143,58 +193,31 @@ tag = xr.open_dataarray("tests/test_data/region_rhine.nc").values
 
 area = get_cell_sizes(wam_input)[0]
 
-# The outer cells. What gets there leaves the domain
-edge = np.ones(tag.shape, dtype=bool)
-edge[1:-1, 1:-1] = False
-
 # The water that we follow, in both layers. In the end it is all in one of the totals
 tracked = np.zeros((2, *tag.shape))
-tagged_total, found_total = np.zeros(tag.shape), np.zeros(tag.shape)
-left_total, lost_total, gained_total = 0, 0, 0
+totals = {}
 
 # Go back in time: from the last interval of the input to the first one
 for i in reversed(range(1, wam_input.time.size)):
     interval = reverse(get_interval(wam_input, i))
     for step in split(interval, N_STEPS):
         step = limit(step, MIXING)
-
-        # All water that moves takes along the same fraction of tracked water
-        fraction = np.minimum(tracked / step["start"], 1)
-
-        # Back in time, rain enters the atmosphere. It comes from both layers
-        tagged = tag * step["rain"] * step["start"] / step["start"].sum(axis=0)
-        tracked = tracked + tagged
-
-        # And evaporation leaves the atmosphere, out of the lower layer
-        found = step["evaporation"] * fraction[0]
-        tracked[0] -= found
-
-        # Wind, and exchange between the layers
-        tracked += advect(fraction, step["eastward"], step["northward"])
-        tracked += exchange(fraction, step["downward"], MIXING)
-
-        # What reaches the edge leaves the domain
-        left_total += (edge * tracked).sum()
-        tracked = tracked * ~edge
-
-        # There can't be more tracked water than water, or less than nothing
-        tracked, lost, gained = make_it_fit(tracked, step["end"])
-
-        tagged_total += tagged.sum(axis=0)
-        found_total += found
-        lost_total += lost.sum()
-        gained_total += gained.sum()
+        tracked, amounts = track_step(tracked, step, tag, MIXING)
+        for name, water in amounts.items():
+            totals[name] = totals.get(name, 0) + water
 
 for name, water in {
-    "evaporated in the domain": found_total.sum(),
-    "came from outside the domain": left_total,
+    "evaporated in the domain": totals["found"].sum(),
+    "came from outside the domain": totals["left_domain"].sum(),
     "was in the atmosphere at the start": tracked.sum(),
-    "is lost, because it didn't fit": lost_total,
-    "is gained, to prevent negative amounts": -gained_total,
+    "is lost, because it didn't fit": totals["lost"].sum(),
+    "is gained, to prevent negative amounts": -totals["gained"].sum(),
 }.items():
-    print(f"{100 * water / tagged_total.sum():6.2f}% of the rain {name}")
+    print(f"{100 * water / totals['tagged'].sum():6.2f}% of the rain {name}")
 
 dims = ["latitude", "longitude"]
-output = xr.DataArray(found_total / area, {name: wam_input[name] for name in dims})
+output = xr.DataArray(
+    totals["found"][0] / area, {name: wam_input[name] for name in dims}
+)
 output.attrs = {"units": "mm", "long_name": "evaporation that became tagged rain"}
 output.to_netcdf("e_track.nc")
