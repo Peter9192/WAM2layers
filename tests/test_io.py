@@ -59,6 +59,12 @@ def test_rolling_subdomain(ds):
     assert np.array_equal(sub.longitude, [150, -180, -150, -120, -90, -60, -30, 0, 30])
 
 
+@pytest.mark.parametrize("box", [(0, 60, 10, 50), (0, 50, 190, 60)])
+def test_impossible_box(ds, box):
+    with pytest.raises(ValueError, match="In the box"):
+        select_domain(ds, box)
+
+
 def test_part_of_an_interval():
     """If tracking starts in between two times in the input, both parts are the whole."""
 

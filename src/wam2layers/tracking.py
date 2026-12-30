@@ -69,6 +69,8 @@ def create_tags(
     """
     calendar = wam_input.time.dt.calendar
     start, end = as_cftime(start, calendar), as_cftime(end, calendar)
+    if start > end:
+        raise ValueError(f"The tagging ends ({end}) before it starts ({start})")
     times = wam_input.time.convert_calendar(calendar, use_cftime=True).indexes["time"]
     parts, middles = [0.0], [times[0]]  # no interval ends at the first time
     for before, after in pairwise(times):
