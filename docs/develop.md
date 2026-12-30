@@ -325,7 +325,8 @@ files/folders:
 │   ├── cli.py         --> Code for the command line interface - entry point of WAM2layers
 │   ├── preprocessing.py --> Building blocks to prepare data
 │   ├── scripts/       --> A script for each dataset, that prepares it for the tracking
-│   ├── tracking/      --> Actual moisture tracking code
+│   ├── io.py          --> Reading and writing the files of the tracking
+│   ├── tracking.py    --> Actual moisture tracking code
 │   └── utils/         --> Utilities that can be used in other parts of the code
 ├── docs               --> Sphinx project to create beautiful documentation
 │   ├── _static        --> Place for e.g. images used in documentation
@@ -379,8 +380,9 @@ def track(config_file):
     run_experiment(config_file)
 ```
 
-The function `run_experiment` is in `tracking/run.py`. That is where the actual
-tracking happens, so it is a good place to start reading. The subcommands
+The function `run_experiment` is in the same file. It is the whole workflow, with the settings of
+the config file: read the input, track, and write the output. The actual tracking happens in the
+function `track` in `tracking.py`, so that is a good place to start reading. The subcommands
 `preprocess` and `visualize` are groups themselves, with their own subcommands such
 as `wam2layers preprocess era5`.
 
