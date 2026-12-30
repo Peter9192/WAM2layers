@@ -270,6 +270,19 @@ def test_timestep_that_does_not_fit(tmp_path, caplog):
     xr.testing.assert_identical(result, expected)
 
 
+def test_strong_wind(tmp_path, caplog):
+    """Say where the timestep is too long for the wind, and advise a shorter one."""
+    caplog.set_level("INFO")
+    track(tmp_path / "short", timestep=120)
+    assert "Wind limited at least once in 0.0% of the grid cells" in caplog.text
+    assert "A shorter timestep" not in caplog.text
+
+    track(tmp_path / "long", timestep=1800)
+    assert "A shorter timestep prevents this" in caplog.text
+    output = xr.open_mfdataset(str(tmp_path / "long/backtrack_*.nc"))
+    assert 0 < output.wind_factor.min() < 1 and output.wind_factor.max() == 1
+
+
 def test_start_between_input_times(tmp_path):
     """The output has the same order of dimensions as the input, also if we start halfway
     an interval, and longitude is the first coordinate in the file."""

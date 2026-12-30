@@ -12,6 +12,7 @@ import logging
 import shutil
 import sys
 from datetime import datetime
+from math import ceil
 from pathlib import Path
 
 import click
@@ -91,7 +92,6 @@ def cli(ctx, debug):
     ctx.obj["debug"] = debug
 
 
-# Command line setup for tracking
 def run_experiment(config_file):
     """Track moisture, with the settings of a config file."""
     config = Config.from_yaml(config_file)
@@ -111,35 +111,69 @@ def run_experiment(config_file):
             "may stop working in a future version, so we recommend to preprocess your data "
             "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
         )
+    step = io.get_input_step(example).total_seconds()
+    if step % config.timestep:
+        logger.info(
+            f"Timestep shortened from {config.timestep} to "
+            f"{step / ceil(step / config.timestep):g} seconds, so that a whole number fits "
+            "in the interval of the input"
+        )
+
     region = io.load_region(
         config.tagging_region, example, domain, config.output_folder
     )
-    output = None
+    restart = None
     if config.restart:
         file = io.output_path(config.output_folder, direction, [start, end][::order][0])
-        output = xr.open_dataset(file)
+        restart = xr.open_dataset(file)
 
+    latest, all_output = restart, None
     for period in cut_period(start, end, config.output_frequency)[::order]:
         outputs = []
         for day in cut_period(*period, "1D")[::order]:  # to save memory
             wam_input = io.read_input(files, *day, domain, config.calendar)
-            output = tracking.track(
+            latest = tracking.track(
                 wam_input,
                 region,
                 tagging=(config.tagging_start_date, config.tagging_end_date),
-                previous=output,
+                previous=latest,
                 direction=direction,
                 timestep=config.timestep,
                 mixing=config.kvf,
                 periodic=config.periodic_boundary,
             )
-            outputs.append(output)
-        total = tracking.combine(outputs)
-        total.attrs["WAM2Layers_config"] = config.to_string()
-        io.write_output(total, config.output_folder, direction)
+            outputs.append(latest)
+        output = tracking.combine(outputs)
+        output.attrs["WAM2Layers_config"] = config.to_string()
+        io.write_output(output, config.output_folder, direction)
+
+        all_output = tracking.combine([all_output, output]) if all_output else output
+        log_progress(all_output, restart, config.periodic_boundary)
+
+    limited = float((all_output.wind_factor < 1).mean())
+    if limited:
+        logger.warning(
+            f"At times, the wind was too strong for this timestep in {limited:.1%} of the grid cells, so "
+            f"we limited it there, to {float(all_output.wind_factor.min()):.0%} at the lowest. "
+            "A shorter timestep prevents this. See wind_factor in the output files."
+        )
     logger.info("Experiment complete.")
 
 
+def log_progress(output, restart, periodic):
+    """Tell where the tagged water went, since the start of this run."""
+    budget = tracking.get_budget(output, restart, periodic)
+    balance = sum(budget.values()) - 2 * budget["gained"]  # it came in, not out
+    logger.info(
+        f"{output.time.values[0]}: of all tagged water, "
+        + ", ".join(f"{percent:.2f}% {name}" for name, percent in budget.items())
+        + f" (balance {balance:.2f}%). "
+        f"Wind limited at least once in {float((output.wind_factor < 1).mean()):.1%} "
+        "of the grid cells"
+    )
+
+
+# Command line setup for tracking
 @cli.command()
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))

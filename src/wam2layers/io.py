@@ -116,18 +116,21 @@ def open_from_server(url):
     return xr.open_dataset(url, **settings)
 
 
+def get_input_step(example):
+    """Return the time between two times in the input."""
+    # A file with only one time does have the start and end of its interval
+    times = example.time if example.time.size > 1 else example.time_bnds[0]
+    return times.values[1] - times.values[0]
+
+
 def get_input_times(example, start, end):
     """Return all times in the input that we need, also just before the start and after the end."""
     # The calendars can differ in name, such as standard and proleptic_gregorian
-    # A file with only one time does have the start and end of its interval
-    times = example.time if example.time.size > 1 else example.time_bnds[0]
-    first, second = (
-        as_cftime(time.isoformat(), start.calendar) for time in times.values[:2]
-    )
-    length = second - first
-    begin = (start - first) // length
-    finish = -((first - end) // length)  # rounded up
-    return [first + i * length for i in range(begin, finish + 1)]
+    first = as_cftime(example.time.values[0], start.calendar)
+    step = get_input_step(example)
+    begin = (start - first) // step
+    finish = -((first - end) // step)  # rounded up
+    return [first + i * step for i in range(begin, finish + 1)]
 
 
 def add_transport(old):

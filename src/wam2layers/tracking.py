@@ -78,6 +78,7 @@ def limit(step, mixing):
     factor = most / np.maximum(sideways, most)
     smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
     return step | {
+        "wind_factor": factor,  # 1 if there was no need to limit the wind
         "eastward": step["eastward"] * factor,
         "northward": step["northward"] * factor,
         "downward": np.clip(step["downward"], -smallest, smallest),
@@ -145,12 +146,11 @@ def region_at(region, time):
 
 
 def make_output(fields, grid, period, direction):
-    """Return a dataset with the results in mm, and a description of everything in it."""
+    """Return a dataset with the results, and a description of everything in it."""
     start, end = period
-    area = get_cell_sizes(grid)[0]
     dims = ["latitude", "longitude"]
     coords = {name: grid[name] for name in dims}
-    ds = xr.Dataset({k: (dims, v / area) for k, v in fields.items()}, coords)
+    ds = xr.Dataset({k: (dims, v) for k, v in fields.items()}, coords)
     for name in ds.data_vars:
         ds[name].attrs = DATA_ATTRIBUTES[name]
     ds.attrs = {
@@ -205,12 +205,15 @@ def track(
         periodic = is_global(wam_input.longitude.values)
     edge = find_edge(wam_input.precip.shape[1:], periodic)
 
+    area = get_cell_sizes(wam_input)[0]
+
     tag = np.zeros((2, *edge.shape))
     if previous is not None:
         layers = [previous.s_track_lower_restart, previous.s_track_upper_restart]
-        tag = np.concatenate(layers) * get_cell_sizes(wam_input)[0]
+        tag = np.concatenate(layers) * area
     tagged_total, found_total = 0 * tag, 0 * tag
     losses, gains = 0 * tag[0], 0 * tag[0]
+    wind_factor = np.ones(edge.shape)
 
     intervals = list(enumerate(pairwise(times)))
     for i, (time, end_time) in reversed(intervals) if backward else intervals:
@@ -251,6 +254,7 @@ def track(
             found_total += found
             losses += left + lost
             gains += gained
+            wind_factor = np.minimum(wind_factor, step["wind_factor"].min(axis=0))
             time += length
 
     if backward:
@@ -270,6 +274,8 @@ def track(
         "s_track_lower_restart": tag[0],
         "s_track_upper_restart": tag[1],
     }
+    fields = {name: field / area for name, field in fields.items()}  # in mm
+    fields["wind_factor"] = wind_factor
     period = (times[-1], times[0]) if backward else (times[0], times[-1])
     return make_output(fields, wam_input, period, direction)
 
@@ -285,4 +291,36 @@ def combine(outputs):
         if name in TOTALS:
             total = sum(output[name].values for output in outputs)
             combined[name] = last[name].copy(data=total)
+    if "wind_factor" in last:
+        strongest = np.min([output.wind_factor.values for output in outputs], axis=0)
+        combined["wind_factor"] = last.wind_factor.copy(data=strongest)
     return combined
+
+
+def get_budget(output, previous=None, periodic=None):
+    """Return where the tagged water went, in % of all that was tagged.
+
+    Water that was already in the air in the previous output counts as tagged, because we
+    don't know how much that run has tagged in total.
+    """
+    area = get_cell_sizes(output)[0]
+    if periodic is None:
+        periodic = is_global(output.longitude.values)
+    edge = find_edge(output.losses.shape[1:], periodic)
+
+    def total(ds, *names):
+        return sum((ds[name].values * area).sum() for name in names if name in ds)
+
+    in_the_air = ["s_track_lower_restart", "s_track_upper_restart"]
+    tagged = total(output, "tagged_precip", "tagged_evap")
+    if previous is not None:
+        tagged += total(previous, *in_the_air)
+    left = (output.losses.values * area * edge).sum()
+    amounts = {
+        "found": total(output, "e_track", "p_track_lower", "p_track_upper"),
+        "in the air": total(output, *in_the_air),
+        "left the domain": left,
+        "lost": total(output, "losses") - left,
+        "gained": total(output, "gains"),
+    }
+    return {name: 100 * kg / tagged if tagged else 0 for name, kg in amounts.items()}

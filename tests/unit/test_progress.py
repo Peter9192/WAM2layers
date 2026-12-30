@@ -1,55 +1,56 @@
 import numpy as np
+import pytest
 import xarray as xr
 
-from wam2layers.utils.profiling import ProgressTracker
+from wam2layers.tracking import get_budget
 
-GRID = xr.Dataset(coords={"latitude": [1.0, 0, -1], "longitude": [0.0, 1, 2]}).coords
-
-
-def in_centre(value):
-    field = np.zeros((3, 3))
-    field[1, 1] = value
-    return field
+# Mostly far from the edges, where water leaves the domain
+CENTRE, EDGE = (1, 1), (0, 1)
 
 
-def test_tagging_closure(tmp_path, caplog):
-    """The log should account for all moisture: what came in is what went out.
+def make_output(edge_losses=0, **values):
+    """Return output with one value for each variable, in the centre of the grid."""
+    grid = {"time": [0], "latitude": [1.0, 0, -1], "longitude": [0.0, 1, 2]}
+    fields = {}
+    for name, value in ({"losses": 0} | values).items():
+        fields[name] = (tuple(grid), np.zeros((1, 3, 3)))
+        fields[name][1][0, *CENTRE] = value
+    fields["losses"][1][0, *EDGE] = edge_losses
+    return xr.Dataset(fields, grid)
 
-    Moisture comes in by tagging it, or by setting negative storage to zero, which the
-    model reports as gained. Here 10 + 2 comes in, and 5 + 4 + 3 goes out or remains.
+
+def test_all_water_is_somewhere():
+    """What came in is what went out.
+
+    Water comes in by tagging it, or by setting negative amounts to zero, which we call
+    gained. Here 10 + 2 comes in, and 5 + 4 + 1 + 2 goes out or remains. At the edge, the cells
+    are a tiny bit smaller.
     """
-    totals = {
-        "tagged": in_centre(10),
-        "gained": in_centre(2),
-        "found": in_centre(5),
-        "left": in_centre(1),
-        "lost": in_centre(2),
+    output = make_output(
+        tagged_precip=10,
+        gains=2,
+        e_track=5,
+        s_track_lower_restart=1,
+        s_track_upper_restart=3,
+        losses=2,
+        edge_losses=1,
+    )
+    expected = {
+        "found": 50,
+        "in the air": 40,
+        "left the domain": 10,
+        "lost": 20,
+        "gained": 20,
     }
-    tag = np.stack([in_centre(4), in_centre(0)])
-
-    progrestager = ProgressTracker(0 * tag, GRID, tmp_path)
-    with caplog.at_level("INFO"):
-        progrestager.print_progress("now", totals, tag)
-
-    assert "Gained moisture: 20.00%" in caplog.text
-    assert "Tagging closure: 100.00%" in caplog.text
+    assert get_budget(output) == pytest.approx(expected, rel=1e-3)
 
 
-def test_tagging_closure_after_restart(tmp_path, caplog):
-    """Tagged moisture that is already in the atmosphere at a restart also came in."""
-    totals = {
-        "tagged": in_centre(2),
-        "gained": in_centre(0),
-        "found": in_centre(3),
-        "left": in_centre(0),
-        "lost": in_centre(0),
-    }
-    at_restart = np.stack([in_centre(8), in_centre(0)])
-    tag = np.stack([in_centre(7), in_centre(0)])
+def test_restart():
+    """Tagged water that is already in the air at a restart also came in."""
+    before = make_output(s_track_lower_restart=8, s_track_upper_restart=0)
+    output = make_output(tagged_evap=2, p_track_lower=1, p_track_upper=2)
+    assert get_budget(output, before)["found"] == pytest.approx(30)
 
-    progrestager = ProgressTracker(at_restart, GRID, tmp_path)
-    with caplog.at_level("INFO"):
-        progrestager.print_progress("now", totals, tag)
 
-    assert "Tracked moisture: 30.00%" in caplog.text
-    assert "Tagging closure: 100.00%" in caplog.text
+def test_nothing_tagged_yet():
+    assert set(get_budget(make_output(tagged_evap=0)).values()) == {0}
