@@ -35,11 +35,10 @@ vapour = 611.21 * np.exp(17.502 * celsius / (celsius + 240.96))  # Pa
 ratio = 287.0597 / 461.5250  # gas constants of dry air and water vapour
 q_surface = ratio * vapour / (on_levels.sp - (1 - ratio) * vapour)  # kg kg-1
 
-# The old code rounded these pressures down to whole pascals
 surface = xr.Dataset({"u": on_levels.u10, "v": on_levels.v10, "q": q_surface})
-surface["p"] = np.floor(on_levels.sp)
+surface["p"] = on_levels.sp
 factor, offset = BOUNDARY
-boundary = np.floor(factor * on_levels.sp + offset)
+boundary = factor * on_levels.sp + offset
 
 # Add the top of the atmosphere (no water, same wind as the highest level) and the surface.
 # Levels below the surface get the values at the surface, so they have no thickness
