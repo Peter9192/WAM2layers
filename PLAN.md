@@ -19,6 +19,10 @@ Agreed on 24 December 2026.
   - The output has the same names in both directions (`tagged`, `found`, `left_domain`, `lost`, `gained`, `in_atmosphere`). Only `write_output` knows the names in the files.
   - Each interval of the input has one tag. That changes results slightly if a region moves within an interval, or if tagging starts or ends in one. Otherwise they are the same, except for rounding.
   - Reading and writing is in `io.py`, and the workflow is `run_experiment` in `cli.py`: only that knows the config. OPeNDAP stays apart, because it's unstable.
+  - Peter reviewed it on 30 December, and his comments are in six extra commits with identical results. The functions between the layers are `redistribute` (was `exchange`) and `divide_over_layers`, and we limit the moisture flux, not the wind (`flux_factor`). The calendar comes from the files.
+  - Later: a better name than `mixing` (`kvf` in the config), and whether it needs a default value (Peter). A suggestion is `vertical_mixing`.
+  - Later: relax the limit of half the water per timestep. With as many steps as the strongest flux needs, it may not be necessary at all.
+  - Later: a type for `wam_input`, perhaps with `pandera`, that the checks of the input also use (Peter). The input of one timestep already has one, `Interval`, as a `TypedDict`: these are plain numpy arrays.
   - Earlier versions, still open for comparison: #102 (changed the existing code) and #103 (from `functions.py`, with `direction`). Close them if #104 is merged.
   - Found on the way, not changed: latitudes in the files have 32 bits, so the area of the grid cells is off by up to 0.004%. With 64 bits it's exact, but the reference data of the tests changes.
   - After it: the figures with arguments instead of the config, made from the output files alone (see `plot.py` in the exercise). Then `cyclopts`.
