@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.tracking import create_tags, track
+from wam2layers.tracking import combine, create_tags, track
 from wam2layers.utils.grid import get_cell_sizes
 
 DATA = Path("tests/test_data")
@@ -41,8 +41,11 @@ def test_in_two_parts(wam_input, region, tag, first):
     two = track(parts[1 - first], **{tag: region}, previous=one)
 
     assert one.found.sum() > 0
-    np.testing.assert_allclose(one.found + two.found, whole.found)
-    np.testing.assert_allclose(two.in_atmosphere, whole.in_atmosphere)
+    combined = combine([one, two])
+    assert (combined.start, combined.end) == (whole.start, whole.end)
+    for name in whole.data_vars:
+        assert combined[name].attrs == whole[name].attrs
+        np.testing.assert_allclose(combined[name], whole[name], atol=1e-12)
 
 
 def test_tag_each_hour(wam_input, region):
