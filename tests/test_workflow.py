@@ -32,8 +32,7 @@ REGRESSION_DATA_PRESSURE_LAYERS = (
     "tests/test_data/verify_output/preprocessed_data/2020-01-01_fluxes_storages.nc"
 )
 
-PREPROCESSED_VARIABLES = ["precip", "evap", "s_upper", "s_lower"]
-PREPROCESSED_VARIABLES += ["fx_upper", "fx_lower", "fy_upper", "fy_lower"]
+PREPROCESSED_VARIABLES = ["precip", "evap", "s", "fx", "fy", "fz"]
 STATE_VARIABLES = ["s_track_upper_restart", "s_track_lower_restart", "losses", "gains"]
 
 TOLERANCE = 1e-5  # 0.001 % of the largest value
@@ -232,7 +231,6 @@ def assert_matches_reference(
 
 
 # Tests start now
-@pytest.mark.skip("until `wam2layers preprocess` is back")
 class TestPreprocess:
     @pytest.fixture(autouse=True)
     def run_preprocess(self, preprocess):
@@ -254,7 +252,6 @@ class TestPreprocess:
         assert config_path.exists()
 
 
-@pytest.mark.skip("until `wam2layers preprocess` is back")
 class TestPreprocessPl:
     @pytest.fixture(autouse=True)
     def run_preprocess(self, preprocess_pl):

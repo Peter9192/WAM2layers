@@ -15,10 +15,17 @@ from datetime import datetime
 from pathlib import Path
 
 import click
+import pandas as pd
 
 from wam2layers import __version__
+from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.example_cases import AVAILABLE_CASES
+from wam2layers.preprocessing import run_in_parallel
+from wam2layers.scripts import (
+    era5_model_levels,
+    era5_pressure_levels,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +112,70 @@ def forwardtrack():
     raise ValueError(msg)
 
 
+# Command line setup for preprocess
+def prep_experiment(config_file, script):
+    """Run a script that prepares data, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    if pd.Timedelta(config.input_frequency) != script.INTERVAL:
+        logger.warning(
+            f"This data has an interval of {script.INTERVAL}, but input_frequency in your "
+            f"config file is {config.input_frequency}. Update it before you start tracking"
+        )
+    if (config.level_type == "model_levels") != (script is era5_model_levels):
+        raise ValueError("For this data, level_type should be pressure_levels")
+
+    settings = {
+        "files": config.filename_template,
+        "output": config.preprocessed_data_folder,
+        "levels": None if config.levels == "All" else config.levels,
+        "boundary": (config.pressure_boundary_factor, config.pressure_boundary_offset),
+    }
+    if script is era5_model_levels:
+        settings["boundary"] = config.level_layer_boundary
+
+    start = config.preprocess_start_date.isoformat()
+    end = config.preprocess_end_date.isoformat()
+    if config.parallel_preprocess:
+        settings |= {
+            "processes": config.parallel_processes,
+            "calendar": config.calendar,
+        }
+        run_in_parallel(script.main, start, end, **settings)
+    else:
+        script.main(start, end, **settings)
+
+
+@click.group()
+def preproc_cli():
+    """Pre-process raw input data for tracking with WAM2layers"""
+
+
+@preproc_cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+def era5(ctx, config_file):
+    """Preprocess ERA5 data for WAM2layers tracking experiments.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    Usage examples:
+
+        \b
+        - wam2layers preprocess era5 path/to/cases/era5_2021.yaml
+    """
+    log_path = Config.from_yaml(config_file).preprocessed_data_folder
+    setup_logging(log_path, ctx.obj["debug"])
+    _copy_config_yaml(config_file, log_path)
+    logger.info("Welcome to WAM2layers.")
+    logger.info("Starting preprocessing ERA5 data.")
+    on_model_levels = Config.from_yaml(config_file).level_type == "model_levels"
+    script = era5_model_levels if on_model_levels else era5_pressure_levels
+    prep_experiment(config_file, script)
+
+
+cli.add_command(preproc_cli, name="preprocess")
+
+
 # Command line setup for downloading input data
 @cli.command()
 @click.pass_context
@@ -124,9 +195,9 @@ def download(ctx, case):
 
 if __name__ == "__main__":
     # To debug the program, invoke with `python -m wam2layers.cli track config.yaml`
-    import ipdb
+    import ipdb  # noqa: T100
 
     try:
         cli()  # or whatever function your CLI runs
-    except Exception:
+    except Exception:  # noqa: BLE001
         ipdb.post_mortem()
