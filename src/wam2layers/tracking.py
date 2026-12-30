@@ -17,6 +17,63 @@ N_STEPS = 6  # timesteps in each interval of the input
 MIXING = 3  # extra exchange between the layers, as a factor of the net exchange
 
 
+def get_interval(wam_input, i, dy, dx, area):
+    """Return the water at the start and end of interval i, and all that moves in between [kg]."""
+    before, after = wam_input.isel(time=i - 1), wam_input.isel(time=i)
+    seconds = (after.time - before.time).dt.total_seconds().item()
+    return {
+        "start": before.s.values * area,
+        "end": after.s.values * area,
+        "eastward": after.fx.values * dy * seconds,
+        "northward": after.fy.values * dx * seconds,
+        # Unknown at the edges, but there we remove the tracked water anyway
+        "downward": np.nan_to_num(after.fz.values) * area * seconds,
+        "rain": after.precip.values * area * seconds,
+        "evaporation": after.evap.values * area * seconds,
+    }
+
+
+def reverse(interval):
+    """Return the same interval back in time: all water moves in the opposite direction."""
+    return interval | {
+        "start": interval["end"],
+        "end": interval["start"],
+        "eastward": -interval["eastward"],
+        "northward": -interval["northward"],
+        "downward": -interval["downward"],
+    }
+
+
+def split(interval, n_steps):
+    """Go through equal steps: the water changes linearly, and all moves at a constant rate."""
+    start, end = interval["start"], interval["end"]
+    moves = {k: v / n_steps for k, v in interval.items() if k not in ["start", "end"]}
+    for i in range(n_steps):
+        yield {
+            "start": start + i / n_steps * (end - start),
+            "end": start + (i + 1) / n_steps * (end - start),
+            **moves,
+        }
+
+
+def limit(step, mixing):
+    """Return a step in which no more water moves than there is.
+
+    At most half of the water in a cell moves with the wind. This is a safety margin: it leaves
+    water for the exchange between the layers, that can empty the cell further. The exchange
+    can at most empty the smallest layer.
+    """
+    most = step["start"] / 2
+    wind = abs(step["eastward"]) + abs(step["northward"])
+    factor = most / np.maximum(wind, most)
+    smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
+    return step | {
+        "eastward": step["eastward"] * factor,
+        "northward": step["northward"] * factor,
+        "downward": np.clip(step["downward"], -smallest, smallest),
+    }
+
+
 def advect(fraction, eastward, northward):
     """Return how the tracked water changes by the wind: a tracked part of the water moves along.
 
@@ -103,56 +160,31 @@ left_total, lost_total, gained_total = 0, 0, 0
 
 # Go back in time: from the last interval of the input to the first one
 for i in reversed(range(1, wam_input.time.size)):
-    before, after = wam_input.isel(time=i - 1), wam_input.isel(time=i)
-    seconds = (after.time - before.time).dt.total_seconds().item()
-
-    # We start with the water at the end of the interval, and go to that at the start
-    first, last = after.s.values * area, before.s.values * area
-
-    # What moves in each timestep. Back in time, everything moves the other way
-    dt = seconds / N_STEPS
-    eastward_wind = -after.fx.values * dy * dt
-    northward_wind = -after.fy.values * dx * dt
-    # Unknown at the edges, but there we remove the tracked water anyway
-    downward = -np.nan_to_num(after.fz.values) * area * dt
-    rain = after.precip.values * area * dt
-    evaporation = after.evap.values * area * dt
-
-    for j in range(N_STEPS):
-        # Within the interval, the amount of water changes linearly
-        start = first + j / N_STEPS * (last - first)
-        end = first + (j + 1) / N_STEPS * (last - first)
-
-        # The wind can take at most half of the water out of a cell
-        most = start / 2
-        factor = most / np.maximum(abs(eastward_wind) + abs(northward_wind), most)
-        eastward, northward = eastward_wind * factor, northward_wind * factor
-
-        # The exchange between the layers can at most empty the smallest one
-        most = ((start + end) / 2).min(axis=0) / (1 + MIXING)
-        down = np.clip(downward, -most, most)
+    interval = reverse(get_interval(wam_input, i, dy, dx, area))
+    for step in split(interval, N_STEPS):
+        step = limit(step, MIXING)
 
         # All water that moves takes along the same fraction of tracked water
-        fraction = np.minimum(tracked / start, 1)
+        fraction = np.minimum(tracked / step["start"], 1)
 
         # Back in time, rain enters the atmosphere. It comes from both layers
-        tagged = tag * rain * start / start.sum(axis=0)
+        tagged = tag * step["rain"] * step["start"] / step["start"].sum(axis=0)
         tracked = tracked + tagged
 
         # And evaporation leaves the atmosphere, out of the lower layer
-        found = evaporation * fraction[0]
+        found = step["evaporation"] * fraction[0]
         tracked[0] -= found
 
         # Wind, and exchange between the layers
-        tracked += advect(fraction, eastward, northward)
-        tracked += exchange(fraction, down, MIXING)
+        tracked += advect(fraction, step["eastward"], step["northward"])
+        tracked += exchange(fraction, step["downward"], MIXING)
 
         # What reaches the edge leaves the domain
         left_total += (edge * tracked).sum()
         tracked = tracked * ~edge
 
         # There can't be more tracked water than water, or less than nothing
-        tracked, lost, gained = make_it_fit(tracked, end)
+        tracked, lost, gained = make_it_fit(tracked, step["end"])
 
         tagged_total += tagged.sum(axis=0)
         found_total += found
