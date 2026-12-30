@@ -1,4 +1,7 @@
-"""The scripts give the same results as the old code, that made the reference files."""
+"""The scripts give the same results as the reference files.
+
+The old code made these files. A commit that changes the results also updates them.
+"""
 
 import runpy
 import sys
@@ -19,7 +22,7 @@ def run(script, folder, monkeypatch, *arguments):
     runpy.run_path(str(script), run_name="__main__")
 
 
-def compare(file, reference, rounding=5e-5, **more_rounding):
+def compare(file, reference, rounding=5e-5):
     """Compare all variables. Differences are relative to the largest value on the map.
 
     The old code used numbers of 32 bits, and we use 64, so the last digits are different.
@@ -27,9 +30,7 @@ def compare(file, reference, rounding=5e-5, **more_rounding):
     result, expected = xr.open_dataset(file), xr.open_dataset(reference)
     for name in expected.data_vars:
         if "bnds" not in name:
-            allowed = (
-                more_rounding.get(name, rounding) * abs(expected[name]).max().item()
-            )
+            allowed = rounding * abs(expected[name]).max().item()
             np.testing.assert_allclose(
                 result[name].squeeze(),
                 expected[name].squeeze(),
@@ -42,9 +43,7 @@ def compare(file, reference, rounding=5e-5, **more_rounding):
 def test_backward(tmp_path, monkeypatch):
     run("scripts/tracking.py", tmp_path, monkeypatch, "backward")
     file = "backtrack_2022-08-31T18-00.nc"
-    # The losses are tiny here, and depend on the last digits of the input. The old code made its
-    # input again from the original data for this test
-    compare(tmp_path / "output" / file, REFERENCE / file, losses=0.01)
+    compare(tmp_path / "output" / file, REFERENCE / file)
 
 
 def test_forward(tmp_path, monkeypatch):

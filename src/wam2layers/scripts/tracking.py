@@ -70,12 +70,13 @@ for i in range(1, wam_input.time.size)[::order]:
         before = (earlier.s + j / N_STEPS * (later.s - earlier.s)).values * area
         after = (earlier.s + (j + 1) / N_STEPS * (later.s - earlier.s)).values * area
 
-        # All that moves, from the values halfway the timestep
+        # All that moves. For the wind, we use the value halfway the timestep. Rain and evaporation
+        # are already the average over this hour, with the time at the end of it
         halfway = earlier + (j + 0.5) / N_STEPS * (later - earlier)
         eastward = halfway.fx.values * dy * seconds
         northward = halfway.fy.values * dx * seconds
-        rain = halfway.precip.values * area * seconds
-        evaporation = halfway.evap.values * area * seconds
+        rain = later.precip.values * area * seconds
+        evaporation = later.evap.values * area * seconds
 
         # Back in time, we start with the water after the timestep
         start, end = (after, before) if BACKWARD else (before, after)
