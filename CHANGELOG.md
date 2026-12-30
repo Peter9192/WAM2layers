@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 - After a restart, the percentages in the log were wrong or infinite. They now include the tagged moisture that was in the atmosphere at the restart
 - A grid cell without any wind made most of the output invalid (NaN)
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
+- Precipitation and evaporation were used half an input interval too late. With 6-hourly input, 6% of the rain was missing in our example of the Eifel; with hourly input 0.4%, but more if you tag only a few hours. You don't need to run the preprocessing again
 - The figure of the output left out the last period of the simulation
 - The time bounds in the output were wrong for periods that are not complete, such as the last one
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
