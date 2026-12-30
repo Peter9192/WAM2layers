@@ -54,7 +54,7 @@ wam2layers visualize output config-eiffel.yaml
 - If the grid is `periodic`, everything that looks at neighbouring cells in the x direction needs to wrap around.
 - All tagged water is somewhere: `tagged + gained = found + left_domain + lost + in_atmosphere`. The progress messages follow from the output (`get_budget`).
 
-**Figures** (`analysis/visualization.py`): `plot_input` and `plot_output` take datasets and return a figure. Input and output are apart, so that you can look at the input before tracking. `read_output` in `io.py` returns what `track` gave, and `combine` adds up several files.
+**Figures** (`analysis/visualization.py`): `plot_input` and `plot_output` take datasets and return a figure. Input and output are apart, so that you can look at the input before tracking. `read_output` in `io.py` returns what `track` gave, and `combine` adds up several files. `create_report` (`report.py`) puts the numbers in `report.html`, that draws them without libraries. CI doesn't test that page in a browser, so look at it after a change.
 
 ## Where we are going
 
