@@ -6,8 +6,10 @@ the cells and the length of the timestep only matter when we read and write. Arr
 """
 
 import logging
+from bisect import bisect_right
 from datetime import UTC, datetime
 from itertools import pairwise
+from math import ceil
 from pathlib import Path
 
 import numpy as np
@@ -136,26 +138,48 @@ def select_time(data, time):
     return data.sel(time=time.strftime("%Y-%m-%dT%H:%M:%S")).squeeze("time")
 
 
-def read_interval(files, start, end, domain, around_the_world):
-    """Return the water at the start and end of an interval, and all that moves in between."""
-    with open_input(files, start) as data:
+def get_input_times(example, start, end):
+    """Return all times in the input that we need, also just before the start and after the end."""
+    # The calendars can differ in name, such as standard and proleptic_gregorian
+    first, second = (
+        cftime_from_iso(time.isoformat(), start.calendar)
+        for time in example.time.values[:2]
+    )
+    length = second - first
+    begin = (start - first) // length
+    finish = -((first - end) // length)  # rounded up
+    return [first + i * length for i in range(begin, finish + 1)]
+
+
+def read_interval(files, input_times, start, end, domain, around_the_world):
+    """Return the water at the start and end of an interval, and all that moves in between.
+
+    This is a whole interval of the input, or a part of it if tracking starts or ends there.
+    """
+    i = bisect_right(input_times, start) - 1
+    t0, t1 = input_times[i], input_times[i + 1]
+    with open_input(files, t0) as data:
         is_old = "fz" not in data
-        before = select_time(data if is_old else data[["s"]], start)
+        before = select_time(data if is_old else data[["s"]], t0)
         before = select_domain(before, domain).load()
-    with open_input(files, end) as data:
-        data = select_time(data.drop_vars("time_bnds", errors="ignore"), end)
+    with open_input(files, t1) as data:
+        data = select_time(data.drop_vars("time_bnds", errors="ignore"), t1)
         data = select_domain(data, domain).load()
-    seconds = (end - start).total_seconds()
     if is_old:
-        water_at_start, data = add_transport(before, data, seconds, around_the_world)
+        length = (t1 - t0).total_seconds()
+        s0, data = add_transport(before, data, length, around_the_world)
     else:
-        water_at_start = before.s.values
+        s0 = before.s.values
+    s1 = data.s.values
+    water_at_start = s0 + (start - t0) / (t1 - t0) * (s1 - s0)
+    water_at_end = s0 + (end - t0) / (t1 - t0) * (s1 - s0)
 
     area, dy, dx = get_grid_info(data)
     area = area[:, None]
+    seconds = (end - start).total_seconds()
     return {
         "start": water_at_start * area,
-        "end": data.s.values * area,
+        "end": water_at_end * area,
         "eastward": data.fx.values * dy * seconds,
         "northward": data.fy.values * dx * seconds,
         # Unknown at the edges, but there we remove the tag anyway
@@ -343,8 +367,6 @@ def track(
     if around_the_world is None:
         around_the_world = is_global(example.longitude.values)
     edge = get_boundary(region, periodic=around_the_world)
-    length = example.time.values[1] - example.time.values[0]
-    n_steps = int(np.ceil(length.total_seconds() / timestep))
 
     tag = np.zeros((2, *region.shape))
     totals = {
@@ -354,14 +376,18 @@ def track(
         "gained": 0 * tag[0],
     }
 
-    times = xr.date_range(start, end, freq=length, use_cftime=True)
+    input_times = get_input_times(example, start, end)
+    times = [start, *[t for t in input_times if start < t < end], end]
     intervals = list(pairwise(times))
     last_output = times[-1] if backward else times[0]
     for before, after in reversed(intervals) if backward else intervals:
-        interval = read_interval(files, before, after, domain, around_the_world)
+        interval = read_interval(
+            files, input_times, before, after, domain, around_the_world
+        )
         if backward:
             interval = reverse(interval)
             before, after = after, before
+        n_steps = ceil(abs(after - before).total_seconds() / timestep)
         step_times = [
             before + i * (after - before) / n_steps for i in range(n_steps + 1)
         ]
