@@ -2,7 +2,7 @@
 
 Agreed on 24 December 2026.
 
-**Status (27 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
+**Status (30 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
 - **Now:** step 3. The tracking is simpler: numpy step (#85), one time loop (#87), simpler reading and writing (#86, #88, #90), equal timesteps in each interval of the input (#92), and the average transport per interval, apart from tracking the tag (#94). All merged.
 - **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
 - **Done:** the vertical integration in separate functions (#96), and the preprocessing stores how much water moves (#95). Files have `s`, `fx` and `fy` with a dimension `layer`, and `fz`, which is missing where a neighbouring cell is unknown: no wrong values in files, also if we don't use them. Results are identical, and old files still work.
@@ -14,7 +14,10 @@ Agreed on 24 December 2026.
     - After 14 days 18% is left in a grid cell, mostly over land, and ten times as much in the Alps as over the open ocean. It alternates between nearby cells. Not known why: the resolution of ERA5's own grid and mountains, or our way to calculate the divergence. Worth a test, because the second we can improve.
     - The figure is in the user guide (`docs/_static/water_balance_eiffel.png`). Reuse it for a page about preprocessing ERA5 or a walkthrough of the Eiffel example, and in the upstream PR about transport (Peter, 29 December). The scripts are only on Peter's computer (`closure.py` and `closure_fig.py`, see the memory notes); add them to the repository with that page.
     - What to do with it belongs to "Same water, both directions" below. Not decided: storing it as a field, or a warning above some limit.
-- **Waiting for review:** a script per dataset (#101, "rebase and merge"). It replaces #100, which Peter closed as too complex. Earlier variants are on the branch `explore/flat-scripts`. Decided on 29 December:
+- **Waiting for review:** the tracking as short functions with ordinary arguments (#102, "rebase and merge"), from the exercise on `explore/flat-tracking`. Results are the same, except for rounding.
+  - `track()` in `tracking/run.py` replaces the loop that needed the config. Only `cli.py` translates the config, as for the preprocessing (#101).
+  - After it: the figures with arguments instead of the config, made from the output files alone (see `plot.py` in the exercise). Then get `input_frequency` from the data, and `cyclopts`.
+- **Done:** a script per dataset (#101). It replaces #100, which Peter closed as too complex. Earlier variants are on the branch `explore/flat-scripts`. Decided on 29 December:
   - Each script has the steps `read` (gives `on_levels`), `integrate` (gives `layers`) and `average_transport`. The shared functions are in `preprocessing.py`, used as `from wam2layers import preprocessing as prep`. The argument parser is in the script, not in the core. The command line passes the config on to a script, and the old code is gone.
   - No `open_mfdataset` and no dask, because memory then depends on the number of cores. New files of the Climate Data Store have a whole day in one compressed block, and dask reads as many as there are cores. ERA5 files and CMIP6 go per day, ARCO-ERA5 per hour.
   - `check_input` runs at the very end, on what the tracking gets. Users can also use it on their own files. The table `VARIABLES` is the specification: units, range and description.
@@ -29,7 +32,7 @@ Agreed on 24 December 2026.
   - The command line calls the scripts with the settings of the config, so the old code could go already in v3. The scripts are therefore in the package, in `src/wam2layers/scripts`. They can move out when the command line goes.
   - Scripts have one import for all building blocks (`import wam2layers.preprocessing as prep`), don't import from each other, and write out short formulas. What more scripts need for ERA5 is in `prep.era5`. The function that translates the config is in `cli.py`.
   - The residual is a field in the preprocessed files, so each script or user can decide what to do with it.
-- **Next**, after #101:
+- **Next**, after #102 and the figures:
   - Downloading as part of the scripts. ERA5 works on the local branch `feature/download-era5`; the version on GitHub is older. It is based on an earlier version of #100, so it has to be redone for the scripts of #101. Real downloads of all variables on model and pressure levels equal our test data, except for rounding. It replaces `scripts/download_era5_*.py`. The Climate Data Store (CDS) asks for one request at a time, and can suspend accounts that send many. ARCO-ERA5 works without a key: about 13 seconds for each hour of data. For CMIP, look at how ESMValTool does it, with `intake-esgf` and `esgpull` (https://docs.esmvaltool.org/en/latest/input.html).
   - Preprocessing on the fly: taken out of #100 after Peter's review (29 December), because `run_experiment` became hard to follow, especially passing a function `read` to several others. It works on the branch `feature/on-the-fly`: identical results, and 6 instead of 3 seconds for two days of Eiffel. First find a simpler form, that researchers with little programming experience can follow.
   - Other datasets in the CDS (looked up on 29 December, idea of Peter; not decided):
@@ -131,7 +134,7 @@ wam.create_report(output, "eiffel.html")
   - Tried `pandera` for the first two kinds (27 December): it supports xarray since this year, and found all mistakes in our test file, but its messages don't explain why something matters. `xarray-schema` had its last release in 2022. First write down the format as one table, with names, units, dimensions, time and required metadata. Then decide if we need a package to check it.
   - Test them with the bugs of section 2: put each mistake back in the input, and see which check finds it.
 - **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
-- **Exercise for tracking and analysis** (Peter, 29 December): first one flat script, then functions, as we did for the preprocessing. It is on the branch `explore/flat-tracking`, in `scripts/tracking`. Not decided yet how to go on. What it shows:
+- **Exercise for tracking and analysis** (Peter, 29 December): first one flat script, then functions, as we did for the preprocessing. It is on the branch `explore/flat-tracking`, in `scripts/tracking`. Peter chose to go on with the functions (30 December): #102. What it shows:
   - With all water in kg per grid cell, the size of the cells and the length of the timestep only matter when reading and writing. No function in the numerics needs more than four arguments; `track_step` now has twelve.
   - A loop over the intervals of the input, and in it a loop over equal steps, replaces rounding of times, `input_frequency` and the cache for input.
   - Backward is the same interval with the water reversed. The rest of the loop is the same for both directions, except that rain and evaporation change roles.
