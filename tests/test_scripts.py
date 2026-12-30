@@ -51,3 +51,9 @@ def test_forward(tmp_path, monkeypatch):
     run("scripts/tracking.py", tmp_path, monkeypatch, "forward")
     file = "forwardtrack_1979-07-01T23-00.nc"
     compare(tmp_path / "output" / file, REFERENCE / file)
+
+
+def test_model_levels(tmp_path, monkeypatch):
+    run("scripts/era5_model_levels.py", tmp_path, monkeypatch)
+    file = "2022-08-31_fluxes_storages.nc"
+    compare(tmp_path / "output" / file, REFERENCE / "preprocessed_data" / file)
