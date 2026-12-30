@@ -95,6 +95,9 @@ extend-ignore = [
   "RUF059",  # allow a, dy, dx = get_cell_sizes(F), also if we only need a
 ]
 
+[tool.pytest.ini_options]
+pythonpath = ["tests"]  # for command_line.py
+
 [tool.mypy]
 ignore_missing_imports = true
 

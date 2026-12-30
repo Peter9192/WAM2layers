@@ -35,6 +35,13 @@ app = App(
     wam2layers track config.yaml --timestep 300
     """,
 )
+
+preprocess = App(name="preprocess", help="Prepare data for the tracking.")
+preprocess.command(workflows.preprocess_era5, name="era5")
+preprocess.command(workflows.preprocess_arco_era5, name="arco-era5")
+preprocess.command(workflows.preprocess_cmip, name="cmip")
+app.command(preprocess)
+
 app.command(workflows.run_experiment, name="track")
 
 visualize = App(name="visualize", help="Make figures of the input or the output.")
