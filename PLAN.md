@@ -16,8 +16,10 @@ Agreed on 24 December 2026.
     - What to do with it belongs to "Same water, both directions" below. Not decided: storing it as a field, or a warning above some limit.
 - **Waiting for review:** the tracking as short functions with ordinary arguments from the exercise on `explore/flat-tracking`. Results are the same, except for rounding. There are two versions, and Peter compares them:
   - #103 (his preferred order, "rebase and merge"): the first commit replaces the tracking by `functions.py`, and each next commit brings back one thing. All in `tracking.py`, without a cache, and `input_frequency` comes from the data.
+  - After Peter's review (30 December), #103 also has the helper functions from scratch. `track` takes and returns xarray datasets, and a restart is a call with the output of the previous one. Reading and writing is in `io.py`, and the workflow is `run_experiment` in `cli.py`. OPeNDAP stays apart, because it's unstable. Waiting for Peter to look at these last commits.
+  - Found on the way, not changed: latitudes in the files have 32 bits, so the area of the grid cells is off by up to 0.004%. With 64 bits it's exact, but the reference data of the tests changes.
   - #102: the first version, that changed the existing code. Close it if #103 is merged.
-  - `track()` replaces the loop that needed the config. Only `cli.py` translates the config, as for the preprocessing (#101).
+  - Only `cli.py` translates the config, as for the preprocessing (#101).
   - After it: the figures with arguments instead of the config, made from the output files alone (see `plot.py` in the exercise). Then `cyclopts`.
 - **Done:** a script per dataset (#101). It replaces #100, which Peter closed as too complex. Earlier variants are on the branch `explore/flat-scripts`. Decided on 29 December:
   - Each script has the steps `read` (gives `on_levels`), `integrate` (gives `layers`) and `average_transport`. The shared functions are in `preprocessing.py`, used as `from wam2layers import preprocessing as prep`. The argument parser is in the script, not in the core. The command line passes the config on to a script, and the old code is gone.
