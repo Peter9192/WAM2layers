@@ -14,7 +14,6 @@ import sys
 from datetime import datetime
 from math import ceil
 from pathlib import Path
-from typing import Union
 
 import click
 import pandas as pd
@@ -38,7 +37,7 @@ from wam2layers.utils.calendar import as_cftime, cut_period, validate_calendar_t
 logger = logging.getLogger(__name__)
 
 
-def setup_logging(log_path: Union[str, Path], debug: bool):
+def setup_logging(log_path: str | Path, debug: bool):
     """Configure logging behaviour.
 
     Messages with logging.INFO (and higher) are written to stdout
@@ -290,7 +289,6 @@ def prep_experiment(config_file, script):
 @click.group()
 def preproc_cli():
     """Pre-process raw input data for tracking with WAM2layers"""
-    pass
 
 
 @preproc_cli.command()
@@ -592,9 +590,9 @@ def download_from_config(ctx, config_file, protocol, crop):
 
 if __name__ == "__main__":
     # To debug the program, invoke with `python -m wam2layers.cli track config.yaml`
-    import ipdb
+    import ipdb  # noqa: T100
 
     try:
         cli()  # or whatever function your CLI runs
-    except Exception:
+    except Exception:  # noqa: BLE001
         ipdb.post_mortem()

@@ -4,7 +4,7 @@ import re
 import warnings
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Union
+from typing import TYPE_CHECKING, Literal
 
 import cftime
 import xarray as xr
@@ -13,14 +13,14 @@ if TYPE_CHECKING:
     from wam2layers.config import Config
 
 # Define a type alias for easier reuse
-CfDateTime = Union[
-    cftime.DatetimeNoLeap,
-    cftime.Datetime360Day,
-    cftime.DatetimeAllLeap,
-    cftime.DatetimeGregorian,
-    cftime.DatetimeJulian,
-    cftime.DatetimeProlepticGregorian,
-]
+CfDateTime = (
+    cftime.DatetimeNoLeap
+    | cftime.Datetime360Day
+    | cftime.DatetimeAllLeap
+    | cftime.DatetimeGregorian
+    | cftime.DatetimeJulian
+    | cftime.DatetimeProlepticGregorian
+)
 
 
 def has_cftime(ds: xr.Dataset) -> bool:
