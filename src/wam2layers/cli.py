@@ -12,13 +12,16 @@ import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import yaml
 from cyclopts import App, Parameter
 from cyclopts.config import Dict
 
 from wam2layers import __version__, workflows
+from wam2layers.download import download_from_doi
+from wam2layers.download_preprocessed import download_from_config
+from wam2layers.example_cases import AVAILABLE_CASES
 from wam2layers.utils.calendar import fix_deprecated_frequency
 
 logger = logging.getLogger(__name__)
@@ -27,13 +30,11 @@ app = App(
     name="wam2layers",
     version=f"wam2layers {__version__} from {Path(__file__).parent} "
     f"(python {sys.version_info.major}.{sys.version_info.minor})",
-    help="""Follow water through the atmosphere, in two layers.
-
-    Give a config file with the settings, such as: wam2layers track config.yaml
-
-    An option on the command line goes before the same setting in the file, such as:
-    wam2layers track config.yaml --timestep 300
-    """,
+    help="Follow water through the atmosphere, in two layers.",
+    help_epilogue="The options can also be in a config file. Those on the command line go first, "
+    "so this changes one setting: wam2layers track config.yaml --timestep 300",
+    # So that you can write --levels 500 700 instead of --levels 500 --levels 700
+    default_parameter=Parameter(consume_multiple=True, negative_iterable=()),
 )
 
 preprocess = App(name="preprocess", help="Prepare data for the tracking.")
@@ -53,6 +54,18 @@ app.command(visualize)
 generate = App(name="generate", help="Make a report to share your results.")
 generate.command(workflows.generate_report, name="report")
 app.command(generate)
+
+app.command(download_from_config)
+
+
+@app.command
+def download(case: Literal[tuple(AVAILABLE_CASES)]):
+    """Download the input data of an example.
+
+    Args:
+        case: Name of the example.
+    """
+    download_from_doi(AVAILABLE_CASES[case], name=case)
 
 
 @app.meta.default
@@ -91,6 +104,8 @@ def launch(
         logger.info("Welcome to WAM2layers.")
         logger.info(f"Starting: wam2layers {' '.join(words)}")
         logger.debug(f"With these settings: {used}")
+    else:
+        logging.basicConfig(level=logging.INFO)
     command(*settings.args, **settings.kwargs)
 
 
