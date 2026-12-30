@@ -79,6 +79,14 @@ DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
             "fluxes over the boundary of then domain"
         ),
     },
+    "lost": {
+        "long_name": "moisture removed during the tracking",
+        "units": "kg m-2 accumulated per output time step",
+        "description": (
+            "the part of the losses that didn't leave the domain: tracked moisture that was "
+            "removed, because there was more than all moisture in the grid cell"
+        ),
+    },
     "gains": {
         "long_name": "moisture gained during the tracking",
         "units": "kg m-2 accumulated per output time step",
@@ -86,6 +94,15 @@ DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
             "moisture that is numerically gained due to violating stability criterion "
             "(if this is variable is significant something goes wrong and debugging "
             "is strongly recommended!)"
+        ),
+    },
+    "flux_factor": {
+        "long_name": "strongest limit on the moisture flux",
+        "units": "1",
+        "description": (
+            "which part of the moisture flux we used, in the timestep and layer where that was least. "
+            "It is below 1 where more than half of the water would leave a grid cell in one "
+            "timestep. A shorter timestep prevents that"
         ),
     },
     "latitude": {
