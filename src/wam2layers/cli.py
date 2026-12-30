@@ -417,7 +417,7 @@ def visualize_output(config_file):
     save_figure(figure, file)
 
 
-def visualize_report(config_file):
+def generate_report(config_file):
     """Make a web page about the output, with the settings of a config file."""
     config = Config.from_yaml(config_file)
     files = io.list_output(
@@ -513,7 +513,13 @@ def both(ctx, config_file):
     visualize_output(config_file)
 
 
-@visualize_cli.command()
+# Command line setup for everything that we write for others to read
+@click.group()
+def generate_cli():
+    """Generate a report of a WAM2layers experiment"""
+
+
+@generate_cli.command()
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))
 def report(ctx, config_file):
@@ -524,18 +530,19 @@ def report(ctx, config_file):
     Usage examples:
 
         \b
-        - wam2layers visualize report path/to/cases/era5_2021.yaml
+        - wam2layers generate report path/to/cases/era5_2021.yaml
     """
     log_path = Config.from_yaml(config_file).output_folder
     setup_logging(log_path, ctx.obj["debug"])
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting to make a report.")
-    visualize_report(config_file)
+    generate_report(config_file)
 
 
 cli.add_command(preproc_cli, name="preprocess")
 cli.add_command(visualize_cli, name="visualize")
+cli.add_command(generate_cli, name="generate")
 
 
 # Command line setup for downloading input data
