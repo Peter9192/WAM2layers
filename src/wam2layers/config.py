@@ -345,8 +345,11 @@ class Config(BaseModel):
 
     The data will be interpolated during model execution. Too large timestep will
     violate CFL criterion, too small timestep will lead to excessive numerical
-    diffusion and slow progress. For best performance, the input_frequency
-    should be divisible by the timestep.
+    diffusion and slow progress.
+
+    Each interval of the input is divided into equal timesteps. If the timestep doesn't
+    fit, they become a bit shorter: with hourly input, 480 seconds becomes 8 timesteps
+    of 450 seconds.
 
     For example:
 

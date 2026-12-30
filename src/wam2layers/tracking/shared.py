@@ -1,3 +1,5 @@
+from math import ceil
+
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -5,21 +7,25 @@ import xarray as xr
 from wam2layers.config import BoundingBox, Config
 from wam2layers.tracking.core import Interval, limit, reverse
 from wam2layers.transport import calculate_fz
-from wam2layers.utils.calendar import CfDateTime
+from wam2layers.utils.calendar import CfDateTime, cut_period
 from wam2layers.utils.grid import get_cell_sizes
 
 
 def get_times(config: Config) -> list[CfDateTime]:
     """Return the start of each timestep and the end of the last one.
 
+    Each interval of the input is divided into equal timesteps, that are at most as long as
+    the timestep in the config: 480 seconds becomes 8 x 450 seconds in an hour. So a timestep
+    never covers two intervals, with other rain and evaporation in each.
+
     They are in the order of the tracking, so backward tracking starts at the end date.
     """
     start, end = config.tracking_start_date, config.tracking_end_date
-    dt = pd.Timedelta(seconds=config.timestep)
-    n_steps = (end - start) // dt
-    if config.tracking_direction == "backward":
-        return [end - i * dt for i in range(n_steps + 1)]
-    return [start + i * dt for i in range(n_steps + 1)]
+    times = [start]
+    for t0, t1 in cut_period(start, end, config.input_frequency):
+        n_steps = ceil((t1 - t0) / pd.Timedelta(seconds=config.timestep))
+        times += [t0 + (i + 1) * (t1 - t0) / n_steps for i in range(n_steps)]
+    return times[::-1] if config.tracking_direction == "backward" else times
 
 
 def initialize_tagging_region(bbox: BoundingBox, lat, lon):

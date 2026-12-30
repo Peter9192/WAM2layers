@@ -77,3 +77,13 @@ def test_periodic_boundary(tmp_path):
     )
 
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
+
+
+def test_timestep_that_does_not_fit(tmp_path, caplog):
+    """480 seconds doesn't fit in an hour, so it becomes 8 equal timesteps of 450."""
+    caplog.set_level("INFO")
+    expected = track(tmp_path / "fits", timestep=450)
+    assert "Timestep shortened" not in caplog.text
+    result = track(tmp_path / "does_not_fit", timestep=480)
+    assert "Timestep shortened from 480 to 450 seconds" in caplog.text
+    xr.testing.assert_identical(result, expected)
