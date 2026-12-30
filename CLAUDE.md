@@ -46,7 +46,7 @@ wam2layers visualize output config-eiffel.yaml
 **Tracking**: `run_experiment` in `cli.py` is the workflow: for each day, `read_input`, `create_tags`, `track` and `write_output`. Only this function knows the config.
 - `track` in `tracking.py` takes and returns xarray datasets, and doesn't know about files or dates. What you tag decides the direction: `rain=tags` goes backward, and `evaporation=tags` forward. A tag is a number from 0 to 1 for each grid cell and interval of the input.
 - The output has the same names in both directions (`OUTPUT`). Only `write_output` in `io.py` knows the names in the files, such as `e_track`.
-- To continue, pass the output to the next call as `previous`. A restart is the same, with `read_restart`. `combine` adds up the output of several periods.
+- To continue, pass the output to the next call as `previous`. A restart is the same, with `read_output`. `combine` adds up the output of several periods.
 - The time loop goes over the intervals of the input, and in each interval over equal timesteps (`track_step`). All water in it is in kg per grid cell. `get_interval` converts from the units of the input, and `make_output` to mm. The functions work on plain numpy arrays, without side effects, with shape `[layer, latitude, longitude]` and the lower layer first.
 - An interval is a dictionary with the water at the `start` and `end`, and all that moves in between. A timestep looks the same. Backward tracking uses the same interval, turned around by `reverse`; then rain enters the atmosphere and evaporation leaves it.
 - `read_input` in `io.py` returns input that starts and ends exactly at the requested times. Reading from a server (OPeNDAP) is unstable, so it stays apart in `open_from_server`.
@@ -54,7 +54,7 @@ wam2layers visualize output config-eiffel.yaml
 - If the grid is `periodic`, everything that looks at neighbouring cells in the x direction needs to wrap around.
 - All tagged water is somewhere: `tagged + gained = found + left_domain + lost + in_atmosphere`. The progress messages follow from the output (`get_budget`).
 
-**Figures** (`analysis/visualization.py`): `plot_input` and `plot_output` take datasets and return a figure. Input and output are apart, so that you can look at the input before tracking. `read_output` in `io.py` adds up output files.
+**Figures** (`analysis/visualization.py`): `plot_input` and `plot_output` take datasets and return a figure. Input and output are apart, so that you can look at the input before tracking. `read_output` in `io.py` returns what `track` gave, and `combine` adds up several files.
 
 ## Where we are going
 

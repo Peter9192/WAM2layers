@@ -133,24 +133,35 @@ def test_losses_in_the_output_file(tmp_path):
 
 @pytest.mark.parametrize("tag", ["rain", "evaporation"])
 def test_read_output(tmp_path, tag):
-    """Reading gives the total of what we wrote, with the same names."""
-    files = f"{INPUT_DIR}/{FILE}"
-    expected = 0
-    for period in [("T00:00", "T12:00"), ("T12:00", "T23:00")]:
-        wam_input = read_input(files, *[f"2022-08-31{time}" for time in period])
-        region = load_region([4, 48, 7, 52], wam_input)
-        output = track(wam_input, **{tag: region})
-        write_output(output, tmp_path)
-        expected = expected + output[["tagged", "found"]]
-
-    result = read_output(list(tmp_path.glob("*.nc")))
-    assert result.direction == output.direction
-    assert result.found.sum() > 0
-    # The smallest numbers (1e-40) have few digits, so ignore differences there
-    np.testing.assert_allclose(result.tagged, expected.tagged, rtol=1e-5, atol=1e-30)
-    np.testing.assert_allclose(
-        result.found, expected.found.sum("layer"), rtol=1e-5, atol=1e-30
+    """Reading gives what we wrote, including the period and where it comes from."""
+    wam_input = read_input(
+        f"{INPUT_DIR}/{FILE}", "2022-08-31T00:00", "2022-08-31T12:00"
     )
+    output = track(wam_input, **{tag: load_region([4, 48, 7, 52], wam_input)})
+    output["lost"] = output.lost + 1
+    write_output(output, tmp_path)
+    [file] = tmp_path.glob("*.nc")
+    result = read_output(file)
+
+    assert set(result.data_vars) == set(output.data_vars)
+    for name in output.data_vars:
+        assert output[name].max() > 0 or name == "gained"
+        # Files have 32 bits, and left_domain is a difference
+        np.testing.assert_allclose(result[name], output[name], rtol=1e-5, atol=1e-6)
+    for name in ["layer", "start", "end"]:
+        assert (result[name].values == output[name].values).all()
+    assert output.attrs.items() <= result.attrs.items()
+    assert "ERA5" in result.input
+
+
+def test_read_older_output(tmp_path):
+    """Files of older versions don't say what is lost, and where we limited the flux."""
+    file = "tests/test_data/verify_output/backtrack_2022-08-31T18-00.nc"
+    old = xr.open_dataset(file).drop_vars(["lost", "flux_factor"], errors="ignore")
+    old.to_netcdf(tmp_path / "old.nc")
+    result = read_output(tmp_path / "old.nc")
+    np.testing.assert_array_equal(result.left_domain, old.losses[0])
+    assert (result.lost == 0).all() and result.flux_factor.isnull().all()
 
 
 def test_try_again(monkeypatch):

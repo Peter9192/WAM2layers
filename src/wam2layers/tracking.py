@@ -15,6 +15,7 @@ from typing import Literal, TypedDict
 import numpy as np
 import xarray as xr
 
+from wam2layers import __version__
 from wam2layers.utils.calendar import CfDateTime, as_cftime
 from wam2layers.utils.grid import get_cell_sizes, is_global
 
@@ -112,7 +113,8 @@ def track(
         dataset with the variables in `OUTPUT`. All tagged water is somewhere:
         tagged + gained = found + left_domain + lost + in_atmosphere (with that of the previous
         output on the left side). If flux_factor is below 1, the timestep is too long: more
-        than half of the water in a cell would move away, so there we limited the moisture flux
+        than half of the water in a cell would move away, so there we limited the moisture flux.
+        The attributes tell the version, the settings and the source of the input
     """
     if (rain is None) == (evaporation is None):
         raise ValueError("Tag either rain (goes back) or evaporation (goes forward)")
@@ -159,7 +161,14 @@ def track(
     )
     about = {"units": "1", "description": description}
     output["flux_factor"] = (["latitude", "longitude"], flux_factor, about)
-    return output
+    # So that you can always find out where this output comes from
+    return output.assign_attrs(
+        version=__version__,
+        input=wam_input.attrs.get("source", "unknown"),
+        timestep=timestep,
+        mixing=mixing,
+        periodic=str(periodic),  # a netCDF file can't have True or False
+    )
 
 
 def combine(outputs: list[xr.Dataset]) -> xr.Dataset:

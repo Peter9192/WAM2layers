@@ -28,6 +28,7 @@ You can also make them in Python, for example to look at new input before you st
 ```python
 from wam2layers.analysis.visualization import plot_input, plot_output
 from wam2layers.io import FILE, load_region, read_input, read_output
+from wam2layers.tracking import combine
 
 start, end = "2021-07-13", "2021-07-14"
 wam_input = read_input(f"preprocessed_data/{FILE}", start, end)
@@ -36,7 +37,8 @@ figure, axes = plot_input(wam_input, start, end, region)
 figure.savefig("input.png")
 
 # After tracking, with all output files that you want to add up
-output = read_output(["output/backtrack_2021-07-13T00-00.nc"])
+files = ["output/backtrack_2021-07-14T00-00.nc", "output/backtrack_2021-07-13T00-00.nc"]
+output = combine([read_output(file) for file in files])
 figure, ax = plot_output(output, region)
 figure.savefig("output.png")
 ```
