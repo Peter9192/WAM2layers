@@ -10,7 +10,7 @@ import xarray as xr
 import yaml
 from command_line import run
 
-from wam2layers.cli import read_config
+from wam2layers.cli import app, list_settings, read_config
 from wam2layers.config import Config
 from wam2layers.download_preprocessed import download_from_config
 from wam2layers.scripts.preprocess import (
@@ -118,6 +118,28 @@ def test_wrong_option(config_file):
         run("track", config_file, "--timestp", 300)
     with pytest.raises(cyclopts.CoercionError, match="forward"):
         run("track", config_file, "--tracking-direction", "sideways")
+
+
+def test_unknown_setting(config_file, caplog):
+    """Mention a mistake or a removed setting, but not the settings of other commands."""
+    config_file.write_text(config_file.read_text() + "\nperiodic: true")
+    run("track", config_file)
+    warnings = [message for message in caplog.messages if "Ignored" in message]
+    assert len(warnings) == 1
+    assert "Ignored periodic in" in warnings[0] and "CHANGELOG" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    "file", ["example_config.yaml", *Path("configs").glob("*.yaml")], ids=str
+)
+def test_our_config_files(file):
+    """The examples have all settings for the tracking, and no others than we know."""
+    settings = read_config(file).keys()
+    arguments = inspect.signature(run_experiment).parameters.items()
+    required = {
+        name for name, argument in arguments if argument.default is argument.empty
+    }
+    assert required <= settings <= list_settings(app)
 
 
 def test_older_config_file(tmp_path, monkeypatch):
