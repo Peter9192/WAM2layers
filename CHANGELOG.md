@@ -27,7 +27,7 @@ All notable changes to this project will be documented in this file.
 - The scripts for the preprocessing have options for the levels and the boundary between the layers
 
 ### Changed
-- The command line is made with cyclopts instead of click. All commands and config files still work, but the name of the config file should end with `.yaml` or `.yml`. The functions behind the commands are in `wam2layers.workflows`, with ordinary arguments instead of a config file
+- The command line is made with cyclopts instead of click. All commands and config files still work, but the name of the config file should end with `.yaml` or `.yml`. The functions behind the commands are in `wam2layers.scripts`, with ordinary arguments instead of a config file
 - Each command only needs its own settings in the config file. The figure of the input uses the calendar of the input instead of `calendar`, and the preprocessing of CMIP and ARCO-ERA5 no longer looks at `level_type`
 - Paths in the output files and the report are as you wrote them, instead of always the full path. The settings in there are those of the tracking, no longer those of the preprocessing
 - During tracking, there is one line about the progress for each output file. There is one warning at the end if the moisture flux was limited, instead of a new one each time it gets worse. The memory use is no longer reported
@@ -39,7 +39,7 @@ All notable changes to this project will be documented in this file.
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - If a tagging region moves, or if the tagging period starts or ends in between two times in the input, each interval of the input now has one tag. Before, it could change in every timestep. This changes results slightly
 - Tracking with a moving tagging region is faster, because the file with the region is opened only once
-- Forward and backward tracking now use the same code. In your own Python code, use `track` from `wam2layers.tracking`, or `run_experiment` from `wam2layers.workflows`
+- Forward and backward tracking now use the same code. In your own Python code, use `track` from `wam2layers.tracking`, or `run_experiment` from `wam2layers.scripts.track`
 - The tracking gets the interval of the input from the preprocessed files, instead of from `input_frequency` in the config file. The figures don't use that setting any more either. The calendar also comes from these files, instead of from `calendar` in the config file
 - The calculation of a timestep is split into short functions, such as `advect` and `redistribute`, that work with kg of water per grid cell. Results are the same, except for rounding
 - The wind and the vertical flux are now averages over each interval of the input, such as an hour, instead of different in every timestep. Rain and evaporation already were. This makes the model easier to understand and to check. Results change slightly: in our example with hourly input, 0.8% of the sources end up elsewhere backward, and 0.3% of the rain forward. With 6-hourly input it is 2%
