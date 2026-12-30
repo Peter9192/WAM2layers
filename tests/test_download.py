@@ -1,4 +1,7 @@
+from unittest.mock import Mock
+
 import pytest
+import requests
 
 from wam2layers.download import get_4tu_catalog, get_4tu_id, parse_doi
 
@@ -64,8 +67,19 @@ def test_get_4tu_id(doi, id_4tu):
     assert result == id_4tu
 
 
-def test_get_4tu_catalog():
-    test_id = "bbe10a2a-39dc-4098-a69f-0f677d06ecdd"
-    result = get_4tu_catalog(test_id)
-    assert result is not None
-    assert result.endswith(".xml")
+def test_get_4tu_catalog(monkeypatch):
+    """Find the catalog in an answer like that of 4TU.
+
+    We don't ask 4TU itself: then our tests would fail whenever their server is down.
+    """
+    catalog = "https://opendap.4tu.nl/thredds/catalog/data2/djht/some-id/1/catalog"
+    answer = {
+        "custom_fields": [
+            {"name": "Publisher", "value": ["4TU.ResearchData"]},
+            {"name": "Data Link", "value": [f"{catalog}.html"]},
+        ]
+    }
+    response = Mock(json=lambda: answer)
+    monkeypatch.setattr(requests, "get", lambda url: response)
+
+    assert get_4tu_catalog("some-id") == f"{catalog}.xml"

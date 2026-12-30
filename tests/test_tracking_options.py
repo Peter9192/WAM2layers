@@ -1,0 +1,42 @@
+"""Tests for options of the tracking, by comparing runs that should be equal."""
+
+from pathlib import Path
+
+import numpy as np
+import xarray as xr
+import yaml
+
+from wam2layers.tracking.backtrack import run_experiment
+
+CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
+INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
+INPUT_FILE = "2022-08-31_fluxes_storages.nc"
+REGION_FILE = Path("tests/test_data/region_rhine.nc")
+
+
+def track(output_folder: Path, **options) -> xr.DataArray:
+    """Run the Rhine case with other options and return e_track at all output times."""
+    config = yaml.safe_load(CONFIG_FILE.read_text())
+    config["preprocessed_data_folder"] = str(INPUT_DIR)
+    config["output_folder"] = str(output_folder)
+    config.update(options)
+
+    config_file = output_folder.with_suffix(".yaml")
+    config_file.write_text(yaml.safe_dump(config))
+    run_experiment(str(config_file))
+    return xr.open_mfdataset(str(output_folder / "backtrack_*.nc")).e_track.load()
+
+
+def test_moving_tagging_region(tmp_path):
+    """A region that disappears is the same as a shorter tagging period."""
+    region = xr.open_dataarray(REGION_FILE).drop_vars("time")
+    times = xr.date_range("2022-08-31T00:00", "2022-08-31T23:00", freq="10min")
+    moving_region = region.expand_dims(time=times)
+    moving_region = moving_region.where(moving_region.time >= times[18 * 6], 0)
+    moving_region.to_netcdf(tmp_path / "region.nc")
+
+    expected = track(tmp_path / "short", tagging_start_date="2022-08-31T18:00")
+    result = track(tmp_path / "moving", tagging_region=str(tmp_path / "region.nc"))
+
+    assert expected.sum() > 0
+    np.testing.assert_allclose(result, expected, rtol=1e-5)
