@@ -111,8 +111,8 @@ def track(
     Returns:
         dataset with the variables in `OUTPUT`. All tagged water is somewhere:
         tagged + gained = found + left_domain + lost + in_atmosphere (with that of the previous
-        output on the left side). If wind_factor is below 1, the timestep is too long: the wind
-        would move more than half of the water in a cell, so there we limited it
+        output on the left side). If flux_factor is below 1, the timestep is too long: more
+        than half of the water in a cell would move away, so there we limited the moisture flux
     """
     if (rain is None) == (evaporation is None):
         raise ValueError("Tag either rain (goes back) or evaporation (goes forward)")
@@ -133,7 +133,7 @@ def track(
     if previous is not None:
         tracked = previous.in_atmosphere.values * get_cell_sizes(wam_input)[0]
     totals = {}
-    wind_factor = np.ones(tracked.shape[1:])
+    flux_factor = np.ones(tracked.shape[1:])
 
     intervals = range(1, len(times))
     for i in reversed(intervals) if backward else intervals:
@@ -150,13 +150,15 @@ def track(
             )
             for name, water in amounts.items():
                 totals[name] = totals.get(name, 0) + water
-            wind_factor = np.minimum(wind_factor, step["wind_factor"].min(axis=0))
+            flux_factor = np.minimum(flux_factor, step["flux_factor"].min(axis=0))
 
     totals["in_atmosphere"] = tracked
     output = make_output(totals, wam_input, "backward" if backward else "forward")
-    description = "part of the wind that we used, where the timestep is too long for it"
+    description = (
+        "part of the moisture flux that we used, where the timestep is too long for it"
+    )
     about = {"units": "1", "description": description}
-    output["wind_factor"] = (["latitude", "longitude"], wind_factor, about)
+    output["flux_factor"] = (["latitude", "longitude"], flux_factor, about)
     return output
 
 
@@ -166,8 +168,8 @@ def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
     for name in ["tagged", "found", "left_domain", "lost", "gained"]:
         total = sum(output[name].values for output in outputs)
         combined[name] = combined[name].copy(data=total)
-    lowest = np.min([ds.wind_factor.values for ds in outputs], axis=0)
-    combined["wind_factor"] = combined.wind_factor.copy(data=lowest)
+    lowest = np.min([ds.flux_factor.values for ds in outputs], axis=0)
+    combined["flux_factor"] = combined.flux_factor.copy(data=lowest)
     return combined.assign_coords(
         start=min(output.start.values[()] for output in outputs),
         end=max(output.end.values[()] for output in outputs),
@@ -258,21 +260,21 @@ def split(interval: Interval, n_steps: int) -> Iterator[Interval]:
 def limit(step: Interval, mixing: float) -> Interval:
     """Return a step in which no more water moves than there is.
 
-    At most half of the water in a cell moves with the wind. This is a safety margin: it leaves
+    At most half of the water in a cell moves to its neighbours. This is a safety margin: it leaves
     water for the exchange between the layers, that can empty the cell further. The exchange
     can at most empty the smallest layer.
 
-    The step gets a "wind_factor": 1 if there was no need to limit the wind.
+    The step gets a "flux_factor": 1 if there was no need to limit the moisture flux.
     """
     # TODO: relax this limit. With shorter steps from `split`, as many as the strongest flux needs,
     # it may not be necessary at all. For now, it is the same as in earlier versions. And why is the limit for the exchange not 'just' the water in
     # the layer where it comes from?
     most = step["start"] / 2
-    wind = abs(step["eastward"]) + abs(step["northward"])
-    factor = most / np.maximum(wind, most)
+    flux = abs(step["eastward"]) + abs(step["northward"])
+    factor = most / np.maximum(flux, most)
     smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
     return step | {
-        "wind_factor": factor,
+        "flux_factor": factor,
         "eastward": step["eastward"] * factor,
         "northward": step["northward"] * factor,
         "downward": np.clip(step["downward"], -smallest, smallest),
@@ -402,7 +404,7 @@ def track_step(
     tracked += redistribute(fraction, step["downward"], mixing)
 
     # TODO: treat water that appears or vanishes without a cause (in ERA5, or because we limit
-    # the wind) the same in both directions. Now it gets no tag if it appears in the direction of
+    # the flux) the same in both directions. Now it gets no tag if it appears in the direction of
     # the tracking, and leaves its tag behind if it vanishes. But what appears forward in time,
     # vanishes backward. So forward, water that appears gets no tag, while backward, its tag
     # stays, as if the water had been there all along. See "Forward and backward don't agree" in
