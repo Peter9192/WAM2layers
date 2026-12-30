@@ -21,7 +21,6 @@ from wam2layers.config import BoundingBox, Config
 from wam2layers.tracking import FILE
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import get_cell_sizes
-from wam2layers.utils.logging import log_once
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -310,11 +309,9 @@ def test_input_of_older_versions(tmp_path, caplog, direction, domain):
         run_experiment(str(tmp_path / f"{name}.yaml"))
         return xr.open_mfdataset(str(tmp_path / name / "*track_*.nc")).load()
 
-    log_once.cache_clear()  # another test may have given the warning already
     expected = track("old", config.preprocessed_data_folder)
     assert "made with an older version" in caplog.text
     caplog.clear()
-    log_once.cache_clear()
     result = track("new", tmp_path / "input")
     assert "made with an older version" not in caplog.text
     found = expected.p_track_lower if direction == "forward" else expected.e_track

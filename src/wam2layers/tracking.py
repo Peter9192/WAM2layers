@@ -28,7 +28,6 @@ from wam2layers.utils.grid import (
     in_one_piece,
     is_global,
 )
-from wam2layers.utils.logging import log_once
 from wam2layers.utils.profiling import ProgressTracker
 
 logger = logging.getLogger(__name__)
@@ -112,14 +111,6 @@ def add_transport(before, after, seconds, periodic):
     Files of older versions have fx and fy at one moment instead of the average, no vertical
     flux, and a variable for each layer. This does the same as the preprocessing does now.
     """
-    log_once(
-        logger,
-        "This input was made with an older version of WAM2layers, and doesn't have the "
-        "vertical flux yet. It is now calculated during tracking, which is slower. This "
-        "may stop working in a future version, so we recommend to preprocess your data "
-        "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md",
-        level=logging.WARNING,
-    )
     s0, s1 = (np.stack([ds.s_lower, ds.s_upper]) for ds in [before, after])
     fx = sum(np.stack([ds.fx_lower, ds.fx_upper]) for ds in [before, after]) / 2
     fy = sum(np.stack([ds.fy_lower, ds.fy_upper]) for ds in [before, after]) / 2
@@ -434,6 +425,13 @@ def track(
     backward = direction == "backward"
     example = select_domain(open_input(files, start), domain)
     grid = example[["latitude", "longitude"]]
+    if "fz" not in example:
+        logger.warning(
+            "This input was made with an older version of WAM2layers, and doesn't have the "
+            "vertical flux yet. It is now calculated during tracking, which is slower. This "
+            "may stop working in a future version, so we recommend to preprocess your data "
+            "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
+        )
     region = load_region(region, grid, domain, output)
     if periodic is None:
         periodic = is_global(example.longitude.values)
