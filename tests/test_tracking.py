@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.tracking import track
+from wam2layers.tracking import create_tags, track
 from wam2layers.utils.grid import get_cell_sizes
 
 DATA = Path("tests/test_data")
@@ -20,7 +20,7 @@ def wam_input():
 
 @pytest.fixture
 def region():
-    return xr.open_dataarray(DATA / "region_rhine.nc").load()
+    return xr.open_dataarray(DATA / "region_rhine.nc").drop_vars("time").load()
 
 
 @pytest.mark.parametrize("tag", ["rain", "evaporation"])
@@ -55,6 +55,22 @@ def test_tag_each_hour(wam_input, region):
     rain = (wam_input.precip * region * 3600).isel(time=slice(1, 13)).sum("time")
     np.testing.assert_allclose(parts[0].tagged, rain, rtol=1e-5)
     np.testing.assert_allclose(parts[0].tagged + parts[1].tagged, whole.tagged)
+
+
+def test_create_tags(wam_input, region):
+    """Tag from noon to 14:30: two hours, and half of the third. There, tag half of the rain."""
+    tags = create_tags(region, wam_input, "2022-08-31T12:00", "2022-08-31T14:30")
+    in_region = tags.where(region == 1, drop=True).max(["latitude", "longitude"])
+    assert dict(zip(wam_input.time.dt.hour.values, in_region.values)) == {
+        **{hour: 0 for hour in range(24)},
+        **{13: 1, 14: 1, 15: 0.5},
+    }
+    assert (tags.where(region == 0, 0) == 0).all()
+
+    rain = (wam_input.precip * region * 3600).sel(time=slice("2022-08-31T13:00", None))
+    expected = rain[0] + rain[1] + rain[2] / 2
+    output = track(wam_input, rain=tags)
+    np.testing.assert_allclose(output.tagged, expected, rtol=1e-5)
 
 
 def test_one_direction(wam_input, region):
