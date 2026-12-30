@@ -27,6 +27,7 @@ from wam2layers.utils.grid import (
     is_global,
 )
 from wam2layers.utils.logging import log_once
+from wam2layers.utils.profiling import ProgressTracker
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
@@ -231,6 +232,7 @@ def limit(step, mixing):
     factor = most / np.maximum(sideways, most)
     smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
     return step | {
+        "wind_factor": factor,  # 1 if there was no need to limit the wind
         "eastward": step["eastward"] * factor,
         "northward": step["northward"] * factor,
         "downward": np.clip(step["downward"], -smallest, smallest),
@@ -295,7 +297,7 @@ def write(output, direction, grid, period, tag, totals, attributes):
     fields = {
         tagged_name: totals["tagged"].sum(axis=0),
         **dict(zip(found_names, totals["found"])),
-        "losses": totals["lost"],
+        "losses": totals["left"] + totals["lost"],
         "gains": totals["gained"],
         "s_track_lower_restart": tag[0],
         "s_track_upper_restart": tag[1],
@@ -393,11 +395,20 @@ def track(
     totals = {
         "tagged": 0 * tag,
         "found": 0 * tag,
+        "left": 0 * tag[0],
         "lost": 0 * tag[0],
         "gained": 0 * tag[0],
     }
 
+    progress = ProgressTracker(tag, grid, Path(output))
+
     input_times = get_input_times(example, start, end)
+    length = (input_times[1] - input_times[0]).total_seconds()
+    if length % timestep:
+        logger.info(
+            f"Timestep shortened from {timestep} to {length / ceil(length / timestep):g} "
+            f"seconds, so that a whole number fits in the interval of the input"
+        )
     times = [start, *[t for t in input_times if start < t < end], end]
     intervals = list(pairwise(times))
     last_output = times[-1] if backward else times[0]
@@ -418,6 +429,8 @@ def track(
         ):
             is_tagged = tag_from <= time + (end_time - time) / 2 <= tag_until
             step = limit(step, mixing)
+            for factor in step["wind_factor"][::-1]:
+                progress.track_stability_correction(factor, time)
             rain, evaporation = to_layers(step)
             enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
 
@@ -436,14 +449,18 @@ def track(
 
             totals["tagged"] += tagged
             totals["found"] += found
-            totals["lost"] += left + lost
+            totals["left"] += left
+            totals["lost"] += lost
             totals["gained"] += gained
 
             is_output_time = end_time == round_cftime(
                 end_time, output_frequency, "floor"
             )
             if is_output_time or end_time in (times[0], times[-1]):
+                progress.print_progress(end_time, totals, tag)
                 period = (last_output, end_time)
                 write(output, direction, grid, period, tag, totals, attributes)
                 last_output = end_time
                 totals = {name: 0 * total for name, total in totals.items()}
+
+    logger.info("Experiment complete.")

@@ -94,6 +94,7 @@ def cli(ctx, debug):
 def run_experiment(config_file):
     """Track moisture, with the settings of a config file."""
     config = Config.from_yaml(config_file)
+    logger.info(f"Output will be written to {config.output_folder}.")
     tracking.track(
         start=config.tracking_start_date.isoformat(),
         end=config.tracking_end_date.isoformat(),
