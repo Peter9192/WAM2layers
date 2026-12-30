@@ -20,6 +20,7 @@ from wam2layers.tracking.shared import (
     both_layers,
     get_step,
     get_times,
+    get_vertical_flux,
     initialize_tagging_region,
 )
 from wam2layers.utils.calendar import round_cftime
@@ -104,8 +105,18 @@ def run_experiment(config_file: Config):
     for t_start, t_end in pairwise(times):
         t0, t1 = sorted([t_start, t_end])  # always forward in time
         th = t0 + (t1 - t0) / 2
-        S0 = load_data(t0, config, "states")
+
+        # How much water moves: the average in the interval of the input
+        first = round_cftime(th, config.input_frequency, "floor")
+        last = round_cftime(th, config.input_frequency, "ceil")
         F = load_data(th, config, "fluxes")
+        before = load_data(first, config, "states")
+        after = load_data(last, config, "states")
+        length = (last - first).total_seconds()
+        fz = get_vertical_flux(F, before, after, length, config)
+
+        # The amount of water changes linearly in time
+        S0 = load_data(t0, config, "states")
         S1 = load_data(t1, config, "states")
 
         # Load/update tagging mask
@@ -117,7 +128,7 @@ def run_experiment(config_file: Config):
                 tagging_mask = load_tagging_region(config, t=t_start).values
 
         # Follow the tracked water for one timestep, in kg per grid cell
-        step = get_step(F, S0, S1, (t1 - t0).total_seconds(), config)
+        step = get_step(F, fz, S0, S1, (t1 - t0).total_seconds(), config)
         for factor in step["flux_factor"][::-1]:
             progress_tracker.track_stability_correction(
                 xr.DataArray(factor, grid), config, t_start

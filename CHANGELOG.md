@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Tracking is more than twice as fast, with the same results
 - Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code with a config file, import `run_experiment` from `wam2layers.cli`. The direction comes from the config file
 - The calculation of a timestep is split into short functions, such as `advect` and `redistribute`, that work with kg of water per grid cell. Results are the same, except for rounding
+- The wind and the vertical flux are now averages over each interval of the input, such as an hour, instead of different in every timestep. Rain and evaporation already were. This makes the model easier to understand and to check. Results change slightly: in our example with hourly input, 0.8% of the sources end up elsewhere backward, and 0.3% of the rain forward. With 6-hourly input it is 2%
 - If `timestep` doesn't fit in `input_frequency`, the timesteps become a bit shorter, so that a whole number fits: with hourly input, 480 seconds becomes 450 seconds. Before, a timestep could cover two intervals of the input. This changes the results slightly, but only if the timestep doesn't fit
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 

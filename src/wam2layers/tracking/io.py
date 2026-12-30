@@ -123,10 +123,11 @@ def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
 
 
 def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Dataset:
-    """Load variable at t, interpolate if needed.
+    """Load the states at t, or the average fluxes in the interval of the input around t.
 
-    Precipitation and evaporation are not interpolated, because they are averages over
-    the interval that ends at their time label. So use the value at the end.
+    States are interpolated. For the horizontal fluxes, we have the values at the start and
+    end of the interval, and use the mean. Precipitation and evaporation are averages over the
+    interval that ends at their time label already, so use the value at the end.
     """
     t0 = round_cftime(t, config.input_frequency, "floor")
     t1 = round_cftime(t, config.input_frequency, "ceil")
@@ -136,10 +137,9 @@ def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Datas
 
     da0 = load_slice(t0, subset, config)
     da1 = load_slice(t1, subset, config)
-    data = da0 + (t - t0) / (t1 - t0) * (da1 - da0)
     if subset == "fluxes":
-        data.update(da1[["precip", "evap"]])
-    return data
+        return ((da0 + da1) / 2).assign(da1[["precip", "evap"]])
+    return da0 + (t - t0) / (t1 - t0) * (da1 - da0)
 
 
 def load_tagging_region(config: Config, t: CfDateTime | None = None):

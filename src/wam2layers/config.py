@@ -343,7 +343,8 @@ class Config(BaseModel):
     timestep: int
     """Timestep in seconds with which to perform the tracking.
 
-    The data will be interpolated during model execution. Too large timestep will
+    The amount of moisture in the atmosphere is interpolated in time during tracking. The
+    fluxes are averages over each interval of the input. Too large timestep will
     violate CFL criterion, too small timestep will lead to excessive numerical
     diffusion and slow progress.
 
