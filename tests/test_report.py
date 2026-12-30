@@ -4,6 +4,7 @@ import base64
 import gzip
 import json
 import re
+from itertools import pairwise
 
 import numpy as np
 import pytest
@@ -21,7 +22,7 @@ HOURS = [f"2022-08-31T{hour:02d}:00" for hour in (0, 6, 12, 18)]
 def track_parts(tag, move=0):
     """Return the output of three periods of six hours, and the region."""
     outputs = []
-    periods = list(zip(HOURS[:-1], HOURS[1:], strict=True))
+    periods = list(pairwise(HOURS))
     for period in periods[::-1] if tag == "rain" else periods:
         wam_input = read_input(INPUT_FILES, *period)
         longitude = (wam_input.longitude + move + 180) % 360 - 180
@@ -36,7 +37,7 @@ def track_parts(tag, move=0):
 def read_page(file):
     """Return the data in the page, with the maps in mm."""
     page = file.read_text()
-    text = re.search(r'id="data">(.*?)</script>', page, re.S).group(1)
+    text = re.search(r'id="data">(.*?)</script>', page, re.DOTALL).group(1)
     data = json.loads(text)
     shape = -1, len(data["latitude"]), len(data["longitude"])
     data["unit"] = {}

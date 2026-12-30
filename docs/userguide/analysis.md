@@ -83,7 +83,9 @@ from wam2layers.analysis.report import create_report
 
 # In the order of the tracking: backward, the last period comes first
 outputs = [read_output(file) for file in files]
-create_report(outputs, "report.html", region, title="Where did the Eifel flood come from?")
+create_report(
+    outputs, "report.html", region, title="Where did the Eifel flood come from?"
+)
 ```
 
 ## More examples
