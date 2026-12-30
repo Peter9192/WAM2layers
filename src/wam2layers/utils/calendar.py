@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import cftime
-import pandas as pd
 import xarray as xr
 
 if TYPE_CHECKING:
@@ -21,35 +20,6 @@ CfDateTime = (
     | cftime.DatetimeJulian
     | cftime.DatetimeProlepticGregorian
 )
-
-
-def subclass_cftime(dt: cftime.datetime) -> CfDateTime:
-    """Convert the base cftime.datetime to the correct subclass.
-
-    Base cftime.datetime objects don't place nice with xarray, by converting them to
-    the specific subclasses things work better.
-
-    This code is obsolete once https://github.com/pydata/xarray/pull/8942 is merged.
-    """
-    ordial = dt.toordinal(fractional=True)  # julian day ordinal
-    if dt.calendar in ["noleap", "365_day"]:
-        return cftime.DatetimeNoLeap.fromordinal(ordial, dt.calendar, dt.has_year_zero)
-    elif dt.calendar == "360_day":
-        return cftime.Datetime360Day.fromordinal(ordial, dt.calendar, dt.has_year_zero)
-    elif dt.calendar in ["all_leap", "366_day"]:
-        return cftime.DatetimeAllLeap.fromordinal(ordial, dt.calendar, dt.has_year_zero)
-    elif dt.calendar in ["standard", "gregorian"]:
-        return cftime.DatetimeGregorian.fromordinal(
-            ordial, dt.calendar, dt.has_year_zero
-        )
-    elif dt.calendar == "julian":
-        return cftime.DatetimeJulian.fromordinal(ordial, dt.calendar, dt.has_year_zero)
-    elif dt.calendar == "proleptic_gregorian":
-        return cftime.DatetimeProlepticGregorian.fromordinal(
-            ordial, dt.calendar, dt.has_year_zero
-        )
-    else:
-        raise ValueError
 
 
 def has_cftime(ds: xr.Dataset) -> bool:
@@ -123,14 +93,5 @@ def round_cftime(
 
 
 def cftime_from_iso(timestamp: str, calendar: str) -> CfDateTime:
-    if "T" not in timestamp:
-        fmt = "%Y-%m-%d"
-    elif timestamp.count(":") == 1:
-        fmt = "%Y-%m-%dT%H:%M"
-    else:
-        fmt = "%Y-%m-%dT%H:%M:%S"
-    return subclass_cftime(cftime.datetime.strptime(timestamp, fmt, calendar))
-
-
-def cftime_from_timestamp(timestamp: pd.Timestamp, calendar: str) -> CfDateTime:
-    return cftime_from_iso(timestamp.isoformat(), calendar)
+    """Return the time in a text such as 2021-07-01 or 2021-07-01T12:30."""
+    return xr.date_range(timestamp, periods=1, calendar=calendar, use_cftime=True)[0]
