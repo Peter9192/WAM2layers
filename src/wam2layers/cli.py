@@ -49,7 +49,8 @@ def setup_logging(log_path: Union[str, Path], debug: bool):
         debug: If DEBUG level messages should also be printed to the terminal.
     """
     # https://stackoverflow.com/a/58828499
-    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    # With microseconds, because a short run can start in the same second as the last one
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
 
     file_handler = logging.FileHandler(
         Path(log_path, f"wam2layers_{timestamp}.log"), mode="w"

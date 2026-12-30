@@ -47,6 +47,7 @@ All notable changes to this project will be documented in this file.
 - `wam2layers visualize output` stopped with an error if the tagging region moves, or if the tracking domain crosses the antimeridian
 - `wam2layers visualize input` showed too little moisture for a moving tagging region if the file with the region has fewer times than the input, and a map of the whole globe if the tracking domain crosses the antimeridian
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
+- Two commands within the same second no longer overwrite each other's log file. The time in the name of the log file now includes microseconds
 - If a download fails, the error page of the server is no longer saved as if it were data
 - The setting `levels` was ignored for CMIP data, and all levels were used. If you use CMIP data, check that your config has the levels that you want, in Pa, or `All`
 - `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
