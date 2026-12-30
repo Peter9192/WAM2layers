@@ -12,6 +12,7 @@ import logging
 import shutil
 import sys
 from datetime import datetime
+from math import ceil
 from pathlib import Path
 
 import click
@@ -94,6 +95,7 @@ def run_experiment(config_file):
     files = f"{config.preprocessed_data_folder}/{io.FILE}"
     first_day = io.open_input(files, config.tracking_start_date)
     grid = io.select_domain(first_day, config.tracking_domain)
+    log_about_input(first_day, config.timestep)
 
     # Files can have different calendars, so all days follow the first
     calendar = first_day.time.dt.calendar
@@ -119,7 +121,7 @@ def run_experiment(config_file):
 
     # Go through the periods of the output files. Backward, the last one comes first
     order = -1 if backward else 1
-    output = restart
+    output, since_start = restart, None
     for period in cut_period(start, end, config.output_frequency)[::order]:
         # Track one day at a time, to save memory. Each continues from the output of the last
         outputs = []
@@ -144,7 +146,53 @@ def run_experiment(config_file):
         total.attrs["WAM2Layers_config"] = config.to_string()
         io.write_output(total, config.output_folder)
 
+        # Show where the tagged water is now
+        since_start = tracking.combine([since_start, total]) if since_start else total
+        log_progress(since_start, restart)
+
+    # Warn if the timestep was too long
+    limited = float((since_start.flux_factor < 1).mean())
+    if limited:
+        logger.warning(
+            f"At times, the moisture flux was too strong for this timestep in {limited:.1%} of "
+            f"the grid cells, so we limited it, to {float(since_start.flux_factor.min()):.0%} at "
+            "the lowest. A shorter timestep prevents this. See flux_factor in the output files."
+        )
     logger.info("Experiment complete.")
+
+
+def log_about_input(first_day, timestep):
+    """Tell if the input is from an older version, or if the timestep doesn't fit in it."""
+    if "fz" not in first_day:
+        logger.warning(
+            "This input was made with an older version of WAM2layers, and doesn't have the "
+            "vertical flux yet. It is now calculated during tracking, which is slower. This "
+            "may stop working in a future version, so we recommend to preprocess your data "
+            "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
+        )
+
+    times = first_day.indexes["time"]
+    step = (times[1] - times[0]).total_seconds() if len(times) > 1 else 0
+    if step % timestep:
+        logger.info(
+            f"Timestep shortened from {timestep} to {step / ceil(step / timestep):g} seconds, "
+            "so that a whole number fits in the interval of the input"
+        )
+
+
+def log_progress(output, restart):
+    """Tell where the tagged water went, since the start of this run."""
+    budget = tracking.get_budget(output, restart)
+    time = output.start if output.direction == "backward" else output.end
+    parts = [
+        f"{percent:.2f}% {name.replace('_', ' ')}" for name, percent in budget.items()
+    ]
+    balance = sum(budget.values()) - 2 * budget["gained"]  # it came in, not out
+    limited = float((output.flux_factor < 1).mean())
+    logger.info(
+        f"{time.item()}: of all tagged water, {', '.join(parts)} (balance {balance:.2f}%). "
+        f"Moisture flux limited at least once in {limited:.1%} of the grid cells"
+    )
 
 
 # Command line setup for tracking

@@ -12,6 +12,8 @@ from wam2layers import tracking
 from wam2layers.cli import run_experiment
 from wam2layers.config import BoundingBox, Config
 from wam2layers.io import FILE, load_region, read_input
+from wam2layers.transport import calculate_fz
+from wam2layers.utils.grid import get_cell_sizes
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -230,12 +232,94 @@ def test_periodic_boundary(tmp_path):
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
 
 
+def test_timestep_that_does_not_fit(tmp_path, caplog):
+    """480 seconds doesn't fit in an hour, so it becomes 8 equal timesteps of 450."""
+    caplog.set_level("INFO")
+    expected = track(tmp_path / "fits", timestep=450)
+    assert "Timestep shortened" not in caplog.text
+    result = track(tmp_path / "does_not_fit", timestep=480)
+    assert "Timestep shortened from 480 to 450 seconds" in caplog.text
+    xr.testing.assert_identical(result, expected)
+
+
+def test_strong_flux(tmp_path, caplog):
+    """Say where the timestep is too long for the moisture flux, and advise a shorter one."""
+    caplog.set_level("INFO")
+    track(tmp_path / "short", timestep=120)
+    assert (
+        "Moisture flux limited at least once in 0.0% of the grid cells" in caplog.text
+    )
+    assert "A shorter timestep" not in caplog.text
+
+    track(tmp_path / "long", timestep=1800)
+    assert "A shorter timestep prevents this" in caplog.text
+    output = xr.open_mfdataset(str(tmp_path / "long/backtrack_*.nc"))
+    assert 0 < output.flux_factor.min() < 1 and output.flux_factor.max() == 1
+
+
 def test_start_between_input_times(tmp_path):
     """The output has the same order of dimensions as the input, also if we start halfway
     an interval, and longitude is the first coordinate in the file."""
     assert next(iter(xr.open_dataset(INPUT_DIR / INPUT_FILE).coords)) == "longitude"
     result = track(tmp_path / "output", tracking_end_date="2022-08-31T20:30")
     assert result.dims == ("time", "latitude", "longitude")
+
+
+@pytest.mark.parametrize("domain", [None, [-4, 1, 4, 9]])
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+def test_input_of_older_versions(tmp_path, caplog, direction, domain):
+    """Files without the average transport give the same result as those that have it.
+
+    Also in a smaller domain. The vertical flux along its edges is known in the new file,
+    but not in the old one. That makes no difference, because the tag is removed there.
+    """
+    config = Config.from_yaml("tests/test_data/config_west_africa.yaml")
+    config.tracking_direction = direction
+    config.tracking_domain = domain
+    file = "1979-07-01_fluxes_storages.nc"
+    old = xr.open_dataset(config.preprocessed_data_folder / file).load()
+    assert "s_lower" in old
+
+    new = old[["precip", "evap"]]
+    for name in ["s", "fx", "fy"]:
+        layers = [old[f"{name}_lower"], old[f"{name}_upper"]]
+        new[name] = xr.concat(layers, xr.Variable("layer", ["lower", "upper"]))
+    new = new.transpose("time", "layer", "latitude", "longitude")
+    before, after = new.shift(time=1), new
+    new = new.assign({n: (before[n] + after[n]) / 2 for n in ["fx", "fy"]})
+    area, dy, dx = get_cell_sizes(new)
+    grid = {"area": area, "dy": dy, "dx": dx}
+    fz = [
+        calculate_fz(
+            *[new[n].values[hour] for n in ["fx", "fy", "precip", "evap"]],
+            *[s.values[hour] for s in (before.s, after.s)],
+            **grid,
+            dt=3600,
+        )[0]
+        for hour in range(new.time.size)
+    ]
+    new["fz"] = (new.precip.dims, fz)
+    (tmp_path / "input").mkdir()
+    new.to_netcdf(tmp_path / "input" / file)
+
+    def track(name, input_folder):
+        config.preprocessed_data_folder = input_folder
+        config.output_folder = tmp_path / name
+        config.to_file(tmp_path / f"{name}.yaml")
+        run_experiment(str(tmp_path / f"{name}.yaml"))
+        return xr.open_mfdataset(str(tmp_path / name / "*track_*.nc")).load()
+
+    expected = track("old", config.preprocessed_data_folder)
+    assert "made with an older version" in caplog.text
+    caplog.clear()
+    result = track("new", tmp_path / "input")
+    assert "made with an older version" not in caplog.text
+    found = expected.p_track_lower if direction == "forward" else expected.e_track
+    assert found.sum() > 0
+    states = ["s_track_lower_restart", "s_track_upper_restart"]
+    for name in [*states, "losses", found.name]:
+        largest = expected[name].max().item()
+        np.testing.assert_allclose(result[name], expected[name], atol=1e-5 * largest)
 
 
 def test_missing_transport(tmp_path):

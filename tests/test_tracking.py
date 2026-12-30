@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.tracking import combine, create_tags, track
+from wam2layers.tracking import combine, create_tags, get_budget, track
 from wam2layers.utils.grid import get_cell_sizes
 
 DATA = Path("tests/test_data")
@@ -30,6 +30,24 @@ def test_all_water_is_somewhere(wam_input, region, tag):
     assert kg.tagged > 0 and kg.found > 0
     goes_out = kg.found + kg.left_domain + kg.lost + kg.in_atmosphere
     np.testing.assert_allclose(goes_out, kg.tagged + kg.gained)
+
+
+def test_budget(wam_input, region):
+    """After a restart, water in the atmosphere at the start also counts as tagged."""
+    late, early = wam_input.isel(time=slice(12, 24)), wam_input.isel(time=slice(0, 13))
+    restart = track(late, rain=region)
+    for output, previous in [
+        (restart, None),
+        (track(early, rain=region, previous=restart), restart),
+        (track(early, rain=0 * region, previous=restart), restart),
+    ]:
+        budget = get_budget(output, previous)
+        gained = budget.pop("gained")
+        assert budget["found"] > 0
+        np.testing.assert_allclose(sum(budget.values()) - gained, 100)
+
+    nothing = track(late, rain=0 * region)
+    assert set(get_budget(nothing).values()) == {0}
 
 
 @pytest.mark.parametrize("tag, first", [("rain", 1), ("evaporation", 0)])

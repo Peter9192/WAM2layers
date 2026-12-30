@@ -185,6 +185,22 @@ def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
     )
 
 
+def get_budget(
+    output: xr.Dataset, previous: xr.Dataset | None = None
+) -> dict[str, float]:
+    """Return where the tagged water went, in % of all tagged water.
+
+    Water that was already in the atmosphere in the previous output also counts as tagged.
+    """
+    area = get_cell_sizes(output)[0]
+    kg = (output * area).sum()
+    tagged = kg.tagged.item()
+    if previous is not None:
+        tagged += (previous.in_atmosphere.values * area).sum()
+    names = ["found", "left_domain", "in_atmosphere", "lost", "gained"]
+    return {n: 100 * kg[n].item() / tagged if tagged else 0.0 for n in names}
+
+
 def make_output(
     totals: dict[str, np.ndarray],
     wam_input: xr.Dataset,
