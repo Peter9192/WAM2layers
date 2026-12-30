@@ -1,7 +1,9 @@
 import logging
+from pathlib import Path
 
 import cftime
 import pytest
+import yaml
 
 from wam2layers.config import BoundingBox, Config
 
@@ -17,6 +19,25 @@ def test_load_example_config():
 def test_load_test_config():
     """Verify that the test config file can be loaded"""
     Config.from_yaml(TEST_CONFIG)
+
+
+def test_home_folder(tmp_path, monkeypatch):
+    """In all paths, ~ stands for the home folder."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # for Windows
+    (tmp_path / "region.nc").touch()
+
+    settings = yaml.safe_load(Path(TEST_CONFIG).read_text())
+    settings["filename_template"] = "~/{variable}.nc"
+    settings["preprocessed_data_folder"] = "~/preprocessed"
+    settings["tagging_region"] = "~/region.nc"
+    settings["output_folder"] = "~/output"
+    config = Config(**settings)
+
+    assert Path(config.filename_template) == tmp_path / "{variable}.nc"
+    assert config.preprocessed_data_folder == tmp_path / "preprocessed"
+    assert config.tagging_region == tmp_path / "region.nc"
+    assert config.output_folder == tmp_path / "output"
 
 
 @pytest.mark.parametrize("config_file", [EXAMPLE_CONFIG, TEST_CONFIG])

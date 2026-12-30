@@ -36,7 +36,8 @@ def download_http(date, output_dir, bbox: str | None = None):
     url = f"{ENDPOINT_HTTP}/{filename}"
     output_file = output_dir / filename
 
-    cmd = ["curl", "-L", "-o", str(output_file), url]
+    # With --fail, curl gives an error instead of saving the error page of the server
+    cmd = ["curl", "--fail", "-L", "-o", str(output_file), url]
     subprocess.run(cmd, check=True)
 
     if bbox is not None:
