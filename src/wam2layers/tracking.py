@@ -34,6 +34,7 @@ from wam2layers.utils.profiling import ProgressTracker
 logger = logging.getLogger(__name__)
 
 FILE = "{time:%Y-%m-%d}_fluxes_storages.nc"  # with the input of one day
+USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)
 NAMES = {  # of the output files, of what we tag, and of what we find in each layer
     "backward": ("backtrack", "tagged_precip", ["e_track"]),
     "forward": ("forwardtrack", "tagged_evap", ["p_track_lower", "p_track_upper"]),
@@ -144,21 +145,28 @@ def add_transport(before, after, seconds, periodic):
 
 
 def open_input(files, time):
-    """Open the file of the day of some time. All times are cftime, for other calendars.
+    """Open the file of the day of some time. All times are cftime, for other calendars."""
+    file = files.format(time=time)
+    if file.startswith("http"):
+        return open_from_server(file)
+    return xr.open_dataset(file, decode_times=USE_CFTIME)
 
-    The file can also be on a server (OPeNDAP). Reading the times sometimes fails then, so
-    try again after half a second, and wait twice as long each time: 4 minutes at most.
+
+def open_from_server(url):
+    """Open a file on a server (OPeNDAP), without downloading all of it.
+
+    Reading the times sometimes fails, so try again after half a second, and wait twice as
+    long each time: 4 minutes at most.
     """
-    decoder = xr.coders.CFDatetimeCoder(use_cftime=True)
-    settings = {"engine": "netcdf4", "cache": False, "decode_times": decoder}
+    settings = {"engine": "netcdf4", "cache": False, "decode_times": USE_CFTIME}
     for attempt in range(8):
         try:
-            return xr.open_dataset(files.format(time=time), **settings)
+            return xr.open_dataset(url, **settings)
         except IndexError as error:
             delay = 0.5 * 2**attempt * np.random.uniform(1, 2)
             logger.debug(f"Reading failed ({error}), trying again after {delay:.1f} s")
             clock.sleep(delay)
-    return xr.open_dataset(files.format(time=time), **settings)
+    return xr.open_dataset(url, **settings)
 
 
 def select_time(data, time):

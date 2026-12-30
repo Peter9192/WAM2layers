@@ -3,7 +3,13 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.tracking import FILE, get_input_times, read_interval, select_domain
+from wam2layers.tracking import (
+    FILE,
+    get_input_times,
+    open_input,
+    read_interval,
+    select_domain,
+)
 from wam2layers.utils.calendar import cftime_from_iso
 
 
@@ -81,3 +87,22 @@ def test_file_with_one_time():
         {"time_bnds": (["time", "bnds"], [times])}, {"time": times[1:]}
     )
     assert get_input_times(example, times[0], times[1]) == list(times)
+
+
+def test_try_again(monkeypatch):
+    """Reading from a server sometimes fails the first time. This doesn't need a server."""
+    answers = [IndexError("no data yet"), IndexError("no data yet"), "the data"]
+    waiting = []
+
+    def open_dataset(url, **settings):
+        assert url == "https://server/2022-08-31_fluxes_storages.nc"
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("wam2layers.tracking.xr.open_dataset", open_dataset)
+    monkeypatch.setattr("wam2layers.tracking.clock.sleep", waiting.append)
+    time = cftime_from_iso("2022-08-31", "standard")
+    assert open_input(f"https://server/{FILE}", time) == "the data"
+    assert len(waiting) == 2 and waiting[1] > waiting[0]
