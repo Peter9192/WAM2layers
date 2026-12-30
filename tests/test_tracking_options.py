@@ -128,6 +128,9 @@ def test_box_or_file(tmp_path):
         result = track(tmp_path / name[-3:], tagging_region=str(tmp_path / name))
         np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
 
+    in_debug_folder = xr.open_dataarray(tmp_path / "shp/debug/tagging_region.nc")
+    np.testing.assert_allclose(in_debug_folder, region, atol=1e-6)
+
 
 @pytest.mark.parametrize("plot", [_plot_input, _plot_output])
 def test_figures_with_moving_region(tmp_path, plot):
