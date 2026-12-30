@@ -14,6 +14,8 @@ from math import ceil
 from pathlib import Path
 
 import numpy as np
+import shapefile
+import shapely
 import xarray as xr
 
 from wam2layers import __version__
@@ -28,7 +30,6 @@ from wam2layers.utils.grid import (
 )
 from wam2layers.utils.logging import log_once
 from wam2layers.utils.profiling import ProgressTracker
-from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,19 @@ def select_domain(ds, domain):
     return in_one_piece(ds)
 
 
+def read_shapefile(file, grid):
+    """Return which part of each grid cell is inside the first shape in a file."""
+    shape = shapely.geometry.shape(shapefile.Reader(file).shape(0))
+    latitude, longitude = grid["latitude"].values, grid["longitude"].values
+    half_y = abs(latitude[1] - latitude[0]) / 2
+    half_x = (longitude[1] - longitude[0]) % 360 / 2
+    x, y = np.meshgrid(longitude, latitude)
+    cells = shapely.box(x - half_x, y - half_y, x + half_x, y + half_y)
+    inside = shapely.area(shapely.intersection(cells, shape)) / shapely.area(cells)
+    dims = ["latitude", "longitude"]
+    return xr.DataArray(inside, {d: grid[d] for d in dims}, dims, "tagging_region")
+
+
 def load_region(region, grid, domain, output):
     """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
 
@@ -76,7 +90,7 @@ def load_region(region, grid, domain, output):
 
     if Path(region).suffix == ".shp":
         logger.info("Generating mask from shapefile...")
-        mask = create_mask(grid, region)
+        mask = read_shapefile(region, grid)
         logger.info("Writing mask to debug folder.")
         debug = Path(output) / "debug"
         debug.mkdir(exist_ok=True, parents=True)
