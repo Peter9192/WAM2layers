@@ -19,6 +19,7 @@ import numpy as np
 import xarray as xr
 
 from wam2layers.io import add_transport
+from wam2layers.tracking import get_interval, limit, reverse, split, track_step
 from wam2layers.utils.grid import get_cell_sizes
 
 FOLDER = "tests/test_data/verify_output/preprocessed_data"
@@ -40,12 +41,8 @@ if "fz" not in wam_input:  # a file of an older version
 wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
 region = xr.open_dataarray(REGION).values  # 1 inside, and 0 outside
 
-# The size of the grid cells: area [m2], height and width [m]
-area, dy, dx = get_cell_sizes(wam_input)
-
-# The outer cells. What gets there leaves the domain
-edge = np.ones(region.shape, dtype=bool)
-edge[1:-1, 1:-1] = False
+# The size of the grid cells [m2]
+area, _, _ = get_cell_sizes(wam_input)
 
 # The water that we follow, in both layers, and maps with the totals for the output
 tracked = np.zeros((2, *region.shape))
@@ -56,89 +53,21 @@ found_total = np.zeros((2, *region.shape))
 order = -1 if BACKWARD else 1
 for i in range(1, wam_input.time.size)[::order]:
     earlier, later = wam_input.isel(time=i - 1), wam_input.isel(time=i)
-    seconds = 3600 / N_STEPS
 
-    # All that moves in each timestep, in kg per grid cell. The input has averages per hour
-    before, after = earlier.s.values * area, later.s.values * area
-    eastward_wind = later.fx.values * dy * seconds
-    northward_wind = later.fy.values * dx * seconds
-    # Unknown at the edges, but there we remove the tracked water anyway
-    vertical = np.nan_to_num(later.fz.values) * area * seconds
-    rain = later.precip.values * area * seconds
-    evaporation = later.evap.values * area * seconds
-
-    # Back in time, everything goes the other way: we start with the water after this hour
+    # All water that moves in this hour. Back in time, everything goes the other way
+    interval = get_interval(wam_input, i)
     if BACKWARD:
-        before, after = after, before
-        eastward_wind, northward_wind = -eastward_wind, -northward_wind
-        vertical = -vertical
+        interval = reverse(interval)
+    hour = earlier.time.dt.hour  # where this hour starts
+    tag = region if TAG_START <= hour < TAG_END else 0 * region
 
-    for j in range(N_STEPS):
-        # The water at the start and end of this timestep. Within the hour, it changes linearly
-        start = before + j / N_STEPS * (after - before)
-        end = before + (j + 1) / N_STEPS * (after - before)
-
-        # The wind can take at most half of the water out of a cell
-        most = start / 2
-        factor = most / np.maximum(abs(eastward_wind) + abs(northward_wind), most)
-        eastward, northward = eastward_wind * factor, northward_wind * factor
-
-        # With the mixing, the vertical flux can at most empty the smallest layer
-        most = ((start + end) / 2).min(axis=0) / (1 + MIXING)
-        downward = np.clip(vertical, -most, most)
-
-        # All water that moves takes along the same fraction of tracked water
-        fraction = np.minimum(tracked / start, 1)
-
-        # Back in time, rain enters the atmosphere, and evaporation leaves it. Rain is from both
-        # layers, in proportion to their water, and evaporation only goes into the lower one
-        from_layers = rain * start / start.sum(axis=0)
-        into_layers = np.stack([evaporation, 0 * evaporation])
-        if BACKWARD:
-            enters, leaves = from_layers, into_layers
-        else:
-            enters, leaves = into_layers, from_layers
-        hour = earlier.time.dt.hour  # where this hour starts
-        tag = region if TAG_START <= hour < TAG_END else 0 * region
-        tagged = tag * enters
-        found = fraction * leaves
-        tracked = tracked + tagged - found
-
-        # Wind between each cell and the one to the west
-        flow = (eastward[:, :, :-1] + eastward[:, :, 1:]) / 2
-        moves = flow * np.where(flow > 0, fraction[:, :, :-1], fraction[:, :, 1:])
-        tracked[:, :, 1:] += moves
-        tracked[:, :, :-1] -= moves
-
-        # Wind between each cell and the one to the south
-        flow = (northward[:, :-1] + northward[:, 1:]) / 2
-        moves = flow * np.where(flow > 0, fraction[:, 1:], fraction[:, :-1])
-        tracked[:, :-1] += moves
-        tracked[:, 1:] -= moves
-
-        # Between the layers: the net exchange, and mixing with as much up as down
-        lower, upper = fraction
-        moves = downward * np.where(downward > 0, upper, lower)
-        moves += MIXING * abs(downward) * (upper - lower)
-        tracked[0] += moves
-        tracked[1] -= moves
-
-        # What reaches the edge leaves the domain
-        left = tracked * edge
-        tracked = tracked - left
-
-        # There can't be more tracked water than water. What doesn't fit in one layer goes to
-        # the other one, and what still doesn't fit is lost
-        too_much = np.maximum(tracked - end, 0)
-        tracked = tracked - too_much + too_much[::-1]
-        fits = np.clip(tracked, 0, end)
-        lost, gained = np.maximum(tracked - fits, 0), np.maximum(fits - tracked, 0)
-        tracked = fits
-
-        tagged_total += tagged.sum(axis=0)
-        found_total += found
-        losses += (left + lost).sum(axis=0)
-        gains += gained.sum(axis=0)
+    for step in split(interval, N_STEPS):
+        step = limit(step, MIXING)
+        tracked, amounts = track_step(tracked, step, tag, BACKWARD, MIXING)
+        tagged_total += amounts["tagged"]
+        found_total += amounts["found"]
+        losses += amounts["left_domain"] + amounts["lost"]
+        gains += amounts["gained"]
 
     # Write the totals of the last hours, in mm, and start again from zero
     hour = (earlier if BACKWARD else later).time.dt.hour.item()
