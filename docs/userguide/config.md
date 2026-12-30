@@ -26,10 +26,40 @@ Alternatively, checkout the configuration files for the example cases for
 [Volta](https://data.4tu.nl/datasets/bbe10a2a-39dc-4098-a69f-0f677d06ecdd) and
 [Eiffel](https://data.4tu.nl/datasets/f9572240-f179-4338-9e1b-82c5598529e2).
 
+## All settings
 
-<!-- This generates automatic documentation based on docstrings in src/wam2layers/config.py -->
+These are the settings of each command, with their default if they have one. You see the same with
+`--help`. They are the arguments of Python functions, that you can also call yourself.
+
+### Track
+
 ```{eval-rst}
-.. autoclass:: wam2layers.config.Config
-    :members:
-    :undoc-members:
+.. autofunction:: wam2layers.scripts.track.run_experiment
+```
+
+### Preprocess
+
+The default boundary between the layers is model level 111 of ERA5. For data on pressure levels, the
+default factor and offset give almost the same place. `tableERA5model_to_pressure.csv` in
+`src/wam2layers/scripts` has the pressure of all levels.
+
+```{eval-rst}
+.. autofunction:: wam2layers.scripts.preprocess.preprocess_era5
+.. autofunction:: wam2layers.scripts.preprocess.preprocess_arco_era5
+.. autofunction:: wam2layers.scripts.preprocess.preprocess_cmip
+```
+
+### Figures and report
+
+```{eval-rst}
+.. autofunction:: wam2layers.scripts.visualize.visualize_input
+.. autofunction:: wam2layers.scripts.visualize.visualize_output
+.. autofunction:: wam2layers.scripts.visualize.visualize_both
+.. autofunction:: wam2layers.scripts.report.generate_report
+```
+
+### Download
+
+```{eval-rst}
+.. autofunction:: wam2layers.download_preprocessed.download_from_config
 ```

@@ -17,7 +17,7 @@ Every tracking experiment requires data, which you might need to download.
     tagging region. This is used to define the tagging region from where to
     track moisture.
     The region can be described by a netCDF file, shapefile, or simple
-    bounding box. For more info see :class:`wam2layers.config.Config.tagging_region`
+    bounding box. For more info see ``tagging_region`` in :doc:`config`
 
     Alternatively, on the respository `some notebooks are available <https://github.com/WAM2layers/WAM2layers/tree/main/notebooks>`_ which tackle more advances tagging region cases.
 ```

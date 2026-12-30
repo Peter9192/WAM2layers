@@ -35,7 +35,7 @@ wam2layers visualize output config-eiffel.yaml
 
 `cli.py` (cyclopts) is the entry point, and has a line for each command. The commands are functions in `scripts/` (`preprocess.py`, `track.py`, `visualize.py` and `report.py`): their arguments are the options, and their docstrings the help. `launch` reads the YAML config, starts the log and calls the function. Preprocessing, tracking and visualization are separate stages that communicate only through this config and netCDF files on disk.
 
-**Settings**: a new setting is a new argument of one of these functions, with the name that it has in the config file. The commands don't use `Config` (`config.py`, Pydantic) any more, but it is still the user documentation of all settings, so add it there too: `test_same_settings_as_config` compares the names and defaults. A new date must be added in both `to_string()` and `convert_dates()`.
+**Settings**: a new setting is a new argument of one of these functions, with the name that it has in the config file. Its line in the docstring is the help and the documentation. If you remove or rename a setting, mention it in `CHANGELOG.md`, because the warning for unknown settings points there. The figures and the report get their settings from the output files (`load_region_of_output`).
 
 **Preprocessing** (`scripts/` and `preprocessing.py`): a script per dataset shows all steps: `read` gives `on_levels` (our names and units, original levels), `integrate` gives `layers` (water and transport in two layers), then `average_transport` and `close_balance` give `wam_input`. At the end come `apply_conventions`, `check_input`, `log_balance` and `write_day`, which makes one `YYYY-MM-DD_fluxes_storages.nc` per day.
 - Everything that depends on the dataset is in its script: names, units, signs, averages. Scripts don't import from each other, and a bit of repetition is fine. What all datasets need is in `preprocessing.py`.
@@ -119,7 +119,7 @@ If a first attempt is hard to review, start again in a new PR, and leave the old
 
 ## Tests
 
-- `run` in `tests/command_line.py` runs a command in the same process, such as `run("track", "config.yaml")`.
+- `run` in `tests/command_line.py` runs a command in the same process, such as `run("track", "config.yaml")`. `write_config` writes a config file with other settings.
 - `tests/test_workflow.py` runs the command line and compares the output with `tests/test_data/verify_output/`. If it fails, the message gives the command to update the reference data; only do that when the change is intended.
 - `tests/test_tracking_options.py` compares two runs that should be equal, e.g. one go versus a restart halfway. Prefer this over new reference data, and make sure it can't pass if the second run does nothing. It only covers backward tracking, so check forward separately.
 - `tests/test_physics.py` has cases where we know what should happen. Keep the theory in its own function, and compare simulated with expected values directly.
