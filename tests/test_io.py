@@ -72,3 +72,12 @@ def test_part_of_an_interval():
         assert abs(whole[name]).max() > 0
         np.testing.assert_allclose(first[name], whole[name] / 4)
         np.testing.assert_allclose(first[name] + second[name], whole[name])
+
+
+def test_file_with_one_time():
+    """The interval of the input follows from the bounds, if the preprocessing started at 23:00."""
+    times = xr.date_range("2022-08-31T22:00", periods=2, freq="1h", use_cftime=True)
+    example = xr.Dataset(
+        {"time_bnds": (["time", "bnds"], [times])}, {"time": times[1:]}
+    )
+    assert get_input_times(example, times[0], times[1]) == list(times)

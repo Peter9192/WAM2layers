@@ -163,9 +163,10 @@ def region_at(region, time):
 def get_input_times(example, start, end):
     """Return all times in the input that we need, also just before the start and after the end."""
     # The calendars can differ in name, such as standard and proleptic_gregorian
+    # A file with only one time does have the start and end of its interval
+    times = example.time if example.time.size > 1 else example.time_bnds[0]
     first, second = (
-        cftime_from_iso(time.isoformat(), start.calendar)
-        for time in example.time.values[:2]
+        cftime_from_iso(time.isoformat(), start.calendar) for time in times.values[:2]
     )
     length = second - first
     begin = (start - first) // length
