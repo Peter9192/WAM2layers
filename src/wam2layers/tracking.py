@@ -6,26 +6,39 @@ the timestep only matter at the start and end. Arrays are [layer, latitude, long
 layer comes first, and the first row is in the north.
 """
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from itertools import pairwise
 from math import ceil
+from typing import Literal
 
 import numpy as np
 import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.reference.variables import DATA_ATTRIBUTES
-from wam2layers.utils.calendar import as_cftime
+from wam2layers.utils.calendar import CfDateTime, as_cftime
 from wam2layers.utils.grid import add_bounds, get_cell_sizes, is_global
 
-TOTALS = [  # in the output, over the whole period. The rest is at the end of it
-    *["e_track", "p_track_lower", "p_track_upper", "tagged_precip", "tagged_evap"],
-    *["losses", "gains"],
+Direction = Literal["backward", "forward"]
+# The water in each layer at the "start" and "end" of an interval or a timestep, and all that
+# moves in between: "eastward", "northward", "downward", "rain" and "evaporation". In kg per cell
+Interval = dict[str, np.ndarray]
+
+# Output variables that are totals over a period. The tagged water in the air is at the end of it
+TOTALS = [
+    "e_track",
+    "p_track_lower",
+    "p_track_upper",
+    "tagged_precip",
+    "tagged_evap",
+    "losses",
+    "gains",
 ]
 
 
-def get_interval(wam_input, i):
-    """Return the water at the start and end of an interval, and all that moves in between."""
+def get_interval(wam_input: xr.Dataset, i: int) -> Interval:
+    """Return the water at the start and end of interval i, and all that moves in between."""
     start, end = wam_input.isel(time=i), wam_input.isel(time=i + 1)
     area, dy, dx = get_cell_sizes(wam_input)
     seconds = (end.time.item() - start.time.item()).total_seconds()
@@ -41,7 +54,7 @@ def get_interval(wam_input, i):
     }
 
 
-def reverse(interval):
+def reverse(interval: Interval) -> Interval:
     """Return the same interval back in time: all water moves in the opposite direction."""
     return interval | {
         "start": interval["end"],
@@ -52,7 +65,7 @@ def reverse(interval):
     }
 
 
-def split(interval, n_steps):
+def split(interval: Interval, n_steps: int) -> Iterator[Interval]:
     """Go through equal steps: the water changes linearly, and all moves at a constant rate."""
     start, end = interval["start"], interval["end"]
     moves = {k: v / n_steps for k, v in interval.items() if k not in ["start", "end"]}
@@ -64,7 +77,7 @@ def split(interval, n_steps):
         }
 
 
-def limit(step, mixing):
+def limit(step: Interval, mixing: float) -> Interval:
     """Return a step in which no more water moves than there is.
 
     At most half of the water in a cell moves to its neighbours. This is a safety margin: it
@@ -85,15 +98,26 @@ def limit(step, mixing):
     }
 
 
-def to_layers(step):
+def to_layers(step: Interval) -> tuple[np.ndarray, np.ndarray]:
     """Return the rain out of both layers, and the evaporation into the lower one."""
     rain = step["rain"] * step["start"] / step["start"].sum(axis=0)
     evaporation = np.stack([step["evaporation"], 0 * step["evaporation"]])
     return rain, evaporation
 
 
-def advect(fraction, eastward, northward, periodic=False):
-    """Return how the tag changes by the wind: water takes along the fraction where it was."""
+def advect(
+    fraction: np.ndarray,
+    eastward: np.ndarray,
+    northward: np.ndarray,
+    periodic: bool = False,
+) -> np.ndarray:
+    """Return how the tag changes by the wind: water takes along the fraction where it was.
+
+    Arguments:
+        fraction: which part of the water is tagged, in both layers
+        eastward, northward: water that moves in this timestep [kg], in both layers
+        periodic: whether the first and last column are neighbours
+    """
     # Between each cell and the one to the west. If periodic, the first follows the last
     flow = (np.roll(eastward, 1, axis=2) + eastward) / 2
     if not periodic:
@@ -109,10 +133,13 @@ def advect(fraction, eastward, northward, periodic=False):
     return change
 
 
-def exchange(fraction, downward, mixing):
+def exchange(fraction: np.ndarray, downward: np.ndarray, mixing: float) -> np.ndarray:
     """Return how the tag changes by water that moves between the layers.
 
-    There is also extra mixing: the same amount goes up and down.
+    Arguments:
+        fraction: which part of the water is tagged, in both layers
+        downward: net water that moves from the upper to the lower layer in this timestep [kg]
+        mixing: extra exchange, as a factor of the net flux: the same amount goes up and down
     """
     lower, upper = fraction
     moves = downward * np.where(downward > 0, upper, lower)
@@ -120,15 +147,25 @@ def exchange(fraction, downward, mixing):
     return np.stack([moves, -moves])
 
 
-def find_edge(shape, periodic):
+def find_edge(shape: tuple[int, int], periodic: bool) -> np.ndarray:
     """Return True for the cells along the edge of the grid. We remove the tag there."""
     edge = np.ones(shape, dtype=bool)
     edge[1:-1, slice(None) if periodic else slice(1, -1)] = False
     return edge
 
 
-def make_it_fit(tag, water):
-    """Return a tag that is not negative, and not more than all water, with what we changed."""
+def make_it_fit(
+    tag: np.ndarray, water: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return a tag that is not negative, and not more than all water, with what we changed.
+
+    Arguments:
+        tag: tagged water in both layers [kg]
+        water: all water in both layers [kg]
+
+    Returns:
+        the new tag, and what was lost and gained in both layers together
+    """
     # What doesn't fit in one layer goes to the other one
     too_much = np.maximum(tag - water, 0)
     tag = tag - too_much + too_much[::-1]
@@ -138,15 +175,27 @@ def make_it_fit(tag, water):
     return fits, lost, gained
 
 
-def region_at(region, time):
+def region_at(region: xr.DataArray, time: CfDateTime) -> np.ndarray:
     """Return the tagging region. If it moves, take the nearest time in the file."""
     if "time" in region.dims:
         region = region.sel(time=time, method="nearest")
     return region.values
 
 
-def make_output(fields, grid, period, direction):
-    """Return a dataset with the results, and a description of everything in it."""
+def make_output(
+    fields: dict[str, np.ndarray],
+    grid: xr.Dataset,
+    period: tuple[CfDateTime, CfDateTime],
+    direction: Direction,
+) -> xr.Dataset:
+    """Return a dataset with the results, and a description of everything in it.
+
+    Arguments:
+        fields: a map for each variable. It needs a description in `DATA_ATTRIBUTES`
+        grid: any data with the latitude and longitude
+        period: where the tracking started and ended. Backward, the end is the earliest time
+        direction: "backward" or "forward"
+    """
     start, end = period
     dims = ["latitude", "longitude"]
     coords = {name: grid[name] for name in dims}
@@ -166,15 +215,15 @@ def make_output(fields, grid, period, direction):
 
 
 def track(
-    wam_input,
-    region,
-    tagging=None,
-    previous=None,
-    direction="backward",
-    timestep=600,
-    mixing=3,
-    periodic=None,
-):
+    wam_input: xr.Dataset,
+    region: xr.DataArray,
+    tagging: tuple[str | CfDateTime, str | CfDateTime] | None = None,
+    previous: xr.Dataset | None = None,
+    direction: Direction = "backward",
+    timestep: float = 600,
+    mixing: float = 3,
+    periodic: bool | None = None,
+) -> xr.Dataset:
     """Tag the rain (backward) or evaporation (forward) of a region, and follow it.
 
     To track a long period, call this for one part after another, and pass the output of each part
@@ -280,7 +329,7 @@ def track(
     return make_output(fields, wam_input, period, direction)
 
 
-def combine(outputs):
+def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
     """Return one output for several periods that follow each other."""
     first, last = outputs[0], outputs[-1]
     combined = last.copy()  # with the tagged water in the air at the end
@@ -297,7 +346,11 @@ def combine(outputs):
     return combined
 
 
-def get_budget(output, previous=None, periodic=None):
+def get_budget(
+    output: xr.Dataset,
+    previous: xr.Dataset | None = None,
+    periodic: bool | None = None,
+) -> dict[str, float]:
     """Return where the tagged water went, in % of all that was tagged.
 
     Water that was already in the air in the previous output counts as tagged, because we

@@ -42,21 +42,25 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
+from wam2layers.io import load_region, read_input
 from wam2layers.tracking import track
 
-track(
-    start="2021-07-01T00:00",
-    end="2021-07-15T00:00",
-    region="region-eiffel.nc",
-    tagging=("2021-07-13T00:00", "2021-07-15T00:00"),
-    direction="backward",
-    files="preprocessed_data/{time:%Y-%m-%d}_fluxes_storages.nc",
-    output="output",
-)
+files = "preprocessed_data/{time:%Y-%m-%d}_fluxes_storages.nc"
+wam_input = read_input(files, "2021-07-14", "2021-07-15")
+region = load_region("region-eiffel.nc", wam_input)
+output = track(wam_input, region, direction="backward")
+output.e_track.plot()
 ```
 
-This doesn't need a config file. All other options are in the documentation of the
-function: type `help(track)`.
+This doesn't need a config file, and doesn't write any files. `wam_input`, `region` and `output` are
+ordinary xarray datasets. To track further back, continue from the output:
+
+```python
+day_before = read_input(files, "2021-07-13", "2021-07-14")
+output = track(day_before, region, previous=output)
+```
+
+All other options are in the documentation of the functions: type `help(track)`.
 
 You can also import specific functions. However, you should be conscious that
 the code was not designed to be used in this way, so it might not be the most

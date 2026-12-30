@@ -99,9 +99,8 @@ def run_experiment(config_file):
     files = f"{config.preprocessed_data_folder}/{io.FILE}"
     start, end = config.tracking_start_date, config.tracking_end_date
     domain, direction = config.tracking_domain, config.tracking_direction
-    order = (
-        -1 if direction == "backward" else 1
-    )  # backward, the last period comes first
+    # Backward, the last period comes first
+    order = -1 if direction == "backward" else 1
 
     example = io.select_domain(io.open_input(files, start), domain)
     if "fz" not in example:
@@ -153,8 +152,8 @@ def run_experiment(config_file):
     limited = float((all_output.wind_factor < 1).mean())
     if limited:
         logger.warning(
-            f"At times, the wind was too strong for this timestep in {limited:.1%} of the grid cells, so "
-            f"we limited it there, to {float(all_output.wind_factor.min()):.0%} at the lowest. "
+            f"At times, the wind was too strong for this timestep in {limited:.1%} of the "
+            f"grid cells, so we limited it there, to {float(all_output.wind_factor.min()):.0%} at the lowest. "
             "A shorter timestep prevents this. See wind_factor in the output files."
         )
     logger.info("Experiment complete.")

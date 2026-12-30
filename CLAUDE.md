@@ -43,13 +43,15 @@ wam2layers visualize output config-eiffel.yaml
 - Scripts loop over days, or over hours if a day doesn't fit in memory (ARCO-ERA5). Don't use dask or `open_mfdataset`: with files that have a day in one compressed block, memory depends on the number of cores.
 - `wam2layers preprocess` only passes the config on to a script (`prep_experiment` in `cli.py`).
 
-**Tracking** (`tracking.py`): `track` has the time loop for both directions: over the intervals of the input, and in each interval over equal timesteps. It takes ordinary arguments; `run_experiment` in `cli.py` translates the config. All other functions are short, without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
-- All water in the time loop is in kg per grid cell. `read_interval` and `write` convert from and to the units of the files, so only they need the size of the grid cells.
+**Tracking**: `run_experiment` in `cli.py` is the workflow: for each day, `read_input`, `track` and `write_output`. Only this function knows the config.
+- `track` in `tracking.py` takes and returns xarray datasets, and doesn't know about files. It has the time loop for both directions: over the intervals of the input, and in each interval over equal timesteps. All other functions are short, without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
+- To continue, pass the output to the next call as `previous`. A restart is the same, with output from a file. `combine` makes one output of several periods.
+- All water in the time loop is in kg per grid cell. `get_interval` converts from the units of the input, and the end of `track` to mm.
 - An interval is a dictionary with the water at the `start` and `end`, and all that moves in between. A timestep looks the same. Backward tracking uses the same interval, turned around by `reverse`; then rain enters and evaporation leaves.
+- `read_input` in `io.py` returns input that starts and ends exactly at the requested times. Reading from a server (OPeNDAP) is unstable, so it stays apart in `open_from_server`.
 - `transport.py` finds out how much water moves in each interval of the input, with the vertical flux as the closure term of the moisture balance. This is calculated once and stored; `add_transport` only calculates it for files of older versions, such as those on 4TU. `limit` limits it for each timestep.
-- There is no cache for the input: each time is read twice, as the end of one interval and the start of the next. That keeps the code simple and costs little.
-- With `periodic_boundary`, everything that looks at neighbouring cells in the x direction needs to wrap around.
-- Accumulated output is reset after each write; the `s_track_*_restart` fields carry the tag on. `losses` and `gains` keep account of water removed or added by boundaries and clipping.
+- If the grid is `periodic`, everything that looks at neighbouring cells in the x direction needs to wrap around.
+- `losses` and `gains` keep account of water removed or added by boundaries and clipping. The progress messages follow from the output alone (`get_budget`).
 
 ## Where we are going
 
