@@ -1,29 +1,95 @@
-"""Moisture tracking in one script: where did the rain in the Rhine basin come from?
+"""Moisture tracking: follow tagged rain back to where it evaporated.
 
-This is the whole model in its simplest form, for an example with the data of our tests. Run it
-from the root of the repository:
-
-    uv run src/wam2layers/tracking.py
-
-All water is in kg per grid cell, so the size of the cells and the length of the timestep only
-matter when we read the input. Arrays are [layer, latitude, longitude]. The lower layer comes
-first, the first row is in the north, and the first column in the west.
+The function `track` does the tracking. All others are steps of the calculation, from the input
+to one timestep. In these, all water is in kg per grid cell, so the size of the cells and the
+length of the timestep only matter when we read the input. Arrays are [layer, latitude,
+longitude]. The lower layer comes first, the first row is in the north, and the first column in
+the west.
 """
+
+from math import ceil
 
 import numpy as np
 import xarray as xr
 
 from wam2layers.utils.grid import get_cell_sizes
 
-N_STEPS = 6  # timesteps in each interval of the input
-MIXING = 3  # extra exchange between the layers, as a factor of the net exchange
+# What `track` returns. All in mm, for each grid cell
+OUTPUT = {
+    "tagged": "rain that we tagged",
+    "found": "evaporation that became tagged rain",
+    "left_domain": "tracked water that reached the edge. We don't know where it came from",
+    "lost": "tracked water that was removed, because there was more than all water",
+    "gained": "tracked water that was added, to prevent negative amounts",
+    "in_atmosphere": "tracked water that is in the atmosphere at the start",
+}
+
+
+def track(wam_input, rain, timestep=600, mixing=3):
+    """Follow tagged rain back to where it evaporated.
+
+    Arguments:
+        wam_input: dataset with water and transport in two layers, for the whole period
+        rain: which part of the rain to tag, from 0 to 1, in each grid cell. If it has a time
+            dimension, it should have the same times as the input. As for the rain itself, each
+            value is for the interval that ends at that time
+        timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
+        mixing: extra exchange between the layers, as a factor of the net exchange
+
+    Returns:
+        dataset with the variables in `OUTPUT`. All tagged water is somewhere:
+        tagged + gained = found + left_domain + lost + in_atmosphere
+    """
+    # Stop if they have different grids or times
+    xr.align(wam_input, rain, join="exact")
+    wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
+    rain = rain.transpose(..., "latitude", "longitude").astype(float)
+    times = wam_input.indexes["time"]
+
+    # The water that we follow, in both layers. In the end it is all in one of the totals
+    tracked = np.zeros(wam_input.s.shape[1:])
+    totals = {}
+
+    # Go back in time: from the last interval of the input to the first one
+    for i in reversed(range(1, len(times))):
+        interval = reverse(get_interval(wam_input, i))
+        tag = rain.isel(time=i).values if "time" in rain.dims else rain.values
+
+        n_steps = ceil((times[i] - times[i - 1]).total_seconds() / timestep)
+        for step in split(interval, n_steps):
+            step = limit(step, mixing)
+            tracked, amounts = track_step(tracked, step, tag, mixing)
+            for name, water in amounts.items():
+                totals[name] = totals.get(name, 0) + water
+
+    return make_output(totals | {"in_atmosphere": tracked}, wam_input)
+
+
+def make_output(totals, wam_input):
+    """Return a dataset with the totals in mm, from maps in kg per grid cell."""
+    area = get_cell_sizes(wam_input)[0]
+    maps = ["latitude", "longitude"]
+    output = xr.Dataset(
+        coords={
+            "layer": ["lower", "upper"],
+            **{name: wam_input[name] for name in maps},
+            "start": wam_input.time.values[0],
+            "end": wam_input.time.values[-1],
+        }
+    )
+    for name, description in OUTPUT.items():
+        dims = ["layer", *maps] if totals[name].ndim == 3 else maps
+        about = {"units": "mm", "description": description}
+        output[name] = (dims, totals[name] / area, about)
+    return output
 
 
 def get_interval(wam_input, i):
-    """Return the water at the start and end of interval i, and all that moves in between [kg]."""
+    """Return the water before and after interval i, and all that moves in between [kg]."""
     before, after = wam_input.isel(time=i - 1), wam_input.isel(time=i)
+    times = wam_input.indexes["time"]
     area, dy, dx = get_cell_sizes(wam_input)
-    seconds = (after.time - before.time).dt.total_seconds().item()
+    seconds = (times[i] - times[i - 1]).total_seconds()
     return {
         "start": before.s.values * area,
         "end": after.s.values * area,
@@ -182,42 +248,3 @@ def track_step(tracked, step, tag, mixing):
         "lost": lost,
         "gained": gained,
     }
-
-
-wam_input = xr.open_dataset(
-    "tests/test_data/verify_output/preprocessed_data/2022-08-31_fluxes_storages.nc"
-).transpose("time", "layer", "latitude", "longitude", ...)
-
-# Which part of the rain we tag, in each grid cell
-tag = xr.open_dataarray("tests/test_data/region_rhine.nc").values
-
-area = get_cell_sizes(wam_input)[0]
-
-# The water that we follow, in both layers. In the end it is all in one of the totals
-tracked = np.zeros((2, *tag.shape))
-totals = {}
-
-# Go back in time: from the last interval of the input to the first one
-for i in reversed(range(1, wam_input.time.size)):
-    interval = reverse(get_interval(wam_input, i))
-    for step in split(interval, N_STEPS):
-        step = limit(step, MIXING)
-        tracked, amounts = track_step(tracked, step, tag, MIXING)
-        for name, water in amounts.items():
-            totals[name] = totals.get(name, 0) + water
-
-for name, water in {
-    "evaporated in the domain": totals["found"].sum(),
-    "came from outside the domain": totals["left_domain"].sum(),
-    "was in the atmosphere at the start": tracked.sum(),
-    "is lost, because it didn't fit": totals["lost"].sum(),
-    "is gained, to prevent negative amounts": -totals["gained"].sum(),
-}.items():
-    print(f"{100 * water / totals['tagged'].sum():6.2f}% of the rain {name}")
-
-dims = ["latitude", "longitude"]
-output = xr.DataArray(
-    totals["found"][0] / area, {name: wam_input[name] for name in dims}
-)
-output.attrs = {"units": "mm", "long_name": "evaporation that became tagged rain"}
-output.to_netcdf("e_track.nc")
