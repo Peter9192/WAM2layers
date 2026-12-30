@@ -96,9 +96,9 @@ Peter reviews commit by commit, so their order is part of the work. The PR shoul
 **Every change**
 - First clean up, then change, in separate commits. A large clean-up gets its own PR.
 - A commit keeps results identical, or changes them on purpose with a measured effect. Never both.
-- Do only what was agreed. No preparation for later features, and no extra improvements on the way: put those in `PLAN.md`.
+- Small improvements to the code you work on are welcome, and so is keeping the next steps of `PLAN.md` in mind. For each, ask: is it backward compatible, and does it make merging upstream harder? If in doubt, put it in `PLAN.md` instead.
 - Don't change the same lines twice: think of the end result first.
-- Changes after a review are new commits, one per topic, so that Peter only has to read what's new.
+- In the fork, changes after a review are new commits, one per topic, so that Peter only has to read what's new. For upstream it's the other way around, see "Towards upstream".
 
 **A large refactoring**: don't change the old code step by step, because its structure then stays. Build it again, as we did for the tracking in [#104](https://github.com/Peter9192/WAM2layers/pull/104):
 1. Agree on the target. Read `PLAN.md` and earlier explorations, and show in a few lines how you would call the new code. If there are options, compare them and give advice.
@@ -140,5 +140,6 @@ Towards upstream:
 
 - Opening, changing or merging anything upstream needs Peter's explicit approval. This includes pushing to a fork branch that has an open upstream PR.
 - Never open an upstream PR from `develop_next`. Copy the commits onto `main` with `git switch -c <branch>-upstream <branch>` and `git rebase --onto main <commit where the branch started>`, and test again.
+- Upstream PRs are clean, with a few clear commits. Put fixes and changes after a review in the commit where they belong (`git commit --fixup` and `git rebase --autosquash`), instead of adding commits on top.
 - Upstream squashes each PR into one commit, so its one purpose must fit in the title. Have at most two new PRs waiting there.
 - After upstream merges something: sync `main` and merge it into `develop_next`.
