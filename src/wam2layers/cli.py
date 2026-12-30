@@ -23,6 +23,7 @@ from wam2layers.analysis import visualization
 from wam2layers.analysis.report import create_report
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
+from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
 from wam2layers.preprocessing import run_in_parallel
 from wam2layers.scripts import (
@@ -558,6 +559,32 @@ def download(ctx, case):
         )
 
     download_from_doi(doi, name=case)
+
+
+@cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+@click.option(
+    "--protocol",
+    type=click.Choice(["http", "dap4"]),
+    default="http",
+    help="""http is simpler but downloads full file;
+            dap4 can subselect on the server but is less stable (default: http)""",
+)
+@click.option(
+    "--crop/--no-crop",
+    default=True,
+    help="""Whether to crop the domain or keep the global extent.
+            If crop is true and protocol is http, cropping happens after download;
+            with dap4 it happens on the server (default: crop)""",
+)
+def download_from_config(ctx, config_file, protocol, crop):
+    """Download input data WAM2layers based on config file.
+
+    Downloads input data from Bakels '25 based on the provided wam2layers configuration file.
+    """
+    logging.basicConfig(level=logging.INFO)
+    download_bakels25(config_file, protocol, crop)
 
 
 if __name__ == "__main__":
