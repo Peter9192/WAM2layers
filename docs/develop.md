@@ -379,8 +379,9 @@ def track(config_file):
     run_experiment(config_file)
 ```
 
-The function `run_experiment` is in `tracking/run.py`. That is where the actual
-tracking happens, so it is a good place to start reading. The subcommands
+The function `run_experiment` is in the same file. It passes the settings of the config file
+on to the function `track` in `tracking/run.py`. That is where the actual tracking happens,
+so it is a good place to start reading. The subcommands
 `preprocess` and `visualize` are groups themselves, with their own subcommands such
 as `wam2layers preprocess era5`.
 
