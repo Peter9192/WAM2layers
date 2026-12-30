@@ -10,6 +10,8 @@ from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
+import shapefile
+import shapely
 import xarray as xr
 
 from wam2layers import __version__
@@ -55,11 +57,29 @@ def select_domain(ds: xr.Dataset, domain: Sequence[float] | None) -> xr.Dataset:
     return in_one_piece(ds)
 
 
+def read_shapefile(file: str | Path, grid: xr.Dataset) -> xr.DataArray:
+    """Return which part of each grid cell is inside the first shape in a file, from 0 to 1.
+
+    Arguments:
+        file: the shapefile, with latitudes and longitudes
+        grid: any data with the latitude and longitude of the grid cells
+    """
+    shape = shapely.geometry.shape(shapefile.Reader(file).shape(0))
+    latitude, longitude = grid["latitude"].values, grid["longitude"].values
+    half_y = abs(latitude[1] - latitude[0]) / 2
+    half_x = (longitude[1] - longitude[0]) % 360 / 2
+    x, y = np.meshgrid(longitude, latitude)
+    cells = shapely.box(x - half_x, y - half_y, x + half_x, y + half_y)
+    inside = shapely.area(shapely.intersection(cells, shape)) / shapely.area(cells)
+    dims = ["latitude", "longitude"]
+    return xr.DataArray(inside, {d: grid[d] for d in dims}, dims, "tagging_region")
+
+
 def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.DataArray:
     """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
 
     Arguments:
-        region: a netCDF file, or a box (west, south, east, north). In a netCDF
+        region: a netCDF file, a shapefile, or a box (west, south, east, north). In a netCDF
             file it can move: then it also has a time dimension
         grid: the input of the tracking, or any data with the same latitude and longitude. A
             netCDF file can be larger than this, but not smaller
@@ -67,6 +87,8 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
     if not isinstance(region, str | Path):
         in_latitude, in_longitude = in_box(grid, region)
         return xr.where(in_latitude & in_longitude, 1, 0)
+    if Path(region).suffix == ".shp":
+        return read_shapefile(region, grid)
     mask = xr.open_dataarray(region)
     try:
         return mask.sel(latitude=grid.latitude, longitude=grid.longitude)

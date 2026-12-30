@@ -102,6 +102,11 @@ def run_experiment(config_file):
 
     # Load the tagging region
     region = io.load_region(config.tagging_region, grid)
+    if str(config.tagging_region).endswith(".shp"):
+        # So that you can check what we made of it
+        debug = Path(config.output_folder) / "debug"
+        debug.mkdir(exist_ok=True, parents=True)
+        region.to_netcdf(debug / "tagging_region.nc")
 
     # Start without tracked water in the atmosphere, or with that of an earlier run
     backward = config.tracking_direction == "backward"
