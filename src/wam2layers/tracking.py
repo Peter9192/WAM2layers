@@ -13,7 +13,9 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import get_boundary, get_grid_info, in_one_piece, is_global
+from wam2layers.utils.logging import log_once
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
@@ -76,17 +78,61 @@ def load_region(region, grid, domain, output):
     return mask.transpose(..., "latitude", "longitude")
 
 
-def read_interval(files, start, end, domain):
+def add_transport(before, after, seconds, around_the_world):
+    """Return the data at the end of an interval, with the average transport during it.
+
+    Files of older versions have fx and fy at one moment instead of the average, no vertical
+    flux, and a variable for each layer. This does the same as the preprocessing does now.
+    """
+    log_once(
+        logger,
+        "This input was made with an older version of WAM2layers, and doesn't have the "
+        "vertical flux yet. It is now calculated during tracking, which is slower. This "
+        "may stop working in a future version, so we recommend to preprocess your data "
+        "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md",
+        level=logging.WARNING,
+    )
+    s0, s1 = (np.stack([ds.s_lower, ds.s_upper]) for ds in [before, after])
+    fx = sum(np.stack([ds.fx_lower, ds.fx_upper]) for ds in [before, after]) / 2
+    fy = sum(np.stack([ds.fy_lower, ds.fy_upper]) for ds in [before, after]) / 2
+    area, dy, dx = get_grid_info(after)
+    fz, _ = calculate_fz(
+        fx,
+        fy,
+        after.precip.values,
+        after.evap.values,
+        s0,
+        s1,
+        area=area[:, None],
+        dy=dy,
+        dx=dx,
+        dt=seconds,
+        periodic_x=around_the_world,
+    )
+    dims = ["latitude", "longitude"]
+    after["fz"] = (dims, fz)
+    for name, values in {"s": s1, "fx": fx, "fy": fy}.items():
+        after[name] = (["layer", *dims], values)
+    return s0, after
+
+
+def read_interval(files, start, end, domain, around_the_world):
     """Return the water at the start and end of an interval, and all that moves in between."""
     with xr.open_dataset(files.format(time=start)) as data:
-        water_at_start = select_domain(data.s.sel(time=start), domain).values
+        is_old = "fz" not in data
+        before = data.sel(time=start) if is_old else data[["s"]].sel(time=start)
+        before = select_domain(before, domain).load()
     with xr.open_dataset(files.format(time=end)) as data:
-        data = data.drop_vars("time_bnds").sel(time=end)
+        data = data.drop_vars("time_bnds", errors="ignore").sel(time=end)
         data = select_domain(data, domain).load()
+    seconds = (end - start).total_seconds()
+    if is_old:
+        water_at_start, data = add_transport(before, data, seconds, around_the_world)
+    else:
+        water_at_start = before.s.values
 
     area, dy, dx = get_grid_info(data)
     area = area[:, None]
-    seconds = (end - start).total_seconds()
     return {
         "start": water_at_start * area,
         "end": data.s.values * area,
@@ -265,7 +311,7 @@ def track(
     times = pd.date_range(start, end, freq=length)
     intervals = list(pairwise(times))
     for before, after in reversed(intervals) if backward else intervals:
-        interval = read_interval(files, before, after, domain)
+        interval = read_interval(files, before, after, domain, around_the_world)
         if backward:
             interval = reverse(interval)
         is_tagged = tag_from <= before and after <= tag_until
