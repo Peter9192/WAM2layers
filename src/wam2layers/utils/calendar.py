@@ -2,15 +2,12 @@
 
 import re
 import warnings
+from glob import glob
 from itertools import pairwise
-from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 import cftime
 import xarray as xr
-
-if TYPE_CHECKING:
-    from wam2layers.config import Config
 
 # Define a type alias for easier reuse
 CfDateTime = (
@@ -48,22 +45,17 @@ def get_calendar_type(ds: xr.Dataset) -> str:
         return "standard"
 
 
-def validate_calendar_type(config: "Config") -> None:
-    file = template_to_files(config, var="ua")[0]
-    data_calendar = get_calendar_type(xr.open_dataset(file))
-    if data_calendar != config.calendar:
+def validate_calendar_type(files: str, calendar: str) -> None:
+    """Warn if the first of some files, such as cmip6/ua_*.nc, has another calendar."""
+    data_calendar = get_calendar_type(xr.open_dataset(min(glob(files))))
+    if data_calendar != calendar:
         msg = (
             "Calendar mismatch detected:\n"
-            f"    The configuration file has calendar type '{config.calendar}', "
+            f"    The configuration file has calendar type '{calendar}', "
             f"while the data has calendar '{data_calendar}'.\n"
             "    This can lead to unpredictable errors!"
         )
         warnings.warn(msg)
-
-
-def template_to_files(config: "Config", var: str) -> list[Path]:
-    template = Path(config.filename_template.format(variable=var))
-    return list(template.parent.glob(template.name))
 
 
 def fix_deprecated_frequency(freq: str) -> str:
