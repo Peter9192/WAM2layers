@@ -10,9 +10,10 @@
 uv run src/wam2layers/scripts/arco_era5.py 2021-07-01 2021-07-14 --output wam_input
 """
 
-import argparse
 import logging
+from pathlib import Path
 
+import cyclopts
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -92,8 +93,26 @@ def average_transport(layers):
     return layers.assign(fx=fx, fy=fy)
 
 
-def main(start, end, url=URL, output="wam_input", levels=LEVELS, boundary=BOUNDARY):
-    """Prepare all times from start up to and including end, with a file for each day."""
+def main(
+    start: str,
+    end: str,
+    *,
+    url: str = URL,
+    output: str | Path = "wam_input",
+    levels: list[int] | None = LEVELS,
+    boundary: tuple[float, float] = BOUNDARY,
+):
+    """Prepare all times from start up to and including end, with a file for each day.
+
+    Args:
+        start: First time, such as 2021-07-01.
+        end: Last time, such as 2021-07-14 or 2021-07-14T06:00.
+        url: Where the data is.
+        output: Folder for the results.
+        levels: Pressures to use [hPa]. By default, all.
+        boundary: The boundary between the layers is at this factor times the surface
+            pressure, plus this offset [Pa].
+    """
     arco = xr.open_zarr(url, chunks=None, storage_options={"token": "anon"})
     times = arco.time.sel(time=slice(start, end)).to_index()
     before = integrate(read(arco, times[0] - INTERVAL, levels), boundary)
@@ -117,9 +136,4 @@ def main(start, end, url=URL, output="wam_input", levels=LEVELS, boundary=BOUNDA
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("start", help="first time, such as 2021-07-01")
-    parser.add_argument("end", help="last time, such as 2021-07-14 or 2021-07-14T06:00")
-    parser.add_argument("--url", default=URL)
-    parser.add_argument("--output", default="wam_input")
-    main(**vars(parser.parse_args()))
+    cyclopts.run(main)
