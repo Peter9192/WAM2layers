@@ -27,7 +27,7 @@ wam2layers download-from-config <your-config.yaml>
 wam2layers track <your-config.yaml>
 ```
 
-Data will be downloaded to the `preprocessed_data_folder` in your config file. By default cropping is applied using `tracking_domain`. 
+Data will be downloaded to the `preprocessed_data_folder` in your config file. By default cropping is applied using `tracking_domain`.
 
 If you want to retain the full domain of the data, you can use the `--no-crop` option to skip the cropping step.
 

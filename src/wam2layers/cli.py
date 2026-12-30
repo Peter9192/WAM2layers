@@ -13,7 +13,6 @@ import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Union
 
 import click
 
@@ -24,7 +23,7 @@ from wam2layers.example_cases import AVAILABLE_CASES
 logger = logging.getLogger(__name__)
 
 
-def setup_logging(log_path: Union[str, Path], debug: bool):
+def setup_logging(log_path: str | Path, debug: bool):
     """Configure logging behaviour.
 
     Messages with logging.INFO (and higher) are written to stdout
