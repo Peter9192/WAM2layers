@@ -95,39 +95,28 @@ def run_experiment(config_file):
     """Track moisture, with the settings of a config file."""
     config = Config.from_yaml(config_file)
     logger.info(f"Output will be written to {config.output_folder}.")
+
+    # Look at the first day of the input, for the grid and the times
     files = f"{config.preprocessed_data_folder}/{io.FILE}"
     first_day = io.open_input(files, config.tracking_start_date)
+    grid = io.select_domain(first_day, config.tracking_domain)
+    log_about_input(first_day, config.timestep)
+
     # Files can have different calendars, so all days follow the first
     calendar = first_day.time.dt.calendar
     start = as_cftime(config.tracking_start_date, calendar)
     end = as_cftime(config.tracking_end_date, calendar)
-    grid = io.select_domain(first_day, config.tracking_domain)
+
+    # Load the tagging region
     region = io.load_region(config.tagging_region, grid)
     if str(config.tagging_region).endswith(".shp"):
         # So that you can check what we made of it
         debug = Path(config.output_folder) / "debug"
         debug.mkdir(exist_ok=True, parents=True)
         region.to_netcdf(debug / "tagging_region.nc")
-    if "fz" not in grid:
-        logger.warning(
-            "This input was made with an older version of WAM2layers, and doesn't have the "
-            "vertical flux yet. It is now calculated during tracking, which is slower. This "
-            "may stop working in a future version, so we recommend to preprocess your data "
-            "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
-        )
 
-    times = grid.indexes["time"]
-    step = (times[1] - times[0]).total_seconds() if len(times) > 1 else 0
-    if step % config.timestep:
-        logger.info(
-            f"Timestep shortened from {config.timestep} to "
-            f"{step / ceil(step / config.timestep):g} seconds, so that a whole number fits "
-            "in the interval of the input"
-        )
-
+    # Start without tracked water in the atmosphere, or with that of an earlier run
     backward = config.tracking_direction == "backward"
-    order = -1 if backward else 1  # backward, the last period comes first
-
     restart = None
     if config.restart:
         began = end if backward else start
@@ -135,10 +124,13 @@ def run_experiment(config_file):
             io.output_path(config.output_folder, config.tracking_direction, began)
         )
 
+    # Go through the periods of the output files. Backward, the last one comes first
+    order = -1 if backward else 1
     output, since_start = restart, None
     for period in cut_period(start, end, config.output_frequency)[::order]:
+        # Track one day at a time, to save memory. Each continues from the output of the last
         outputs = []
-        for day in cut_period(*period, "1D")[::order]:  # to save memory
+        for day in cut_period(*period, "1D")[::order]:
             wam_input = io.read_input(files, *day, config.tracking_domain, calendar)
             tags = tracking.create_tags(
                 region, wam_input, config.tagging_start_date, config.tagging_end_date
@@ -153,21 +145,44 @@ def run_experiment(config_file):
                 periodic=config.periodic_boundary,
             )
             outputs.append(output)
+
+        # Write the total of these days
         total = tracking.combine(outputs)
         total.attrs["WAM2Layers_config"] = config.to_string()
         io.write_output(total, config.output_folder)
 
+        # Show where the tagged water is now
         since_start = tracking.combine([since_start, total]) if since_start else total
         log_progress(since_start, restart)
 
+    # Warn if the timestep was too long
     limited = float((since_start.flux_factor < 1).mean())
     if limited:
         logger.warning(
-            f"At times, the moisture flux was too strong for this timestep in {limited:.1%} of the grid "
-            f"cells, so we limited it, to {float(since_start.flux_factor.min()):.0%} at the "
-            "lowest. A shorter timestep prevents this. See flux_factor in the output files."
+            f"At times, the moisture flux was too strong for this timestep in {limited:.1%} of "
+            f"the grid cells, so we limited it, to {float(since_start.flux_factor.min()):.0%} at "
+            "the lowest. A shorter timestep prevents this. See flux_factor in the output files."
         )
     logger.info("Experiment complete.")
+
+
+def log_about_input(first_day, timestep):
+    """Tell if the input is from an older version, or if the timestep doesn't fit in it."""
+    if "fz" not in first_day:
+        logger.warning(
+            "This input was made with an older version of WAM2layers, and doesn't have the "
+            "vertical flux yet. It is now calculated during tracking, which is slower. This "
+            "may stop working in a future version, so we recommend to preprocess your data "
+            "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
+        )
+
+    times = first_day.indexes["time"]
+    step = (times[1] - times[0]).total_seconds() if len(times) > 1 else 0
+    if step % timestep:
+        logger.info(
+            f"Timestep shortened from {timestep} to {step / ceil(step / timestep):g} seconds, "
+            "so that a whole number fits in the interval of the input"
+        )
 
 
 def log_progress(output, restart):
