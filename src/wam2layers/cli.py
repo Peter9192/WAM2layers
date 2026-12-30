@@ -37,6 +37,16 @@ app = App(
 )
 app.command(workflows.run_experiment, name="track")
 
+visualize = App(name="visualize", help="Make figures of the input or the output.")
+visualize.command(workflows.visualize_input, name="input")
+visualize.command(workflows.visualize_output, name="output")
+visualize.command(workflows.visualize_both, name="both")
+app.command(visualize)
+
+generate = App(name="generate", help="Make a report to share your results.")
+generate.command(workflows.generate_report, name="report")
+app.command(generate)
+
 
 @app.meta.default
 def launch(
