@@ -57,3 +57,10 @@ def test_model_levels(tmp_path, monkeypatch):
     run("scripts/era5_model_levels.py", tmp_path, monkeypatch)
     file = "2022-08-31_fluxes_storages.nc"
     compare(tmp_path / "output" / file, REFERENCE / "preprocessed_data" / file)
+
+
+def test_pressure_levels(tmp_path, monkeypatch):
+    run("scripts/era5_pressure_levels.py", tmp_path, monkeypatch)
+    file = "2020-01-01_fluxes_storages.nc"
+    reference = REFERENCE / "preprocessed_data" / file
+    compare(tmp_path / "output" / file, reference, rounding=1e-4)
