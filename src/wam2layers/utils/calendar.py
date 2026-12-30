@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Union
 
 import cftime
-import pandas as pd
 import xarray as xr
 
 if TYPE_CHECKING:
@@ -103,10 +102,6 @@ def as_cftime(time: str | CfDateTime, calendar: str) -> CfDateTime:
     """Return the time in some calendar, from a text or from a time in a similar calendar."""
     text = time if isinstance(time, str) else time.isoformat()
     return cftime_from_iso(text, calendar)
-
-
-def cftime_from_timestamp(timestamp: pd.Timestamp, calendar: str) -> CfDateTime:
-    return cftime_from_iso(timestamp.isoformat(), calendar)
 
 
 def cut_period(
