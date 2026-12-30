@@ -14,6 +14,7 @@ import shapely
 import xarray as xr
 
 from wam2layers import __version__
+from wam2layers.preprocessing import close_balance
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, as_cftime
 from wam2layers.utils.grid import add_bounds, in_one_piece
@@ -103,6 +104,21 @@ def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
     return xr.open_dataset(files.format(date=str(date)[:10]), decode_times=USE_CFTIME)
 
 
+def add_transport(old: xr.Dataset) -> xr.Dataset:
+    """Return data of older versions in the format of now, with the average transport.
+
+    Older files have fx and fy at one moment instead of the average, no vertical flux, and a
+    variable for each layer.
+    """
+    layers = old[["precip", "evap"]]
+    for name in ["s", "fx", "fy"]:
+        lower_and_upper = [old[f"{name}_lower"], old[f"{name}_upper"]]
+        layers[name] = xr.concat(lower_and_upper, "layer")
+    for name in ["fx", "fy"]:
+        layers[name] = (layers[name].shift(time=1) + layers[name]) / 2
+    return close_balance(layers)
+
+
 def read_input(
     files: str,
     start: str | CfDateTime,
@@ -127,11 +143,14 @@ def read_input(
     day = start.replace(hour=0, minute=0, second=0)
     while day <= end:
         with open_input(files, day) as data:
+            data = data.drop_vars(["residual", "time_bnds"], errors="ignore")
             data = data.sel(time=slice(start, end))
             days.append(select_domain(data, domain).load())
         day += timedelta(days=1)
-    names = ["s", "fx", "fy", "fz", "precip", "evap"]
-    return xr.concat([data[names] for data in days], "time")
+    wam_input = xr.concat(days, "time")
+    if "fz" not in wam_input:
+        wam_input = add_transport(wam_input)
+    return wam_input[["s", "fx", "fy", "fz", "precip", "evap"]]
 
 
 def output_path(output_folder: str | Path, direction: str, time: CfDateTime) -> Path:
