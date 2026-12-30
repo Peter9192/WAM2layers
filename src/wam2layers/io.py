@@ -164,7 +164,19 @@ def read_input(
     wam_input = xr.concat(days, "time")
     if "fz" not in wam_input:
         wam_input = add_transport(wam_input)
+    check_transport(wam_input)
     return cut(wam_input[["s", "fx", "fy", "fz", "precip", "evap"]], start, end)
+
+
+def check_transport(wam_input: xr.Dataset) -> None:
+    """Stop if an interval has no transport. Otherwise we would continue as if there is no wind."""
+    for before, after in pairwise(wam_input.indexes["time"]):
+        if wam_input.fz.sel(time=after).isnull().all():
+            raise ValueError(
+                f"The transport between {before} and {after} is unknown, because the "
+                f"preprocessing started at {after}. Preprocess that day again with the input "
+                f"data of {before} available, or don't track before {after}."
+            )
 
 
 def cut(wam_input: xr.Dataset, start: CfDateTime, end: CfDateTime) -> xr.Dataset:
