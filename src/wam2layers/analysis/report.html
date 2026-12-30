@@ -66,12 +66,12 @@ summary { cursor: pointer; margin: 1rem 0 .5rem; }
   <div id="parts"></div><div class="legend" id="legend"></div>
 </div>
 
-<h2>What we tagged, and where it went</h2>
+<h2 id="maps-title"></h2>
 <div class="two">
   <div class="card"><canvas id="tagged" role="img" aria-label="Map of what we tagged"></canvas><button class="save">Download image</button></div>
   <div class="card"><canvas id="result" role="img" aria-label="Map of where we found it, at the end of the tracking"></canvas><button class="save">Download image</button></div>
 </div>
-<div class="card below"><h3>Where all tagged water went</h3><table><!--BUDGET--></table></div>
+<div class="card below"><h3 id="budget-title"></h3><table><!--BUDGET--></table></div>
 
 <h2>Where these results come from</h2>
 <div class="card"><table><!--ORIGIN--></table>
@@ -166,6 +166,9 @@ $("story").textContent = D.backward
   ? "We tagged the rain in the outlined region, and let time run backward. The tagged water goes back into the air, and the wind carries it back to where it evaporated."
   : "We tagged the evaporation in the outlined region, and followed it forward in time. The wind carries the tagged water along, until it rains out.";
 if (!D.region.length) $("story").textContent = $("story").textContent.replace("in the outlined region", "in a region");
+const went = D.backward ? "came from" : "went";
+$("maps-title").textContent = `What we tagged, and where it ${went}`;
+$("budget-title").textContent = `Where all tagged water ${went}`;
 $("middle").textContent = `${result} here, up to this time`;
 $("most-air").textContent = "≥ " + mm(mostAir); $("most").textContent = "≥ " + mm(mostFound);
 $("config").hidden = !$("config").querySelector("tr");
