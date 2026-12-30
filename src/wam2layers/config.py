@@ -17,25 +17,13 @@ from pydantic import (
 )
 
 from wam2layers.utils.calendar import (
+    CALENDAR_TYPES,
     CfDateTime,
     cftime_from_iso,
     fix_deprecated_frequency,
 )
 
 logger = logging.getLogger(__name__)
-
-
-CALENDAR_TYPES = Literal[
-    "standard",
-    "gregorian",
-    "proleptic_gregorian",
-    "noleap",
-    "365_day",
-    "360_day",
-    "julian",
-    "all_leap",
-    "366_day",
-]
 
 
 class BoundingBox(NamedTuple):
