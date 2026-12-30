@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- A template, written by hand. create_report in report.py fills in the names in capitals -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -37,7 +38,7 @@ input { flex: 1 1 200px; min-width: 0; height: 40px; accent-color: var(--blue); 
 #parts { display: flex; gap: 2px; height: 26px; margin: 1rem 0 .5rem; }
 #parts i { border-radius: 3px; min-width: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .9rem; }
-.dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: .4rem; }
+.key { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: .4rem; }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 th, td { padding: .35rem .6rem .35rem 0; text-align: left; vertical-align: top; font-weight: 400; border-top: 1px solid var(--grid); overflow-wrap: anywhere; }
 th { width: 45%; color: var(--soft); }
@@ -57,7 +58,7 @@ summary { cursor: pointer; margin: 1rem 0 .5rem; }
   <div class="bar"><button id="play">Play</button><span id="time"></span>
     <input id="slider" type="range" min="0" aria-label="Time"></div>
   <div class="two">
-    <div class="legend"><span><i class="dot" style="background:var(--blue)"></i>Tagged water in the air. Each dot is <span id="per-dot"></span>.</span></div>
+    <div><div class="scale" id="air-scale"></div><div class="ends"><span>0</span><span>in the air, at this time</span><span id="most-air"></span></div></div>
     <div><div class="scale"></div><div class="ends"><span>0</span><span id="middle"></span><span id="most"></span></div></div>
   </div>
   <div id="parts"></div><div class="legend" id="legend"></div>
@@ -106,30 +107,30 @@ function shade(part) { // from 0 to 1. The square root makes small amounts visib
   return steps[i].map((v, k) => Math.round(v + (steps[i + 1][k] - v) * (s - i)));
 }
 function highest(map) {
-  const wet = map.filter(x => x > 0).sort();
+  const step = Math.ceil(map.length / 1e6); // sorting all cells of all frames can be slow
+  const wet = map.filter((x, i) => x > 0 && i % step == 0).sort();
   return wet.length ? wet[Math.floor(.995 * (wet.length - 1))] : 1;
 }
-const mostFound = highest(found.slice(last * cells)), mostTagged = highest(tagged);
+const AIR = .85; // the blue layer never hides all of the orange map
+const shadeAir = part => [...rgb(colour("blue")), 255 * AIR * Math.min(1, Math.sqrt(part))];
+const mostFound = highest(found.slice(last * cells)), mostAir = highest(inAir), mostTagged = highest(tagged);
 const mm = x => (x < 10 ? Number(x.toPrecision(2)) : Math.round(x)) + " mm";
 
 // ---- Draw a map
-function draw(canvas, values, most, frame, dots) {
+function draw(canvas, values, most, frame, withAir) {
   const sharp = Math.min(2, devicePixelRatio || 1), ratio = rows * dy / (columns * dx * Math.cos((D.latitude[0] + D.latitude[rows - 1]) * Math.PI / 360));
   const W = canvas.width = Math.round((canvas.clientWidth || 600) * sharp), H = canvas.height = Math.round(W * ratio);
-  const c = canvas.getContext("2d"), image = new ImageData(columns, rows), small = document.createElement("canvas");
-  const colours = Array.from({ length: 256 }, (_, i) => shade((i / 255) ** 2)); // calculated once, because it's slow
-  for (let i = 0; i < cells; i++) image.data.set([...colours[Math.min(255, Math.round(255 * Math.sqrt(values[frame * cells + i] / most)))], 255], 4 * i);
-  small.width = columns; small.height = rows; small.getContext("2d").putImageData(image, 0, 0);
-  c.imageSmoothingEnabled = false; c.drawImage(small, 0, 0, W, H);
-
-  // Dots at random places in each cell, always the same ones. A cell with 2.3 dots of water gets 2, or sometimes 3
-  const random = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5; return v - Math.floor(v); };
-  const size = 1.8 * sharp; c.fillStyle = colour("blue");
-  for (let i = 0; dots && i < cells; i++) {
-    const n = inAir[frame * cells + i] * D.area[i / columns | 0] / D.kg_per_dot;
-    for (let k = 0; k < n - random(i, 0); k++)
-      c.fillRect((i % columns + random(i, 2 * k + 1)) / columns * W - size / 2, ((i / columns | 0) + random(i, 2 * k + 2)) / rows * H - size / 2, size, size);
+  const c = canvas.getContext("2d"), small = document.createElement("canvas");
+  c.imageSmoothingEnabled = false; small.width = columns; small.height = rows;
+  function layer(values, most, shade) { // a colour for each grid cell
+    const image = new ImageData(columns, rows);
+    const colours = Array.from({ length: 256 }, (_, i) => shade((i / 255) ** 2)); // calculated once, because it's slow
+    for (let i = 0; i < cells; i++) image.data.set(colours[Math.min(255, Math.round(255 * Math.sqrt(values[frame * cells + i] / most)))], 4 * i);
+    small.getContext("2d").putImageData(image, 0, 0); c.drawImage(small, 0, 0, W, H);
   }
+  layer(values, most, part => [...shade(part), 255]);
+  if (withAir) layer(inAir, mostAir, shadeAir);
+
   const x = lon => ((lon - D.longitude[0]) / dx + .5) / columns * W, y = lat => ((D.latitude[0] - lat) / dy + .5) / rows * H;
   for (const [lines, name, width] of [[D.coast, "soft", .8], [D.region, "ink", 1.8]]) {
     c.beginPath(); c.strokeStyle = colour(name); c.lineWidth = width * sharp;
@@ -145,10 +146,8 @@ $("story").textContent = D.backward
   : "We tagged the evaporation in the outlined region, and followed it forward in time. The wind carries the tagged water along, until it rains out.";
 if (!D.region.length) $("story").textContent = $("story").textContent.replace("in the outlined region", "in a region");
 $("tagged-title").textContent = `The ${event} that we tagged`;
-const tonnes = D.kg_per_dot / 1000;
-$("per-dot").textContent = (tonnes >= 1e6 ? Number((tonnes / 1e6).toPrecision(2)) + " million" : Number(tonnes.toPrecision(2)).toLocaleString("en")) + " tonnes of water";
 $("middle").textContent = `${result} here, up to this time`;
-$("most").textContent = "≥ " + mm(mostFound); $("most-tagged").textContent = "≥ " + mm(mostTagged);
+$("most-air").textContent = "≥ " + mm(mostAir); $("most").textContent = "≥ " + mm(mostFound); $("most-tagged").textContent = "≥ " + mm(mostTagged);
 $("config").hidden = !$("config").querySelector("tr");
 
 // ---- Show a frame. The bar shows where the tagged water is
@@ -162,11 +161,12 @@ function show(frame) {
   for (const [name, words, paint] of PARTS) {
     const part = D.kg[name][frame] / total, bar = document.createElement("i"), text = document.createElement("span");
     bar.style.cssText = `flex:${part} 0 0;background:var(--${paint})`; $("parts").append(bar);
-    text.innerHTML = `<i class="dot" style="background:var(--${paint})"></i>${words} <b>${(100 * part).toFixed(1)}%</b>`; $("legend").append(text);
+    text.innerHTML = `<i class="key" style="background:var(--${paint})"></i>${words} <b>${(100 * part).toFixed(1)}%</b>`; $("legend").append(text);
   }
 }
 function drawAll() {
   for (const e of document.querySelectorAll(".scale")) e.style.background = `linear-gradient(90deg,${Array.from({ length: 21 }, (_, i) => `rgb(${shade(i / 20)})`)})`;
+  $("air-scale").style.background = `linear-gradient(90deg,${Array.from({ length: 21 }, (_, i) => { const [r, g, b, a] = shadeAir(i / 20); return `rgb(${r} ${g} ${b} / ${a / 255})`; })})`;
   draw($("tagged"), tagged, mostTagged, 0, false); show(now);
 }
 

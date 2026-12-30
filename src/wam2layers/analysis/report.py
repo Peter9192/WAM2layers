@@ -27,7 +27,6 @@ logger = logging.getLogger(__name__)
 
 PAGE = Path(__file__).parent / "report.html"
 MOST_COLUMNS = 400  # of the maps in the page, otherwise the file becomes too large
-DOTS = 5000  # for all tagged water in the air, when there is most of it
 
 
 def create_report(
@@ -67,8 +66,6 @@ def create_report(
         "times": times,
         "latitude": maps.latitude.values.round(4).tolist(),
         "longitude": maps.longitude.values.round(4).tolist(),
-        "area": get_cell_sizes(maps)[0][:, 0].tolist(),
-        "kg_per_dot": max(kg["in_air"]) / DOTS or 1,
         "in_air": pack(maps.in_atmosphere.values),
         "found": pack(maps.found.values),
         "tagged": pack(make_coarser(total[["tagged"]]).tagged.values[None]),
