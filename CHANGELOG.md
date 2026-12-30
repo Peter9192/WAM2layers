@@ -21,6 +21,7 @@ All notable changes to this project will be documented in this file.
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
 - After a restart, the percentages in the log were wrong or infinite. They now include the tagged moisture that was in the atmosphere at the restart
+- A grid cell without any wind made most of the output invalid (NaN)
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
 - The figure of the output left out the last period of the simulation
 - The time bounds in the output were wrong for periods that are not complete, such as the last one
