@@ -33,17 +33,17 @@ wam2layers visualize output config-eiffel.yaml
 
 ## The code as it is now
 
-`cli.py` (Click) is the entry point. Preprocessing, tracking and visualization are separate stages that communicate only through a shared YAML config and netCDF files on disk.
+`cli.py` (cyclopts) is the entry point, and has a line for each command. The commands are functions in `workflows.py`: their arguments are the options, and their docstrings the help. `launch` reads the YAML config, starts the log and calls the function. Preprocessing, tracking and visualization are separate stages that communicate only through this config and netCDF files on disk.
 
-**Config** (`config.py`): one Pydantic model covers all stages. Loading a config creates `preprocessed_data_folder` and `output_folder`. The docstring below each field is the user documentation. A new date option must be added in both `to_string()` and `convert_dates()`.
+**Settings**: a new setting is a new argument of a function in `workflows.py`, with the name that it has in the config file. The commands don't use `Config` (`config.py`, Pydantic) any more, but it is still the user documentation of all settings, so add it there too: `test_same_settings_as_config` compares the names and defaults. A new date must be added in both `to_string()` and `convert_dates()`.
 
 **Preprocessing** (`scripts/` and `preprocessing.py`): a script per dataset shows all steps: `read` gives `on_levels` (our names and units, original levels), `integrate` gives `layers` (water and transport in two layers), then `average_transport` and `close_balance` give `wam_input`. At the end come `apply_conventions`, `check_input`, `log_balance` and `write_day`, which makes one `YYYY-MM-DD_fluxes_storages.nc` per day.
 - Everything that depends on the dataset is in its script: names, units, signs, averages. Scripts don't import from each other, and a bit of repetition is fine. What all datasets need is in `preprocessing.py`.
 - The table `INPUT_VARIABLES` in `reference/variables.py` is the specification of the preprocessed data: units, range and description. The checks in `checks.py` and the attributes in the files both use it.
 - Scripts loop over days, or over hours if a day doesn't fit in memory (ARCO-ERA5). Don't use dask or `open_mfdataset`: with files that have a day in one compressed block, memory depends on the number of cores.
-- `wam2layers preprocess` only passes the config on to a script (`prep_experiment` in `cli.py`).
+- `wam2layers preprocess` only passes the settings on to a script (`run_script` in `workflows.py`).
 
-**Tracking**: `run_experiment` in `cli.py` is the workflow: for each day, `read_input`, `create_tags`, `track` and `write_output`. Only this function knows the config.
+**Tracking**: `run_experiment` in `workflows.py` is the workflow: for each day, `read_input`, `create_tags`, `track` and `write_output`.
 - `track` in `tracking.py` takes and returns xarray datasets, and doesn't know about files or dates. What you tag decides the direction: `rain=tags` goes backward, and `evaporation=tags` forward. A tag is a number from 0 to 1 for each grid cell and interval of the input.
 - The output has the same names in both directions (`OUTPUT`). Only `write_output` in `io.py` knows the names in the files, such as `e_track`.
 - To continue, pass the output to the next call as `previous`. A restart is the same, with `read_output`. `combine` adds up the output of several periods.
@@ -76,7 +76,7 @@ This is the target from `PLAN.md`, not the current code. Get there in small step
 - Checks on input or config give a warning, or an error that users can suppress.
 - Write the reason for a numerical choice next to it: in the docstring, the test, or the docs for developers.
 - Add user-visible changes to `CHANGELOG.md` under "Unreleased".
-- Only workflow functions, such as `run_experiment` and `visualize_output` in `cli.py`, take the config. The functions below them take what they need.
+- Only workflow functions, such as `run_experiment` and `visualize_output` in `workflows.py`, take all settings. The functions below them take what they need.
 - How code should read is under "Readable code".
 
 ## Readable code
@@ -119,6 +119,7 @@ If a first attempt is hard to review, start again in a new PR, and leave the old
 
 ## Tests
 
+- `run` in `tests/command_line.py` runs a command in the same process, such as `run("track", "config.yaml")`.
 - `tests/test_workflow.py` runs the command line and compares the output with `tests/test_data/verify_output/`. If it fails, the message gives the command to update the reference data; only do that when the change is intended.
 - `tests/test_tracking_options.py` compares two runs that should be equal, e.g. one go versus a restart halfway. Prefer this over new reference data, and make sure it can't pass if the second run does nothing. It only covers backward tracking, so check forward separately.
 - `tests/test_physics.py` has cases where we know what should happen. Keep the theory in its own function, and compare simulated with expected values directly.

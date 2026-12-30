@@ -75,22 +75,13 @@ the entire globe once.
 The configuration for ARCO-ERA5 data is largely the same as for ERA5 data.
 You can base your configuration file off the [ERA5 example config](https://github.com/WAM2layers/WAM2layers/blob/main/example_config.yaml).
 
-However, there are three differences.
+However, there are two differences.
 The `filename_template` config entry is not used by the ARCO-ERA5 preprocessor
 as the raw data is retrieved from the internet and is not stored on disk.
-Only ARCO-ERA5 pressure layer data is currently implemented, so you will have
-to set this in the configuration file:
+The data is on pressure levels, so `levels` should be `All`, or pressures in hPa:
 
 ```yml
-level_type: pressure_levels
 levels: [100, 200, 300, 400, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000]
-```
-
-Lastly, the ARCO-ERA5 data is on the Proleptic Gregorian calendar,
-which you have to set in your configuration file:
-
-```yml
-calendar: proleptic_gregorian
 ```
 
 ### CMIP6
@@ -130,7 +121,6 @@ different CMIP models);
 filename_template: ./input_data/{variable}_*.nc
 preprocess_start_date: "2012-05-02T00:00"
 preprocess_end_date: "2012-08-01T00:00"
-level_type: pressure_levels
 levels: [5000, 25000, 50000, 60000, 70000, 85000, 92500]
 
 input_frequency: "6h"
