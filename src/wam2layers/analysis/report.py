@@ -47,7 +47,7 @@ def create_report(
     """
     # Each frame has the water in the air, and all that we found up to then
     total, frames, times = None, [], []
-    kg = {"found": [], "left": [], "in_air": []}
+    kg = {"found": [], "left": [], "lost": [], "in_air": []}
     for output in outputs:
         total = combine([total, output]) if total else output
         backward = total.attrs["direction"] == "backward"
@@ -57,7 +57,8 @@ def create_report(
 
         in_kg = (total.drop_vars("flux_factor") * get_cell_sizes(total)[0]).sum()
         kg["found"].append(in_kg.found.item())
-        kg["left"].append(in_kg.left_domain.item() + in_kg.lost.item())
+        kg["left"].append(in_kg.left_domain.item())
+        kg["lost"].append(in_kg.lost.item())
         kg["in_air"].append(in_kg.in_atmosphere.item())
 
     maps = xr.concat(frames, "frame")
@@ -98,8 +99,8 @@ def describe_budget(total: xr.Dataset) -> dict[str, str]:
         if backward
         else "Left over the edge of the map",
         "in_atmosphere": "Still in the air when the tracking ended",
-        "lost": "Removed by the model, because it didn't fit in a grid cell",
-        "gained": "Added by the model, to prevent negative amounts",
+        "lost": "Lost in the model, because it didn't fit in a grid cell",
+        "gained": "Gained in the model, to prevent negative amounts",
     }
     budget = get_budget(total)
     rows = {text: f"{budget[name]:.2f}%" for name, text in names.items()}
