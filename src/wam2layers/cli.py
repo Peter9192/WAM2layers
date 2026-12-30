@@ -113,6 +113,12 @@ def run_experiment(config_file):
         periods = periods[::-1]
 
     output = None
+    if config.restart:
+        began = end if backward else start
+        output = io.read_restart(
+            io.output_path(config.output_folder, config.tracking_direction, began)
+        )
+
     for period in periods:
         wam_input = io.read_input(files, *period, config.tracking_domain)
         tags = tracking.create_tags(
