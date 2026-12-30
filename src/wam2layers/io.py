@@ -4,6 +4,7 @@ The tracking itself doesn't know about files: see `tracking.py`.
 """
 
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -12,13 +13,43 @@ import xarray as xr
 from wam2layers import __version__
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, as_cftime
-from wam2layers.utils.grid import add_bounds
+from wam2layers.utils.grid import add_bounds, in_one_piece
 
 logger = logging.getLogger(__name__)
 
 FILE = "{date}_fluxes_storages.nc"  # with the input of one day
 PREFIX = {"backward": "backtrack", "forward": "forwardtrack"}  # of the output files
 USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)  # for other calendars
+
+
+def in_box(grid: xr.Dataset, box: Sequence[float]) -> tuple[xr.DataArray, xr.DataArray]:
+    """Return which rows and which columns are in a box.
+
+    Arguments:
+        grid: any data with a latitude and longitude
+        box: west, south, east and north [degrees]. If west is larger than east, the box
+            crosses the antimeridian
+    """
+    west, south, east, north = box
+    after_west, before_east = west <= grid["longitude"], grid["longitude"] <= east
+    if west <= east:
+        in_longitude = after_west & before_east
+    else:  # across the antimeridian
+        in_longitude = after_west | before_east
+    return (south <= grid["latitude"]) & (grid["latitude"] <= north), in_longitude
+
+
+def select_domain(ds: xr.Dataset, domain: Sequence[float] | None) -> xr.Dataset:
+    """Limit the data to a box (west, south, east, north), or use all data if it is None.
+
+    All neighbouring columns come next to each other, also if there is no domain and the
+    antimeridian splits the data in two. Otherwise the tracking would remove the tag on both
+    sides of the split.
+    """
+    if domain is not None:
+        in_latitude, in_longitude = in_box(ds, domain)
+        ds = ds.sel(latitude=in_latitude, longitude=in_longitude)
+    return in_one_piece(ds)
 
 
 def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
@@ -32,7 +63,10 @@ def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
 
 
 def read_input(
-    files: str, start: str | CfDateTime, end: str | CfDateTime
+    files: str,
+    start: str | CfDateTime,
+    end: str | CfDateTime,
+    domain: Sequence[float] | None = None,
 ) -> xr.Dataset:
     """Return the input of the tracking from start to end, in memory.
 
@@ -42,6 +76,7 @@ def read_input(
     Arguments:
         files: path of the preprocessed files, with {date} in it. See `FILE`
         start, end: such as "2021-07-01" or "2021-07-01T12:00"
+        domain: only use the data in this box (west, south, east, north)
     """
     with open_input(files, start) as first_day:
         calendar = first_day.time.dt.calendar
@@ -51,7 +86,8 @@ def read_input(
     day = start.replace(hour=0, minute=0, second=0)
     while day <= end:
         with open_input(files, day) as data:
-            days.append(data.sel(time=slice(start, end)).load())
+            data = data.sel(time=slice(start, end))
+            days.append(select_domain(data, domain).load())
         day += timedelta(days=1)
     names = ["s", "fx", "fy", "fz", "precip", "evap"]
     return xr.concat([data[names] for data in days], "time")
