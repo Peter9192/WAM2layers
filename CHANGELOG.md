@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 - Ruff replaces black, isort and flake8, and CI checks the code style
 - A script for each dataset (`wam2layers/scripts`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
+- You can start the tracking from Python without a config file: `from wam2layers.tracking import track`. All settings are ordinary arguments
 - `check_input` verifies that preprocessed data follows our conventions, also if you made it yourself (`wam2layers.preprocessing`)
 - Preprocessed CMIP6 files say which model, experiment and member they come from
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
@@ -26,7 +27,9 @@ All notable changes to this project will be documented in this file.
 - Tracking is more than twice as fast, with the same results
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - Tracking with a moving tagging region is faster, because the file with the region is opened only once
-- Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code, import `run_experiment` from `wam2layers.tracking.run`. The direction comes from the config file
+- Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code with a config file, import `run_experiment` from `wam2layers.cli`. The direction comes from the config file
+- The tracking gets the interval of the input from the preprocessed files, instead of from `input_frequency` in the config file. Only the figures still use that setting
+- The calculation of a timestep is split into short functions, such as `advect` and `exchange`, that work with kg of water per grid cell. Results are the same, except for rounding
 - The wind and the vertical flux are now averages over each interval of the input, such as an hour, instead of different in every timestep. Rain and evaporation already were. This makes the model easier to understand and to check. Results change slightly: in our example with hourly input, 0.8% of the sources end up elsewhere backward, and 0.3% of the rain forward. With 6-hourly input it is 2%
 - If `timestep` doesn't fit in `input_frequency`, the timesteps become a bit shorter, so that a whole number fits: with hourly input, 480 seconds becomes 450 seconds. Before, a timestep could cover two intervals of the input. This changes the results slightly, but only if the timestep doesn't fit
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged

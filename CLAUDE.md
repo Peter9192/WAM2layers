@@ -43,12 +43,13 @@ wam2layers visualize output config-eiffel.yaml
 - Scripts loop over days, or over hours if a day doesn't fit in memory (ARCO-ERA5). Don't use dask or `open_mfdataset`: with files that have a day in one compressed block, memory depends on the number of cores.
 - `wam2layers preprocess` only passes the config on to a script (`prep_experiment` in `cli.py`).
 
-**Tracking** (`tracking/`): `run.py` has the time loop for both directions (`run_experiment`), with an `if backward` where the physics differ. The numerics of a single step are in `core.py`: functions without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
-- Fluxes are averages over an interval of the input. Each step uses states `s0` and `s1` at times `t0 < t1`, also when backtracking.
-- `io.load_data` interpolates the states in time. It returns numpy arrays that stay in memory, so never modify them in place.
-- `transport.py` finds out how much water moves in each interval of the input, with the vertical flux as the closure term of the moisture balance. This is calculated once and stored; `io.load_transport` only calculates it for files of older versions, such as those on 4TU. Then `stabilize_fluxes` and `limit_fz` limit it for each timestep, and `track_step` moves the tag. Backward uses the same `track_step`, with the states swapped and the fluxes reversed.
+**Tracking** (`tracking.py`): `track` has the time loop for both directions: over the intervals of the input, and in each interval over equal timesteps. It takes ordinary arguments; `run_experiment` in `cli.py` translates the config. All other functions are short, without side effects on plain numpy arrays, with shape `[layer, latitude, longitude]` and the lower layer first.
+- All water in the time loop is in kg per grid cell. `read_interval` and `write` convert from and to the units of the files, so only they need the size of the grid cells.
+- An interval is a dictionary with the water at the `start` and `end`, and all that moves in between. A timestep looks the same. Backward tracking uses the same interval, turned around by `reverse`; then rain enters and evaporation leaves.
+- `transport.py` finds out how much water moves in each interval of the input, with the vertical flux as the closure term of the moisture balance. This is calculated once and stored; `add_transport` only calculates it for files of older versions, such as those on 4TU. `limit` limits it for each timestep.
+- There is no cache for the input: each time is read twice, as the end of one interval and the start of the next. That keeps the code simple and costs little.
 - With `periodic_boundary`, everything that looks at neighbouring cells in the x direction needs to wrap around.
-- Accumulated output is reset after each write; the `s_track_*_restart` fields carry the state on. `losses` and `gains` keep account of water removed or added by boundaries and clipping.
+- Accumulated output is reset after each write; the `s_track_*_restart` fields carry the tag on. `losses` and `gains` keep account of water removed or added by boundaries and clipping.
 
 ## Where we are going
 
@@ -70,7 +71,7 @@ This is the target from `PLAN.md`, not the current code. Get there in small step
 - Checks on input or config give a warning, or an error that users can suppress.
 - Write the reason for a numerical choice next to it: in the docstring, the test, or the docs for developers.
 - Add user-visible changes to `CHANGELOG.md` under "Unreleased".
-- Only workflow functions, such as `prep_experiment`, `preprocess` and `run_experiment`, take the config. The functions below them take what they need. Not all do yet: change them when you work on them.
+- Only workflow functions, such as `prep_experiment` and `run_experiment` in `cli.py`, take the config. The functions below them take what they need. The figures don't do that yet.
 - Prefer small diffs and few abstractions; a one-liner beats a helper. Scientists must be able to read and verify the main loop and the solver.
 
 ## Tests

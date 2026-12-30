@@ -42,11 +42,21 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
-from wam2layers.tracking.run import run_experiment
+from wam2layers.tracking import track
 
-config_file = "path_to/example_data/floodcase_2021.yaml"
-run_experiment(config_file)
+track(
+    start="2021-07-01T00:00",
+    end="2021-07-15T00:00",
+    region="region-eiffel.nc",
+    tagging=("2021-07-13T00:00", "2021-07-15T00:00"),
+    direction="backward",
+    files="preprocessed_data/{time:%Y-%m-%d}_fluxes_storages.nc",
+    output="output",
+)
 ```
+
+This doesn't need a config file. All other options are in the documentation of the
+function: type `help(track)`.
 
 You can also import specific functions. However, you should be conscious that
 the code was not designed to be used in this way, so it might not be the most

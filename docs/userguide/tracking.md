@@ -25,10 +25,10 @@ For more information, see [](./config) or have a look at the example config file
 
 ```{tip}
 The actual code that is executed can be found in
-`src/wam2layers/tracking/run.py`. This script reads the configuration,
-loads the preprocessed data step by step, calculates the proportion of tracked
-moisture in each grid cell, and writes the output to a file. You can configure
-how often output is written.
+`src/wam2layers/tracking.py`. The function `track` loads the preprocessed data step
+by step, follows the tagged moisture, and writes the output to a file. You can configure
+how often output is written. The steps of the calculation, such as `advect` for the wind and
+`exchange` between the layers, are short functions in the same file.
 
 For more information on the equations being solved, see the
 [theory](../theory.md) chapter. If you want to know how the command line call

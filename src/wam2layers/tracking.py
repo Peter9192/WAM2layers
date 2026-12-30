@@ -246,9 +246,12 @@ def split(interval, n_steps):
 def limit(step, mixing):
     """Return a step in which no more water moves than there is.
 
-    At most half of the water in a cell moves to its neighbours. The exchange between the
-    layers can at most empty the smallest one.
+    At most half of the water in a cell moves to its neighbours. This is a safety margin: it
+    leaves water for the vertical flux, that can empty the cell further, so that storages don't
+    become negative. The exchange between the layers can at most empty the smallest one.
     """
+    # TODO: make 1/2 configurable? And why is the limit for the exchange not 'just' the water in
+    # the layer where it comes from?
     most = step["start"] / 2
     sideways = abs(step["eastward"]) + abs(step["northward"])
     factor = most / np.maximum(sideways, most)
@@ -456,6 +459,8 @@ def track(
             rain, evaporation = to_layers(step)
             enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
 
+            # All that moves takes along the fraction that was tagged at the start
+            # TODO: apply terms in successive steps instead of all at once?
             fraction = np.minimum(tag / step["start"], 1)
             tagged = is_tagged * region_at(region, time) * enters
             found = fraction * leaves
@@ -464,6 +469,13 @@ def track(
                 fraction, step["eastward"], step["northward"], around_the_world
             )
             tag += exchange(fraction, step["downward"], mixing)
+
+            # TODO: treat water that appears or vanishes without a cause (in ERA5, or because
+            # we limit the wind) the same in both directions. Now it gets no tag if it appears
+            # in the direction of the tracking, and leaves its tag behind if it vanishes. But
+            # what appears forward in time, vanishes backward. So forward, water that appears
+            # gets no tag, while backward, its tag stays, as if the water had been there all
+            # along. See "Forward and backward don't agree" in docs/exploration.md
 
             # What reaches the edge leaves the domain
             left = edge * tag.sum(axis=0)
