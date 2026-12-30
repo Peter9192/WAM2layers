@@ -7,11 +7,11 @@ import matplotlib.testing.compare
 import numpy
 import pytest
 import xarray as xr
-from command_line import run
+import yaml
+from command_line import run, write_config
 from matplotlib import pyplot as plt
 
 from wam2layers.analysis.visualization import plot_output
-from wam2layers.config import Config
 from wam2layers.io import read_output
 from wam2layers.tracking import combine
 
@@ -87,11 +87,13 @@ def test_config_backward(
     The processed and output data folders of this config are modified to use temporary
     directories.
     """
-    cfg = Config.from_yaml(CFG_FILE_BACKWARD)
-    cfg.preprocessed_data_folder = preprocessed_dir
-    cfg.output_folder = output_dir_backtrack
     tmp_config = temp_directory / "config_rhine.yaml"
-    cfg.to_file(tmp_config)
+    write_config(
+        tmp_config,
+        CFG_FILE_BACKWARD,
+        preprocessed_data_folder=preprocessed_dir,
+        output_folder=output_dir_backtrack,
+    )
     return str(tmp_config)
 
 
@@ -104,11 +106,13 @@ def test_config_backward_pl(
     The processed and output data folders of this config are modified to use temporary
     directories.
     """
-    cfg = Config.from_yaml(CFG_FILE_BACKWARD_PL)
-    cfg.preprocessed_data_folder = preprocessed_dir_pl
-    cfg.output_folder = output_dir_backtrack
     tmp_config = temp_directory / "config_rhine_pl.yaml"
-    cfg.to_file(tmp_config)
+    write_config(
+        tmp_config,
+        CFG_FILE_BACKWARD_PL,
+        preprocessed_data_folder=preprocessed_dir_pl,
+        output_folder=output_dir_backtrack,
+    )
     return str(tmp_config)
 
 
@@ -120,10 +124,8 @@ def test_config_forward(
 
     The output data folder of this config is modified to use a temporary directory.
     """
-    cfg = Config.from_yaml(CFG_FILE_FORWARD)
-    cfg.output_folder = output_dir_forwardtrack
     tmp_config = temp_directory / "config_west_africa.yaml"
-    cfg.to_file(tmp_config)
+    write_config(tmp_config, CFG_FILE_FORWARD, output_folder=output_dir_forwardtrack)
     return str(tmp_config)
 
 
@@ -377,20 +379,21 @@ class TestVisualize:
 
         The first check that fails tells where the problem is.
         """
-        config = Config.from_yaml(request.getfixturevalue(config_fixture))
+        config_file = Path(request.getfixturevalue(config_fixture))
+        output_folder = Path(yaml.safe_load(config_file.read_text())["output_folder"])
         reference_dir = Path("tests/test_data/verify_output")
 
         # 1. Are the tracking results correct?
         for var in variables:
             assert_matches_reference(
-                config.output_folder / output_file,
+                output_folder / output_file,
                 reference_dir / output_file,
                 var,
                 figures_directory,
             )
 
         # 2. Does the figure show the sum of all output files?
-        files = list(config.output_folder.glob("*track_*.nc"))
+        files = list(output_folder.glob("*track_*.nc"))
         expected_data = sum(
             xr.open_dataset(file)[var].squeeze().values
             for file in files
@@ -408,7 +411,7 @@ class TestVisualize:
         )
 
         # 3. Does the figure look the same as before?
-        figure = config.output_folder / "figures" / "cumulative_sources.png"
+        figure = output_folder / "figures" / "cumulative_sources.png"
         difference = matplotlib.testing.compare.compare_images(
             reference_dir / reference_figure, figure, tol=5
         )
@@ -422,11 +425,13 @@ class TestVisualize:
             f"`cp {figure} {reference_dir / reference_figure}`"
         )
 
-    @pytest.mark.parametrize("config", ["test_config_backward", "test_config_forward"])
-    def test_report(self, request, config):
-        config_file = request.getfixturevalue(config)
-        run("generate", "report", config_file)
-        page = (Config.from_yaml(config_file).output_folder / "report.html").read_text()
+    @pytest.mark.parametrize(
+        "folder", ["output_dir_backtrack", "output_dir_forwardtrack"]
+    )
+    def test_report(self, request, folder):
+        output_folder = request.getfixturevalue(folder)
+        run("generate", "report", output_folder)
+        page = (output_folder / "report.html").read_text()
         assert "tagging_region" in page  # all settings are in it
 
     def test_log_file(self, output_dir_backtrack):

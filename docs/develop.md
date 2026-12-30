@@ -393,13 +393,9 @@ All commands share one file, and each uses the settings that are an argument of 
 option on the command line goes before the file. The function `launch` in `cli.py` does this, and
 also starts the log.
 
-There is also a class `Config` in `config.py`, made with
-[Pydantic](https://docs.pydantic.dev/). The commands don't use it any more, but you can still use it
-to read, check or write a config file in Python, and it is the documentation of all settings.
-
-In `config.py`, all settings are documented with Python docstrings. They follow
-the guidelines in [PEP 257](https://peps.python.org/pep-0257/). This
-documentation is automatically imported in the Sphinx project (see below).
+The documentation of all settings comes from the docstrings of these functions. They follow the
+[style of Google](https://google.github.io/styleguide/pyguide.html#383-functions-and-methods), and
+Sphinx imports them (see below).
 
 ### Documentation
 

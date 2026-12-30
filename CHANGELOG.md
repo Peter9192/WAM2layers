@@ -52,6 +52,7 @@ All notable changes to this project will be documented in this file.
 
 ### Removed
 - The commands `backtrack` and `forwardtrack`, that only told you to use `track`
+- The class `Config` (`wam2layers.config`), and pydantic. The settings are now ordinary arguments of the functions in `wam2layers.scripts`, such as `run_experiment` in `track.py`. Config files stay the same
 
 ### Fixed
 - `wam2layers visualize input` included one interval before the start of the tagging, so it showed more than we tag: 2% more rain in our example of the Eifel
