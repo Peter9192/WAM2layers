@@ -99,6 +99,11 @@ def run_experiment(config_file):
     start, end = config.tracking_start_date, config.tracking_end_date
     grid = io.select_domain(io.open_input(files, start), config.tracking_domain)
     region = io.load_region(config.tagging_region, grid)
+    if str(config.tagging_region).endswith(".shp"):
+        # So that you can check what we made of it
+        debug = Path(config.output_folder) / "debug"
+        debug.mkdir(exist_ok=True, parents=True)
+        region.to_netcdf(debug / "tagging_region.nc")
     if "fz" not in grid:
         logger.warning(
             "This input was made with an older version of WAM2layers, and doesn't have the "
