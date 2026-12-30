@@ -7,7 +7,6 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import xarray as xr
 
 from wam2layers import __version__
@@ -157,15 +156,6 @@ def load_tagging_region(config: Config, t: CfDateTime | None = None):
     return tagging_region
 
 
-def add_time_bounds(ds: xr.Dataset, t: CfDateTime, config: Config):
-    """Compute the time bounds and add them to the output dataset."""
-    dt = pd.Timedelta(config.output_frequency)
-    if config.tracking_direction == "forward":
-        ds["time_bnds"] = (("time", "bnds"), np.array(((t - dt, t),)))
-    else:
-        ds["time_bnds"] = (("time", "bnds"), np.array(((t + dt, t),)))
-
-
 def get_main_attrs(attrs: dict, config: Config):
     """Create the main dataset attributes, including appending to the history."""
     new_history = (
@@ -191,9 +181,11 @@ def get_main_attrs(attrs: dict, config: Config):
 
 def write_output(
     output: xr.Dataset,
+    t_previous: CfDateTime,
     t: CfDateTime,
     config: Config,
 ) -> None:
+    """Write the output accumulated between the previous output time and t."""
     # TODO: add back (and cleanup) coordinates and units
     path = output_path(t, config)
     logger.info(f"{t} - Writing output to file {path}")
@@ -205,7 +197,7 @@ def write_output(
         output[var].attrs.update(DATA_ATTRIBUTES[str(var)])
 
     add_bounds(output)
-    add_time_bounds(output, t, config)
+    output["time_bnds"] = (("time", "bnds"), np.array([[t_previous, t]]))
     output.attrs = get_main_attrs(output.attrs, config)
 
     comp = dict(zlib=True, complevel=8)
