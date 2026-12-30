@@ -1,233 +1,43 @@
 """Follow water through the atmosphere, forward or backward in time.
 
-The function `track` goes through all steps. All water is in kg per grid cell, so the size of
-the cells and the length of the timestep only matter when we read and write. Arrays are
-[layer, latitude, longitude]. The lower layer comes first, and the first row is in the north.
+The function `track` goes through all steps. It takes and returns xarray datasets; see `io.py` to
+read and write them. All water is in kg per grid cell, so the size of the cells and the length of
+the timestep only matter at the start and end. Arrays are [layer, latitude, longitude]. The lower
+layer comes first, and the first row is in the north.
 """
 
-import logging
-import time as clock
-from bisect import bisect_right
 from datetime import UTC, datetime
 from itertools import pairwise
 from math import ceil
-from pathlib import Path
 
 import numpy as np
-import shapefile
-import shapely
 import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.reference.variables import DATA_ATTRIBUTES
-from wam2layers.transport import calculate_fz
-from wam2layers.utils.calendar import cftime_from_iso, round_cftime
-from wam2layers.utils.grid import (
-    add_bounds,
-    get_cell_sizes,
-    in_one_piece,
-    is_global,
-)
-from wam2layers.utils.profiling import ProgressTracker
+from wam2layers.utils.calendar import as_cftime
+from wam2layers.utils.grid import add_bounds, get_cell_sizes, is_global
 
-logger = logging.getLogger(__name__)
-
-FILE = "{time:%Y-%m-%d}_fluxes_storages.nc"  # with the input of one day
-USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)
-NAMES = {  # of the output files, of what we tag, and of what we find in each layer
-    "backward": ("backtrack", "tagged_precip", ["e_track"]),
-    "forward": ("forwardtrack", "tagged_evap", ["p_track_lower", "p_track_upper"]),
-}
+TOTALS = [  # in the output, over the whole period. The rest is at the end of it
+    *["e_track", "p_track_lower", "p_track_upper", "tagged_precip", "tagged_evap"],
+    *["losses", "gains"],
+]
 
 
-def in_box(grid, box):
-    """Return which rows and which columns are in a box (west, south, east, north)."""
-    west, south, east, north = box
-    after_west, before_east = west <= grid["longitude"], grid["longitude"] <= east
-    if west <= east:
-        in_longitude = after_west & before_east
-    else:  # across the antimeridian
-        in_longitude = after_west | before_east
-    return (south <= grid["latitude"]) & (grid["latitude"] <= north), in_longitude
-
-
-def select_domain(ds, domain):
-    """Limit the data to a box (west, south, east, north), or use all data if it is None.
-
-    All neighbouring columns come next to each other, also if there is no domain and the
-    antimeridian splits the data in two. Otherwise the tracking would remove the tag on both
-    sides of the split.
-    """
-    if domain is not None:
-        in_latitude, in_longitude = in_box(ds, domain)
-        ds = ds.sel(latitude=in_latitude, longitude=in_longitude)
-    return in_one_piece(ds)
-
-
-def read_shapefile(file, grid):
-    """Return which part of each grid cell is inside the first shape in a file."""
-    shape = shapely.geometry.shape(shapefile.Reader(file).shape(0))
-    latitude, longitude = grid["latitude"].values, grid["longitude"].values
-    half_y = abs(latitude[1] - latitude[0]) / 2
-    half_x = (longitude[1] - longitude[0]) % 360 / 2
-    x, y = np.meshgrid(longitude, latitude)
-    cells = shapely.box(x - half_x, y - half_y, x + half_x, y + half_y)
-    inside = shapely.area(shapely.intersection(cells, shape)) / shapely.area(cells)
-    dims = ["latitude", "longitude"]
-    return xr.DataArray(inside, {d: grid[d] for d in dims}, dims, "tagging_region")
-
-
-def load_region(region, grid, domain, output):
-    """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
-
-    The region is a netCDF file, a shapefile, or a box (west, south, east, north). In a netCDF
-    file it can move: then it also has a time dimension. What we
-    make of a shapefile is written to a debug folder in the output folder.
-    """
-    if not isinstance(region, str | Path):
-        in_latitude, in_longitude = in_box(grid, region)
-        return xr.where(in_latitude & in_longitude, 1, 0)
-
-    if Path(region).suffix == ".shp":
-        logger.info("Generating mask from shapefile...")
-        mask = read_shapefile(region, grid)
-        logger.info("Writing mask to debug folder.")
-        debug = Path(output) / "debug"
-        debug.mkdir(exist_ok=True, parents=True)
-        mask.to_dataset().to_netcdf(debug / "tagging_region.nc")
-        return mask
-
-    mask = select_domain(xr.open_dataarray(region), domain)
-    try:
-        xr.align(mask, grid, join="exact")
-    except ValueError as exc:
-        raise ValueError(f"{region} has another grid than the input.") from exc
-    return mask.transpose(..., "latitude", "longitude")
-
-
-def add_transport(before, after, seconds, periodic):
-    """Return the data at the end of an interval, with the average transport during it.
-
-    Files of older versions have fx and fy at one moment instead of the average, no vertical
-    flux, and a variable for each layer. This does the same as the preprocessing does now.
-    """
-    s0, s1 = (np.stack([ds.s_lower, ds.s_upper]) for ds in [before, after])
-    fx = sum(np.stack([ds.fx_lower, ds.fx_upper]) for ds in [before, after]) / 2
-    fy = sum(np.stack([ds.fy_lower, ds.fy_upper]) for ds in [before, after]) / 2
-    area, dy, dx = get_cell_sizes(after)
-    fz, _ = calculate_fz(
-        fx,
-        fy,
-        after.precip.values,
-        after.evap.values,
-        s0,
-        s1,
-        area=area,
-        dy=dy,
-        dx=dx,
-        dt=seconds,
-        periodic_x=periodic,
-    )
-    dims = ["latitude", "longitude"]
-    after["fz"] = (dims, fz)
-    for name, values in {"s": s1, "fx": fx, "fy": fy}.items():
-        after[name] = (["layer", *dims], values)
-    return s0, after
-
-
-def open_input(files, time):
-    """Open the file of the day of some time. All times are cftime, for other calendars."""
-    file = files.format(time=time)
-    if file.startswith("http"):
-        return open_from_server(file)
-    return xr.open_dataset(file, decode_times=USE_CFTIME)
-
-
-def open_from_server(url):
-    """Open a file on a server (OPeNDAP), without downloading all of it.
-
-    Reading the times sometimes fails, so try again after half a second, and wait twice as
-    long each time: 4 minutes at most.
-    """
-    settings = {"engine": "netcdf4", "cache": False, "decode_times": USE_CFTIME}
-    for attempt in range(8):
-        try:
-            return xr.open_dataset(url, **settings)
-        except IndexError as error:
-            delay = 0.5 * 2**attempt * np.random.uniform(1, 2)
-            logger.debug(f"Reading failed ({error}), trying again after {delay:.1f} s")
-            clock.sleep(delay)
-    return xr.open_dataset(url, **settings)
-
-
-def select_time(data, time):
-    """Return the data at one time. As text, that also works if the calendars differ in name."""
-    return data.sel(time=time.strftime("%Y-%m-%dT%H:%M:%S")).squeeze("time")
-
-
-def region_at(region, time):
-    """Return the tagging region. If it moves, take the nearest time in the file."""
-    if "time" in region.dims:
-        region = region.sel(time=time, method="nearest")
-    return region.values
-
-
-def get_input_times(example, start, end):
-    """Return all times in the input that we need, also just before the start and after the end."""
-    # The calendars can differ in name, such as standard and proleptic_gregorian
-    # A file with only one time does have the start and end of its interval
-    times = example.time if example.time.size > 1 else example.time_bnds[0]
-    first, second = (
-        cftime_from_iso(time.isoformat(), start.calendar) for time in times.values[:2]
-    )
-    length = second - first
-    begin = (start - first) // length
-    finish = -((first - end) // length)  # rounded up
-    return [first + i * length for i in range(begin, finish + 1)]
-
-
-def read_interval(files, input_times, start, end, domain, periodic):
-    """Return the water at the start and end of an interval, and all that moves in between.
-
-    This is a whole interval of the input, or a part of it if tracking starts or ends there.
-    """
-    i = bisect_right(input_times, start) - 1
-    t0, t1 = input_times[i], input_times[i + 1]
-    with open_input(files, t0) as data:
-        is_old = "fz" not in data
-        before = select_time(data if is_old else data[["s"]], t0)
-        before = select_domain(before, domain).load()
-    with open_input(files, t1) as data:
-        data = select_time(data.drop_vars("time_bnds", errors="ignore"), t1)
-        data = select_domain(data, domain).load()
-    if not is_old and np.isnan(data.fz).all():
-        # Otherwise we would continue as if there is no wind
-        raise ValueError(
-            f"The transport between {t0} and {t1} is unknown, because the preprocessing "
-            f"started at {t1}. Preprocess that day again with the input data of {t0} "
-            f"available, or don't track before {t1}."
-        )
-
-    if is_old:
-        length = (t1 - t0).total_seconds()
-        s0, data = add_transport(before, data, length, periodic)
-    else:
-        s0 = before.s.values
-    s1 = data.s.values
-    water_at_start = s0 + (start - t0) / (t1 - t0) * (s1 - s0)
-    water_at_end = s0 + (end - t0) / (t1 - t0) * (s1 - s0)
-
-    area, dy, dx = get_cell_sizes(data)
-    seconds = (end - start).total_seconds()
+def get_interval(wam_input, i):
+    """Return the water at the start and end of an interval, and all that moves in between."""
+    start, end = wam_input.isel(time=i), wam_input.isel(time=i + 1)
+    area, dy, dx = get_cell_sizes(wam_input)
+    seconds = (end.time.item() - start.time.item()).total_seconds()
     return {
-        "start": water_at_start * area,
-        "end": water_at_end * area,
-        "eastward": data.fx.values * dy * seconds,
-        "northward": data.fy.values * dx * seconds,
+        "start": start.s.values * area,
+        "end": end.s.values * area,
+        "eastward": end.fx.values * dy * seconds,
+        "northward": end.fy.values * dx * seconds,
         # Unknown at the edges, but there we remove the tag anyway
-        "downward": np.nan_to_num(data.fz.values) * area * seconds,
-        "rain": data.precip.values * area * seconds,
-        "evaporation": data.evap.values * area * seconds,
+        "downward": np.nan_to_num(end.fz.values) * area * seconds,
+        "rain": end.precip.values * area * seconds,
+        "evaporation": end.evap.values * area * seconds,
     }
 
 
@@ -268,7 +78,6 @@ def limit(step, mixing):
     factor = most / np.maximum(sideways, most)
     smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
     return step | {
-        "wind_factor": factor,  # 1 if there was no need to limit the wind
         "eastward": step["eastward"] * factor,
         "northward": step["northward"] * factor,
         "downward": np.clip(step["downward"], -smallest, smallest),
@@ -328,23 +137,16 @@ def make_it_fit(tag, water):
     return fits, lost, gained
 
 
-def output_path(output, direction, time):
-    """Return the name of the output file for some time."""
-    return Path(output) / f"{NAMES[direction][0]}_{time.strftime('%Y-%m-%dT%H-%M')}.nc"
+def region_at(region, time):
+    """Return the tagging region. If it moves, take the nearest time in the file."""
+    if "time" in region.dims:
+        region = region.sel(time=time, method="nearest")
+    return region.values
 
 
-def write(output, direction, grid, period, tag, totals, attributes):
-    """Write what we found in some period, and the tag at the end of it, in mm."""
-    _, time = period
-    _, tagged_name, found_names = NAMES[direction]
-    fields = {
-        tagged_name: totals["tagged"].sum(axis=0),
-        **dict(zip(found_names, totals["found"])),
-        "losses": totals["left"] + totals["lost"],
-        "gains": totals["gained"],
-        "s_track_lower_restart": tag[0],
-        "s_track_upper_restart": tag[1],
-    }
+def make_output(fields, grid, period, direction):
+    """Return a dataset with the results in mm, and a description of everything in it."""
+    start, end = period
     area = get_cell_sizes(grid)[0]
     dims = ["latitude", "longitude"]
     coords = {name: grid[name] for name in dims}
@@ -358,126 +160,70 @@ def write(output, direction, grid, period, tag, totals, attributes):
         "source": "Moisture tracking applied to original data; UNKNOWN",
         "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
         "Conventions": "CF-1.6",
-        **(attributes or {}),
     }
-    ds = ds.expand_dims(time=[time])
-    ds = add_bounds(ds)
-    ds = ds.astype("float32")
-    ds["time_bnds"] = (["time", "bnds"], [period])
-
-    Path(output).mkdir(exist_ok=True, parents=True)
-    file = output_path(output, direction, time)
-    encoding = {name: {"zlib": True, "complevel": 8} for name in ds.data_vars}
-    for name in ["time", "time_bnds"]:
-        encoding[name] = {"units": "seconds since 1900-01-01"}
-    ds.to_netcdf(file, encoding=encoding)
-    logger.info(f"Wrote {file}")
-
-
-def read_restart(output, direction, grid, time):
-    """Return the tag at the end of an earlier run."""
-    ds = xr.open_dataset(output_path(output, direction, time)).isel(time=0)
-    tag = np.stack([ds.s_track_lower_restart, ds.s_track_upper_restart])
-    return tag * get_cell_sizes(grid)[0]
+    ds = add_bounds(ds.expand_dims(time=[end]))
+    return ds.assign(time_bnds=(["time", "bnds"], [[start, end]]))
 
 
 def track(
-    start,
-    end,
+    wam_input,
     region,
-    tagging,
+    tagging=None,
+    previous=None,
     direction="backward",
-    files=f"wam_input/{FILE}",
-    output="wam_output",
-    domain=None,
-    output_frequency="1D",
-    calendar="standard",
     timestep=600,
     mixing=3,
     periodic=None,
-    restart=False,
-    attributes=None,
 ):
     """Tag the rain (backward) or evaporation (forward) of a region, and follow it.
 
+    To track a long period, call this for one part after another, and pass the output of each part
+    on to the next one. Backward, the last part comes first.
+
     Arguments:
-        start, end: first and last time, such as "2021-07-01". The start is always before
-            the end, also if we track backward
-        region: what to tag: a netCDF file, a shapefile, or a box (west, south, east, north)
-        tagging: only tag between these two times
+        wam_input: water and transport in two layers, for the whole period. See `read_input`
+        region: what to tag: 1 inside, and 0 outside. See `load_region`
+        tagging: only tag between these two times, such as "2021-07-01". By default always
+        previous: output to continue from. By default, there is no tagged water yet
         direction: "backward" tags rain, to find where it evaporated. "forward" tags
             evaporation, to find where it rains out
-        files: name of the preprocessed files, with {time} for the date
-        output: folder for the results
-        domain: only use the data in this box (west, south, east, north)
-        output_frequency: time between two output files
-        calendar: calendar of the input
         timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
         mixing: extra exchange between the layers, as a factor of the net vertical flux
-        periodic: whether the first and last column are neighbours. By default, this
-            follows from the longitudes
-        restart: continue from the output of an earlier run that ended where this one starts
-        attributes: extra information to store in the output files
+        periodic: whether the first and last column are neighbours. By default, this follows
+            from the longitudes
+
+    Returns:
+        what we tagged and found in this period, and the tagged water in the air at the end, in
+        mm. That is the start of the period if we track backward
     """
-    start, end, tag_from, tag_until = (
-        cftime_from_iso(time, calendar) for time in [start, end, *tagging]
-    )
     backward = direction == "backward"
-    example = select_domain(open_input(files, start), domain)
-    grid = example[["latitude", "longitude"]]
-    if "fz" not in example:
-        logger.warning(
-            "This input was made with an older version of WAM2layers, and doesn't have the "
-            "vertical flux yet. It is now calculated during tracking, which is slower. This "
-            "may stop working in a future version, so we recommend to preprocess your data "
-            "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
-        )
-    region = load_region(region, grid, domain, output)
+    times = wam_input.indexes["time"]
+    tag_from, tag_until = tagging or (times[0], times[-1])
+    calendar = wam_input.time.dt.calendar
+    tag_from, tag_until = as_cftime(tag_from, calendar), as_cftime(tag_until, calendar)
     if periodic is None:
-        periodic = is_global(example.longitude.values)
-    shape = (2, grid.latitude.size, grid.longitude.size)
-    edge = find_edge(shape[1:], periodic)
+        periodic = is_global(wam_input.longitude.values)
+    edge = find_edge(wam_input.precip.shape[1:], periodic)
 
-    tag = np.zeros(shape)
-    if restart:
-        tag = read_restart(output, direction, grid, end if backward else start)
-    totals = {
-        "tagged": 0 * tag,
-        "found": 0 * tag,
-        "left": 0 * tag[0],
-        "lost": 0 * tag[0],
-        "gained": 0 * tag[0],
-    }
+    tag = np.zeros((2, *edge.shape))
+    if previous is not None:
+        layers = [previous.s_track_lower_restart, previous.s_track_upper_restart]
+        tag = np.concatenate(layers) * get_cell_sizes(wam_input)[0]
+    tagged_total, found_total = 0 * tag, 0 * tag
+    losses, gains = 0 * tag[0], 0 * tag[0]
 
-    progress = ProgressTracker(tag, grid, Path(output))
-
-    input_times = get_input_times(example, start, end)
-    length = (input_times[1] - input_times[0]).total_seconds()
-    if length % timestep:
-        logger.info(
-            f"Timestep shortened from {timestep} to {length / ceil(length / timestep):g} "
-            f"seconds, so that a whole number fits in the interval of the input"
-        )
-    times = [start, *[t for t in input_times if start < t < end], end]
-    intervals = list(pairwise(times))
-    last_output = times[-1] if backward else times[0]
-    for before, after in reversed(intervals) if backward else intervals:
-        interval = read_interval(files, input_times, before, after, domain, periodic)
+    intervals = list(enumerate(pairwise(times)))
+    for i, (time, end_time) in reversed(intervals) if backward else intervals:
+        interval = get_interval(wam_input, i)
         if backward:
             interval = reverse(interval)
-            before, after = after, before
-        n_steps = ceil(abs(after - before).total_seconds() / timestep)
-        step_times = [
-            before + i * (after - before) / n_steps for i in range(n_steps + 1)
-        ]
+            time, end_time = end_time, time
+        n_steps = ceil(abs(end_time - time).total_seconds() / timestep)
+        length = (end_time - time) / n_steps  # negative if we track backward
 
-        for time, end_time, step in zip(
-            step_times[:-1], step_times[1:], split(interval, n_steps)
-        ):
-            is_tagged = tag_from <= time + (end_time - time) / 2 <= tag_until
+        for step in split(interval, n_steps):
+            is_tagged = tag_from <= time + length / 2 <= tag_until
             step = limit(step, mixing)
-            for factor in step["wind_factor"][::-1]:
-                progress.track_stability_correction(factor, time)
             rain, evaporation = to_layers(step)
             enters, leaves = (rain, evaporation) if backward else (evaporation, rain)
 
@@ -501,20 +247,42 @@ def track(
             left = edge * tag.sum(axis=0)
             tag, lost, gained = make_it_fit(tag * ~edge, step["end"])
 
-            totals["tagged"] += tagged
-            totals["found"] += found
-            totals["left"] += left
-            totals["lost"] += lost
-            totals["gained"] += gained
+            tagged_total += tagged
+            found_total += found
+            losses += left + lost
+            gains += gained
+            time += length
 
-            is_output_time = end_time == round_cftime(
-                end_time, output_frequency, "floor"
-            )
-            if is_output_time or end_time in (times[0], times[-1]):
-                progress.print_progress(end_time, totals, tag)
-                period = (last_output, end_time)
-                write(output, direction, grid, period, tag, totals, attributes)
-                last_output = end_time
-                totals = {name: 0 * total for name, total in totals.items()}
+    if backward:
+        fields = {
+            "e_track": found_total[0],  # all from the surface, so into the lower layer
+            "tagged_precip": tagged_total.sum(axis=0),
+        }
+    else:
+        fields = {
+            "p_track_lower": found_total[0],
+            "p_track_upper": found_total[1],
+            "tagged_evap": tagged_total.sum(axis=0),
+        }
+    fields |= {
+        "losses": losses,
+        "gains": gains,
+        "s_track_lower_restart": tag[0],
+        "s_track_upper_restart": tag[1],
+    }
+    period = (times[-1], times[0]) if backward else (times[0], times[-1])
+    return make_output(fields, wam_input, period, direction)
 
-    logger.info("Experiment complete.")
+
+def combine(outputs):
+    """Return one output for several periods that follow each other."""
+    first, last = outputs[0], outputs[-1]
+    combined = last.copy()  # with the tagged water in the air at the end
+    combined["time_bnds"] = last.time_bnds.copy(
+        data=[[first.time_bnds.values[0, 0], last.time_bnds.values[0, 1]]]
+    )
+    for name in last.data_vars:
+        if name in TOTALS:
+            total = sum(output[name].values for output in outputs)
+            combined[name] = last[name].copy(data=total)
+    return combined

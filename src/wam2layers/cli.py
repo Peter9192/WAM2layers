@@ -16,8 +16,9 @@ from pathlib import Path
 
 import click
 import pandas as pd
+import xarray as xr
 
-from wam2layers import __version__, tracking
+from wam2layers import __version__, io, tracking
 from wam2layers.analysis import visualization
 from wam2layers.config import Config
 from wam2layers.download import download_from_doi
@@ -30,7 +31,7 @@ from wam2layers.scripts import (
     era5_model_levels,
     era5_pressure_levels,
 )
-from wam2layers.utils.calendar import validate_calendar_type
+from wam2layers.utils.calendar import cut_period, validate_calendar_type
 
 logger = logging.getLogger(__name__)
 
@@ -95,26 +96,48 @@ def run_experiment(config_file):
     """Track moisture, with the settings of a config file."""
     config = Config.from_yaml(config_file)
     logger.info(f"Output will be written to {config.output_folder}.")
-    tracking.track(
-        start=config.tracking_start_date.isoformat(),
-        end=config.tracking_end_date.isoformat(),
-        region=config.tagging_region,
-        tagging=(
-            config.tagging_start_date.isoformat(),
-            config.tagging_end_date.isoformat(),
-        ),
-        direction=config.tracking_direction,
-        files=f"{config.preprocessed_data_folder}/{tracking.FILE}",
-        output=config.output_folder,
-        domain=config.tracking_domain,
-        output_frequency=config.output_frequency,
-        calendar=config.calendar,
-        timestep=config.timestep,
-        mixing=config.kvf,
-        periodic=config.periodic_boundary,
-        restart=config.restart,
-        attributes={"WAM2Layers_config": config.to_string()},
+    files = f"{config.preprocessed_data_folder}/{io.FILE}"
+    start, end = config.tracking_start_date, config.tracking_end_date
+    domain, direction = config.tracking_domain, config.tracking_direction
+    order = (
+        -1 if direction == "backward" else 1
+    )  # backward, the last period comes first
+
+    example = io.select_domain(io.open_input(files, start), domain)
+    if "fz" not in example:
+        logger.warning(
+            "This input was made with an older version of WAM2layers, and doesn't have the "
+            "vertical flux yet. It is now calculated during tracking, which is slower. This "
+            "may stop working in a future version, so we recommend to preprocess your data "
+            "again. See https://github.com/WAM2layers/WAM2layers/blob/main/CHANGELOG.md"
+        )
+    region = io.load_region(
+        config.tagging_region, example, domain, config.output_folder
     )
+    output = None
+    if config.restart:
+        file = io.output_path(config.output_folder, direction, [start, end][::order][0])
+        output = xr.open_dataset(file)
+
+    for period in cut_period(start, end, config.output_frequency)[::order]:
+        outputs = []
+        for day in cut_period(*period, "1D")[::order]:  # to save memory
+            wam_input = io.read_input(files, *day, domain, config.calendar)
+            output = tracking.track(
+                wam_input,
+                region,
+                tagging=(config.tagging_start_date, config.tagging_end_date),
+                previous=output,
+                direction=direction,
+                timestep=config.timestep,
+                mixing=config.kvf,
+                periodic=config.periodic_boundary,
+            )
+            outputs.append(output)
+        total = tracking.combine(outputs)
+        total.attrs["WAM2Layers_config"] = config.to_string()
+        io.write_output(total, config.output_folder, direction)
+    logger.info("Experiment complete.")
 
 
 @cli.command()

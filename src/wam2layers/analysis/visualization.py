@@ -9,7 +9,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.tracking import FILE, load_region, output_path, select_domain
+from wam2layers.io import FILE, load_region, output_path, select_domain
 from wam2layers.utils.calendar import round_cftime
 
 logger = logging.getLogger(__name__)

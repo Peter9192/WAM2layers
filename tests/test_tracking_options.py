@@ -18,7 +18,7 @@ from wam2layers.analysis.visualization import (
 )
 from wam2layers.cli import run_experiment
 from wam2layers.config import BoundingBox, Config
-from wam2layers.tracking import FILE
+from wam2layers.io import FILE, load_region, read_input
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import get_cell_sizes
 
@@ -66,26 +66,39 @@ def test_moving_tagging_region(tmp_path):
 
 
 def test_without_config(tmp_path):
-    """You can call the function yourself, with a list and texts for the box and paths."""
-    box, first, last = [4, 48, 7, 52], "2022-08-31T00:00", "2022-08-31T23:00"
-    expected = track(
-        tmp_path / "config", tagging_region=box, tracking_domain=[1, 46, 9, 54]
-    )
+    """You can call the functions yourself, with texts and lists, and without output files."""
+    box, domain, day = [4, 48, 7, 52], [1, 46, 9, 54], "2022-08-31"
+    expected = track(tmp_path / "config", tagging_region=box, tracking_domain=domain)
 
-    tracking.track(
-        first,
-        last,
-        region=box,
-        tagging=("2022-08-31T12:00", last),
-        direction="backward",
-        files=f"{INPUT_DIR}/{FILE}",
-        output=str(tmp_path / "output"),
-        domain=[1, 46, 9, 54],
-        output_frequency="6h",
-    )
-    result = xr.open_mfdataset(str(tmp_path / "output/backtrack_*.nc")).e_track
+    start, end = f"{day}T00:00", f"{day}T23:00"
+    wam_input = read_input(f"{INPUT_DIR}/{FILE}", start, end, domain)
+    region = load_region(box, wam_input)
+    output = tracking.track(wam_input, region, tagging=(f"{day}T12:00", end))
+
+    result, expected = output.e_track.squeeze("time"), expected.sum("time")
     assert expected.sum() > 0
-    xr.testing.assert_identical(result.load(), expected)
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_in_parts():
+    """Two halves of the day together are the same as the whole day."""
+    first, halfway, last = (f"2022-08-31T{hour}:00" for hour in ["00", "12", "23"])
+    files = f"{INPUT_DIR}/{FILE}"
+    region = load_region(REGION_FILE, xr.open_dataset(INPUT_DIR / INPUT_FILE))
+    expected = tracking.track(read_input(files, first, last), region)
+
+    part_1 = tracking.track(read_input(files, halfway, last), region)
+    part_2 = tracking.track(read_input(files, first, halfway), region, previous=part_1)
+    result = tracking.combine([part_1, part_2])
+
+    assert part_1.e_track.sum() > 0 and part_2.e_track.sum() > 0
+    np.testing.assert_array_equal(result.time_bnds, expected.time_bnds)
+    for name in expected.data_vars:
+        if "bnds" not in name:
+            largest = float(expected[name].max())
+            np.testing.assert_allclose(
+                result[name], expected[name], atol=1e-10 * largest
+            )
 
 
 def test_box_or_file(tmp_path):
