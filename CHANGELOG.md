@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - The output has a new variable `flux_factor`, that shows where the timestep is too long for the moisture flux. It replaces the files with the stability correction in the debug folder
 - Output files tell where they come from: the source of the input (it was "UNKNOWN"), the version and the settings, also without a config file. A new variable `lost` is the part of the `losses` that didn't leave the domain
 - `check_input` verifies that preprocessed data follows our conventions, also if you made it yourself (`wam2layers.preprocessing`)
+- Preprocessed CMIP6 files say which model, experiment and member they come from
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
 ### Changed
@@ -18,6 +19,7 @@ All notable changes to this project will be documented in this file.
 - The preprocessing now also calculates the vertical flux, and stores the average transport in each interval of the input. So the tracking only has to follow the tag. Files that were preprocessed with an older version still work and give the same results, with a warning. This may stop working in a future version, and tracking is faster with new files, so we recommend to preprocess your data again
 - Preprocessed files have one variable for both layers, with a dimension `layer`: `fx` instead of `fx_lower` and `fx_upper`, and the same for `fy` and `s`. New is `fz`, the vertical flux. It is missing at the edges of the domain. Older versions of WAM2layers can't read the new files
 - The preprocessing puts a region together that is split in two in the input, for example at the antimeridian, before it calculates the transport. It stops with an error if there are missing columns in the middle of the region
+- `wam2layers preprocess` uses the new scripts. Results are the same, except for rounding. They need hourly data for ERA5 and 6-hourly data for CMIP6, and warn if `input_frequency` is different. If you list all 137 levels of ERA5, the edges between them are now exact
 - Tracking is more than twice as fast, with the same results
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - If a tagging region moves, or if the tagging period starts or ends in between two times in the input, each interval of the input now has one tag. Before, it could change in every timestep. This changes results slightly
@@ -31,9 +33,11 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - A `tracking_domain` across the antimeridian now includes the columns exactly on its east and west edge, as other domains already did. So it can be up to two columns wider
 - Tracking lost all moisture that reached the antimeridian (180°) if the input is a region that crosses it, unless you used a smaller `tracking_domain`. The grid cells also got the wrong size if the first column of the region was just west of the antimeridian. Output of such a region now has its columns from west to east, for example 179, 180, -179
+- Rain and evaporation in preprocessed files no longer have the `standard_name` of the original variable, which called both an amount of evaporation
 - A shapefile as tagging region now also works if the preprocessed data comes from a URL (OPeNDAP)
 - If tracking started or ended between two times in the input, latitude and longitude could be swapped in the output. This only happened if longitude comes before latitude in the preprocessed files
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
+- The setting `levels` was ignored for CMIP data, and all levels were used. If you use CMIP data, check that your config has the levels that you want, in Pa, or `All`
 - `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
 - Outdated reference figures in the tests ([#535](https://github.com/WAM2layers/WAM2layers/issues/535))
 - The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
@@ -42,7 +46,9 @@ All notable changes to this project will be documented in this file.
 - For ERA5 on pressure levels, the surface pressure was rounded down to whole pascals. This changes the preprocessed data by up to 0.6% in a grid cell
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
 - Precipitation and evaporation were used half an input interval too late. With 6-hourly input, 6% of the rain was missing in our example of the Eifel; with hourly input 0.4%, but more if you tag only a few hours. You don't need to run the preprocessing again
+- For CMIP data, dew was subtracted from precipitation instead of added. Preprocess the data again to correct this; for MPI-ESM1.2 it gives 1.5% more precipitation
 - The time bounds in the output were wrong for periods that are not complete, such as the last one
+- For CMIP data stored from south to north, as many models do, moisture moved north where the wind blows south, and the other way around. If you used such data, run both the preprocessing and the tracking again. A file with your tagging region should now also be from north to south
 - With periodic boundaries, the vertical flux was not periodic. This changes the results of global runs slightly near the edge of the grid
 - Grid cells had the wrong area if the spacing in longitude and latitude differs, as in many climate models. For HadGEM3 the area was 50% too large. Run the tracking again if you used such data
 

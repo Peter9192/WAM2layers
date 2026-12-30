@@ -25,10 +25,14 @@ from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
-from wam2layers.old.preprocessing.shared import prep_experiment as prep_cmip
 from wam2layers.preprocessing import run_in_parallel
-from wam2layers.scripts import arco_era5, era5_model_levels, era5_pressure_levels
-from wam2layers.utils.calendar import as_cftime, cut_period
+from wam2layers.scripts import (
+    arco_era5,
+    cmip6,
+    era5_model_levels,
+    era5_pressure_levels,
+)
+from wam2layers.utils.calendar import as_cftime, cut_period, validate_calendar_type
 
 logger = logging.getLogger(__name__)
 
@@ -342,7 +346,8 @@ def cmip(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing CMIP data.")
-    prep_cmip(config_file, data_source="CMIP")
+    validate_calendar_type(Config.from_yaml(config_file))
+    prep_experiment(config_file, cmip6)
 
 
 @preproc_cli.command(name="arco-era5")
