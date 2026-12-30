@@ -10,10 +10,9 @@ import pytest
 import xarray as xr
 
 from wam2layers import preprocessing
-from wam2layers.cli import prep_experiment
+from wam2layers.cli import prep_experiment, run_experiment
 from wam2layers.config import Config
 from wam2layers.scripts import era5_model_levels
-from wam2layers.tracking.run import run_experiment
 
 STEP = 20  # degrees
 REGIONS = {  # the first longitude, and the number of columns
