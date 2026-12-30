@@ -40,8 +40,14 @@ def compare(file, reference, rounding=5e-5, **more_rounding):
 
 
 def test_backward(tmp_path, monkeypatch):
-    run("scripts/tracking.py", tmp_path, monkeypatch)
+    run("scripts/tracking.py", tmp_path, monkeypatch, "backward")
     file = "backtrack_2022-08-31T18-00.nc"
     # The losses are tiny here, and depend on the last digits of the input. The old code made its
     # input again from the original data for this test
     compare(tmp_path / "output" / file, REFERENCE / file, losses=0.01)
+
+
+def test_forward(tmp_path, monkeypatch):
+    run("scripts/tracking.py", tmp_path, monkeypatch, "forward")
+    file = "forwardtrack_1979-07-01T23-00.nc"
+    compare(tmp_path / "output" / file, REFERENCE / file)
