@@ -48,7 +48,7 @@ def test_input_figure(wam_input):
         np.sqrt(fx**2 + fy**2),
     ]
 
-    _, axes = plot_input(wam_input)
+    _, axes = plot_input(wam_input, NOON, EVENING)
     for ax, values in zip(axes, expected, strict=True):
         assert values.max() > 0
         np.testing.assert_allclose(get_data(ax), values, rtol=1e-4, atol=1e-7)
@@ -59,7 +59,7 @@ def test_rain_is_what_we_tag(wam_input):
     everywhere = xr.ones_like(wam_input.precip[0])
     tags = create_tags(everywhere, wam_input, NOON, EVENING)
     output = track(wam_input, rain=tags)
-    _, axes = plot_input(wam_input)
+    _, axes = plot_input(wam_input, NOON, EVENING)
     np.testing.assert_allclose(get_data(axes[0]), output.tagged, rtol=1e-4, atol=1e-7)
 
 
@@ -74,19 +74,37 @@ def test_combine_averages(wam_input, hours):
     xr.testing.assert_allclose(result, expected, rtol=1e-4)
 
 
-def test_raw_file():
-    """You can also give it a preprocessed file, for a quick look."""
-    figure, _ = plot_input(xr.open_dataset(INPUT_FILES.format(date=NOON[:10])))
+def test_period(wam_input):
+    """Any period in a preprocessed file gives the same as reading only that period."""
+    whole_day = xr.open_dataset(INPUT_FILES.format(date=NOON[:10]))
+    figure, axes = plot_input(whole_day, NOON, EVENING)
+    _, expected = plot_input(wam_input, NOON, EVENING)
     assert figure.get_suptitle() == (
-        "Input from 2022-08-31 00:00:00 to 2022-08-31 23:00:00"
+        "Input from 2022-08-31 12:00:00 to 2022-08-31 23:00:00"
     )
+    for ax, same in zip(axes, expected, strict=True):
+        np.testing.assert_allclose(get_data(ax), get_data(same), rtol=1e-4, atol=1e-7)
+
+
+def test_part_of_an_interval(wam_input):
+    """Half an hour has half of the rain in that hour."""
+    _, hour = plot_input(wam_input, "2022-08-31T14:00", "2022-08-31T15:00")
+    _, half = plot_input(wam_input, "2022-08-31T14:30", "2022-08-31T15:00")
+    assert get_data(hour[0]).max() > 0
+    np.testing.assert_allclose(get_data(half[0]), get_data(hour[0]) / 2, rtol=1e-5)
+
+
+def test_period_outside_the_input(wam_input):
+    """Stop, instead of showing less than you ask for."""
+    with pytest.raises(ValueError, match="can't be used from"):
+        plot_input(wam_input, "2022-08-31T06:00", EVENING)
 
 
 def test_arrows(wam_input):
     """They point to where the water goes."""
     north = xr.zeros_like(wam_input.fx)
     west = xr.full_like(north, -100)
-    _, axes = plot_input(wam_input.assign(fx=west, fy=north))
+    _, axes = plot_input(wam_input.assign(fx=west, fy=north), NOON, EVENING)
     arrows = axes[3].collections[-1]
     assert (arrows.U < 0).all() and (arrows.V == 0).all()
 
