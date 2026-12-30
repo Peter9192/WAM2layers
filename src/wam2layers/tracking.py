@@ -376,4 +376,4 @@ def get_budget(
         "lost": total(output, "losses") - left,
         "gained": total(output, "gains"),
     }
-    return {name: 100 * kg / tagged if tagged else 0 for name, kg in amounts.items()}
+    return {k: float(100 * v / tagged) if tagged else 0 for k, v in amounts.items()}

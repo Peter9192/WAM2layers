@@ -192,7 +192,7 @@ def read_input(
 
     If these are in between two times in the input, the first or last interval becomes shorter:
     the water changes linearly, and all moves at a constant rate. Don't read too much at once:
-    a day of global hourly data on a grid of 0.25 degrees is about 1 GB.
+    a day of global hourly data on a grid of 0.25 degrees needs 2 GB.
 
     Arguments:
         files: path or URL of the preprocessed files, with {time} for the date. See `FILE`

@@ -101,6 +101,46 @@ def test_in_parts():
             )
 
 
+def test_tagging_starts_halfway_an_interval():
+    """It rains equally hard during the whole interval, so each half has half of the rain."""
+    noon, half_past, one = (
+        f"2022-08-31T{time}" for time in ["12:00", "12:30", "13:00"]
+    )
+    wam_input = read_input(f"{INPUT_DIR}/{FILE}", noon, one)
+    region = load_region([4, 48, 7, 52], wam_input)
+
+    def tag(start, end):
+        return tracking.track(wam_input, region, tagging=(start, end)).tagged_precip
+
+    expected = tag(noon, one) / 2
+    assert expected.sum() > 0
+    np.testing.assert_allclose(tag(noon, half_past), expected)
+    np.testing.assert_allclose(tag(half_past, one), expected)
+
+
+def test_output_of_two_days(tmp_path):
+    """One output file for two days is the same as the sum of a file for each day."""
+    today = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    today = today.fillna(0)  # the transport at the first time is unknown
+    yesterday = today.assign_coords(time=today.time - np.timedelta64(1, "D"))
+    (tmp_path / "input").mkdir()
+    today.to_netcdf(tmp_path / "input" / INPUT_FILE)
+    yesterday.to_netcdf(tmp_path / "input/2022-08-30_fluxes_storages.nc")
+
+    options = {
+        "preprocessed_data_folder": str(tmp_path / "input"),
+        "tracking_start_date": "2022-08-30T00:00",
+        "tagging_start_date": "2022-08-30T00:00",
+    }
+    expected = track(tmp_path / "1D", output_frequency="1D", **options)
+    result = track(tmp_path / "2D", output_frequency="2D", **options)
+    assert (expected.time.size, result.time.size) == (2, 1)
+    assert (expected.sum(["latitude", "longitude"]) > 0).all()
+    np.testing.assert_allclose(
+        result.sum("time"), expected.sum("time"), rtol=1e-5, atol=1e-30
+    )
+
+
 def test_box_or_file(tmp_path):
     """The same region gives the same result as a box, a netCDF file or a shapefile."""
     west, south, east, north = 4, 48, 7, 52
