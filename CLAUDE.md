@@ -75,7 +75,45 @@ This is the target from `PLAN.md`, not the current code. Get there in small step
 - Write the reason for a numerical choice next to it: in the docstring, the test, or the docs for developers.
 - Add user-visible changes to `CHANGELOG.md` under "Unreleased".
 - Only workflow functions, such as `prep_experiment` and `run_experiment` in `cli.py`, take the config. The functions below them take what they need. The figures don't do that yet.
-- Prefer small diffs and few abstractions; a one-liner beats a helper. Scientists must be able to read and verify the main loop and the solver.
+- How code should read is under "Readable code".
+
+## Readable code
+
+Scientists with little programming experience must be able to read and verify the main loop and the solver.
+
+- Code reads from top to bottom, like a script. Few abstractions: a one-liner beats a helper, and a dataset or dictionary beats a class. Don't pass functions to other functions.
+- A function is one step that you can name: a physical process, or a part of the workflow. If you can't find a clear name, it's probably not the right function.
+- A long workflow function, such as `run_experiment`, can stay in one piece. Divide it into blocks, with a comment above each.
+- Functions take and return data, and only know what they need. `track` doesn't know about files, dates or the config. Ten arguments that repeat the config are still the config.
+- Names explain themselves, and say what something is in the physics. Keep words that users know, such as `periodic`. Be exact: we limit the moisture flux, not the wind.
+- Document each argument, with a type hint and what it means. If something is passed around a lot, describe what is in it once, as in `Interval`.
+- Keep what is unstable or only for old files in its own function, such as `open_from_server` and `add_transport`.
+
+## How to build a change
+
+Peter reviews commit by commit, so their order is part of the work. The PR should read as a story, in which each step is small and easy to check.
+
+**Every change**
+- First clean up, then change, in separate commits. A large clean-up gets its own PR.
+- A commit keeps results identical, or changes them on purpose with a measured effect. Never both.
+- Do only what was agreed. No preparation for later features, and no extra improvements on the way: put those in `PLAN.md`.
+- Don't change the same lines twice: think of the end result first.
+- Changes after a review are new commits, one per topic, so that Peter only has to read what's new.
+
+**A large refactoring**: don't change the old code step by step, because its structure then stays. Build it again, as we did for the tracking in [#104](https://github.com/Peter9192/WAM2layers/pull/104):
+1. Agree on the target. Read `PLAN.md` and earlier explorations, and show in a few lines how you would call the new code. If there are options, compare them and give advice.
+2. The first commit replaces the old code by the simplest version that gives the same results: one flat script, without imports from our package. Much may break.
+3. Take functions out of the script, one or a few that belong together per commit, until the API is as agreed.
+4. Bring back what broke, one feature per commit. Ask for each: do we still need it, is this the right form, and where does it belong? Don't copy old helpers without asking this.
+5. End with all tests and features working, or say what we dropped and why.
+
+If a first attempt is hard to review, start again in a new PR, and leave the old one open to compare.
+
+**The PR**
+- Title and description are short, in plain language, and start with the effect for users, or an example of the new API.
+- For many commits, add a table: a link to each, what to look at, and which tests still fail.
+- Say what changes in the results, and how you checked that the rest is the same.
+- Merge with "rebase and merge", because squashing would mix the commits again.
 
 ## Tests
 
@@ -92,9 +130,7 @@ Work is prepared in the fork (`Peter9192/WAM2layers`) and goes to `WAM2layers/WA
 
 - `main` mirrors upstream; never commit to it. `develop_next` collects our work. `develop`, `trailblaze`, `explore/*` and `council/*` are finished and only for reference.
 - Branches start from `develop_next` and PRs go there, one purpose each. Peter reviews and merges all of them. If a PR needs another one, wait until that one is merged. Only the status in `PLAN.md` is committed directly.
-- First clean up, then change, in separate commits. If the code that a PR changes is hard to read, the first commits make it simpler with identical results, so that the diff of the real change is easy to follow. A large clean-up gets its own PR.
-- A commit keeps results identical, or changes them on purpose with a measured effect. Never both. The PR says which commit does what. Merge such a PR with "rebase and merge", because squashing would mix them again.
-- PR titles and descriptions are short, in plain language, and describe the effect for users.
+- How to divide the work over commits and PRs is under "How to build a change".
 - Also test open PRs merged together: they can break each other without a merge conflict.
 - Peter comments on commits and PRs on GitHub. Check for new comments at the start and between steps.
 - The core maintainers have little time: keep PRs quick to review and add no recurring chores.
