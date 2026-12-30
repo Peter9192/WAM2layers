@@ -62,6 +62,7 @@ def create_report(
         kg["in_air"].append(in_kg.in_atmosphere.item())
 
     maps = xr.concat(frames, "frame")
+    origin = describe_origin(total)
     data = {
         "backward": backward,
         "times": times,
@@ -71,6 +72,11 @@ def create_report(
         "found": pack(maps.found.values),
         "tagged": pack(make_coarser(total[["tagged"]]).tagged.values[None]),
         "kg": kg,
+        # Below the images, for if you save them
+        "source": [
+            f"WAM2layers {total.attrs.get('version', '')}, tracking {origin['Tracking']}",
+            f"Input: {origin.get('Input', 'unknown')}",
+        ],
         "coast": get_coastlines(maps),
         "region": [] if region is None else get_outline(region),
     }
@@ -83,7 +89,7 @@ def create_report(
     page = PAGE.read_text(encoding="utf-8")
     page = page.replace("<!--TITLE-->", escape(title))
     page = page.replace("<!--BUDGET-->", make_rows(describe_budget(total)))
-    page = page.replace("<!--ORIGIN-->", make_rows(describe_origin(total)))
+    page = page.replace("<!--ORIGIN-->", make_rows(origin))
     page = page.replace("<!--CONFIG-->", make_rows(config))
     page = page.replace("<!--DATA-->", json.dumps(data).replace("<", "\\u003c"))
     Path(file).write_text(page, encoding="utf-8")
