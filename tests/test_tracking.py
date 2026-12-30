@@ -141,3 +141,9 @@ def test_tag_on_another_grid(wam_input, region):
     moved = region.assign_coords(longitude=region.longitude + 1)
     with pytest.raises(ValueError, match="longitude"):
         track(wam_input, rain=moved)
+
+
+def test_end_before_start(wam_input, region):
+    times = wam_input.time.dt.strftime("%Y-%m-%dT%H:%M").values
+    with pytest.raises(ValueError, match="before it starts"):
+        create_tags(region, wam_input, times[-1], times[0])

@@ -111,6 +111,8 @@ def cut_period(
 
     From 22:30 to 2:00 with a frequency of 1D, it is cut at midnight.
     """
+    if start > end:
+        raise ValueError(f"The end ({end}) should be later than the start ({start})")
     first = round_cftime(start, frequency, "floor")
     times = xr.date_range(first, end, freq=frequency, use_cftime=True)
     return list(pairwise([start, *[t for t in times if start < t < end], end]))
