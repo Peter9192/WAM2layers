@@ -16,6 +16,7 @@ INPUT_VARIABLES = {
         "water that appears without a cause in the input",
     ),
 }
+WITH_LAYERS = ["s", "fx", "fy"]
 
 # What the tracking writes
 DATA_ATTRIBUTES: dict[str, dict[str, str]] = {

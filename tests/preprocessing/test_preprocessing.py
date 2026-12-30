@@ -1,4 +1,4 @@
-"""Test the building blocks of the preprocessing."""
+"""Test the building blocks of the preprocessing, and the check of the result."""
 
 import numpy as np
 import pytest
@@ -6,6 +6,7 @@ import xarray as xr
 
 from wam2layers.preprocessing import (
     apply_conventions,
+    check_input,
     close_balance,
 )
 
@@ -53,3 +54,53 @@ def test_when_values_are_valid(wam_input):
     assert wam_input.time.bounds == "time_bnds"
     assert wam_input.s.cell_methods == "time: point"
     assert wam_input.fx.cell_methods == "time: mean"
+
+
+def test_check_accepts_good_input(wam_input, caplog):
+    check_input(wam_input)
+    assert not caplog.text
+
+
+def test_check_works_on_files(wam_input, tmp_path):
+    """Also with the reference data of the workflow, that has other time units."""
+    wam_input.to_netcdf(tmp_path / "test.nc")
+    check_input(xr.open_dataset(tmp_path / "test.nc"))
+
+
+def change_units(ds):
+    return ds.assign(s=ds.s.assign_attrs(units="mm"))
+
+
+@pytest.mark.parametrize(
+    "mistake, message",
+    [
+        (lambda ds: ds.drop_vars("evap"), "evap .* should exist"),
+        (lambda ds: ds.assign(precip=ds.s), "precip .* should exist"),
+        (change_units, "s should have the attribute units, with 'kg m-2'"),
+        (lambda ds: ds.assign(fx=ds.fx.where(ds.longitude > 4)), "fx has missing"),
+        (lambda ds: ds.assign(s=ds.s.where(ds.time > ds.time[0])), "s has missing"),
+        (lambda ds: ds.isel(layer=[1, 0]), "'lower' and 'upper', in that order"),
+        (lambda ds: ds.isel(latitude=[2, 1, 0]), "latitude should decrease"),
+        (lambda ds: ds.isel(longitude=[0, 1, 3]), "longitude should have equal steps"),
+        (lambda ds: ds.assign_coords(longitude=ds.longitude + 180), "-180 and 180"),
+        (lambda ds: ds.drop_vars("time_bnds"), "time_bnds should exist"),
+        (lambda ds: ds.assign(time_bnds=ds.time_bnds[:, ::-1]), "each interval"),
+    ],
+)
+def test_check_refuses_wrong_structure(wam_input, mistake, message):
+    with pytest.raises(ValueError, match=message):
+        check_input(mistake(wam_input))
+
+
+@pytest.mark.parametrize(
+    "mistake, message",
+    [
+        (lambda ds: ds.assign(evap=-ds.evap), "evap is between"),
+        (lambda ds: ds.assign(precip=ds.precip * 3600), "precip is between"),
+        (lambda ds: ds.assign(s=ds.s * 1000), "s is between"),
+    ],
+)
+def test_check_warns_for_unusual_values(wam_input, mistake, message, caplog):
+    with xr.set_options(keep_attrs=True):
+        check_input(mistake(wam_input))
+    assert message in caplog.text

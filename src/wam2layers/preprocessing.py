@@ -1,7 +1,8 @@
 """Building blocks for scripts that prepare data for the tracking.
 
 What we call `wam_input` is a dataset with the variables in `INPUT_VARIABLES`, on a regular grid.
-All steps to make it from your own data are in the examples in `wam2layers/scripts`.
+All steps to make it from your own data are in the examples in `wam2layers/scripts`. If you
+make it in another way, use `check_input` to verify that it follows our conventions.
 """
 
 import logging
@@ -12,11 +13,20 @@ import numpy as np
 import xarray as xr
 
 from wam2layers import __version__
+from wam2layers.checks import check_input
 from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.grid import add_bounds, get_cell_sizes, in_one_piece, is_global
 
 logger = logging.getLogger(__name__)
+
+__all__ = [
+    "apply_conventions",
+    "check_input",
+    "close_balance",
+    "log_balance",
+    "write_day",
+]
 
 
 def close_balance(layers: xr.Dataset) -> xr.Dataset:
@@ -94,6 +104,31 @@ def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
     """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
     longitude = (ds.longitude + 180) % 360 - 180
     return ds.assign_coords(longitude=longitude).sortby("longitude")
+
+
+def log_balance(wam_input: xr.Dataset) -> None:
+    """Log how much water appears and vanishes, without a cause in the input."""
+    residual = wam_input.residual
+    known = residual.notnull()  # not at the edges, or at the very first time
+    if not known.any():
+        return
+    area = xr.DataArray(
+        get_cell_sizes(wam_input)[0][:, 0], {"latitude": wam_input.latitude}
+    )
+    seconds = (wam_input.time_bnds[0, 1] - wam_input.time_bnds[0, 0]).dt.total_seconds()
+    appears, vanishes, rain = (
+        float(term.weighted(area).mean() * seconds)
+        for term in [
+            residual.clip(min=0),
+            -residual.clip(max=0),
+            wam_input.precip.where(known),
+        ]
+    )
+    logger.info(
+        "Water balance, average over the domain in mm per interval: "
+        f"{appears:.3g} appears without a cause in the input, {vanishes:.3g} vanishes, "
+        f"net {appears - vanishes:+.3g}. For comparison: {rain:.3g} rain"
+    )
 
 
 def write_day(

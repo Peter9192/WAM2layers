@@ -138,6 +138,8 @@ def main(start, end, files=FILES, output="wam_input", levels=LEVELS, boundary=BO
         wam_input = wamprep.apply_conventions(
             wam_input, title="ERA5 data on model levels", source=SOURCE
         )
+        wamprep.check_input(wam_input)
+        wamprep.log_balance(wam_input)
         wamprep.write_day(wam_input, output, calendar="standard")
 
 
