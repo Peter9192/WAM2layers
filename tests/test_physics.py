@@ -443,3 +443,42 @@ def test_distance(tmp_path, direction, wind):
     distance = np.array(position) * metres_per_degree
     # About 1% is missing: the last bit is still in the air, or left the grid
     np.testing.assert_allclose(distance, expected, atol=0.02 * np.abs(expected).max())
+
+
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+def test_around_the_world(tmp_path, direction):
+    """Crossing the edge of a periodic grid is the same as crossing the middle."""
+    longitude = np.arange(-180, 180, 5.0)
+    period = idealized(
+        tmp_path / "input",
+        latitude=[10, 5, 0, -5, -10],
+        longitude=longitude,
+        hours=12,
+        s_upper=5,
+        s_lower=15,
+        fx_upper=5 * 30,
+        fx_lower=15 * 30,
+        precip=1 / 3600,
+        evap=1 / 3600,
+    )
+
+    def track_from(west, east):
+        return track_idealized(
+            direction,
+            tmp_path / f"output_{west}",
+            tagging_region=[west, -5, east, 5],
+            periodic_boundary=True,
+            timestep=3600,
+            **period,
+        )
+
+    across_the_middle = track_from(-5, 0).found
+    output = track_from(175, -180)
+    across_the_edge = output.found
+
+    assert across_the_edge.sel(longitude=[-180, 175]).min("longitude").max() > 0
+    half_way_round = len(longitude) // 2
+    np.testing.assert_allclose(
+        across_the_edge.roll(longitude=half_way_round), across_the_middle, rtol=1e-4
+    )
+    assert output.losses.sum() == 0

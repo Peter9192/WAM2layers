@@ -19,7 +19,7 @@ from wam2layers import __version__
 from wam2layers.checks import check_input
 from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
-from wam2layers.utils.grid import add_bounds, get_cell_sizes
+from wam2layers.utils.grid import add_bounds, get_cell_sizes, in_one_piece, is_global
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,8 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
         the same data, with fz (positive downward), residual (water that appears without a
         cause in the input) and time_bnds: the start and end of each interval
     """
-    layers = layers.transpose("layer", "time", "latitude", "longitude")
+    # The transport depends on the neighbours, also if a region is split in two in the data
+    layers = in_one_piece(layers).transpose("layer", "time", "latitude", "longitude")
     area, dy, dx = get_cell_sizes(layers)
     times = layers.indexes["time"]
     step = times[1] - times[0]
@@ -99,6 +100,7 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
         dy=dy,
         dx=dx,
         dt=step.total_seconds(),
+        periodic_x=is_global(layers.longitude.values),
     )
     dims = layers.precip.dims
     bounds = np.stack([times - step, times], axis=1)

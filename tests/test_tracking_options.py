@@ -10,6 +10,7 @@ import yaml
 
 from wam2layers import tracking
 from wam2layers.cli import run_experiment
+from wam2layers.config import BoundingBox, Config
 from wam2layers.io import FILE, load_region, read_input
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
@@ -133,6 +134,56 @@ def test_box_or_file(tmp_path):
     np.testing.assert_allclose(in_debug_folder, region, atol=1e-6)
 
 
+def move_to_antimeridian(data):
+    """Move data from 0-10 to 175--175 degrees. The antimeridian splits it in two."""
+    longitude = (data.longitude + 175 + 180) % 360 - 180
+    return data.assign_coords(longitude=longitude).sortby("longitude")
+
+
+@pytest.mark.parametrize(
+    ("domain", "moved_domain"),
+    [
+        (None, None),
+        ([-1, 40, 11, 60], [174, 40, -174, 60]),  # more than all data
+        ([4.7, 46, 9.1, 54], [179.7, 46, -175.9, 54]),  # 179.75 is the first column
+    ],
+)
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+def test_region_across_antimeridian(tmp_path, direction, domain, moved_domain):
+    """The same weather in another place gives the same result."""
+    region = xr.open_dataset(REGION_FILE)
+    region["tagging_region"] = region.tagging_region.where(region.longitude < 7, 0)
+    for name, move in {
+        "here": lambda data: data,
+        "moved": move_to_antimeridian,
+    }.items():
+        (tmp_path / name).mkdir()
+        move(xr.open_dataset(INPUT_DIR / INPUT_FILE)).to_netcdf(
+            tmp_path / name / INPUT_FILE
+        )
+        move(region).to_netcdf(tmp_path / name / "region.nc")
+
+    def track(name, domain):
+        config = Config.from_yaml(CONFIG_FILE)
+        config.tracking_direction = direction
+        config.tracking_domain = BoundingBox(*domain) if domain else None
+        config.preprocessed_data_folder = tmp_path / name
+        config.tagging_region = tmp_path / name / "region.nc"
+        config.output_folder = tmp_path / name / "output"
+        config.to_file(tmp_path / f"{name}.yaml")
+        run_experiment(str(tmp_path / f"{name}.yaml"))
+        return xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
+
+    expected, result = track("here", domain), track("moved", moved_domain)
+
+    found = expected.p_track_lower if direction == "forward" else expected.e_track
+    assert found.sum() > 0
+    assert result.longitude[0] > 174 and result.longitude[-1] < -174  # in one piece
+    for name in expected.data_vars:
+        if "bnds" not in name:
+            np.testing.assert_array_equal(result[name], expected[name])
+
+
 def test_region_on_another_grid(tmp_path):
     """Stop if the region has the same shape as the input, but is somewhere else."""
     region = xr.open_dataarray(REGION_FILE)
@@ -156,6 +207,27 @@ def test_restart(tmp_path):
     result = track(tmp_path / "two_parts", tracking_end_date=halfway, restart=True)
 
     np.testing.assert_allclose(result, expected, rtol=1e-5)
+
+
+def test_periodic_boundary(tmp_path):
+    """On a periodic grid, it should not matter at which longitude the data starts."""
+    shift = {"longitude": 15}
+    (tmp_path / "input").mkdir()
+    for source, target in [
+        (INPUT_DIR / INPUT_FILE, tmp_path / "input" / INPUT_FILE),
+        (REGION_FILE, tmp_path / "region.nc"),
+    ]:
+        xr.open_dataset(source).roll(shift).to_netcdf(target)
+
+    expected = track(tmp_path / "original", periodic_boundary=True)
+    result = track(
+        tmp_path / "shifted",
+        periodic_boundary=True,
+        preprocessed_data_folder=str(tmp_path / "input"),
+        tagging_region=str(tmp_path / "region.nc"),
+    )
+
+    np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
 
 
 def test_start_between_input_times(tmp_path):
