@@ -84,7 +84,9 @@ def test_create_tags(wam_input, region):
     in_region = tags.where(region == 1, drop=True).max(["latitude", "longitude"])
     assert dict(zip(wam_input.time.dt.hour.values, in_region.values)) == {
         **{hour: 0 for hour in range(24)},
-        **{13: 1, 14: 1, 15: 0.5},
+        13: 1,
+        14: 1,
+        15: 0.5,
     }
     assert (tags.where(region == 0, 0) == 0).all()
 
@@ -104,6 +106,29 @@ def test_moving_region(wam_input, region):
     # Halfway the two times is 7:30, in the middle of the hour until 8:00. Then we use the last one
     for hour, expected in [(1, region), (7, region), (8, other), (23, other)]:
         np.testing.assert_array_equal(tags.isel(time=hour), expected)
+
+
+def test_length_of_the_interval(wam_input, region):
+    """If the weather stays the same, input for each hour or each 2 hours gives the same result."""
+    times = wam_input.time[:3]
+    hourly = wam_input.isel(time=[12, 12, 12]).assign_coords(time=times)
+    expected = track(hourly, rain=region)
+    result = track(hourly.isel(time=[0, 2]), rain=region)
+    assert expected.found.sum() > 0
+    np.testing.assert_allclose(result.found, expected.found)
+
+
+def test_around_the_world(wam_input, region):
+    """If the longitudes go around the world, the first and last column are neighbours."""
+    longitude = np.linspace(-180, 180, 41, endpoint=False)
+    tags = xr.ones_like(region)
+    wam_input = wam_input.assign_coords(longitude=longitude)
+    tags = tags.assign_coords(longitude=longitude)
+
+    result = track(wam_input, rain=tags)
+    xr.testing.assert_identical(result, track(wam_input, rain=tags, periodic=True))
+    assert result.left_domain[1:-1].sum() == 0
+    assert track(wam_input, rain=tags, periodic=False).left_domain[1:-1].sum() > 0
 
 
 def test_one_direction(wam_input, region):
