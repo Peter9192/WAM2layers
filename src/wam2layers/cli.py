@@ -370,6 +370,27 @@ def arco(ctx, config_file):
     prep_experiment(config_file, arco_era5)
 
 
+def visualize_input(config_file):
+    """Make the figure of the input while we tag, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    files = f"{config.preprocessed_data_folder}/{io.FILE}"
+    start, end = config.tagging_start_date, config.tagging_end_date
+
+    logger.info(f"Showing the input during the tagging period, from {start} to {end}.")
+
+    # Read one day at a time, to save memory
+    averages = []
+    for day in cut_period(start, end, "1D"):
+        wam_input = io.read_input(files, *day, config.tracking_domain, start.calendar)
+        averages.append(visualization.average_input(wam_input))
+    average = visualization.combine_averages(averages)
+
+    region = io.load_region(config.tagging_region, average)
+    region = io.region_in_period(region, start, end)
+    figure, _ = visualization.plot_average_input(average, region)
+    save_figure(figure, Path(config.output_folder) / "figures" / "input_event.png")
+
+
 def visualize_output(config_file):
     """Make the figure of the output, with the settings of a config file."""
     config = Config.from_yaml(config_file)
@@ -409,6 +430,27 @@ def visualize_cli():
 @visualize_cli.command()
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))
+def input(ctx, config_file):
+    """Visualize input data for experiment.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    Usage examples:
+
+        \b
+        - wam2layers visualize input path/to/cases/era5_2021.yaml
+    """
+    log_path = Config.from_yaml(config_file).output_folder
+    setup_logging(log_path, ctx.obj["debug"])
+    _copy_config_yaml(config_file, log_path)
+    logger.info("Welcome to WAM2layers.")
+    logger.info("Starting visualizing input data.")
+    visualize_input(config_file)
+
+
+@visualize_cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
 def output(ctx, config_file):
     """Visualize output data for experiment.
 
@@ -424,6 +466,20 @@ def output(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting visualizing output data.")
+    visualize_output(config_file)
+
+
+@visualize_cli.command()
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+def both(ctx, config_file):
+    """Visualize both input and output data for experiment."""
+    log_path = Config.from_yaml(config_file).output_folder
+    setup_logging(log_path, ctx.obj["debug"])
+    _copy_config_yaml(config_file, log_path)
+    logger.info("Welcome to WAM2layers.")
+    logger.info("Starting visualizing both input and output data.")
+    visualize_input(config_file)
     visualize_output(config_file)
 
 

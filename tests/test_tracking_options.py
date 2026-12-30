@@ -9,7 +9,7 @@ import xarray as xr
 import yaml
 
 from wam2layers import tracking
-from wam2layers.cli import run_experiment, visualize_output
+from wam2layers.cli import run_experiment, visualize_input, visualize_output
 from wam2layers.config import BoundingBox, Config
 from wam2layers.io import FILE, load_region, read_input
 from wam2layers.transport import calculate_fz
@@ -196,6 +196,29 @@ def test_region_across_antimeridian(tmp_path, direction, domain, moved_domain):
             np.testing.assert_array_equal(result[name], expected[name])
 
 
+@pytest.mark.parametrize("domain", [None, [176, 46, -176, 54]])
+@pytest.mark.parametrize("visualize", [visualize_input, visualize_output])
+def test_figures_across_antimeridian(tmp_path, monkeypatch, visualize, domain):
+    """The map shows only the tracking domain, in one piece, with the region in it."""
+    (tmp_path / "input").mkdir()
+    ds = move_to_antimeridian(xr.open_dataset(INPUT_DIR / INPUT_FILE))
+    ds.to_netcdf(tmp_path / "input" / INPUT_FILE)
+    track(
+        tmp_path / "output",
+        preprocessed_data_folder=str(tmp_path / "input"),
+        tracking_domain=domain,
+        tagging_region=[179, 48, -178, 52],
+    )
+    ax = get_map(visualize, tmp_path / "output.yaml", monkeypatch)
+
+    assert ax.collections[0].get_array().sum() > 0
+    west, east = ax.get_xlim()
+    assert east - west < 11
+    # Relative to the centre of the map, which is at 180 degrees
+    outline = ax.collections[1].get_paths()[0].vertices[:, 0]
+    assert -1.5 < outline.min() < outline.max() < 2.5
+
+
 def test_output_figure_of_part_of_a_day(tmp_path, monkeypatch):
     """The figure finds all files, also if the tracking doesn't start at midnight."""
     options = {
@@ -209,6 +232,23 @@ def test_output_figure_of_part_of_a_day(tmp_path, monkeypatch):
     np.testing.assert_allclose(
         ax.collections[0].get_array(), found.sum("time"), rtol=1e-5
     )
+
+
+@pytest.mark.parametrize("visualize", [visualize_input, visualize_output])
+def test_outline_of_moving_region(tmp_path, monkeypatch, visualize):
+    """The outline is around everywhere the region was while we tagged, and not before."""
+    region = xr.open_dataarray(REGION_FILE).drop_vars("time")
+    west, east = (region.longitude < 4) * 1, (region.longitude > 6) * 1
+    times = xr.date_range("2022-08-31T00:00", periods=2, freq="18h")
+    moving = xr.concat([west, east], "time").assign_coords(time=times)
+    moving = moving.broadcast_like(region).transpose("time", "latitude", "longitude")
+    moving.to_netcdf(tmp_path / "region.nc")
+
+    file = str(tmp_path / "region.nc")
+    track(tmp_path / "a", tagging_region=file, tagging_start_date="2022-08-31T18:00")
+    ax = get_map(visualize, tmp_path / "a.yaml", monkeypatch)
+    lines = [path.vertices[:, 0] for path in ax.collections[1].get_paths()]
+    assert np.concatenate(lines).min() > 5
 
 
 def test_region_on_another_grid(tmp_path):
