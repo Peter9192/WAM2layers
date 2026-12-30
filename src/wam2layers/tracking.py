@@ -12,7 +12,7 @@ from math import ceil
 import numpy as np
 import xarray as xr
 
-from wam2layers.utils.grid import get_cell_sizes
+from wam2layers.utils.grid import get_cell_sizes, is_global
 
 # What `track` returns. All in mm, for each grid cell
 OUTPUT = {
@@ -25,7 +25,9 @@ OUTPUT = {
 }
 
 
-def track(wam_input, rain=None, evaporation=None, timestep=600, mixing=3):
+def track(
+    wam_input, rain=None, evaporation=None, timestep=600, mixing=3, periodic=None
+):
     """Follow tagged rain back to where it evaporated, or evaporation to where it rains out.
 
     What you tag decides the direction: rain goes back in time, and evaporation goes forward.
@@ -37,6 +39,8 @@ def track(wam_input, rain=None, evaporation=None, timestep=600, mixing=3):
             rain itself, each value is for the interval that ends at that time
         timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
         mixing: extra exchange between the layers, as a factor of the net exchange
+        periodic: whether the first and last column are neighbours. By default, this follows
+            from the longitudes: if they go all around the world
 
     Returns:
         dataset with the variables in `OUTPUT`. All tagged water is somewhere:
@@ -52,6 +56,8 @@ def track(wam_input, rain=None, evaporation=None, timestep=600, mixing=3):
     wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
     tags = tags.transpose(..., "latitude", "longitude").astype(float)
     times = wam_input.indexes["time"]
+    if periodic is None:
+        periodic = is_global(wam_input.longitude.values)
 
     # The water that we follow, in both layers. In the end it is all in one of the totals
     tracked = np.zeros(wam_input.s.shape[1:])
@@ -67,7 +73,9 @@ def track(wam_input, rain=None, evaporation=None, timestep=600, mixing=3):
         n_steps = ceil((times[i] - times[i - 1]).total_seconds() / timestep)
         for step in split(interval, n_steps):
             step = limit(step, mixing)
-            tracked, amounts = track_step(tracked, step, tag, backward, mixing)
+            tracked, amounts = track_step(
+                tracked, step, tag, backward, mixing, periodic
+            )
             for name, water in amounts.items():
                 totals[name] = totals.get(name, 0) + water
 
@@ -161,20 +169,20 @@ def to_layers(step):
     return rain, evaporation
 
 
-def advect(fraction, eastward, northward):
+def advect(fraction, eastward, northward, periodic=False):
     """Return how the tracked water changes by the wind: a tracked part of the water moves along.
 
     Arguments:
         fraction: which part of the water is tracked, in both layers
         eastward, northward: water that moves in this timestep [kg], in both layers
+        periodic: whether the first and last column are neighbours
     """
-    change = np.zeros(fraction.shape)
-
-    # Between each cell and the one to the west
-    flow = (eastward[:, :, :-1] + eastward[:, :, 1:]) / 2
-    moves = flow * np.where(flow > 0, fraction[:, :, :-1], fraction[:, :, 1:])
-    change[:, :, 1:] += moves
-    change[:, :, :-1] -= moves
+    # Between each cell and the one to the west. If periodic, the first follows the last
+    flow = (np.roll(eastward, 1, axis=2) + eastward) / 2
+    if not periodic:
+        flow[:, :, 0] = 0
+    moves = flow * np.where(flow > 0, np.roll(fraction, 1, axis=2), fraction)
+    change = moves - np.roll(moves, -1, axis=2)
 
     # Between each cell and the one to the south
     flow = (northward[:, :-1] + northward[:, 1:]) / 2
@@ -198,10 +206,13 @@ def exchange(fraction, downward, mixing):
     return np.stack([moves, -moves])
 
 
-def find_edge(shape):
-    """Return True for the cells along the edge of the grid. There, water leaves the domain."""
+def find_edge(shape, periodic=False):
+    """Return True for the cells along the edge of the grid. There, water leaves the domain.
+
+    If the grid is periodic, there is no edge in the west and east.
+    """
     edge = np.ones(shape, dtype=bool)
-    edge[1:-1, 1:-1] = False
+    edge[1:-1, slice(None) if periodic else slice(1, -1)] = False
     return edge
 
 
@@ -225,7 +236,7 @@ def make_it_fit(tracked, water):
     return fits, lost, gained
 
 
-def track_step(tracked, step, tag, backward, mixing):
+def track_step(tracked, step, tag, backward, mixing, periodic=False):
     """Follow the tracked water for one timestep. All water is in kg per grid cell.
 
     Arguments:
@@ -234,6 +245,7 @@ def track_step(tracked, step, tag, backward, mixing):
         tag: which part of the rain or evaporation we tag: it is added to the tracked water
         backward: whether we go back in time and tag rain, or forward and tag evaporation
         mixing: extra exchange between the layers, as a factor of the net exchange
+        periodic: whether the first and last column are neighbours
 
     Returns:
         the tracked water at the end, and maps of what was added and removed: "tagged",
@@ -248,11 +260,11 @@ def track_step(tracked, step, tag, backward, mixing):
     tagged = tag * enters
     found = fraction * leaves
     tracked = tracked + tagged - found
-    tracked += advect(fraction, step["eastward"], step["northward"])
+    tracked += advect(fraction, step["eastward"], step["northward"], periodic)
     tracked += exchange(fraction, step["downward"], mixing)
 
     # What reaches the edge leaves the domain
-    left = tracked * find_edge(tag.shape)
+    left = tracked * find_edge(tag.shape, periodic)
     tracked, lost, gained = make_it_fit(tracked - left, step["end"])
     return tracked, {
         "tagged": tagged.sum(axis=0),
