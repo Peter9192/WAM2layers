@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 - Ruff replaces black, isort and flake8, and CI checks the code style
 
 ### Fixed
+- `wam2layers visualize input` always stopped with an error
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Broken links, commands, units and the interactive example in the documentation
 - The tests no longer fail if the server of 4TU is down
@@ -17,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - The tagging closure in the log added gained moisture instead of subtracting it, so it could be above 100%
 - After a restart, the percentages in the log were wrong or infinite. They now include the tagged moisture that was in the atmosphere at the restart
 - Precipitation and evaporation were left out of the calculation of the vertical flux. This changes the results slightly ([#539](https://github.com/WAM2layers/WAM2layers/issues/539))
+- The figure of the output left out the last period of the simulation
 - The time bounds in the output were wrong for periods that are not complete, such as the last one
 
 ## Release v3.3.1 (2026-03-20)

@@ -378,11 +378,6 @@ class TestVisualize:
         ],
         ids=["backward", "forward"],
     )
-    @pytest.mark.xfail(
-        reason="The figure leaves out the last period of the simulation",
-        raises=AssertionError,
-        strict=True,
-    )
     def test_output_figure(
         self,
         request,
