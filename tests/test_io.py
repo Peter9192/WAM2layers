@@ -5,7 +5,7 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.io import FILE, load_region, read_input, select_domain
+from wam2layers.io import FILE, load_region, open_input, read_input, select_domain
 from wam2layers.tracking import get_interval
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
@@ -110,3 +110,21 @@ def test_region_in_a_file(domain):
 
     with pytest.raises(ValueError, match="another grid"):
         load_region(file, grid.assign_coords(longitude=grid.longitude + 5))
+
+
+def test_try_again(monkeypatch):
+    """Reading from a server sometimes fails the first time. This doesn't need a server."""
+    answers = [IndexError("no data yet"), IndexError("no data yet"), "the data"]
+    waiting = []
+
+    def open_dataset(url, **settings):
+        assert url == "https://server/2022-08-31_fluxes_storages.nc"
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("wam2layers.io.xr.open_dataset", open_dataset)
+    monkeypatch.setattr("wam2layers.io.clock.sleep", waiting.append)
+    assert open_input(f"https://server/{FILE}", "2022-08-31") == "the data"
+    assert len(waiting) == 2 and waiting[1] > waiting[0]
