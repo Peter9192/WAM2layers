@@ -1,8 +1,9 @@
 """Run commands in the tests, as you would on the command line."""
 
-from wam2layers.cli import cli
+from wam2layers.cli import app
 
 
 def run(*command) -> None:
     """Run a command, such as run("track", "config.yaml")."""
-    cli.main([str(word) for word in command], standalone_mode=False)
+    words = [str(word) for word in command]
+    app.meta(words, exit_on_error=False, result_action="return_value")

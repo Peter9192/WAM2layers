@@ -1,11 +1,10 @@
-"""Command-line interface for the WAM2layers model.
+"""The command line of WAM2layers.
 
-This module contains all the functionality that makes it possible to run wam2layers on the command line, like so:
+    wam2layers preprocess era5 config.yaml
+    wam2layers track config.yaml --timestep 300
 
-    wam2layers preprocess era5 floodcase.yaml
-    wam2layers track floodcase.yaml
-
-et cetera. It is built with [click](https://click.palletsprojects.com/en/8.1.x/).
+Each command is a function in `workflows.py`. The arguments of that function are the options of the
+command, and its docstring is the help. The package cyclopts takes care of that.
 """
 
 import logging
@@ -13,30 +12,80 @@ import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Annotated
 
-import click
+import yaml
+from cyclopts import App, Parameter
+from cyclopts.config import Dict
 
-from wam2layers import __version__
-from wam2layers.config import Config
-from wam2layers.download import download_from_doi
-from wam2layers.download_preprocessed import download_from_config as download_bakels25
-from wam2layers.example_cases import AVAILABLE_CASES
-from wam2layers.scripts import (
-    arco_era5,
-    cmip6,
-    era5_model_levels,
-    era5_pressure_levels,
-)
-from wam2layers.utils.calendar import validate_calendar_type
-from wam2layers.workflows import (
-    generate_report,
-    prep_experiment,
-    run_experiment,
-    visualize_input,
-    visualize_output,
-)
+from wam2layers import __version__, workflows
+from wam2layers.utils.calendar import fix_deprecated_frequency
 
 logger = logging.getLogger(__name__)
+
+app = App(
+    name="wam2layers",
+    version=f"wam2layers {__version__} from {Path(__file__).parent} "
+    f"(python {sys.version_info.major}.{sys.version_info.minor})",
+    help="""Follow water through the atmosphere, in two layers.
+
+    Give a config file with the settings, such as: wam2layers track config.yaml
+
+    An option on the command line goes before the same setting in the file, such as:
+    wam2layers track config.yaml --timestep 300
+    """,
+)
+app.command(workflows.run_experiment, name="track")
+
+
+@app.meta.default
+def launch(
+    *words: Annotated[str, Parameter(show=False, allow_leading_hyphen=True)],
+    debug: Annotated[bool, Parameter(negative="")] = False,
+):
+    """Read the config file, start the log, and run a command.
+
+    Args:
+        words: everything on the command line after wam2layers, such as track config.yaml
+        debug: Show all messages in the terminal. They are always in the log file.
+    """
+    config_files = [word for word in words if word.endswith((".yaml", ".yml"))]
+    options = [word for word in words if word not in config_files]
+    # A config file has the settings of all commands, so ignore those of the others
+    app.config = [
+        Dict(
+            read_config(file),
+            source=file,
+            allow_unknown=True,
+            use_commands_as_keys=False,
+        )
+        for file in config_files
+    ]
+    command, settings, _ = app.parse_args(options)
+    settings.apply_defaults()
+
+    # The log goes to the folder with the results, next to a copy of the config file
+    used = settings.arguments
+    folder = used.get("output_folder", used.get("preprocessed_data_folder"))
+    if folder:
+        setup_logging(folder, debug)
+        for file in config_files:
+            shutil.copy(file, folder)
+        logger.info("Welcome to WAM2layers.")
+        logger.info(f"Starting: wam2layers {' '.join(words)}")
+        logger.debug(f"With these settings: {used}")
+    command(*settings.args, **settings.kwargs)
+
+
+def read_config(file: str) -> dict:
+    """Return the settings in a config file, with ~ replaced by the home folder."""
+    settings = yaml.safe_load(Path(file).read_text())
+    for name, value in settings.items():
+        if str(value).startswith("~"):
+            settings[name] = str(Path(value).expanduser())
+        if name.endswith("_frequency"):  # older files can have 1H instead of 1h
+            settings[name] = fix_deprecated_frequency(str(value))
+    return settings
 
 
 def setup_logging(log_path: str | Path, debug: bool):
@@ -49,6 +98,7 @@ def setup_logging(log_path: str | Path, debug: bool):
         log_path: Folder in which the logging file should be created.
         debug: If DEBUG level messages should also be printed to the terminal.
     """
+    Path(log_path).mkdir(exist_ok=True, parents=True)
     # https://stackoverflow.com/a/58828499
     # With microseconds, because a short run can start in the same second as the last one
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -68,313 +118,3 @@ def setup_logging(log_path: str | Path, debug: bool):
         format="%(message)s",
         handlers=[file_handler, stream_handler],
     )
-
-
-def _copy_config_yaml(yaml_path, target_path):
-    """Copy config file to the output path."""
-    shutil.copy(yaml_path, target_path)
-
-
-def get_wam_version():
-    """Get the version of WAM2layers"""
-    pkg_dir = Path(__file__).parent.absolute()
-    return (
-        f"wam2layers {__version__} from {pkg_dir} "
-        f"(python {sys.version_info.major}.{sys.version_info.minor})"
-    )
-
-
-@click.group()
-@click.pass_context
-@click.version_option(message=get_wam_version())
-@click.option("--debug", is_flag=True, help="Print debug statements to terminal.")
-def cli(ctx, debug):
-    """Command line interface to WAM2layers."""
-    ctx.obj = dict()
-    ctx.obj["debug"] = debug
-
-
-# Command line setup for tracking
-@cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def track(ctx, config_file):
-    """Run WAM2layers tracking experiment.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Usage examples:
-
-        \b
-        - wam2layers track path/to/cases/era5_2021.yaml
-    """
-    config = Config.from_yaml(config_file)
-    log_path = config.output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info(f"Starting {config.tracking_direction} tracking experiment.")
-    run_experiment(config_file)
-
-
-@cli.command(hidden=True)
-def backtrack():
-    msg = (
-        "The `backtrack` and `forwardtrack` commands have been removed in favor of "
-        "`track`.\nPlease specify the tracking direction in your config file and use "
-        "the `track` command instead."
-        "\n"
-        "\nFor example, in your config.yaml file add:"
-        "\n    # Tracking"
-        "\n    tracking_direction: backward"
-    )
-    raise ValueError(msg)
-
-
-@cli.command(hidden=True)
-def forwardtrack():
-    msg = (
-        "The `backtrack` and `forwardtrack` commands have been removed in favor of "
-        "`track`.\nPlease specify the tracking direction in your config file and use "
-        "the `track` command instead."
-        "\n"
-        "\nFor example, in your config.yaml file add:"
-        "\n    # Tracking"
-        "\n    tracking_direction: forward"
-    )
-    raise ValueError(msg)
-
-
-# Command line setup for preprocess
-@click.group()
-def preproc_cli():
-    """Pre-process raw input data for tracking with WAM2layers"""
-
-
-@preproc_cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def era5(ctx, config_file):
-    """Preprocess ERA5 data for WAM2layers tracking experiments.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Usage examples:
-
-        \b
-        - wam2layers preprocess era5 path/to/cases/era5_2021.yaml
-    """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing ERA5 data.")
-    on_model_levels = Config.from_yaml(config_file).level_type == "model_levels"
-    script = era5_model_levels if on_model_levels else era5_pressure_levels
-    prep_experiment(config_file, script)
-
-
-@preproc_cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def cmip(ctx, config_file):
-    """Preprocess CMIP data for WAM2layers tracking experiments.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Note that currently only the right variables from the right MIPs are supported:
-        MIP table "3hr":
-            hfls,
-            pr
-        MIP table "6hrPlevPt":
-            hus,
-            huss,
-            ua,
-            uas,
-            va,
-            vas
-        MIP table "6hrLev":
-            ps
-
-    Usage examples:
-
-        \b
-        - wam2layers preprocess cmip path/to/cases/cmip_2021.yaml
-    """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing CMIP data.")
-    validate_calendar_type(Config.from_yaml(config_file))
-    prep_experiment(config_file, cmip6)
-
-
-@preproc_cli.command(name="arco-era5")
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def arco(ctx, config_file):
-    """Preprocess ARCO-ERA5 data for WAM2layers tracking experiments.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Usage examples:
-
-        \b
-        - wam2layers preprocess arco-era5 path/to/cases/era5_2021.yaml
-    """
-    log_path = Config.from_yaml(config_file).preprocessed_data_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting preprocessing ARCO-ERA5 data.")
-    if Config.from_yaml(config_file).calendar != "proleptic_gregorian":
-        raise ValueError("For ARCO-ERA5, calendar should be proleptic_gregorian")
-    prep_experiment(config_file, arco_era5)
-
-
-# Command line setup for visualization
-@click.group()
-def visualize_cli():
-    """Visualize input or output data of a WAM2layers experiment"""
-
-
-@visualize_cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def input(ctx, config_file):
-    """Visualize input data for experiment.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Usage examples:
-
-        \b
-        - wam2layers visualize input path/to/cases/era5_2021.yaml
-    """
-    log_path = Config.from_yaml(config_file).output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting visualizing input data.")
-    visualize_input(config_file)
-
-
-@visualize_cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def output(ctx, config_file):
-    """Visualize output data for experiment.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Usage examples:
-
-        \b
-        - wam2layers visualize output path/to/cases/era5_2021.yaml
-    """
-    log_path = Config.from_yaml(config_file).output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting visualizing output data.")
-    visualize_output(config_file)
-
-
-@visualize_cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def both(ctx, config_file):
-    """Visualize both input and output data for experiment."""
-    log_path = Config.from_yaml(config_file).output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting visualizing both input and output data.")
-    visualize_input(config_file)
-    visualize_output(config_file)
-
-
-# Command line setup for everything that we write for others to read
-@click.group()
-def generate_cli():
-    """Generate a report of a WAM2layers experiment"""
-
-
-@generate_cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-def report(ctx, config_file):
-    """Make a web page with an animation of the tagged water, and all settings.
-
-    CONFIG_FILE: Path to WAM2layers experiment configuration file.
-
-    Usage examples:
-
-        \b
-        - wam2layers generate report path/to/cases/era5_2021.yaml
-    """
-    log_path = Config.from_yaml(config_file).output_folder
-    setup_logging(log_path, ctx.obj["debug"])
-    _copy_config_yaml(config_file, log_path)
-    logger.info("Welcome to WAM2layers.")
-    logger.info("Starting to make a report.")
-    generate_report(config_file)
-
-
-cli.add_command(preproc_cli, name="preprocess")
-cli.add_command(visualize_cli, name="visualize")
-cli.add_command(generate_cli, name="generate")
-
-
-# Command line setup for downloading input data
-@cli.command()
-@click.pass_context
-@click.argument("case", type=click.Choice(AVAILABLE_CASES.keys()))
-def download(ctx, case):
-    """Download input data for named (example) cases."""
-    logging.basicConfig(level=logging.INFO)
-    doi = AVAILABLE_CASES.get(case, None)
-
-    if doi is None:
-        raise ValueError(
-            f"Cannot download input data for {case}. Choose from {AVAILABLE_CASES.keys()}"
-        )
-
-    download_from_doi(doi, name=case)
-
-
-@cli.command()
-@click.pass_context
-@click.argument("config_file", type=click.Path(exists=True))
-@click.option(
-    "--protocol",
-    type=click.Choice(["http", "dap4"]),
-    default="http",
-    help="""http is simpler but downloads full file;
-            dap4 can subselect on the server but is less stable (default: http)""",
-)
-@click.option(
-    "--crop/--no-crop",
-    default=True,
-    help="""Whether to crop the domain or keep the global extent.
-            If crop is true and protocol is http, cropping happens after download;
-            with dap4 it happens on the server (default: crop)""",
-)
-def download_from_config(ctx, config_file, protocol, crop):
-    """Download input data WAM2layers based on config file.
-
-    Downloads input data from Bakels '25 based on the provided wam2layers configuration file.
-    """
-    logging.basicConfig(level=logging.INFO)
-    download_bakels25(config_file, protocol, crop)
-
-
-if __name__ == "__main__":
-    # To debug the program, invoke with `python -m wam2layers.cli track config.yaml`
-    import ipdb  # noqa: T100
-
-    try:
-        cli()  # or whatever function your CLI runs
-    except Exception:  # noqa: BLE001
-        ipdb.post_mortem()

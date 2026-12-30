@@ -4,9 +4,11 @@ These functions show how to combine the functions in the rest of the package. Th
 in `cli.py` only calls them.
 """
 
+import json
 import logging
 from math import ceil
 from pathlib import Path
+from typing import Literal
 
 import pandas as pd
 
@@ -19,6 +21,8 @@ from wam2layers.scripts import arco_era5, era5_model_levels
 from wam2layers.utils.calendar import as_cftime, cut_period
 
 logger = logging.getLogger(__name__)
+
+Box = tuple[float, float, float, float]  # west, south, east, north [degrees]
 
 
 def prep_experiment(config_file, script):
@@ -54,69 +58,111 @@ def prep_experiment(config_file, script):
         script.main(start, end, **settings)
 
 
-def run_experiment(config_file):
-    """Track moisture, with the settings of a config file."""
-    config = Config.from_yaml(config_file)
-    logger.info(f"Output will be written to {config.output_folder}.")
+def run_experiment(
+    *,
+    preprocessed_data_folder: str,
+    output_folder: Path,
+    tracking_direction: Literal["forward", "backward"],
+    tracking_start_date: str,
+    tracking_end_date: str,
+    tagging_region: Box | Path,
+    tagging_start_date: str,
+    tagging_end_date: str,
+    timestep: int,
+    kvf: float,
+    periodic_boundary: bool,
+    output_frequency: str,
+    tracking_domain: Box | None = None,
+    restart: bool = False,
+):
+    """Track where rain came from, or where evaporated water rains out.
+
+    Dates are written as 2021-07-01 or 2021-07-01T12:00. A box is west, south, east and north, in
+    degrees. If west is larger than east, it crosses the antimeridian.
+
+    Args:
+        preprocessed_data_folder: Folder or URL (OPeNDAP) with the preprocessed input.
+        output_folder: Folder for the results. It is created if it doesn't exist.
+        tracking_direction: Backward follows rain back to where it evaporated. Forward follows
+            evaporation to where it rains out.
+        tracking_start_date: Start of the tracking, also if you track backward.
+        tracking_end_date: End of the tracking, later than the start.
+        tagging_region: Which rain (backward) or evaporation (forward) to follow. A box, or a
+            netCDF file with 1 inside the region and 0 outside, or a shapefile.
+        tagging_start_date: Only follow rain or evaporation from this time.
+        tagging_end_date: Only follow rain or evaporation until this time.
+        timestep: In seconds. It becomes shorter if it doesn't fit in the interval of the input.
+        kvf: Extra exchange between the two layers, as a factor of the net exchange.
+        periodic_boundary: Whether the first and last column are neighbours, for global data.
+        output_frequency: Period of each output file, such as 1D or 6h.
+        tracking_domain: Only track in this box. By default, it is the whole input.
+        restart: Continue from the output of an earlier run.
+    """
+    settings = dict(locals())  # all of the above, to write in the output
+    logger.info(f"Output will be written to {output_folder}.")
+    if tracking_domain and periodic_boundary:
+        logger.warning(
+            "Periodic boundary set to true while using a subdomain. Are you sure?"
+        )
 
     # Look at the first day of the input, for the grid and the times
-    files = f"{config.preprocessed_data_folder}/{io.FILE}"
-    first_day = io.open_input(files, config.tracking_start_date)
-    grid = io.select_domain(first_day, config.tracking_domain)
-    log_about_input(first_day, config.timestep)
+    files = f"{preprocessed_data_folder}/{io.FILE}"
+    first_day = io.open_input(files, tracking_start_date)
+    grid = io.select_domain(first_day, tracking_domain)
+    log_about_input(first_day, timestep)
 
     # Files can have different calendars, so all days follow the first
     calendar = first_day.time.dt.calendar
-    start = as_cftime(config.tracking_start_date, calendar)
-    end = as_cftime(config.tracking_end_date, calendar)
+    start = as_cftime(tracking_start_date, calendar)
+    end = as_cftime(tracking_end_date, calendar)
 
     # Load the tagging region
-    region = io.load_region(config.tagging_region, grid)
-    if str(config.tagging_region).endswith(".shp"):
+    region = io.load_region(tagging_region, grid)
+    if str(tagging_region).endswith(".shp"):
         # So that you can check what we made of it
-        debug = Path(config.output_folder) / "debug"
+        debug = Path(output_folder) / "debug"
         debug.mkdir(exist_ok=True, parents=True)
         region.to_netcdf(debug / "tagging_region.nc")
 
     # Start without tracked water in the atmosphere, or with that of an earlier run
-    backward = config.tracking_direction == "backward"
-    restart = None
-    if config.restart:
+    backward = tracking_direction == "backward"
+    earlier_run = None
+    if restart:
         began = end if backward else start
-        restart = io.read_output(
-            io.output_path(config.output_folder, config.tracking_direction, began)
+        earlier_run = io.read_output(
+            io.output_path(output_folder, tracking_direction, began)
         )
 
     # Go through the periods of the output files. Backward, the last one comes first
     order = -1 if backward else 1
-    output, since_start = restart, None
-    for period in cut_period(start, end, config.output_frequency)[::order]:
+    output, since_start = earlier_run, None
+    for period in cut_period(start, end, output_frequency)[::order]:
         # Track one day at a time, to save memory. Each continues from the output of the last
         outputs = []
         for day in cut_period(*period, "1D")[::order]:
-            wam_input = io.read_input(files, *day, config.tracking_domain, calendar)
+            wam_input = io.read_input(files, *day, tracking_domain, calendar)
             tags = tracking.create_tags(
-                region, wam_input, config.tagging_start_date, config.tagging_end_date
+                region, wam_input, tagging_start_date, tagging_end_date
             )
             output = tracking.track(
                 wam_input,
                 rain=tags if backward else None,
                 evaporation=None if backward else tags,
                 previous=output,
-                timestep=config.timestep,
-                mixing=config.kvf,
-                periodic=config.periodic_boundary,
+                timestep=timestep,
+                mixing=kvf,
+                periodic=periodic_boundary,
             )
             outputs.append(output)
 
         # Write the total of these days
         total = tracking.combine(outputs)
-        total.attrs["WAM2Layers_config"] = config.to_string()
-        io.write_output(total, config.output_folder)
+        total.attrs["WAM2Layers_config"] = json.dumps(settings, default=str)
+        io.write_output(total, output_folder)
 
         # Show where the tagged water is now
         since_start = tracking.combine([since_start, total]) if since_start else total
-        log_progress(since_start, restart)
+        log_progress(since_start, earlier_run)
 
     # Warn if the timestep was too long
     limited = float((since_start.flux_factor < 1).mean())
