@@ -120,7 +120,9 @@ def run_experiment(config_file):
         )
 
     for period in periods:
-        wam_input = io.read_input(files, *period, config.tracking_domain)
+        wam_input = io.read_input(
+            files, *period, config.tracking_domain, config.calendar
+        )
         tags = tracking.create_tags(
             region, wam_input, config.tagging_start_date, config.tagging_end_date
         )
