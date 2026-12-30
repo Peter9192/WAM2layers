@@ -37,6 +37,10 @@ def in_box(grid: xr.Dataset, box: Sequence[float]) -> tuple[xr.DataArray, xr.Dat
             crosses the antimeridian
     """
     west, south, east, north = box
+    if south >= north:
+        raise ValueError(f"In the box {box}, south should be smaller than north")
+    if not (-180 <= west <= 180 and -180 <= east <= 180):
+        raise ValueError(f"In the box {box}, longitudes should be from -180 to 180")
     after_west, before_east = west <= grid["longitude"], grid["longitude"] <= east
     if west <= east:
         in_longitude = after_west & before_east
