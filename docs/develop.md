@@ -321,9 +321,12 @@ files/folders:
 ├── src/wam2layers/    --> This folder contains the source code of the model
 │   ├── __init__.py    --> Needed for standard package structure
 │   ├── analysis/      --> Code related to analyzing the input/output files
+│   ├── checks.py      --> Checks that preprocessed data follows our conventions
 │   ├── cli.py         --> Code for the command line interface - entry point of WAM2layers
-│   ├── preprocessing/ --> Code for preprocessing of raw input data
-│   ├── tracking/      --> Actual moisture tracking code
+│   ├── preprocessing.py --> Building blocks to prepare data
+│   ├── scripts/       --> A script for each dataset, that prepares it for the tracking
+│   ├── io.py          --> Reading and writing the files of the tracking
+│   ├── tracking.py    --> Actual moisture tracking code
 │   └── utils/         --> Utilities that can be used in other parts of the code
 ├── docs               --> Sphinx project to create beautiful documentation
 │   ├── _static        --> Place for e.g. images used in documentation
@@ -345,7 +348,7 @@ files/folders:
 The repository is set up to synchronize with Zenodo ([more
 info](https://docs.github.com/en/repositories/archiving-a-github-repository/referencing-and-citing-content))
 and ReadTheDocs ([more
-info](https://docs.readthedocs.io/en/stable/connected-accounts.html)). Zenodo is
+info](https://docs.readthedocs.com/platform/stable/intro/add-project.html)). Zenodo is
 used to get a DOI to make the software citable. Every release will get its own
 DOI, and there is also a "concept DOI" that applies to all versions. ReadTheDocs
 automatically builds and hosts this documentation site.
@@ -362,30 +365,26 @@ In `pyproject.toml` the following configuration:
 wam2layers = "wam2layers.cli:cli"
 ```
 
-tells your computer that the command `wam2layers` should look for a function
-called `cli` in the folder `wa2layers`, find the file `cli.py`. This function,
-copied below, does nothing, but you will see that the docstring corresponds to
-what is shown on the command line when you call `wam2layers`. The `@click.group`
-decorator tells click that this function has subcommands, which are defined
-below it. For example, the subcommand `backtrack` points to `backtrack_cli`,
-which is an alias for the function called `cli` in
-`wam2layers/tracking/backtrack.py` imported at the top of the file:
+tells your computer that the command `wam2layers` should call the function `cli`
+in the file `src/wam2layers/cli.py`. This function does very little, but you will
+see that its docstring corresponds to what is shown on the command line when you
+call `wam2layers`. The `@click.group` decorator tells click that this function has
+subcommands. These are defined below it, in the same file. For example, this is a
+simplified version of the subcommand `track`:
 
 ```py
-import click
-from wam2layers.tracking.backtrack import cli as backtrack_cli
-
-@click.group()
-def cli():
-    """Command line interface to WAM2layers."""
-    pass
-
-cli.add_command(backtrack_cli, name="backtrack")
+@cli.command()
+@click.argument("config_file", type=click.Path(exists=True))
+def track(config_file):
+    """Run WAM2layers tracking experiment."""
+    run_experiment(config_file)
 ```
 
-If you look at that function, you will see that it prints a welcome message and
-then calls the function `run_experiment`. Note that it takes `config_file` an
-input argument.
+The function `run_experiment` is in the same file. It is the whole workflow, with the settings of
+the config file: read the input, track, and write the output. The actual tracking happens in the
+function `track` in `tracking.py`, so that is a good place to start reading. The subcommands
+`preprocess` and `visualize` are groups themselves, with their own subcommands such
+as `wam2layers preprocess era5`.
 
 ### Config file
 
@@ -401,12 +400,14 @@ similar to using Python dataclasses, for example:
 ```python
 from dataclasses import dataclass
 
+
 @dataclass
 class Config:
     a: str
     b: int = 10
 
-config = Config(a='test')
+
+config = Config(a="test")
 print(config)
 # Config(a='test', b=10)
 
@@ -521,7 +522,7 @@ A simple example:
 
 ```py
 def add(a: int, b: int) -> float:
-   return float(a+b)
+    return float(a + b)
 ```
 The `add` function requires two arguments of the integer type, and will return a
 floating point number.

@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - The preprocessing reports how well the water balance of the input closes, with a line per day in the log. A mistake in the input, such as a wrong unit or sign, often shows up there
+- A page in the documentation about numerical diffusion, with a movie
 - Tests for the physics of the tracking, with idealized cases where the answer is known, for moving tagging regions, and regression tests for all output variables
 - The license is written in the new standard notation, because the old one stops working in 2027
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
@@ -54,6 +55,7 @@ All notable changes to this project will be documented in this file.
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Two commands within the same second no longer overwrite each other's log file. The time in the name of the log file now includes microseconds
 - If a download fails, the error page of the server is no longer saved as if it were data
+- Broken links, commands, units and the interactive example in the documentation
 - The setting `levels` was ignored for CMIP data, and all levels were used. If you use CMIP data, check that your config has the levels that you want, in Pa, or `All`
 - Tagging regions made with `mask_with_regionmask` or `mask_with_shapefile` had the value 0.5 if you combined two regions, and could be the wrong region if the grid doesn't cover all of them
 - `levels: All` stopped with an error for ERA5 on model levels and for ARCO-ERA5
