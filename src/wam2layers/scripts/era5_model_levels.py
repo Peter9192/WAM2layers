@@ -1,4 +1,4 @@
-"""Prepare ERA5 data on model levels for the tracking: water and wind in two layers.
+"""Prepare ERA5 data on model levels for the tracking: water and transport in two layers.
 
 The whole preprocessing in its simplest form, for the example with the data of our tests. Run it
 from the root of the repository:
@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import xarray as xr
+
+from wam2layers.preprocessing import close_balance
 
 FILES = "tests/test_data/era5/ERA5_2022-08-31{levtype}_{variable}.nc"
 LEVELS = [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120]
@@ -47,11 +49,14 @@ moving = xr.Dataset({"s": water, "fx": water * on_levels.u, "fy": water * on_lev
 # Add up the levels in each layer
 lower = moving.sel(level=moving.level > BOUNDARY).sum("level")
 upper = moving.sel(level=moving.level <= BOUNDARY).sum("level")
+layers = xr.concat([lower, upper], pd.Index(["lower", "upper"], name="layer"))
+layers = layers.assign(precip=precip, evap=evap)
 
-wam_input = xr.Dataset({"precip": precip, "evap": evap})
-for name in ["s", "fx", "fy"]:
-    wam_input[f"{name}_lower"] = lower[name]
-    wam_input[f"{name}_upper"] = upper[name]
-wam_input = wam_input.transpose("time", "latitude", "longitude").astype("float32")
+# The wind is known at the start and end of each hour, so the mean of those is an estimate of the
+# average. The first time has no start: NaN. Rain and evaporation are already averages
+for name in ["fx", "fy"]:
+    layers[name] = (layers[name] + layers[name].shift(time=1)) / 2
+
+wam_input = close_balance(layers).transpose("time", "layer", ...)
 OUTPUT.mkdir(exist_ok=True)
 wam_input.to_netcdf(OUTPUT / "2022-08-31_fluxes_storages.nc")

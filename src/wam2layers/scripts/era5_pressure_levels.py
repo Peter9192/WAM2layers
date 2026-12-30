@@ -1,4 +1,4 @@
-"""Prepare ERA5 data on pressure levels for the tracking: water and wind in two layers.
+"""Prepare ERA5 data on pressure levels for the tracking: water and transport in two layers.
 
 The whole preprocessing in its simplest form, for the example with the data of our tests. Run it
 from the root of the repository:
@@ -9,7 +9,10 @@ from the root of the repository:
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import xarray as xr
+
+from wam2layers.preprocessing import close_balance
 
 FILES = "tests/test_data/era5_pl/ERA5_2020-01-01{levtype}_{variable}.nc"
 # The boundary between the layers is at this factor times the surface pressure, plus an offset [Pa]
@@ -50,8 +53,8 @@ points = xr.concat([top, points.drop_vars("level"), surface], "level")
 
 # Between two points, all values are a straight line. Each layer has a part of that line
 above, below = points.isel(level=slice(None, -1)), points.isel(level=slice(1, None))
-layers = {}
-for layer, bottom, ceiling in [("lower", surface.p, boundary), ("upper", boundary, 0)]:
+layers = []
+for bottom, ceiling in [(surface.p, boundary), (boundary, 0)]:  # lower layer first
     p0, p1 = above.p.clip(ceiling, bottom), below.p.clip(ceiling, bottom)
     position = ((p0 + p1) / 2 - above.p) / (below.p - above.p)  # of the middle
     position = position.where(below.p > above.p, 0)  # below the surface
@@ -59,15 +62,18 @@ for layer, bottom, ceiling in [("lower", surface.p, boundary), ("upper", boundar
     # The water [kg m-2], and its transport with the wind [kg m-1 s-1]
     water = q * (p1 - p0) / 9.80665
     moving = xr.Dataset({"s": water, "fx": water * u, "fy": water * v})
-    layers[layer] = moving.sum("level")
+    layers.append(moving.sum("level"))
+layers = xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
 
 # Liquid water and ice are not in the humidity. Add them in proportion to the water vapour
-correction = on_levels.tcw / (layers["lower"].s + layers["upper"].s)
+layers = layers * (on_levels.tcw / layers.s.sum("layer"))
+layers = layers.assign(precip=precip, evap=evap)
 
-wam_input = xr.Dataset({"precip": precip, "evap": evap})
-for layer in ["lower", "upper"]:
-    for name in ["s", "fx", "fy"]:
-        wam_input[f"{name}_{layer}"] = layers[layer][name] * correction
-wam_input = wam_input.transpose("time", "latitude", "longitude").astype("float32")
+# The wind is known at the start and end of each hour, so the mean of those is an estimate of the
+# average. The first time has no start: NaN. Rain and evaporation are already averages
+for name in ["fx", "fy"]:
+    layers[name] = (layers[name] + layers[name].shift(time=1)) / 2
+
+wam_input = close_balance(layers).transpose("time", "layer", ...)
 OUTPUT.mkdir(exist_ok=True)
 wam_input.to_netcdf(OUTPUT / "2020-01-01_fluxes_storages.nc")

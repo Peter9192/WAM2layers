@@ -23,11 +23,8 @@ def run(script, folder, monkeypatch, *arguments):
     runpy.run_path(str(script), run_name="__main__")
 
 
-def compare(file, reference, rounding=5e-5):
-    """Compare all variables. Differences are relative to the largest value on the map.
-
-    The old code used numbers of 32 bits, and we use 64, so the last digits are different.
-    """
+def compare(file, reference, rounding=1e-5):
+    """Compare all variables. Differences are relative to the largest value on the map."""
     result, expected = xr.open_dataset(file), xr.open_dataset(reference)
     for name in expected.data_vars:
         if "bnds" not in name:
