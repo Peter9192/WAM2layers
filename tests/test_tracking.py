@@ -73,6 +73,18 @@ def test_create_tags(wam_input, region):
     np.testing.assert_allclose(output.tagged, expected, rtol=1e-5)
 
 
+def test_moving_region(wam_input, region):
+    """Each hour gets the region at the time in the file that is nearest to its middle."""
+    other = region.roll(longitude=5)
+    times = np.array(["2022-08-31T06", "2022-08-31T09"], "datetime64[ns]")
+    moving = xr.concat([region, other], "time").assign_coords(time=times)
+    period = ("2022-08-31T00:00", "2022-08-31T23:00")
+    tags = create_tags(moving, wam_input, *period).sel(time="2022-08-31")
+    # Halfway the two times is 7:30, in the middle of the hour until 8:00. Then we use the last one
+    for hour, expected in [(1, region), (7, region), (8, other), (23, other)]:
+        np.testing.assert_array_equal(tags.isel(time=hour), expected)
+
+
 def test_one_direction(wam_input, region):
     for tags in [{}, {"rain": region, "evaporation": region}]:
         with pytest.raises(ValueError, match="either rain"):

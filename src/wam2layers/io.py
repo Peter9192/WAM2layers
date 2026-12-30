@@ -79,7 +79,8 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
     """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
 
     Arguments:
-        region: a netCDF file, a shapefile, or a box (west, south, east, north)
+        region: a netCDF file, a shapefile, or a box (west, south, east, north). In a netCDF
+            file it can move: then it also has a time dimension
         grid: the input of the tracking, or any data with the same latitude and longitude. A
             netCDF file can be larger than this, but not smaller
     """

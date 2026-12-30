@@ -65,6 +65,7 @@ def get_region(config: Config, times) -> xr.DataArray:
     """Load the tagging region. If it moves, select the region at the given times."""
     region = load_region(config.tagging_region, get_grid(config))
     if "time" in region.dims:
+        region = region.convert_calendar(times[0].calendar, use_cftime=True)
         region = region.reindex(time=times, method="nearest")
     return region
 

@@ -31,7 +31,8 @@ def create_tags(region, wam_input, start, end):
     """Return which part of the rain or evaporation to tag: that in a region, in some period.
 
     Arguments:
-        region: 1 inside the region, and 0 outside, in each grid cell
+        region: 1 inside the region, and 0 outside, in each grid cell. If it moves, it also has
+            a time dimension. For each interval, we use the time nearest to the middle of it
         wam_input: input of the tracking. The tags get the same times
         start, end: only tag in this period, such as "2021-07-01" or "2021-07-01T12:00"
 
@@ -43,10 +44,15 @@ def create_tags(region, wam_input, start, end):
     calendar = wam_input.time.dt.calendar
     start, end = as_cftime(start, calendar), as_cftime(end, calendar)
     times = wam_input.time.convert_calendar(calendar, use_cftime=True).indexes["time"]
-    parts = [0.0]  # no interval ends at the first time
+    parts, middles = [0.0], [times[0]]  # no interval ends at the first time
     for before, after in pairwise(times):
         overlap = min(after, end) - max(before, start)
         parts.append(max(overlap / (after - before), 0))
+        middles.append(before + (after - before) / 2)
+    if "time" in region.dims:
+        region = region.convert_calendar(calendar, use_cftime=True)
+        region = region.sel(time=middles, method="nearest")
+        region = region.assign_coords(time=wam_input.time)
     return region * xr.DataArray(parts, {"time": wam_input.time}, ["time"])
 
 
