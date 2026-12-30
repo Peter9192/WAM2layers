@@ -273,7 +273,6 @@ class TestPreprocessPl:
         assert config_path.exists()
 
 
-@pytest.mark.skip("until `wam2layers track` is back")
 class TestBacktrack:
     @pytest.fixture(autouse=True)
     def run_backtrack(self, backtrack):
@@ -313,7 +312,6 @@ class TestBacktrack:
         assert config_path.exists()
 
 
-@pytest.mark.skip("until `wam2layers track` is back")
 class TestForwardtrack:
     @pytest.fixture(autouse=True)
     def run_forwardtrack(self, forwardtrack):

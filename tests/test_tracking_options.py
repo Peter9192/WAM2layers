@@ -1,0 +1,138 @@
+"""Tests for options of the tracking, by comparing runs that should be equal."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import xarray as xr
+import yaml
+
+from wam2layers import tracking
+from wam2layers.cli import run_experiment
+from wam2layers.io import FILE, load_region, read_input
+
+CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
+INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
+INPUT_FILE = "2022-08-31_fluxes_storages.nc"
+REGION_FILE = Path("tests/test_data/region_rhine.nc")
+
+
+def track(output_folder: Path, **options) -> xr.DataArray:
+    """Run the Rhine case with other options and return e_track at all output times."""
+    config = yaml.safe_load(CONFIG_FILE.read_text())
+    config["preprocessed_data_folder"] = str(INPUT_DIR)
+    config["output_folder"] = str(output_folder)
+    config.update(options)
+
+    config_file = output_folder.with_suffix(".yaml")
+    config_file.write_text(yaml.safe_dump(config))
+    run_experiment(str(config_file))
+    return xr.open_mfdataset(str(output_folder / "backtrack_*.nc")).e_track.load()
+
+
+def test_moving_tagging_region(tmp_path):
+    """A region that disappears is the same as a shorter tagging period."""
+    region = xr.open_dataarray(REGION_FILE).drop_vars("time")
+    times = xr.date_range("2022-08-31T00:00", "2022-08-31T23:00", freq="10min")
+    moving_region = region.expand_dims(time=times)
+    moving_region = moving_region.where(moving_region.time > times[18 * 6], 0)
+    moving_region.to_netcdf(tmp_path / "region.nc")
+
+    expected = track(tmp_path / "short", tagging_start_date="2022-08-31T18:00")
+    result = track(tmp_path / "moving", tagging_region=str(tmp_path / "region.nc"))
+
+    assert expected.sum() > 0
+    # The smallest numbers (1e-40) have few digits, so ignore differences there
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_without_config(tmp_path):
+    """You can call the functions yourself, with texts and lists, and without output files."""
+    box, domain, day = [4, 48, 7, 52], [1, 46, 9, 54], "2022-08-31"
+    options = {"timestep": 900, "kvf": 0}
+    expected = track(
+        tmp_path / "config", tagging_region=box, tracking_domain=domain, **options
+    )
+
+    start, end = f"{day}T00:00", f"{day}T23:00"
+    wam_input = read_input(f"{INPUT_DIR}/{FILE}", start, end, domain)
+    region = load_region(box, wam_input)
+    tags = tracking.create_tags(region, wam_input, f"{day}T12:00", end)
+    output = tracking.track(wam_input, rain=tags, timestep=900, mixing=0)
+
+    result, expected = output.found.sum("layer"), expected.sum("time")
+    assert expected.sum() > 0
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_calendar_of_the_input(tmp_path):
+    """The calendar comes from the input, so you don't need to set it for the tracking."""
+    wam_input = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    wam_input = wam_input.convert_calendar("noleap", use_cftime=True)
+    (tmp_path / "input").mkdir()
+    wam_input.to_netcdf(tmp_path / "input" / INPUT_FILE)
+
+    expected = track(tmp_path / "standard")
+    result = track(
+        tmp_path / "noleap", preprocessed_data_folder=str(tmp_path / "input")
+    )
+    assert result.time.dt.calendar == "noleap"
+    assert expected.sum() > 0
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_output_of_two_days(tmp_path):
+    """One output file for two days is the same as the sum of a file for each day."""
+    today = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    today = today.fillna(0)  # the transport at the first time is unknown
+    yesterday = today.assign_coords(time=today.time - np.timedelta64(1, "D"))
+    (tmp_path / "input").mkdir()
+    today.to_netcdf(tmp_path / "input" / INPUT_FILE)
+    yesterday.to_netcdf(tmp_path / "input/2022-08-30_fluxes_storages.nc")
+
+    options = {
+        "preprocessed_data_folder": str(tmp_path / "input"),
+        "tracking_start_date": "2022-08-30T00:00",
+        "tagging_start_date": "2022-08-30T00:00",
+    }
+    expected = track(tmp_path / "1D", output_frequency="1D", **options)
+    result = track(tmp_path / "2D", output_frequency="2D", **options)
+    assert (expected.time.size, result.time.size) == (2, 1)
+    assert (expected.sum(["latitude", "longitude"]) > 0).all()
+    np.testing.assert_allclose(
+        result.sum("time"), expected.sum("time"), rtol=1e-5, atol=1e-30
+    )
+
+
+def test_region_on_another_grid(tmp_path):
+    """Stop if the region has the same shape as the input, but is somewhere else."""
+    region = xr.open_dataarray(REGION_FILE)
+    region["longitude"] = region.longitude + 1
+    region.to_netcdf(tmp_path / "region.nc")
+
+    with pytest.raises(ValueError, match="another grid"):
+        track(tmp_path / "output", tagging_region=str(tmp_path / "region.nc"))
+
+
+def test_start_between_input_times(tmp_path):
+    """The output has the same order of dimensions as the input, also if we start halfway
+    an interval, and longitude is the first coordinate in the file."""
+    assert next(iter(xr.open_dataset(INPUT_DIR / INPUT_FILE).coords)) == "longitude"
+    result = track(tmp_path / "output", tracking_end_date="2022-08-31T20:30")
+    assert result.dims == ("time", "latitude", "longitude")
+
+
+def test_missing_transport(tmp_path):
+    """Without data of the day before, a file has no transport for its first interval."""
+    today = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    yesterday = today.assign_coords(time=today.time - np.timedelta64(1, "D"))
+    (tmp_path / "input").mkdir()
+    today.to_netcdf(tmp_path / "input" / INPUT_FILE)
+    yesterday.to_netcdf(tmp_path / "input/2022-08-30_fluxes_storages.nc")
+
+    with pytest.raises(ValueError, match="transport between 2022-08-30 23:00:00 and"):
+        track(
+            tmp_path / "output",
+            preprocessed_data_folder=str(tmp_path / "input"),
+            tracking_start_date="2022-08-30T20:00",
+        )

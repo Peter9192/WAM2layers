@@ -7,11 +7,13 @@ import xarray as xr
 from wam2layers.config import BoundingBox
 from wam2layers.io import (
     FILE,
+    load_region,
     read_input,
     read_output,
     select_domain,
+    write_output,
 )
-from wam2layers.tracking import get_interval
+from wam2layers.tracking import get_interval, track
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 
@@ -101,6 +103,54 @@ def test_missing_times(tmp_path):
     ds.isel(time=slice(5, None)).to_netcdf(tmp_path / "2022-08-30_fluxes_storages.nc")
     with pytest.raises(ValueError, match="starts at 2022-08-31 05:00:00"):
         read_input(f"{tmp_path}/{FILE}", "2022-08-30T00:00", "2022-08-31T12:00")
+
+
+@pytest.mark.parametrize("domain", [None, [2, 47, 8, 53]])
+def test_region_in_a_file(domain):
+    """A region on a larger grid than the input is fine, but not one on another grid."""
+    file = "tests/test_data/region_rhine.nc"
+    grid = xr.open_dataset(INPUT_DIR / "2022-08-31_fluxes_storages.nc")
+    grid = select_domain(grid, domain)
+    region = load_region(file, grid)
+    assert region.shape == (grid.latitude.size, grid.longitude.size)
+    assert region.sum() == select_domain(xr.open_dataarray(file), domain).sum() > 0
+
+    with pytest.raises(ValueError, match="another grid"):
+        load_region(file, grid.assign_coords(longitude=grid.longitude + 5))
+
+
+def test_losses_in_the_output_file(tmp_path):
+    """In the files, water that left the domain and water that didn't fit are together."""
+    files, region = f"{INPUT_DIR}/{FILE}", "tests/test_data/region_rhine.nc"
+    wam_input = read_input(files, "2022-08-31T12:00", "2022-08-31T15:00")
+    output = track(wam_input, rain=load_region(region, wam_input))
+    output["lost"] = output.lost + 1
+    write_output(output, tmp_path)
+    file = xr.open_dataset(tmp_path / "backtrack_2022-08-31T12-00.nc")
+    np.testing.assert_allclose(file.losses[0], output.left_domain + 1, rtol=1e-6)
+
+
+@pytest.mark.parametrize("tag", ["rain", "evaporation"])
+def test_read_output(tmp_path, tag):
+    """Reading gives what we wrote, including the period and where it comes from."""
+    wam_input = read_input(
+        f"{INPUT_DIR}/{FILE}", "2022-08-31T00:00", "2022-08-31T12:00"
+    )
+    output = track(wam_input, **{tag: load_region([4, 48, 7, 52], wam_input)})
+    output["lost"] = output.lost + 1
+    write_output(output, tmp_path)
+    [file] = tmp_path.glob("*.nc")
+    result = read_output(file)
+
+    assert set(result.data_vars) == set(output.data_vars)
+    for name in output.data_vars:
+        assert output[name].max() > 0 or name == "gained"
+        # Files have 32 bits, and left_domain is a difference
+        np.testing.assert_allclose(result[name], output[name], rtol=1e-5, atol=1e-6)
+    for name in ["layer", "start", "end"]:
+        assert (result[name].values == output[name].values).all()
+    assert output.attrs.items() <= result.attrs.items()
+    assert "ERA5" in result.input
 
 
 def test_read_older_output(tmp_path):

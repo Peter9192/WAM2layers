@@ -55,6 +55,25 @@ def select_domain(ds: xr.Dataset, domain: Sequence[float] | None) -> xr.Dataset:
     return in_one_piece(ds)
 
 
+def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.DataArray:
+    """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
+
+    Arguments:
+        region: a netCDF file, or a box (west, south, east, north). In a netCDF
+            file it can move: then it also has a time dimension
+        grid: the input of the tracking, or any data with the same latitude and longitude. A
+            netCDF file can be larger than this, but not smaller
+    """
+    if not isinstance(region, str | Path):
+        in_latitude, in_longitude = in_box(grid, region)
+        return xr.where(in_latitude & in_longitude, 1, 0)
+    mask = xr.open_dataarray(region)
+    try:
+        return mask.sel(latitude=grid.latitude, longitude=grid.longitude)
+    except KeyError as error:
+        raise ValueError(f"{region} has another grid than the input.") from error
+
+
 def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
     """Open the file with the input of one day.
 
