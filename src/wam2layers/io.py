@@ -4,6 +4,7 @@ The tracking itself doesn't know about files: see `tracking.py`.
 """
 
 import logging
+import time as clock
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
@@ -100,10 +101,30 @@ def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
     """Open the file with the input of one day.
 
     Arguments:
-        files: path of the preprocessed files, with {date} in it. See `FILE`
+        files: path or URL of the preprocessed files, with {date} in it. See `FILE`
         date: any time on that day, such as "2021-07-01T12:00"
     """
-    return xr.open_dataset(files.format(date=str(date)[:10]), decode_times=USE_CFTIME)
+    file = files.format(date=str(date)[:10])
+    if file.startswith("http"):
+        return open_from_server(file)
+    return xr.open_dataset(file, decode_times=USE_CFTIME)
+
+
+def open_from_server(url: str) -> xr.Dataset:
+    """Open a file on a server (OPeNDAP), without downloading all of it.
+
+    Reading the times sometimes fails, so try again after half a second, and wait twice as
+    long each time: 4 minutes at most.
+    """
+    settings = {"engine": "netcdf4", "cache": False, "decode_times": USE_CFTIME}
+    for attempt in range(8):
+        try:
+            return xr.open_dataset(url, **settings)
+        except IndexError as error:
+            delay = 0.5 * 2**attempt * np.random.uniform(1, 2)
+            logger.debug(f"Reading failed ({error}), trying again after {delay:.1f} s")
+            clock.sleep(delay)
+    return xr.open_dataset(url, **settings)
 
 
 def add_transport(old: xr.Dataset) -> xr.Dataset:
@@ -134,7 +155,7 @@ def read_input(
     2 GB.
 
     Arguments:
-        files: path of the preprocessed files, with {date} in it. See `FILE`
+        files: path or URL of the preprocessed files, with {date} in it. See `FILE`
         start, end: such as "2021-07-01" or "2021-07-01T12:00"
         domain: only use the data in this box (west, south, east, north)
         calendar: of the times that we return. Climate models can have others, such as "noleap"
