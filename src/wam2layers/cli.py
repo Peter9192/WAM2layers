@@ -373,11 +373,61 @@ def arco(ctx, config_file):
     prep_experiment(config_file, arco_era5)
 
 
+def visualize_input(config_file):
+    """Make the figure of the input while we tag, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    files = f"{config.preprocessed_data_folder}/{io.FILE}"
+    start, end = config.tagging_start_date, config.tagging_end_date
+
+    logger.info(f"Showing the input during the tagging period, from {start} to {end}.")
+
+    # Read one day at a time, to save memory
+    averages = []
+    for day in cut_period(start, end, "1D"):
+        wam_input = io.read_input(files, *day, config.tracking_domain, start.calendar)
+        averages.append(visualization.average_input(wam_input))
+    average = visualization.combine_averages(averages)
+
+    region = io.load_region(config.tagging_region, average)
+    region = io.region_in_period(region, start, end)
+    figure, _ = visualization.plot_average_input(average, region)
+    save_figure(figure, Path(config.output_folder) / "figures" / "input_event.png")
+
+
+def visualize_output(config_file):
+    """Make the figure of the output, with the settings of a config file."""
+    config = Config.from_yaml(config_file)
+    files = io.list_output(
+        config.output_folder,
+        config.tracking_direction,
+        config.tracking_start_date,
+        config.tracking_end_date,
+        config.output_frequency,
+    )
+    output = tracking.combine([io.read_output(file) for file in files])
+
+    # Where the tagging region was while we tagged, if it moves
+    region = io.region_in_period(
+        io.load_region(config.tagging_region, output),
+        config.tagging_start_date,
+        config.tagging_end_date,
+    )
+    figure, _ = visualization.plot_output(output, region)
+    file = Path(config.output_folder) / "figures" / "cumulative_sources.png"
+    save_figure(figure, file)
+
+
+def save_figure(figure, file):
+    """Write a figure to a file, and tell where it is."""
+    file.parent.mkdir(exist_ok=True, parents=True)
+    figure.savefig(file, dpi=200, bbox_inches="tight")
+    logger.info(f"Wrote {file}")
+
+
 # Command line setup for visualization
 @click.group()
 def visualize_cli():
     """Visualize input or output data of a WAM2layers experiment"""
-    ...
 
 
 @visualize_cli.command()
@@ -398,7 +448,7 @@ def input(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting visualizing input data.")
-    visualization.visualize_input_data(config_file)
+    visualize_input(config_file)
 
 
 @visualize_cli.command()
@@ -419,7 +469,7 @@ def output(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting visualizing output data.")
-    visualization.visualize_output_data(config_file)
+    visualize_output(config_file)
 
 
 @visualize_cli.command()
@@ -432,7 +482,8 @@ def both(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting visualizing both input and output data.")
-    visualization.visualize_both(config_file)
+    visualize_input(config_file)
+    visualize_output(config_file)
 
 
 cli.add_command(preproc_cli, name="preprocess")
