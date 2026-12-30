@@ -23,9 +23,9 @@ from wam2layers.config import Config
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
-from wam2layers.preprocessing.shared import prep_experiment
-from wam2layers.tracking.backtrack import run_experiment as run_backtrack_experiment
-from wam2layers.tracking.forwardtrack import (
+from wam2layers.old.preprocessing.shared import prep_experiment
+from wam2layers.old.tracking.backtrack import run_experiment as run_backtrack_experiment
+from wam2layers.old.tracking.forwardtrack import (
     run_experiment as run_forwardtrack_experiment,
 )
 

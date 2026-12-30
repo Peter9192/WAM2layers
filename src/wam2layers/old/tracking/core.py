@@ -3,8 +3,8 @@ from functools import partial
 import numpy as np
 
 from wam2layers.config import Config
-from wam2layers.utils.grid import get_grid_info
-from wam2layers.utils.profiling import ProgressTracker
+from wam2layers.old.grid import get_grid_info
+from wam2layers.old.profiling import ProgressTracker
 
 # Functions to pad boundaries of arrays
 pad_x_wrap = partial(np.pad, pad_width=((0, 0), (1, 1)), mode="wrap")
@@ -193,7 +193,7 @@ def calculate_fz(F, S0, S1, dt, kvf):
 
         >>> import numpy as np
         >>> import xarray as xr
-        >>> from wam2layers.preprocessing.shared import calculate_fz
+        >>> from wam2layers.old.preprocessing.shared import calculate_fz
         >>>
         >>> F = xr.Dataset({
         ...     'precip': xr.DataArray(np.zeros(((3, 3))), dims=['lat', 'lon']),

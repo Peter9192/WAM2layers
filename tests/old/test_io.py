@@ -3,7 +3,7 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.tracking.io import select_subdomain
+from wam2layers.old.tracking.io import select_subdomain
 
 
 @pytest.fixture

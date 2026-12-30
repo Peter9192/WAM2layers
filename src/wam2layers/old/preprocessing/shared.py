@@ -9,15 +9,15 @@ from typing import Literal, Union
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.preprocessing import arco, cmip, era5, logger
-from wam2layers.preprocessing.input_validation import validate_input
-from wam2layers.preprocessing.pressure_levels import (
+from wam2layers.old.preprocessing import arco, cmip, era5, logger
+from wam2layers.old.preprocessing.input_validation import validate_input
+from wam2layers.old.preprocessing.pressure_levels import (
     extend_pressurelevels,
     interp_dp_midpoints,
     mask_below_surface_data,
 )
-from wam2layers.preprocessing.utils import add_bounds
-from wam2layers.preprocessing.xarray_append import append_to_netcdf
+from wam2layers.old.preprocessing.utils import add_bounds
+from wam2layers.old.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
 

@@ -8,7 +8,7 @@ import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.config import Config
-from wam2layers.preprocessing.utils import accumulation_to_flux, calculate_humidity
+from wam2layers.old.preprocessing.utils import accumulation_to_flux, calculate_humidity
 from wam2layers.utils.calendar import CfDateTime
 
 PREPROCESS_ATTRS = {

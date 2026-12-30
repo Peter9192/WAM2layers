@@ -9,15 +9,15 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.tracking.io import (
+from wam2layers.old.tracking.io import (
     input_path,
     load_data,
     load_tagging_region,
     output_path,
     write_output,
 )
-from wam2layers.tracking.shared import initialize_tagging_region
-from wam2layers.utils.grid import get_boundary, get_grid_info
+from wam2layers.old.tracking.shared import initialize_tagging_region
+from wam2layers.old.grid import get_boundary, get_grid_info
 
 logger = logging.getLogger(__name__)
 

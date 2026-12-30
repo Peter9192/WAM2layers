@@ -1,6 +1,6 @@
 import numpy as np
 
-from wam2layers.tracking.core import horizontal_advection
+from wam2layers.old.tracking.core import horizontal_advection
 
 
 def test_advection():

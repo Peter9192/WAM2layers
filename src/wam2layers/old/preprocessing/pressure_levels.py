@@ -4,7 +4,7 @@ import numpy as np
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.preprocessing.utils import interpolate, sortby_ndarray
+from wam2layers.old.preprocessing.utils import interpolate, sortby_ndarray
 
 
 def extend_pressurelevels(

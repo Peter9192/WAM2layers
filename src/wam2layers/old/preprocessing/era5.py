@@ -10,8 +10,8 @@ import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.config import Config
-from wam2layers.preprocessing import logger
-from wam2layers.preprocessing.utils import (
+from wam2layers.old.preprocessing import logger
+from wam2layers.old.preprocessing.utils import (
     accumulation_to_flux,
     calculate_humidity,
     log_once,

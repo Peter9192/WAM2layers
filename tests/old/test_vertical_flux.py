@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.tracking.core import calculate_fz
+from wam2layers.old.tracking.core import calculate_fz
 
 TIMESTEP = 600  # s
 

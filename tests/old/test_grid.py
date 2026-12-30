@@ -1,7 +1,7 @@
 import numpy as np
 import xarray as xr
 
-from wam2layers.utils.grid import get_boundary
+from wam2layers.old.grid import get_boundary
 
 
 def test_get_boundary():

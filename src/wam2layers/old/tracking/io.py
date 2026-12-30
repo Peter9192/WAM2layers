@@ -13,10 +13,10 @@ import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.config import Config
-from wam2layers.preprocessing.utils import add_bounds
+from wam2layers.old.preprocessing.utils import add_bounds
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, round_cftime
-from wam2layers.utils.shapefile_mask import create_mask
+from wam2layers.old.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
 
