@@ -24,6 +24,7 @@ from wam2layers.download import download_from_doi
 from wam2layers.example_cases import AVAILABLE_CASES
 from wam2layers.preprocessing import run_in_parallel
 from wam2layers.scripts import (
+    arco_era5,
     cmip6,
     era5_model_levels,
     era5_pressure_levels,
@@ -260,13 +261,14 @@ def prep_experiment(config_file, script):
         raise ValueError("For this data, level_type should be pressure_levels")
 
     settings = {
-        "files": config.filename_template,
         "output": config.preprocessed_data_folder,
         "levels": None if config.levels == "All" else config.levels,
         "boundary": (config.pressure_boundary_factor, config.pressure_boundary_offset),
     }
     if script is era5_model_levels:
         settings["boundary"] = config.level_layer_boundary
+    if script is not arco_era5:  # that comes from the cloud
+        settings["files"] = config.filename_template
 
     start = config.preprocess_start_date.isoformat()
     end = config.preprocess_end_date.isoformat()
@@ -342,6 +344,29 @@ def cmip(ctx, config_file):
     logger.info("Starting preprocessing CMIP data.")
     validate_calendar_type(Config.from_yaml(config_file))
     prep_experiment(config_file, cmip6)
+
+
+@preproc_cli.command(name="arco-era5")
+@click.pass_context
+@click.argument("config_file", type=click.Path(exists=True))
+def arco(ctx, config_file):
+    """Preprocess ARCO-ERA5 data for WAM2layers tracking experiments.
+
+    CONFIG_FILE: Path to WAM2layers experiment configuration file.
+
+    Usage examples:
+
+        \b
+        - wam2layers preprocess arco-era5 path/to/cases/era5_2021.yaml
+    """
+    log_path = Config.from_yaml(config_file).preprocessed_data_folder
+    setup_logging(log_path, ctx.obj["debug"])
+    _copy_config_yaml(config_file, log_path)
+    logger.info("Welcome to WAM2layers.")
+    logger.info("Starting preprocessing ARCO-ERA5 data.")
+    if Config.from_yaml(config_file).calendar != "proleptic_gregorian":
+        raise ValueError("For ARCO-ERA5, calendar should be proleptic_gregorian")
+    prep_experiment(config_file, arco_era5)
 
 
 cli.add_command(preproc_cli, name="preprocess")
