@@ -65,52 +65,56 @@ for i in range(1, wam_input.time.size)[::order]:
     earlier, later = wam_input.isel(time=i - 1), wam_input.isel(time=i)
     seconds = 3600 / N_STEPS
 
-    for j in range(N_STEPS)[::order]:
-        # The water before and after this timestep. Within the hour, it changes linearly
-        before = (earlier.s + j / N_STEPS * (later.s - earlier.s)).values * area
-        after = (earlier.s + (j + 1) / N_STEPS * (later.s - earlier.s)).values * area
+    # All that moves in each timestep. Rain and evaporation are averages over this hour. For the
+    # wind, we use the mean of the values at the start and end
+    wind = (earlier + later) / 2
+    eastward_wind = wind.fx.values * dy * seconds
+    northward_wind = wind.fy.values * dx * seconds
+    rain = later.precip.values * area * seconds
+    evaporation = later.evap.values * area * seconds
 
-        # All that moves. For the wind, we use the value halfway the timestep. Rain and evaporation
-        # are already the average over this hour, with the time at the end of it
-        halfway = earlier + (j + 0.5) / N_STEPS * (later - earlier)
-        eastward = halfway.fx.values * dy * seconds
-        northward = halfway.fy.values * dx * seconds
-        rain = later.precip.values * area * seconds
-        evaporation = later.evap.values * area * seconds
+    # The input has no vertical flux. It is what is missing in the balance: the change of the
+    # water, plus what the wind and the rain take away, minus evaporation
+    before, after = earlier.s.values * area, later.s.values * area
+    mean = (before + after) / 2
+    missing = (after - before) / N_STEPS + rain * mean / mean.sum(axis=0)
+    missing += np.gradient(eastward_wind, axis=2) - np.gradient(northward_wind, axis=1)
+    missing[0] -= evaporation
+    # One flux can't close the balance of both layers. Choose it so that what is still missing
+    # is in proportion to the water in each layer
+    vertical = missing[0] - after[0] / after.sum(axis=0) * missing.sum(axis=0)
 
-        # Back in time, we start with the water after the timestep
-        start, end = (after, before) if BACKWARD else (before, after)
+    # Back in time, everything goes the other way: we start with the water after this hour
+    if BACKWARD:
+        before, after = after, before
+        eastward_wind, northward_wind = -eastward_wind, -northward_wind
+        vertical = -vertical
+
+    for j in range(N_STEPS):
+        # The water at the start and end of this timestep. Within the hour, it changes linearly
+        start = before + j / N_STEPS * (after - before)
+        end = before + (j + 1) / N_STEPS * (after - before)
 
         # The wind can take at most half of the water out of a cell
         most = start / 2
-        factor = most / np.maximum(abs(eastward) + abs(northward), most)
-        eastward, northward = eastward * factor, northward * factor
+        factor = most / np.maximum(abs(eastward_wind) + abs(northward_wind), most)
+        eastward, northward = eastward_wind * factor, northward_wind * factor
 
-        # The input has no vertical flux. It is what is missing in the balance: the change of the
-        # water, plus what the wind and the rain take away, minus evaporation
-        mean = (before + after) / 2
-        missing = after - before + rain * mean / mean.sum(axis=0)
-        missing += np.gradient(eastward, axis=2) - np.gradient(northward, axis=1)
-        missing[0] -= evaporation
-        # One flux can't close the balance of both layers. Choose it so that what is still missing
-        # is in proportion to the water in each layer
-        downward = missing[0] - after[0] / after.sum(axis=0) * missing.sum(axis=0)
-        # With the mixing, it can at most empty the smallest layer
-        most = mean.min(axis=0) / (1 + MIXING)
-        downward = np.clip(downward, -most, most)
-
-        # Back in time, the wind and the vertical flux go the other way
-        if BACKWARD:
-            eastward, northward, downward = -eastward, -northward, -downward
+        # With the mixing, the vertical flux can at most empty the smallest layer
+        most = ((start + end) / 2).min(axis=0) / (1 + MIXING)
+        downward = np.clip(vertical, -most, most)
 
         # All water that moves takes along the same fraction of tracked water
         fraction = np.minimum(tracked / start, 1)
 
         # Back in time, rain enters the atmosphere, and evaporation leaves it. Rain is from both
         # layers, in proportion to their water, and evaporation only goes into the lower one
-        rain = rain * start / start.sum(axis=0)
-        evaporation = np.stack([evaporation, 0 * evaporation])
-        enters, leaves = (rain, evaporation) if BACKWARD else (evaporation, rain)
+        from_layers = rain * start / start.sum(axis=0)
+        into_layers = np.stack([evaporation, 0 * evaporation])
+        if BACKWARD:
+            enters, leaves = from_layers, into_layers
+        else:
+            enters, leaves = into_layers, from_layers
         hour = earlier.time.dt.hour  # where this hour starts
         tag = region if TAG_START <= hour < TAG_END else 0 * region
         tagged = tag * enters
