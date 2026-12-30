@@ -152,6 +152,8 @@ wam.create_report(output, "eiffel.html")
 - **Cyclopts** instead of Click and argparse, after the clean-up of the API for tracking and analysis (Peter, 29 December):
   - First the clean-up: `track` and the figures get arguments instead of a config. Tracking uses 15 settings, analysis 9. The scripts for the preprocessing already work this way.
   - Then the switch, in one PR: cyclopts makes the options and the help from those arguments and their docstrings. The commands and the config files that people have should keep working.
+  - The names of the commands can be better too: Peter preferred `generate report` over `visualize report` (#107), and expects that we overhaul them.
+  - Decide then about the paths in the output and the report. They may stay (Peter, 30 December), but relative ones say less about your computer, and still work if you move the whole folder. Now `Config` makes them absolute, so that they don't depend on the current folder.
   - Tried with version 5.10: it can also read the arguments from a YAML file, with options on the command line going first, and it checks types, choices and unknown names. So the arguments of `track` could replace most of `Config`. Not tried: existing config files, that have the settings of all stages in one file, with old names and other calendars.
 - **Config and command line go** in `develop_next`, once the scripts do the same work and give the same results. Upstream that is for v4, after discussion. Importing as `wam` fits here too; the name is free on PyPI.
 
