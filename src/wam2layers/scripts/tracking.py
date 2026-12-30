@@ -1,97 +1,67 @@
-"""Moisture tracking in one script, back in time or forward.
+"""Track moisture back in time or forward, for two examples with the data of our tests.
 
-This is the whole model in its simplest form, for two examples with the data of our tests: where did
-the rain in the Rhine basin come from, and where does the evaporation of Lake Volta rain out?
-Run it from the root of the repository:
+Where did the rain in the Rhine basin come from, and where does the evaporation of Lake Volta rain
+out? Run it from the root of the repository:
 
     uv run src/wam2layers/scripts/tracking.py backward
     uv run src/wam2layers/scripts/tracking.py forward
-
-All water is in kg per grid cell, so the size of the cells and the length of the timestep only
-matter when we read the input. Arrays are [layer, latitude, longitude]. The lower layer comes
-first, the first row is in the north, and the first column in the west.
 """
 
 import sys
 from pathlib import Path
 
-import numpy as np
 import xarray as xr
 
 from wam2layers.io import add_transport
-from wam2layers.tracking import get_interval, limit, reverse, split, track_step
-from wam2layers.utils.grid import get_cell_sizes
+from wam2layers.tracking import create_tags, track
 
 FOLDER = "tests/test_data/verify_output/preprocessed_data"
 BACKWARD = sys.argv[1] == "backward"
 if BACKWARD:
     DAY, REGION = "2022-08-31", "tests/test_data/region_rhine.nc"
-    TAG_START, TAG_END = 12, 23  # tag the rain between these hours
+    TAG_PERIOD = "2022-08-31T12:00", "2022-08-31T23:00"
 else:
     DAY, REGION = "1979-07-01", "tests/test_data/region_lake_volta.nc"
-    TAG_START, TAG_END = 0, 12  # tag the evaporation between these hours
+    TAG_PERIOD = "1979-07-01T00:00", "1979-07-01T12:00"
 OUTPUT = Path("output")
-OUTPUT_HOURS = 6  # write a file at 6:00, 12:00, et cetera
-N_STEPS = 6  # timesteps in each hour of the input
-MIXING = 3  # extra exchange between the layers, as a factor of the net exchange
+# There is an output file for each of these periods, from one hour to the other
+PERIODS = [(0, 6), (6, 12), (12, 18), (18, 23)]
 
 wam_input = xr.open_dataset(f"{FOLDER}/{DAY}_fluxes_storages.nc").load()
 if "fz" not in wam_input:  # a file of an older version
     wam_input = add_transport(wam_input)
-wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
-region = xr.open_dataarray(REGION).values  # 1 inside, and 0 outside
+region = xr.open_dataarray(REGION).squeeze(drop=True)  # 1 inside, and 0 outside
 
-# The size of the grid cells [m2]
-area, _, _ = get_cell_sizes(wam_input)
-
-# The water that we follow, in both layers, and maps with the totals for the output
-tracked = np.zeros((2, *region.shape))
-tagged_total, losses, gains = np.zeros((3, *region.shape))
-found_total = np.zeros((2, *region.shape))
-
-# Go through the hours of the input. Back in time, the last one comes first
-order = -1 if BACKWARD else 1
-for i in range(1, wam_input.time.size)[::order]:
-    earlier, later = wam_input.isel(time=i - 1), wam_input.isel(time=i)
-
-    # All water that moves in this hour. Back in time, everything goes the other way
-    interval = get_interval(wam_input, i)
+# Back in time, the last period comes first. Each one continues from the output of the one before
+output = None
+for first, last in PERIODS[::-1] if BACKWARD else PERIODS:
+    period = wam_input.isel(time=slice(first, last + 1))
+    tags = create_tags(region, period, *TAG_PERIOD)
+    # What we tag decides the direction: rain goes back in time, and evaporation goes forward
     if BACKWARD:
-        interval = reverse(interval)
-    hour = earlier.time.dt.hour  # where this hour starts
-    tag = region if TAG_START <= hour < TAG_END else 0 * region
+        output = track(period, rain=tags, previous=output)
+    else:
+        output = track(period, evaporation=tags, previous=output)
+    print(output[["tagged", "found"]].sum())
 
-    for step in split(interval, N_STEPS):
-        step = limit(step, MIXING)
-        tracked, amounts = track_step(tracked, step, tag, BACKWARD, MIXING)
-        tagged_total += amounts["tagged"]
-        found_total += amounts["found"]
-        losses += amounts["left_domain"] + amounts["lost"]
-        gains += amounts["gained"]
-
-    # Write the totals of the last hours, in mm, and start again from zero
-    hour = (earlier if BACKWARD else later).time.dt.hour.item()
-    if hour % OUTPUT_HOURS == 0 or hour == 23:
-        maps = {
-            "losses": losses,
-            "gains": gains,
-            "s_track_lower_restart": tracked[0],
-            "s_track_upper_restart": tracked[1],
+    # Write a file, with the names that these files have always had
+    lower, upper = output.isel(layer=0, drop=True), output.isel(layer=1, drop=True)
+    maps = xr.Dataset(
+        {
+            "losses": output.left_domain + output.lost,
+            "gains": output.gained,
+            "s_track_lower_restart": lower.in_atmosphere,
+            "s_track_upper_restart": upper.in_atmosphere,
         }
-        if BACKWARD:  # all evaporation comes from the lower layer
-            maps |= {"tagged_precip": tagged_total, "e_track": found_total[0]}
-        else:
-            maps |= {"tagged_evap": tagged_total}
-            maps |= {"p_track_lower": found_total[0], "p_track_upper": found_total[1]}
-        dims = ["latitude", "longitude"]
-        output = xr.Dataset(coords={name: wam_input[name] for name in dims})
-        for name, water in maps.items():
-            mm = (water / area).astype("float32")
-            output[name] = (dims, mm, {"units": "mm"})
-        OUTPUT.mkdir(exist_ok=True)
-        prefix = "backtrack" if BACKWARD else "forwardtrack"
-        output.to_netcdf(OUTPUT / f"{prefix}_{DAY}T{hour:02}-00.nc")
-        kg = f"{tagged_total.sum():.3g} kg tagged, {found_total.sum():.3g} kg found"
-        print(f"{DAY}T{hour:02}: {kg}")
-        tagged_total, losses, gains = np.zeros((3, *region.shape))
-        found_total = np.zeros((2, *region.shape))
+    )
+    if BACKWARD:  # all evaporation comes from the lower layer
+        maps["tagged_precip"] = output.tagged
+        maps["e_track"] = lower.found
+        name = f"backtrack_{DAY}T{first:02}-00.nc"
+    else:
+        maps["tagged_evap"] = output.tagged
+        maps["p_track_lower"] = lower.found
+        maps["p_track_upper"] = upper.found
+        name = f"forwardtrack_{DAY}T{last:02}-00.nc"
+    OUTPUT.mkdir(exist_ok=True)
+    maps.astype("float32").to_netcdf(OUTPUT / name)
