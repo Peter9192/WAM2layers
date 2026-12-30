@@ -7,11 +7,13 @@ longitude]. The lower layer comes first, the first row is in the north, and the 
 the west.
 """
 
+from itertools import pairwise
 from math import ceil
 
 import numpy as np
 import xarray as xr
 
+from wam2layers.utils.calendar import as_cftime
 from wam2layers.utils.grid import get_cell_sizes, is_global
 
 # What `track` returns. All in mm, for each grid cell
@@ -23,6 +25,29 @@ OUTPUT = {
     "gained": "tracked water that was added, to prevent negative amounts",
     "in_atmosphere": "tracked water that is still in the atmosphere where the tracking ends",
 }
+
+
+def create_tags(region, wam_input, start, end):
+    """Return which part of the rain or evaporation to tag: that in a region, in some period.
+
+    Arguments:
+        region: 1 inside the region, and 0 outside, in each grid cell
+        wam_input: input of the tracking. The tags get the same times
+        start, end: only tag in this period, such as "2021-07-01" or "2021-07-01T12:00"
+
+    Returns:
+        a number from 0 to 1 for each grid cell and time. As for the rain itself, each value is for
+        the interval that ends at that time. If the period starts or ends halfway an interval, we
+        tag half of the water, because we don't know when it rained within the interval
+    """
+    calendar = wam_input.time.dt.calendar
+    start, end = as_cftime(start, calendar), as_cftime(end, calendar)
+    times = wam_input.time.convert_calendar(calendar, use_cftime=True).indexes["time"]
+    parts = [0.0]  # no interval ends at the first time
+    for before, after in pairwise(times):
+        overlap = min(after, end) - max(before, start)
+        parts.append(max(overlap / (after - before), 0))
+    return region * xr.DataArray(parts, {"time": wam_input.time}, ["time"])
 
 
 def track(
@@ -45,7 +70,7 @@ def track(
         wam_input: dataset with water and transport in two layers, for the whole period
         rain, evaporation: tag one of these. Which part of it, from 0 to 1, in each grid cell.
             If it has a time dimension, it should have the same times as the input. As for the
-            rain itself, each value is for the interval that ends at that time
+            rain itself, each value is for the interval that ends at that time. See `create_tags`
         previous: output to continue from. By default, there is no tracked water yet
         timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
         mixing: extra exchange between the layers, as a factor of the net exchange
