@@ -38,7 +38,7 @@ def get_map(input_or_output, config_file, monkeypatch):
     """Make a figure as the command does, and return the first map in it."""
     figures = []
     monkeypatch.setattr(
-        "wam2layers.cli.save_figure", lambda fig, _: figures.append(fig)
+        "wam2layers.workflows.save_figure", lambda fig, _: figures.append(fig)
     )
     run("visualize", input_or_output, config_file)
     return figures[0].axes[0]
