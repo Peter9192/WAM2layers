@@ -73,6 +73,7 @@ def test_part_of_an_interval():
 def test_several_days(tmp_path):
     """The input can come from several files. All times are there once, in order."""
     today = xr.open_dataset(INPUT_DIR / "2022-08-31_fluxes_storages.nc")
+    today = today.fillna(0)  # the transport at the first time is unknown
     tomorrow = today.assign_coords(time=today.time + np.timedelta64(1, "D"))
     today.to_netcdf(tmp_path / "2022-08-31_fluxes_storages.nc")
     tomorrow.to_netcdf(tmp_path / "2022-09-01_fluxes_storages.nc")
