@@ -7,11 +7,10 @@ import matplotlib.testing.compare
 import numpy
 import pytest
 import xarray as xr
-from click.testing import CliRunner
+from command_line import run
 from matplotlib import pyplot as plt
 
 from wam2layers.analysis.visualization import plot_output
-from wam2layers.cli import cli
 from wam2layers.config import Config
 from wam2layers.io import read_output
 from wam2layers.tracking import combine
@@ -131,46 +130,32 @@ def test_config_forward(
 # CLI runs. Session scope means that these fixtures will only run a single time
 @pytest.fixture(scope="session")
 def preprocess(test_config_backward: str) -> None:
-    runner = CliRunner()
-    runner.invoke(
-        cli, ["preprocess", "era5", test_config_backward], catch_exceptions=False
-    )
+    run("preprocess", "era5", test_config_backward)
 
 
 @pytest.fixture(scope="session")
 def preprocess_pl(test_config_backward_pl: str) -> None:
-    runner = CliRunner()
-    runner.invoke(
-        cli, ["preprocess", "era5", test_config_backward_pl], catch_exceptions=False
-    )
+    run("preprocess", "era5", test_config_backward_pl)
 
 
 @pytest.fixture(scope="session")
 def backtrack(test_config_backward: str, preprocess) -> None:
-    runner = CliRunner()
-    runner.invoke(cli, ["track", test_config_backward], catch_exceptions=False)
+    run("track", test_config_backward)
 
 
 @pytest.fixture(scope="session")
 def visualize_backward(test_config_backward: str, backtrack) -> None:
-    runner = CliRunner()
-    runner.invoke(
-        cli, ["visualize", "output", test_config_backward], catch_exceptions=False
-    )
+    run("visualize", "output", test_config_backward)
 
 
 @pytest.fixture(scope="session")
 def visualize_forward(test_config_forward: str, forwardtrack) -> None:
-    runner = CliRunner()
-    runner.invoke(
-        cli, ["visualize", "output", test_config_forward], catch_exceptions=False
-    )
+    run("visualize", "output", test_config_forward)
 
 
 @pytest.fixture(scope="session")
 def forwardtrack(test_config_forward: str) -> None:
-    runner = CliRunner()
-    runner.invoke(cli, ["track", test_config_forward], catch_exceptions=False)
+    run("track", test_config_forward)
 
 
 def plot_difference(
@@ -440,8 +425,7 @@ class TestVisualize:
     @pytest.mark.parametrize("config", ["test_config_backward", "test_config_forward"])
     def test_report(self, request, config):
         config_file = request.getfixturevalue(config)
-        command = ["generate", "report", config_file]
-        CliRunner().invoke(cli, command, catch_exceptions=False)
+        run("generate", "report", config_file)
         page = (Config.from_yaml(config_file).output_folder / "report.html").read_text()
         assert "tagging_region" in page  # all settings are in it
 
