@@ -1,0 +1,106 @@
+"""Test the building blocks of the preprocessing."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import xarray as xr
+
+from wam2layers.preprocessing import (
+    apply_conventions,
+    close_balance,
+    points_to_layers,
+)
+
+GRID = {"latitude": [52.0, 51.0, 50.0], "longitude": [4.0, 5.0, 6.0, 7.0]}
+
+
+@pytest.fixture
+def layers():
+    """Return layers without wind. Rain and evaporation differ, so water vanishes."""
+    times = xr.date_range("2020-01-01", periods=3, freq="h")
+    coords = {"time": times, "layer": ["lower", "upper"], **GRID}
+    values = {"s": 10.0, "fx": 0.0, "fy": 0.0, "precip": 1e-4, "evap": 5e-5}
+    ds = xr.Dataset(
+        {name: xr.DataArray(v, coords, coords) for name, v in values.items()}
+    )
+    for name in ["precip", "evap"]:
+        ds[name] = ds[name].isel(layer=0, drop=True)
+    return ds
+
+
+@pytest.fixture
+def wam_input(layers):
+    """Return data that follows our conventions."""
+    return apply_conventions(close_balance(layers), title="Test", source="Test")
+
+
+def test_points_to_layers():
+    """Without vertical differences, the water is humidity times thickness.
+
+    One level is below the surface, and should not count.
+    """
+    pressure, boundary = 90000.75, 70000.0  # with decimals, unlike the levels
+    levels = {"level": [20000, 60000, 80000, 100000], **GRID}
+    data = xr.Dataset(
+        {
+            n: xr.DataArray(v, levels, levels)
+            for n, v in [("q", 0.01), ("u", 5.0), ("v", -2.0)]
+        }
+    )
+    surface = data.isel(level=0, drop=True).assign(p=xr.DataArray(pressure, GRID, GRID))
+    data = data.where(data.level < pressure, 99)
+
+    layers = points_to_layers(data, surface, boundary * xr.ones_like(surface.p))
+
+    lower = 0.01 * (pressure - boundary) / 9.80665
+    # From 0 at the top of the atmosphere, the humidity increases until the highest level
+    upper = 0.01 * (boundary - 20000 / 2) / 9.80665
+    np.testing.assert_allclose(layers.s.sel(layer="lower"), lower)
+    np.testing.assert_allclose(layers.s.sel(layer="upper"), upper)
+    xr.testing.assert_allclose(layers.fx, 5 * layers.s)
+    xr.testing.assert_allclose(layers.fy, -2 * layers.s)
+    assert not layers.chunks  # dask would keep all input in memory
+
+
+def test_vertical_flux_closes_balance(layers):
+    """Rain takes the same from both layers, and only the lower one gets evaporation.
+
+    The part that remains is divided over both layers.
+    """
+    result = close_balance(layers).isel(time=1, latitude=1, longitude=[1, 2])
+    rain, evap = 1e-4, 5e-5
+    np.testing.assert_allclose(result.residual, rain - evap)
+    np.testing.assert_allclose(
+        result.fz, rain / 2 - evap - (rain - evap) / 2, atol=1e-15
+    )
+
+
+def test_when_values_are_valid(wam_input):
+    """An interval starts at the time before, and ends at its time label."""
+    start, end = wam_input.time_bnds.values.T
+    np.testing.assert_array_equal(end, wam_input.time)
+    np.testing.assert_array_equal(end - start, np.timedelta64(1, "h"))
+    assert wam_input.time.bounds == "time_bnds"
+    assert wam_input.s.cell_methods == "time: point"
+    assert wam_input.fx.cell_methods == "time: mean"
+
+
+def test_run_as_script(tmp_path):
+    """The command line has its own tests, in test_workflow.py."""
+    script = Path("src/wam2layers/scripts/era5_pressure_levels.py")
+    template = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
+    files = f"tests/test_data/era5_pl/{template}"
+    arguments = [
+        "2020-01-01",
+        "2020-01-01T03:00",
+        "--files",
+        files,
+        "--output",
+        tmp_path,
+    ]
+    subprocess.run([sys.executable, script, *arguments], check=True)
+    result = xr.open_dataset(tmp_path / "2020-01-01_fluxes_storages.nc")
+    assert list(result.time.dt.hour) == [0, 1, 2, 3]

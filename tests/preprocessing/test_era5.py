@@ -1,0 +1,75 @@
+"""Test what is special about ERA5."""
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import xarray as xr
+
+from wam2layers.scripts import era5_model_levels, era5_pressure_levels
+from wam2layers.scripts.era5_model_levels import ALL_LEVELS, LEVELS, level_thickness
+
+INPUT_DIR = Path("tests/test_data/era5")
+TEMPLATE = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
+DAY = pd.Timestamp("2022-08-31")
+
+
+@pytest.mark.parametrize("levels", [LEVELS, ALL_LEVELS])
+def test_levels_make_up_the_whole_atmosphere(levels):
+    thickness = level_thickness(xr.DataArray(101325.0), levels)
+    assert (thickness > 0).all()
+    np.testing.assert_allclose(thickness.sum("level"), 101325, rtol=1e-6)
+
+
+def test_exact_thickness_of_all_levels():
+    """The lowest level is between 0.99763 times the surface pressure and the surface."""
+    thickness = level_thickness(xr.DataArray(1e5), ALL_LEVELS)
+    np.testing.assert_allclose(thickness.sel(level=137), (1 - 0.99763) * 1e5, rtol=1e-3)
+
+
+def test_integrate_levels():
+    """One level in the upper layer and two in the lower one."""
+    grid = {"level": [100, 120, 137]}
+    on_levels = xr.Dataset(
+        {
+            "q": ("level", [0.001, 0.01, 0.01]),
+            "u": ("level", [20, 10, 1]),
+            "v": ("level", [0, -10, 1]),
+            "sp": 1e5,
+            "precip": 0,
+            "evap": 0,
+        },
+        grid,
+    )
+    a, b, c = on_levels.q * level_thickness(on_levels.sp, grid["level"]) / 9.80665
+
+    layers = era5_model_levels.integrate(on_levels, boundary=111)
+    np.testing.assert_allclose(layers.s, [b + c, a])  # the lower layer comes first
+    np.testing.assert_allclose(layers.fx, [10 * b + c, 20 * a])
+    np.testing.assert_allclose(layers.fy, [-10 * b + c, 0], atol=1e-12)
+
+    # A tenth more water in total means a tenth more everywhere
+    more = era5_model_levels.integrate(on_levels.assign(tcw=1.1 * (a + b + c)), 111)
+    xr.testing.assert_allclose(more.fx, 1.1 * layers.fx)
+
+
+def test_missing_model_levels():
+    """Don't continue with a part of the atmosphere. The test data has 22 levels."""
+    with pytest.raises(KeyError):
+        era5_model_levels.read(str(INPUT_DIR / TEMPLATE), DAY, ALL_LEVELS)
+
+
+def test_names_of_new_climate_data_store(tmp_path):
+    """Since 2024, files have other names and extra coordinates."""
+    folder = Path("tests/test_data/era5_pl")
+    names = {"time": "valid_time", "level": "pressure_level"}
+    for file in folder.glob("*.nc"):
+        data = xr.load_dataset(file).assign_coords(number=0)
+        data = data.rename({a: b for a, b in names.items() if a in data.dims})
+        data.to_netcdf(tmp_path / file.name)
+
+    day = pd.Timestamp("2020-01-01")
+    expected = era5_pressure_levels.read(str(folder / TEMPLATE), day, None)
+    result = era5_pressure_levels.read(str(tmp_path / TEMPLATE), day, None)
+    xr.testing.assert_equal(result, expected)

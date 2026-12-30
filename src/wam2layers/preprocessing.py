@@ -1,13 +1,68 @@
 """Building blocks for scripts that prepare data for the tracking.
 
-All steps to make the input from your own data are in the examples in `wam2layers/scripts`.
+What we call `wam_input` is a dataset with the variables in `INPUT_VARIABLES`, on a regular grid.
+All steps to make it from your own data are in the examples in `wam2layers/scripts`.
 """
 
+import logging
+from datetime import UTC, datetime
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 import xarray as xr
 
+from wam2layers import __version__
+from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
-from wam2layers.utils.grid import get_cell_sizes
+from wam2layers.utils.grid import add_bounds, get_cell_sizes
+
+logger = logging.getLogger(__name__)
+
+__all__ = [
+    "apply_conventions",
+    "close_balance",
+    "points_to_layers",
+    "write_day",
+]
+
+
+def points_to_layers(
+    levels: xr.Dataset, surface: xr.Dataset, boundary: xr.DataArray
+) -> xr.Dataset:
+    """Integrate values on pressure levels to two layers.
+
+    Arguments:
+        levels: q [kg kg-1], u and v [m s-1], with coordinate level [Pa]
+        surface: the same at the surface, and the surface pressure p [Pa]
+        boundary: pressure at the boundary between the layers [Pa]
+
+    Returns:
+        s: water in each layer [kg m-2]
+        fx, fy: transport of that water with the wind [kg m-1 s-1]
+    """
+    # Add the top of the atmosphere (no water, same wind as the highest level) and the surface.
+    # Levels below the surface get the values at the surface, so they have no thickness
+    levels = levels.sortby("level")  # from the top down
+    points = levels.assign(p=levels.level).where(levels.level < surface.p, surface)
+    top = levels.isel(level=0, drop=True).assign(p=0 * surface.p)
+    top["q"] = 0 * top.q
+    points = xr.concat([top, points.drop_vars("level"), surface], "level")
+
+    # Between two points, all values are a straight line. Each layer has a part of that line
+    upper, lower = points.isel(level=slice(None, -1)), points.isel(level=slice(1, None))
+    layers = []
+    for bottom, ceiling in [(surface.p, boundary), (boundary, 0)]:  # lower layer first
+        p0, p1 = upper.p.clip(ceiling, bottom), lower.p.clip(ceiling, bottom)
+        position = ((p0 + p1) / 2 - upper.p) / (lower.p - upper.p)  # of the middle
+        position = position.where(lower.p > upper.p, 0)  # below the surface
+        # One variable at a time, to save memory for global data
+        q, u, v = (upper[x] + (lower[x] - upper[x]) * position for x in ["q", "u", "v"])
+        water = q * (p1 - p0) / 9.80665  # kg m-2
+        moving = {"s": water, "fx": water * u, "fy": water * v}
+        # Missing values in the input stay missing, instead of counting as no water
+        layers.append(xr.Dataset(moving).sum("level", skipna=False))
+    return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
 
 
 def close_balance(layers: xr.Dataset) -> xr.Dataset:
@@ -15,7 +70,7 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
 
     Arguments:
         layers: s at each time, and averages over the interval that ends at that time: fx,
-            fy, precip and evap
+            fy, precip and evap. See INPUT_VARIABLES for the units
 
     Returns:
         the same data, with fz (positive downward), residual (water that appears without a
@@ -43,3 +98,61 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
     return layers.assign(
         fz=(dims, fz), residual=(dims, residual), time_bnds=(("time", "bnds"), bounds)
     )
+
+
+def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Dataset:
+    """Return the data with standard longitudes, and a description of everything in it."""
+    wam_input = wam_input[[*INPUT_VARIABLES, "time_bnds"]]
+    wam_input = ensure_longitude_range(wam_input)
+    # The tracking reads plain arrays, so it relies on this order. This takes almost no time
+    wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", "bnds")
+
+    for name, (units, _, _, description) in INPUT_VARIABLES.items():
+        valid = (
+            "at this time" if name == "s" else "average over the interval in time_bnds"
+        )
+        wam_input[name] = wam_input[name].astype("float32")
+        wam_input[name].attrs = {
+            "units": units,
+            "long_name": description,
+            "cell_methods": "time: point" if name == "s" else "time: mean",
+            "description": f"{description}, {valid}".capitalize(),
+        }
+    for name, units in [("latitude", "degrees_north"), ("longitude", "degrees_east")]:
+        wam_input[name].attrs = {"units": units, "standard_name": name}
+    wam_input.time.attrs = {"standard_name": "time", "bounds": "time_bnds"}
+    wam_input = add_bounds(wam_input)
+
+    wam_input.attrs = {
+        "title": f"{title} preprocessed for use in WAM2layers",
+        "source": source,
+        "history": f"created on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} "
+        f"using wam2layers version {__version__}.",
+        "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
+        "Conventions": "CF-1.6",
+    }
+    return wam_input
+
+
+def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
+    """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
+    longitude = (ds.longitude + 180) % 360 - 180
+    return ds.assign_coords(longitude=longitude).sortby("longitude")
+
+
+def write_day(
+    wam_input: xr.Dataset, output: str | Path, calendar: str | None = None
+) -> None:
+    """Write a file with one day of input for the tracking.
+
+    The calendar should be the same as in the config for the tracking. By default it is that
+    of the data, and "proleptic_gregorian" for times of numpy.
+    """
+    day = wam_input.time.dt.strftime("%Y-%m-%d").values[0]
+    file = Path(output) / f"{day}_fluxes_storages.nc"
+    file.parent.mkdir(exist_ok=True, parents=True)
+    encoding = {name: {"zlib": True} for name in INPUT_VARIABLES}
+    calendar = calendar or wam_input.time.dt.calendar
+    encoding["time"] = {"units": "seconds since 1900-01-01", "calendar": calendar}
+    wam_input.to_netcdf(file, encoding=encoding, unlimited_dims=["time"])
+    logger.info(f"Wrote {file}")

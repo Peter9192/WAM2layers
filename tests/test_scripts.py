@@ -12,6 +12,7 @@ import pytest
 import xarray as xr
 
 REFERENCE = Path("tests/test_data/verify_output").absolute()
+ERA5 = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
 
 
 def run(script, folder, monkeypatch, *arguments):
@@ -51,16 +52,18 @@ def test_forward(tmp_path, monkeypatch):
 
 
 def test_model_levels(tmp_path, monkeypatch):
-    run("scripts/era5_model_levels.py", tmp_path, monkeypatch)
+    arguments = ["2022-08-31", "2022-08-31", "--files", f"tests/test_data/era5/{ERA5}"]
+    run("scripts/era5_model_levels.py", tmp_path, monkeypatch, *arguments)
     file = "2022-08-31_fluxes_storages.nc"
-    compare(tmp_path / "output" / file, REFERENCE / "preprocessed_data" / file)
+    compare(tmp_path / "wam_input" / file, REFERENCE / "preprocessed_data" / file)
 
 
 def test_pressure_levels(tmp_path, monkeypatch):
-    run("scripts/era5_pressure_levels.py", tmp_path, monkeypatch)
+    files = f"tests/test_data/era5_pl/{ERA5}"
+    arguments = ["2020-01-01", "2020-01-01", "--files", files]
+    run("scripts/era5_pressure_levels.py", tmp_path, monkeypatch, *arguments)
     file = "2020-01-01_fluxes_storages.nc"
-    reference = REFERENCE / "preprocessed_data" / file
-    compare(tmp_path / "output" / file, reference)
+    compare(tmp_path / "wam_input" / file, REFERENCE / "preprocessed_data" / file)
 
 
 @pytest.mark.parametrize(
