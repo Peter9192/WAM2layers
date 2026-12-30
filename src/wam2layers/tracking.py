@@ -329,6 +329,14 @@ def write(output, direction, grid, period, tag, totals, attributes):
     logger.info(f"Wrote {file}")
 
 
+def read_restart(output, direction, grid, time):
+    """Return the tag at the end of an earlier run."""
+    ds = xr.open_dataset(output_path(output, direction, time)).isel(time=0)
+    tag = np.stack([ds.s_track_lower_restart, ds.s_track_upper_restart])
+    area = get_grid_info(grid)[0]
+    return tag * area[:, None]
+
+
 def track(
     start,
     end,
@@ -343,6 +351,7 @@ def track(
     timestep=600,
     mixing=3,
     around_the_world=None,
+    restart=False,
     attributes=None,
 ):
     """Tag the rain (backward) or evaporation (forward) of a region, and follow it.
@@ -363,6 +372,7 @@ def track(
         mixing: extra exchange between the layers, as a factor of the net vertical flux
         around_the_world: whether the first and last column are neighbours. By default, this
             follows from the longitudes
+        restart: continue from the output of an earlier run that ended where this one starts
         attributes: extra information to store in the output files
     """
     start, end, tag_from, tag_until = (
@@ -378,6 +388,8 @@ def track(
     edge = get_boundary(np.zeros(shape[1:]), periodic=around_the_world)
 
     tag = np.zeros(shape)
+    if restart:
+        tag = read_restart(output, direction, grid, end if backward else start)
     totals = {
         "tagged": 0 * tag,
         "found": 0 * tag,
