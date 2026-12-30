@@ -19,6 +19,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.utils.grid import get_boundary, get_grid_info, is_global
+from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,39 @@ NAMES = {  # of the output files, of what we tag, and of what we find in each la
     "backward": ("backtrack", "tagged_precip", ["e_track"]),
     "forward": ("forwardtrack", "tagged_evap", ["p_track_lower", "p_track_upper"]),
 }
+
+
+def load_region(region, grid, output):
+    """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
+
+    The region is a netCDF file, a shapefile, or a box (west, south, east, north). What we
+    make of a shapefile is written to a debug folder in the output folder.
+    """
+    if not isinstance(region, str | Path):
+        west, south, east, north = region
+        lat, lon = grid["latitude"], grid["longitude"]
+        in_lat = (south <= lat) & (lat <= north)
+        if west <= east:
+            in_lon = (west <= lon) & (lon <= east)
+        else:  # across the antimeridian
+            in_lon = (west <= lon) | (lon <= east)
+        return xr.where(in_lat & in_lon, 1, 0)
+
+    if Path(region).suffix == ".shp":
+        logger.info("Generating mask from shapefile...")
+        mask = create_mask(grid, region)
+        logger.info("Writing mask to debug folder.")
+        debug = Path(output) / "debug"
+        debug.mkdir(exist_ok=True, parents=True)
+        mask.to_dataset().to_netcdf(debug / "tagging_region.nc")
+        return mask
+
+    mask = xr.open_dataarray(region)
+    try:
+        xr.align(mask, grid, join="exact")
+    except ValueError as exc:
+        raise ValueError(f"{region} has another grid than the input.") from exc
+    return mask.transpose(..., "latitude", "longitude")
 
 
 def read_interval(files, start, end):
@@ -173,8 +207,9 @@ def main(
     """Tag the rain (backward) or evaporation (forward) of a region, and follow it."""
     start, end, tag_from, tag_until = map(pd.Timestamp, [start, end, *tagging])
     backward = direction == "backward"
-    region = xr.open_dataarray(region).values
-    example = xr.open_dataset(files.format(time=start))  # for the grid
+    example = xr.open_dataset(files.format(time=start))
+    grid = example[["latitude", "longitude"]]
+    region = load_region(region, grid, output).values
     around_the_world = is_global(example.longitude.values)
     edge = get_boundary(region, periodic=around_the_world)
     length = pd.Timedelta((example.time[1] - example.time[0]).values)
@@ -221,7 +256,7 @@ def main(
 
         time = before if backward else after
         if time == time.floor(output_frequency) or time in (times[0], times[-1]):
-            write(output, direction, example, time, tag, totals)
+            write(output, direction, grid, time, tag, totals)
             totals = {name: 0 * total for name, total in totals.items()}
 
 
@@ -230,7 +265,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("start", help="first time, such as 2021-07-01")
     parser.add_argument("end", help="last time, such as 2021-07-14T23:00")
-    parser.add_argument("--region", required=True, help="file with 1 in the region")
+    parser.add_argument("--region", required=True, help="netCDF file or shapefile")
     parser.add_argument("--tagging", nargs=2, required=True, help="first and last time")
     parser.add_argument("--direction", choices=NAMES, default="backward")
     parser.add_argument("--files", default=FILES)
