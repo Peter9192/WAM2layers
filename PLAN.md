@@ -2,59 +2,51 @@
 
 Agreed on 24 December 2026.
 
-**Status (30 December 2026):** steps 0, 1 and 2 are done: fork PRs #50 to #84 are merged. `develop_next` has all finished work from `develop`, which retires, and the report is in `docs/exploration.md`.
-- **Now:** step 3. The tracking is simpler: numpy step (#85), one time loop (#87), simpler reading and writing (#86, #88, #90), equal timesteps in each interval of the input (#92), and the average transport per interval, apart from tracking the tag (#94). All merged.
-- **CMIP wind direction (#66):** confirmed with real files of MPI-ESM1.2-LR. So users of CMIP data can be warned.
-- **Done:** the vertical integration in separate functions (#96), and the preprocessing stores how much water moves (#95). Files have `s`, `fx` and `fy` with a dimension `layer`, and `fz`, which is missing where a neighbouring cell is unknown: no wrong values in files, also if we don't use them. Results are identical, and old files still work.
-- **Done:** regions that the antimeridian splits in two are tracked in one piece (#97). `tests/test_longitudes.py` tests all ways to store longitudes, from raw input to result.
-- **Done:** a `tracking_domain` across the antimeridian includes columns exactly on its edge, as other domains do (#98).
-- **Done:** the preprocessing reports how well the water balance closes, a line per day in the log (#99). Results are identical. On Eiffel (14 days) 0.15 mm per hour appears and as much vanishes, together four times the rain. Liquid water and ice hardly explain it. Where and when it cancels:
-    - In patches of both signs, about 1° in size, that travel along with the weather. In blocks of 5°, 27% is left, and over a day 11% of that size.
-    - At 10 and 22 UTC it is almost four times as large as in other hours, and appearing and vanishing don't cancel: the interval in which ERA5 starts a new assimilation window. These two hours have a quarter of the total.
-    - After 14 days 18% is left in a grid cell, mostly over land, and ten times as much in the Alps as over the open ocean. It alternates between nearby cells. Not known why: the resolution of ERA5's own grid and mountains, or our way to calculate the divergence. Worth a test, because the second we can improve.
-    - The figure is in the user guide (`docs/_static/water_balance_eiffel.png`). Reuse it for a page about preprocessing ERA5 or a walkthrough of the Eiffel example, and in the upstream PR about transport (Peter, 29 December). The scripts are only on Peter's computer (`closure.py` and `closure_fig.py`, see the memory notes); add them to the repository with that page.
-    - What to do with it belongs to "Same water, both directions" below. Not decided: storing it as a field, or a warning above some limit.
-- **Next:** the figures with arguments instead of the config. First agree with Peter on what a call looks like, see "How to build a change" in `CLAUDE.md` (#105, merged).
-- **Done:** the tracking from scratch (#104). The first commit is one script that imports nothing from the package. Then come the functions, and then one feature per commit. Peter's choice after comparing with `explore/simplify` and the council designs (30 December):
-  - What you tag decides the direction: `track(wam_input, rain=tags)` goes back, and `evaporation=tags` goes forward, as in section 4. No class like the council's `Flow`. `create_tags` makes the tags from a region and a period.
-  - The output has the same names in both directions (`tagged`, `found`, `left_domain`, `lost`, `gained`, `in_atmosphere`). Only `write_output` knows the names in the files.
-  - Each interval of the input has one tag. That changes results slightly if a region moves within an interval, or if tagging starts or ends in one. Otherwise they are the same, except for rounding.
-  - Reading and writing is in `io.py`, and the workflow is `run_experiment` in `cli.py`: only that knows the config. OPeNDAP stays apart, because it's unstable.
-  - Peter reviewed it on 30 December, and his comments are in six extra commits with identical results. The functions between the layers are `redistribute` (was `exchange`) and `divide_over_layers`, and we limit the moisture flux, not the wind (`flux_factor`). The calendar comes from the files.
-  - Later: a better name than `mixing` (`kvf` in the config), and whether it needs a default value (Peter). A suggestion is `vertical_mixing`.
-  - Later: relax the limit of half the water per timestep. With as many steps as the strongest flux needs, it may not be necessary at all.
-  - Later: a type for `wam_input`, perhaps with `pandera`, that the checks of the input also use (Peter). The input of one timestep already has one, `Interval`, as a `TypedDict`: these are plain numpy arrays.
-  - Earlier versions, closed: #102 (changed the existing code) and #103 (from `functions.py`, with `direction`). Nothing is lost, except one message: if the first file has only one time, the log doesn't say that the timestep is shortened.
-  - Found on the way, not changed: latitudes in the files have 32 bits, so the area of the grid cells is off by up to 0.004%. With 64 bits it's exact, but the reference data of the tests changes.
-  - After it: the figures with arguments instead of the config, made from the output files alone (see `plot.py` in the exercise). Then `cyclopts`.
-- **Done:** a script per dataset (#101). It replaces #100, which Peter closed as too complex. Earlier variants are on the branch `explore/flat-scripts`. Decided on 29 December:
-  - Each script has the steps `read` (gives `on_levels`), `integrate` (gives `layers`) and `average_transport`. The shared functions are in `preprocessing.py`, used as `from wam2layers import preprocessing as prep`. The argument parser is in the script, not in the core. The command line passes the config on to a script, and the old code is gone.
-  - No `open_mfdataset` and no dask, because memory then depends on the number of cores. New files of the Climate Data Store have a whole day in one compressed block, and dask reads as many as there are cores. ERA5 files and CMIP6 go per day, ARCO-ERA5 per hour.
-  - `check_input` runs at the very end, on what the tracking gets. Users can also use it on their own files. The table `VARIABLES` is the specification: units, range and description.
-  - The residual is only a message in the log. Detailed analysis is up to users. It shows mistakes that the check can't see: v with a wrong sign, u and v swapped, or the water of both layers mixed up.
-  - `input_frequency` that differs from the data gives a warning, because only the tracking uses it. Later: get it from the data, and remove this and similar settings from the config (Peter).
-  - The parallel option in the command line (from Bart Schilperoort, upstream #394, December 2024) is now a function `run_in_parallel` in `preprocessing.py`. The checks are small functions in `checks.py`.
-  - Open question to Peter: longitudes from -180 to 180 or also 0 to 360. Advice: keep the first, because with 0 to 360 a box across the antimeridian silently gives too many columns.
-  - Later, with the downloads: test the CMIP6 script with a few other models (Peter). MPI-ESM1-2-LR has a Gaussian grid, with steps in latitude that differ by 0.8%.
-  - Ideas for later: use `check_input` when tracking starts, and store the text of the script in each file for provenance.
-- **Closed:** the first version of a script per dataset (#100). What Peter decided there (29 December), as far as it still applies:
-  - The script does everything that depends on the dataset, also averages, the vertical flux and the report on the balance. It has its own input arguments and documents itself. Its function `prepare(time)` returns the same as the file for that time, so that the core can call it later.
-  - The command line calls the scripts with the settings of the config, so the old code could go already in v3. The scripts are therefore in the package, in `src/wam2layers/scripts`. They can move out when the command line goes.
-  - Scripts have one import for all building blocks (`import wam2layers.preprocessing as prep`), don't import from each other, and write out short formulas. What more scripts need for ERA5 is in `prep.era5`. The function that translates the config is in `cli.py`.
-  - The residual is a field in the preprocessed files, so each script or user can decide what to do with it.
-- **Next**, after the figures:
-  - Downloading as part of the scripts. ERA5 works on the local branch `feature/download-era5`; the version on GitHub is older. It is based on an earlier version of #100, so it has to be redone for the scripts of #101. Real downloads of all variables on model and pressure levels equal our test data, except for rounding. It replaces `scripts/download_era5_*.py`. The Climate Data Store (CDS) asks for one request at a time, and can suspend accounts that send many. ARCO-ERA5 works without a key: about 13 seconds for each hour of data. For CMIP, look at how ESMValTool does it, with `intake-esgf` and `esgpull` (https://docs.esmvaltool.org/en/latest/input.html).
-  - Preprocessing on the fly: taken out of #100 after Peter's review (29 December), because `run_experiment` became hard to follow, especially passing a function `read` to several others. It works on the branch `feature/on-the-fly`: identical results, and 6 instead of 3 seconds for two days of Eiffel. First find a simpler form, that researchers with little programming experience can follow.
-  - Other datasets in the CDS (looked up on 29 December, idea of Peter; not decided):
-    - *CERRA* (Europe, 5.5 km, 3-hourly) has everything: wind and specific humidity on 106 model levels, surface pressure, total column water vapour, and rain and evaporation from the forecasts. But its grid is a Lambert projection, and WAM needs regular latitude and longitude. To find out: whether the wind follows the grid or true north, and how to put it on another grid without breaking the water balance. *CARRA* (the Arctic) is similar.
-    - *UERRA*: 6-hourly wind and relative humidity, but no evaporation on the list. *CMIP6* in the CDS: only daily and monthly, so ESGF stays necessary. *CORDEX*: wind only at 200 and 850 hPa, and humidity only at the surface, so not usable.
-    - *Mass-consistent moisture budget* (`derived-reanalysis-energy-moisture-budget`): monthly transport and divergence of water vapour from ERA5, with the wind corrected so that the mass of dry air is conserved. The authors say that it has much less noise than ERA5's own divergence. Useful to compare our residual with, especially above mountains, and an example for "Close the balance by adjusting the transport" in section 3.
-  - The simpler method for pressure levels, and the table that describes the format. Then the dynamic timestep. See "Three stages" in section 3.
-- **Old input files** give a warning that they may stop working in a future version. The example data on 4TU are old files too, so replace those before we remove `use_older_input`.
-- **Names:** "preprocessing" covers several things: standardize, integrate to layers, diagnose transport. Prefer those names. The command `preprocess` stays in v3.
-  - Compare with `develop_next` on Eiffel, forward and backward. Result for 480 s, which becomes 450 s: 42.79% found backward, 22.26% forward (tagging 1 and 2 July).
-- **Side project:** [inspire](https://github.com/Peter9192/inspire) (private), a proof of concept that runs five of the models of the INSPIRE study on the same input, with output in one format.
-- **Upstream:** nothing merged since #542. #543 to #547 are open and have no conflicts with `main`.
+**Status (30 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. No PRs are open in the fork, except the old drafts #20 and #26.
+
+**Next, in this order** (Peter, 30 December):
+1. **Figures** with arguments instead of the config. First agree with Peter on what a call looks like, see "How to build a change" in `CLAUDE.md`. See "Figures and report" in section 4.
+2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from. Also in section 4.
+3. **Cyclopts** instead of Click and argparse, see section 4.
+4. **Downloads** as part of the scripts, see "Datasets" below.
+5. **Resolving the flux limit**, at the end: the setting and the dynamic timestep, see section 3.
+
+**Upstream:** nothing merged since #542. #543 to #547 are open, have no conflicts with `main`, and have no reviews yet. The license notation must change before 18 February 2027; the fix is on `fix/licence`, but not in any of these PRs. Proposal, not decided: offer it separately and soon, and write the overview issue (section 7) after the figures.
+
+## Good to know
+
+**Water balance of ERA5** (#99). The preprocessed files have the `residual`, and the log has a line per day. On Eiffel (14 days) 0.15 mm per hour appears and as much vanishes, together four times the rain. Liquid water and ice hardly explain it. Where and when it cancels:
+- In patches of both signs, about 1° in size, that travel along with the weather. In blocks of 5°, 27% is left, and over a day 11% of that size.
+- At 10 and 22 UTC it is almost four times as large as in other hours, and appearing and vanishing don't cancel: the interval in which ERA5 starts a new assimilation window. These two hours have a quarter of the total.
+- After 14 days 18% is left in a grid cell, mostly over land, and ten times as much in the Alps as over the open ocean. It alternates between nearby cells. Not known why: the resolution of ERA5's own grid and mountains, or our way to calculate the divergence. Worth a test, because the second we can improve.
+- The figure is in the user guide (`docs/_static/water_balance_eiffel.png`). Reuse it for a page about preprocessing ERA5 or a walkthrough of the Eiffel example, and in the upstream PR about transport (Peter, 29 December). The scripts are only on Peter's computer (`closure.py` and `closure_fig.py`, see the memory notes); add them to the repository with that page.
+- What to do with it is under "Same water, both directions" in section 3. Not decided: a warning above some limit.
+
+**Datasets**
+- Downloading as part of the scripts. ERA5 works on the local branch `feature/download-era5`; the version on GitHub is older. It is based on an earlier version of #100, so it has to be redone for the scripts of #101. Real downloads of all variables on model and pressure levels equal our test data, except for rounding. It replaces `scripts/download_era5_*.py`. The Climate Data Store (CDS) asks for one request at a time, and can suspend accounts that send many. ARCO-ERA5 works without a key: about 13 seconds for each hour of data. For CMIP, look at how ESMValTool does it, with `intake-esgf` and `esgpull` (https://docs.esmvaltool.org/en/latest/input.html).
+- With the downloads: test the CMIP6 script with a few other models (Peter). MPI-ESM1-2-LR has a Gaussian grid, with steps in latitude that differ by 0.8%. The wind direction (#66) is confirmed with real files of MPI-ESM1.2-LR, so users of CMIP data can be warned.
+- Files go per day, and ARCO-ERA5 per hour. No `open_mfdataset` and no dask in the preprocessing: new files of the Climate Data Store have a whole day in one compressed block, and dask reads as many as there are cores.
+- Old input files give a warning that they may stop working in a future version. The example data on 4TU are old files too, so replace those before we remove `use_older_input`.
+- Open question to Peter: longitudes from -180 to 180 or also 0 to 360. Advice: keep the first, because with 0 to 360 a box across the antimeridian silently gives too many columns.
+
+**To compare results**: Eiffel at 480 s, which becomes 450 s, gives 42.79% found backward and 22.26% forward (tagging 1 and 2 July).
+
+**Later, small**
+- A better name than `mixing` (`kvf` in the config), and whether it needs a default value (Peter). A suggestion is `vertical_mixing`.
+- A type for `wam_input`, perhaps with `pandera`, that the checks of the input also use (Peter). One timestep already has a type, `Interval`.
+- Get `input_frequency` from the data, and remove this and similar settings from the config (Peter). After the figures, nothing needs it any more.
+- Latitudes in the files have 32 bits, so the area of the grid cells is off by up to 0.004%. With 64 bits it's exact, but the reference data of the tests changes.
+- Use `check_input` when tracking starts, and store the text of the script in each file for provenance.
+- "Preprocessing" covers several things: standardize, integrate to layers, diagnose transport. Prefer those names. The command `preprocess` stays in v3.
+- The simpler method for pressure levels, and the table that describes the format. See "Three stages" in section 3.
+
+**Ideas, not planned**
+- Preprocessing on the fly: taken out of #100 after Peter's review (29 December), because `run_experiment` became hard to follow, especially passing a function `read` to several others. It works on the branch `feature/on-the-fly`: identical results, and 6 instead of 3 seconds for two days of Eiffel. First find a simpler form, that researchers with little programming experience can follow.
+- Other datasets in the Climate Data Store (looked up on 29 December, idea of Peter):
+  - *CERRA* (Europe, 5.5 km, 3-hourly) has everything: wind and specific humidity on 106 model levels, surface pressure, total column water vapour, and rain and evaporation from the forecasts. But its grid is a Lambert projection, and WAM needs regular latitude and longitude. To find out: whether the wind follows the grid or true north, and how to put it on another grid without breaking the water balance. *CARRA* (the Arctic) is similar.
+  - *UERRA*: 6-hourly wind and relative humidity, but no evaporation on the list. *CMIP6* in the CDS: only daily and monthly, so ESGF stays necessary. *CORDEX*: wind only at 200 and 850 hPa, and humidity only at the surface, so not usable.
+  - *Mass-consistent moisture budget* (`derived-reanalysis-energy-moisture-budget`): monthly transport and divergence of water vapour from ERA5, with the wind corrected so that the mass of dry air is conserved. The authors say that it has much less noise than ERA5's own divergence. Useful to compare our residual with, especially above mountains, and an example for "Close the balance by adjusting the transport" in section 3.
+- [inspire](https://github.com/Peter9192/inspire) (private) is a side project: a proof of concept that runs five of the models of the INSPIRE study on the same input, with output in one format.
 
 ## 0. Start clean
 - Sync `main` in the fork with upstream (one commit behind: #542), then branch `develop_next` from it. Fork PRs go to `develop_next`, one purpose each. Exploration branches stay as they are, for reference only.
@@ -109,21 +101,22 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
     1. Done (#92): equal timesteps within each interval of the input, such as 8 x 450 s if you ask for 480 s.
     2. Done (#94): average transport and vertical flux per interval, still calculated during tracking.
     3. Done (#95): move that to the preprocessing, and store it. Old files are converted while reading, with the same function, so they and OPeNDAP keep working. This fits in v3.
-    4. Move going from levels to layers out of the core, with the datasets.
-    5. Dynamic timestep, so that the wind limit is rarely needed. Until then the limit stays in the tracking, because it depends on the timestep.
-  - The time loop stays as people know it: no sparse matrix. The code reads as physics: `advect`, `exchange`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
+    4. Done (#101): going from levels to layers is out of the core, with the datasets.
+    5. Last: resolving the flux limit, see below. Until then the limit stays in the tracking, because it depends on the timestep.
+  - The time loop stays as people know it: no sparse matrix. The code reads as physics: `advect`, `redistribute`, `mix`, `rain_out`, `evaporate`. No "moves", "ledger" or "books".
   - After that, the "exam" of deliberate mistakes can go into the test suite, because each mistake refers to a line of code.
-- **Wind limit**: first the setting described below. Later perhaps limit only what really leaves a cell, and split the step where needed.
 - **Close the balance by adjusting the transport** (idea after a question of Peter, 29 December; not decided): find the smallest change of the horizontal transport that explains the water that appears and vanishes. Tested on column totals of Eiffel (`close_balance.py`): a change of 2.6% closes the balance completely. At 10 and 22 UTC it would take 27%, so there it is better to accept that ERA5 adds and removes water. Smoothing the fluxes doesn't help: over 3 cells 92% is left, and over 5 cells it gets worse (111%), because rain and the amount of water keep their details. Next: divide the change over both layers, and measure the effect on tracking, and on the difference between forward and backward. It would be an optional step between the layers and `calculate_fz`.
 - **Same water, both directions**: water that ERA5 adds without a reason gets no tag in either direction, and is reported as `appeared` and `vanished`. This changes results (Eiffel: 42 to 37% found).
   - With a docs page that shows the problem and the repair on an idealized case, and names the versions that have it.
   - With a test where water appears and A and B are far apart: it should fail before the change and pass after it. The current test has A and B close together, where the difference is only 0.2%.
 
-**The wind limit is not a bug, but a choice to revisit.** A PR of its own, worded constructively:
+**Resolving the flux limit.** Postponed to the end (Peter, 30 December), so that we look at the setting and the dynamic timestep together. The setting stays in the plan. The limit is not a bug, but a choice to revisit, so word it constructively:
 - *What the code does*: the wind moves at most half of a cell's water per step, x and y together. It is a deliberate safety margin: it keeps storage from going negative, also when the vertical flux empties the cell further (Ruud in #412).
 - *What is new*: sensitivity tests suggest there is room to loosen it. For Eiffel at 480 s, 2.3% of the sources end up elsewhere with 1/2 and 0.2% with 0.8, without creating water. At 900 s the margin does matter: with 1, a lot of water is created.
-- *What the PR does*: makes it a setting and changes the default to 0.8. Setting 1/2 gives the old results exactly. The log says which value is used, that the default changed, and how to go back; it still warns if many cells are limited.
+- *The setting*: a PR that makes the limit a setting and changes the default to 0.8. Setting 1/2 gives the old results exactly. The log says which value is used, that the default changed, and how to go back; it still warns if many cells are limited.
 - Best in the same release as #542, because together they keep forward and backward closest. Refer to upstream issue #412 for the reasons behind 1/2; we won't ask others separately.
+- *The dynamic timestep*, tried on `explore/flat-tracking`: choose the number of equal steps for each interval, so that nowhere more than half of the water moves sideways. That is one expression, and then the limit is never needed. For three days of Eiffel it takes 14 to 34 steps per hour (21 on average) instead of 8, and the time loop without reading takes 2.6 instead of 1.0 s. Compared with 64 steps per hour, 0.25% is misplaced backward and 0.35% forward, instead of 1.4% and 2.1%. Not tried: global data, where the narrow cells near the poles may need far more steps. It changes results, so it comes after the PR that keeps them identical.
+- *Also possible*: limit only what really leaves a cell.
 
 ## 4. API first
 - Three plain xarray datasets: `raw_input`, `wam_input`, `wam_output`. Names: `eastward`, `northward`, `origin` and `fate`. "Levels" are the source's, "layers" are ours; one function `to_layers`.
@@ -145,14 +138,18 @@ wam.create_report(output, "eiffel.html")
   - Test them with the bugs of section 2: put each mistake back in the input, and see which check finds it.
 - **Provenance without effort**: every output holds the version, settings and input description. No registering, no `lib.run`. The HTML report shows it next to an animated map.
 - **Exercise for tracking and analysis** (Peter, 29 December): first one flat script, then functions, as we did for the preprocessing. It is on the branch `explore/flat-tracking`, in `scripts/tracking`. Peter chose to go on with the functions (30 December): #104. What it shows:
-  - With all water in kg per grid cell, the size of the cells and the length of the timestep only matter when reading and writing. No function in the numerics needs more than four arguments; `track_step` now has twelve.
+  - With all water in kg per grid cell, the size of the cells and the length of the timestep only matter when reading and writing. No function in the numerics needs more than four arguments.
   - A loop over the intervals of the input, and in it a loop over equal steps, replaces rounding of times, `input_frequency` and the cache for input.
   - Backward is the same interval with the water reversed. The rest of the loop is the same for both directions, except that rain and evaporation change roles.
-  - Both figures can be made from the output files alone, without a config.
   - Same results: at most 0.0001% of the largest value different, for three days of Eiffel in both directions, and for random timesteps, also around the world. The README there lists what is missing, such as restart, moving regions and other calendars.
-  - Dynamic timestep, tried with these functions: choose the number of equal steps for each interval, so that nowhere more than half of the water moves sideways. That is one expression, and then the wind limit is never needed. For three days of Eiffel it takes 14 to 34 steps per hour (21 on average) instead of 8, and the time loop without reading takes 2.6 instead of 1.0 s. Compared with 64 steps per hour, 0.25% is misplaced backward and 0.35% forward, instead of 1.4% and 2.1%. Not tried: global data, where the narrow cells near the poles may need far more steps. It changes results, so it comes after the PR that keeps them identical.
   - Open question: should the preprocessed files be in kg per grid cell too? Advice: keep mm and kg m-1 s-1, that people can check and compare, and convert in one place when reading. Storing the area and the lengths of the sides in the files could be useful for grids without regular latitudes.
   - Idea of Peter for upstream: start with such a simple script there too, instead of repeating all our steps. Not decided.
+- **Figures and report** (Peter, 30 December):
+  - *Input and output apart*. You must be able to look at the input as soon as it's there, also while you work on the preprocessing. So the figure of the input takes `wam_input`, and doesn't need tracking first. Figures from the output alone, as in `plot.py` of the exercise below, are not enough.
+  - *Report*: `create_report(output, "eiffel.html")` writes one HTML file that works without internet, in the style of the council's explainer. It has an animation of the tracked moisture, maps of what we tagged and found, the budget, and provenance: version, settings and input.
+  - *The example* is `docs/_static/story.html` on [`council/wing-explainer`](https://github.com/Peter9192/WAM2layers/tree/council/wing-explainer) (#40; 4.3 MB). Its code is in `wings/film.py` and `wings/page/`, and builds on the council's core. To reuse: compressed frames in the page, coastlines included, no libraries. Not to take over: the story, the drops, and looking inside a timestep.
+  - *Frames*: the output has the tracked water in the atmosphere at the end of each output period, so `output_frequency` decides how smooth the animation is. To find out: which frequency looks good, and how large the file gets for global data.
+  - *Provenance*: the output files have the version and the config, but `source` says "UNKNOWN". Fill that from the input.
 - **Cyclopts** instead of Click and argparse, after the clean-up of the API for tracking and analysis (Peter, 29 December):
   - First the clean-up: `track` and the figures get arguments instead of a config. Tracking uses 15 settings, analysis 9. The scripts for the preprocessing already work this way.
   - Then the switch, in one PR: cyclopts makes the options and the help from those arguments and their docstrings. The commands and the config files that people have should keep working.
@@ -179,11 +176,14 @@ Each explains one idea, imports the core, and says that it isn't supported. In t
      - A bonus: MicroHH can carry a tagged tracer of its own. That is a known answer for the mixing between the layers, so also a test of `kvf`.
      - Limits: kilometres instead of continents, so it says nothing about weather systems. Some cases add or remove water by prescription; count that or switch it off. Not tried yet: it needs CMake and some libraries here. A small case first.
   3. *Pace*, NOAA's global FV3 model in Python, only if we need weather systems too. It has Docker images, and its smallest example runs on 6 processes. Not tried either.
-  4. *ERA5* next to that: what is left beyond the sampling effect points to the reanalysis, for example the jumps at 9 and 21 UTC.
+  4. *ERA5* next to that: what is left beyond the sampling effect points to the reanalysis, for example the jumps at 10 and 22 UTC.
 - **Existing ICON output**: I looked again, and found nothing we can use now.
   - ICON-DREAM is open, but it is a reanalysis too, so it has the same problem. The copy I checked only has rain and evaporation, no wind or humidity.
   - The free-running 2.5 km ICON simulation has 6-hourly fields on 30 levels according to its catalog, but the addresses there no longer work. DKRZ's support could tell where it is. For this question 6-hourly samples aren't enough anyway; it would be a good later test for HEALPix input.
-- **Theory page** for section 2.3 of the paper (see below).
+- **Theory page** for section 2.3 of the paper:
+  - **Equations 12 to 14**: I think (14) should be ∂c/∂t + û·∇c = 0. Subtracting c times (12) from (13) gives that, and it only equals the printed form if û has no divergence, which an integrated velocity does have.
+    - In WAM terms: kg through a face divided by kg in the cell is û Δt/Δx, the part of the water that moves. Working in kg puts the grid's shape in the face lengths and areas, so no projection is needed.
+    - With many thin layers û becomes the real wind. The vertical flux stays a closure term, relative to moving layer boundaries. I'd write this out and test it numerically.
 - **Two more brainstorms**, on paper only: decades of global data on an HPC with GPUs, and which general packages WAM would benefit from (input, grids and stencils, simulation loop, configuration).
 
 ## 7. Upstream
@@ -203,19 +203,9 @@ Each explains one idea, imports the core, and says that it isn't supported. In t
   - For the overview, per theme: what it does for users, if results change, and the PR in the fork. Themes so far: bug fixes (#51 to #53, #58), tests (#54, #55, #59, #63), Python versions, CI and uv (#50, #60), ruff (#64), docs (#56, #61). Four of the bug fixes and the Python versions are already open upstream (#543 to #547), and numerical diffusion is there as draft #548.
 - **Now**: #543 to #547, then the bugs in section 2, packaging and tests. At most two new PRs waiting at a time, and each one needs your approval.
 - **Next**: the PRs that simplify the code and keep results identical, starting with the numpy step.
-- **After that**: changes in behaviour, starting with the wind limit.
+- **After that**: changes in behaviour. The flux limit comes last.
 - **Discuss first**, with the fork's docs as material: unexplained water, `kvf`, API and config, datasets as scripts, names, `wam`.
 - **Not planned**: BMI, Rust or JAX in the core, five packages, a library of runs, `doubt.py`.
-
-## Answers to your questions
-- **16% without explanation**: yes, mostly ERA5's spontaneous water, plus wind that our limit holds back. 133% and 117% are sums over all steps along the route, so the same water can appear and vanish many times.
-- **Net, repair, apart**: *net* leaves the tag behind when water vanishes and shows the difference; *repair* changes the winds until the balance closes; *apart* counts every error, so noise becomes 72% "unexplained".
-- **`Moves`**: water before and after belongs to the start and end of a step, transport to the time in between. `between` held, per process, kg to the next cell and kg back. `reverse` only swapped the two, to run backward.
-- **One transport per hour, several substeps**: yes, if the wind is constant within the hour. The kg can be reused, but the water in each cell changes, so the tagged fraction is updated every substep.
-- **Size**: about 7 numbers per cell and layer. At 0.25° global that is about 60 MB per hour, or 0.5 TB per year (calculated, single precision). So calculate it per hour and don't store it.
-- **Equations 12 to 14**: I think (14) should be ∂c/∂t + û·∇c = 0. Subtracting c times (12) from (13) gives that, and it only equals the printed form if û has no divergence, which an integrated velocity does have.
-  - In WAM terms: kg through a face divided by kg in the cell is û Δt/Δx, the part of the water that moves. Working in kg puts the grid's shape in the face lengths and areas, so no projection is needed.
-  - With many thin layers û becomes the real wind. The vertical flux stays a closure term, relative to moving layer boundaries. I'd write this out and test it numerically.
 
 ## Decided
 - A file with a tagging region covers the whole tracked area, on the same grid; otherwise tracking stops with an error (Peter, 27 December). To track a part of global data, set `tracking_domain`: a global region file is then cut to that part too.
