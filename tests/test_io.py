@@ -3,7 +3,7 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.tracking.io import select_subdomain
+from wam2layers.tracking import select_domain
 
 
 @pytest.fixture
@@ -23,18 +23,18 @@ def ds():
     return xr.Dataset({"e": e, "p": p})
 
 
-def test_select_subdomain(ds):
+def test_select_domain(ds):
     """Check subdomain that fits in [-180, 180]."""
     bbox = BoundingBox(0, -20, 90, 60)
-    sub = select_subdomain(ds, str(bbox))
+    sub = select_domain(ds, bbox)
     assert np.array_equal(sub.latitude, [60, 30, 0])
     assert np.array_equal(sub.longitude, [0, 30, 60, 90])
 
 
 def test_columns_on_the_edge(ds):
     """They are in the domain, also if it crosses the antimeridian."""
-    here = select_subdomain(ds, str(BoundingBox(-60, -20, 60, 60)))
-    across = select_subdomain(ds, str(BoundingBox(120, -20, -120, 60)))
+    here = select_domain(ds, BoundingBox(-60, -20, 60, 60))
+    across = select_domain(ds, BoundingBox(120, -20, -120, 60))
     assert np.array_equal(here.longitude, [-60, -30, 0, 30, 60])
     assert np.array_equal(across.longitude, [120, 150, -180, -150, -120])
 
@@ -42,5 +42,5 @@ def test_columns_on_the_edge(ds):
 def test_rolling_subdomain(ds):
     """Check subdomain that does not fit in [-180, 180] or [0, 360]."""
     bbox = BoundingBox(130, -20, 40, 60)
-    sub = select_subdomain(ds, str(bbox))
+    sub = select_domain(ds, bbox)
     assert np.array_equal(sub.longitude, [150, -180, -150, -120, -90, -60, -30, 0, 30])

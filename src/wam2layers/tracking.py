@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers.utils.grid import get_boundary, get_grid_info, is_global
+from wam2layers.utils.grid import get_boundary, get_grid_info, in_one_piece, is_global
 from wam2layers.utils.shapefile_mask import create_mask
 
 logger = logging.getLogger(__name__)
@@ -30,7 +30,25 @@ NAMES = {  # of the output files, of what we tag, and of what we find in each la
 }
 
 
-def load_region(region, grid, output):
+def select_domain(ds, domain):
+    """Limit the data to a box (west, south, east, north), or use all data if it is None.
+
+    All neighbouring columns come next to each other, also if there is no domain and the
+    antimeridian splits the data in two. Otherwise the tracking would remove the tag on both
+    sides of the split.
+    """
+    if domain is not None:
+        west, south, east, north = domain
+        lon = ds.longitude
+        if west < east:
+            in_domain = (west <= lon) & (lon <= east)
+        else:  # across the antimeridian
+            in_domain = (west <= lon) | (lon <= east)
+        ds = ds.sel(longitude=in_domain, latitude=slice(north, south))  # decreasing
+    return in_one_piece(ds)
+
+
+def load_region(region, grid, domain, output):
     """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
 
     The region is a netCDF file, a shapefile, or a box (west, south, east, north). What we
@@ -55,7 +73,7 @@ def load_region(region, grid, output):
         mask.to_dataset().to_netcdf(debug / "tagging_region.nc")
         return mask
 
-    mask = xr.open_dataarray(region)
+    mask = select_domain(xr.open_dataarray(region), domain)
     try:
         xr.align(mask, grid, join="exact")
     except ValueError as exc:
@@ -63,12 +81,13 @@ def load_region(region, grid, output):
     return mask.transpose(..., "latitude", "longitude")
 
 
-def read_interval(files, start, end):
+def read_interval(files, start, end, domain):
     """Return the water at the start and end of an interval, and all that moves in between."""
     with xr.open_dataset(files.format(time=start)) as data:
-        water_at_start = data.s.sel(time=start).values
+        water_at_start = select_domain(data.s.sel(time=start), domain).values
     with xr.open_dataset(files.format(time=end)) as data:
-        data = data.drop_vars("time_bnds").sel(time=end).load()
+        data = data.drop_vars("time_bnds").sel(time=end)
+        data = select_domain(data, domain).load()
 
     area, dy, dx = get_grid_info(data)
     area = area[:, None]
@@ -200,6 +219,7 @@ def main(
     direction="backward",
     files=FILES,
     output="wam_output",
+    domain=None,
     output_frequency="1D",
     timestep=600,
     mixing=3,
@@ -207,9 +227,9 @@ def main(
     """Tag the rain (backward) or evaporation (forward) of a region, and follow it."""
     start, end, tag_from, tag_until = map(pd.Timestamp, [start, end, *tagging])
     backward = direction == "backward"
-    example = xr.open_dataset(files.format(time=start))
+    example = select_domain(xr.open_dataset(files.format(time=start)), domain)
     grid = example[["latitude", "longitude"]]
-    region = load_region(region, grid, output).values
+    region = load_region(region, grid, domain, output).values
     around_the_world = is_global(example.longitude.values)
     edge = get_boundary(region, periodic=around_the_world)
     length = pd.Timedelta((example.time[1] - example.time[0]).values)
@@ -226,7 +246,7 @@ def main(
     times = pd.date_range(start, end, freq=length)
     intervals = list(pairwise(times))
     for before, after in reversed(intervals) if backward else intervals:
-        interval = read_interval(files, before, after)
+        interval = read_interval(files, before, after, domain)
         if backward:
             interval = reverse(interval)
         is_tagged = tag_from <= before and after <= tag_until
