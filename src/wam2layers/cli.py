@@ -31,7 +31,7 @@ from wam2layers.scripts import (
     era5_model_levels,
     era5_pressure_levels,
 )
-from wam2layers.utils.calendar import cut_period, validate_calendar_type
+from wam2layers.utils.calendar import as_cftime, cut_period, validate_calendar_type
 
 logger = logging.getLogger(__name__)
 
@@ -96,8 +96,12 @@ def run_experiment(config_file):
     config = Config.from_yaml(config_file)
     logger.info(f"Output will be written to {config.output_folder}.")
     files = f"{config.preprocessed_data_folder}/{io.FILE}"
-    start, end = config.tracking_start_date, config.tracking_end_date
-    grid = io.select_domain(io.open_input(files, start), config.tracking_domain)
+    first_day = io.open_input(files, config.tracking_start_date)
+    # Files can have different calendars, so all days follow the first
+    calendar = first_day.time.dt.calendar
+    start = as_cftime(config.tracking_start_date, calendar)
+    end = as_cftime(config.tracking_end_date, calendar)
+    grid = io.select_domain(first_day, config.tracking_domain)
     region = io.load_region(config.tagging_region, grid)
     if str(config.tagging_region).endswith(".shp"):
         # So that you can check what we made of it
@@ -135,9 +139,7 @@ def run_experiment(config_file):
     for period in cut_period(start, end, config.output_frequency)[::order]:
         outputs = []
         for day in cut_period(*period, "1D")[::order]:  # to save memory
-            wam_input = io.read_input(
-                files, *day, config.tracking_domain, config.calendar
-            )
+            wam_input = io.read_input(files, *day, config.tracking_domain, calendar)
             tags = tracking.create_tags(
                 region, wam_input, config.tagging_start_date, config.tagging_end_date
             )
