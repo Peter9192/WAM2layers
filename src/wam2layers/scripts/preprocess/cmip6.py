@@ -3,11 +3,12 @@
 # dependencies = ["wam2layers"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
-# wam2layers = { path = "../../..", editable = true }
+# wam2layers = { path = "../../../..", editable = true }
 # ///
 """Prepare data of a CMIP6 climate model for WAM2layers.
 
-uv run src/wam2layers/scripts/cmip6.py 2010-01-01 2010-01-31 --output wam_input
+uv run src/wam2layers/scripts/preprocess/cmip6.py 2010-01-01 2010-01-31 \
+    --preprocessed-data-folder wam_input
 
 It needs these variables, for one model, experiment and member:
 
@@ -24,17 +25,16 @@ work if they have the same variables on a regular grid, but we didn't try any.
 import logging
 from glob import glob
 from pathlib import Path
+from typing import Literal
 
 import cyclopts
 import pandas as pd
 import xarray as xr
 
 from wam2layers import preprocessing as wamprep
+from wam2layers.utils.calendar import CALENDAR_TYPES, validate_calendar_type
 
 FILES = "cmip/{variable}_*.nc"
-LEVELS = None  # Pa. None uses all levels that humidity and wind have in common
-# The boundary between the layers is at this factor times the surface pressure, plus an offset [Pa]
-BOUNDARY = (0.72878581, 7438.803223)
 INTERVAL = pd.Timedelta("6h")  # between two times in the data
 LATENT_HEAT = 2.45e6  # J kg-1
 CALENDAR = xr.coders.CFDatetimeCoder(use_cftime=True)  # models can have their own
@@ -107,33 +107,56 @@ def average_transport(layers):
     return layers.assign(fx=fx, fy=fy)
 
 
-def main(
-    start: str,
-    end: str,
+def preprocess_cmip(
+    preprocess_start_date: str,
+    preprocess_end_date: str,
     *,
-    files: str = FILES,
-    output: str | Path = "wam_input",
-    levels: list[int] | None = LEVELS,
-    boundary: tuple[float, float] = BOUNDARY,
+    filename_template: str = FILES,
+    preprocessed_data_folder: Path,
+    levels: list[int] | Literal["All"] = "All",
+    pressure_boundary_factor: float = 0.72878581,
+    pressure_boundary_offset: float = 7438.803223,
+    calendar: CALENDAR_TYPES = "standard",
+    input_frequency: str = "6h",
+    parallel_preprocess: bool = False,
+    parallel_processes: int | None = None,
 ):
-    """Prepare all times from start up to and including end, with a file for each day.
+    """Prepare data of a CMIP6 climate model for the tracking.
+
+    It needs these variables, for one model, experiment and member: hus, huss, ua, uas, va and vas
+    from the table 6hrPlevPt, ps from 6hrLev, and pr and hfls from 3hr.
 
     Args:
-        start: First time, such as 2010-01-01.
-        end: Last time, such as 2010-01-14 or 2010-01-14T06:00.
-        files: Path of the input, with {variable} in it.
-        output: Folder for the results.
-        levels: Pressures to use [Pa]. By default, all that humidity and wind have in common.
-        boundary: The boundary between the layers is at this factor times the surface
-            pressure, plus this offset [Pa].
+        preprocess_start_date: First time, such as 2010-01-01.
+        preprocess_end_date: Last time, such as 2010-01-14 or 2010-01-14T06:00.
+        filename_template: Where your files are, with {variable} in it.
+        preprocessed_data_folder: Folder for the results. It is created if it doesn't exist.
+        levels: Pressures in Pa. All uses every level that humidity and wind share.
+        pressure_boundary_factor: The boundary between the layers is at this factor times the
+            surface pressure, plus the offset.
+        pressure_boundary_offset: See the factor, in Pa.
+        calendar: Calendar of the data.
+        input_frequency: Interval of your files. We only support 6-hourly data.
+        parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
+        parallel_processes: How many days at once. By default, the number of processors.
     """
-    file = glob(files.format(variable="ua"))[0]
+    wamprep.check_period(
+        preprocess_start_date, preprocess_end_date, input_frequency, INTERVAL, calendar
+    )
+    if parallel_preprocess:  # call this function for each day, several at once
+        return wamprep.run_in_parallel(preprocess_cmip, **locals())
+
+    start, end = preprocess_start_date, preprocess_end_date
+    validate_calendar_type(filename_template.format(variable="ua"), calendar)
+    levels = None if levels == "All" else levels
+    boundary = pressure_boundary_factor, pressure_boundary_offset
+
+    file = glob(filename_template.format(variable="ua"))[0]
     example = xr.open_dataset(file, decode_times=CALENDAR)
     source = SOURCE.format(**example.attrs)  # all CMIP6 files say where they come from
-    calendar = example.time.dt.calendar
-    settings = {"freq": "D", "calendar": calendar, "use_cftime": True}
+    settings = {"freq": "D", "calendar": example.time.dt.calendar, "use_cftime": True}
     for day in xr.date_range(start[:10], end[:10], **settings):
-        on_levels = read(files, day, levels)
+        on_levels = read(filename_template, day, levels)
         layers = integrate(on_levels, boundary)
         layers = average_transport(layers)
         wam_input = wamprep.close_balance(layers)
@@ -144,9 +167,9 @@ def main(
         )
         wamprep.check_input(wam_input)
         wamprep.log_balance(wam_input)
-        wamprep.write_day(wam_input, output)
+        wamprep.write_day(wam_input, preprocessed_data_folder)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    cyclopts.run(main)
+    cyclopts.run(preprocess_cmip)

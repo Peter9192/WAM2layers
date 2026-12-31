@@ -3,11 +3,12 @@
 # dependencies = ["wam2layers"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
-# wam2layers = { path = "../../..", editable = true }
+# wam2layers = { path = "../../../..", editable = true }
 # ///
 """Prepare ERA5 data for WAM2layers, on model levels or pressure levels.
 
-uv run src/wam2layers/scripts/era5.py 2021-07-01 2021-07-14 --level-type model_levels
+uv run src/wam2layers/scripts/preprocess/era5.py 2021-07-01 2021-07-14 \
+    --level-type model_levels --preprocessed-data-folder wam_input
 """
 
 import logging
@@ -148,37 +149,51 @@ def average_transport(layers):
     return layers.assign(fx=fx, fy=fy)
 
 
-def main(
-    start: str,
-    end: str,
+def preprocess_era5(
+    preprocess_start_date: str,
+    preprocess_end_date: str,
     *,
-    files: str = FILES,
-    output: str | Path = "wam_input",
+    filename_template: str = FILES,
+    preprocessed_data_folder: Path,
     level_type: Literal["model_levels", "pressure_levels"],
     levels: list[int] | Literal["All"] = "All",
     level_layer_boundary: int = 111,
     pressure_boundary_factor: float = 0.72878581,
     pressure_boundary_offset: float = 7438.803223,
+    input_frequency: str = "1h",
+    parallel_preprocess: bool = False,
+    parallel_processes: int | None = None,
 ):
-    """Prepare all times from start up to and including end, with a file for each day.
+    """Prepare ERA5 data for the tracking: water and transport in two layers, a file for each day.
 
     Args:
-        start: First time, such as 2021-07-01.
-        end: Last time, such as 2021-07-14 or 2021-07-14T06:00.
-        files: Path of the input, with {year}, {month}, {day}, {levtype} and {variable} in it.
-        output: Folder for the results.
+        preprocess_start_date: First time, such as 2021-07-01.
+        preprocess_end_date: Last time, such as 2021-07-14 or 2021-07-14T06:00.
+        filename_template: Where your files are, with {year}, {month}, {day}, {levtype} and
+            {variable} in it.
+        preprocessed_data_folder: Folder for the results. It is created if it doesn't exist.
         level_type: Which levels your files have.
         levels: Numbers of the model levels, or pressures in hPa. All uses those in the files.
         level_layer_boundary: Model levels with a higher number are in the lower layer.
         pressure_boundary_factor: On pressure levels, the boundary between the layers is at this
             factor times the surface pressure, plus the offset.
         pressure_boundary_offset: See the factor, in Pa.
+        input_frequency: Interval of your files. We only support hourly data.
+        parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
+        parallel_processes: How many days at once. By default, the number of processors.
     """
+    wamprep.check_period(
+        preprocess_start_date, preprocess_end_date, input_frequency, INTERVAL
+    )
+    if parallel_preprocess:  # call this function for each day, several at once
+        return wamprep.run_in_parallel(preprocess_era5, **locals())
+
+    start, end = preprocess_start_date, preprocess_end_date
     if levels == "All":
         levels = MODEL_LEVELS if level_type == "model_levels" else None
 
     for day in pd.date_range(start[:10], end[:10]):
-        on_levels = read(files, day, level_type, levels)
+        on_levels = read(filename_template, day, level_type, levels)
         if level_type == "model_levels":
             layers = integrate_model_levels(on_levels, level_layer_boundary)
         else:
@@ -199,9 +214,9 @@ def main(
         )
         wamprep.check_input(wam_input)
         wamprep.log_balance(wam_input)
-        wamprep.write_day(wam_input, output, calendar="standard")
+        wamprep.write_day(wam_input, preprocessed_data_folder, calendar="standard")
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    cyclopts.run(main)
+    cyclopts.run(preprocess_era5)
