@@ -8,7 +8,7 @@ from wam2layers.datasets import arco_era5, cerra, era5, jra3q, merra2
 
 period = "2021-07-10", "2021-07-15"
 box = (-10, 40, 20, 60)  # has to fit in CERRA, that only covers Europe
-catchments = "rhine_meuse.shp"  # two shapes: both count
+catchments = "eiffel_rivers.shp"  # seven shapes, that we use as one region
 
 datasets = {
     "ERA5 (CDS)": era5,  # on model levels
@@ -102,8 +102,8 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 - `era5.py` and `arco_era5.py` prepare files, but have no `preprocess`, `download` or box. ERA5 is downloaded with separate scripts. A better version is on `feature/download-era5`.
 - ARCO-ERA5 takes about 24 seconds per hour of data, so 50 minutes for this script.
 - There is no `compare`. `get_budget` has the numbers for one run.
-- The mask of the Eiffel that we use now only fits the grid of ERA5. A shapefile works on all grids, and cells at the edge count for the part that is inside. But `load_region` only uses the first shape, without a warning, so now we would get only one of the two rivers.
-- `tests/test_data/shape/Rhine.shp` has the whole catchment, from 46.3 to 52.2° N, and fits in the box. We don't have the Meuse. The columns of this file look like those of HydroBASINS, so the Meuse can probably come from there.
+- The mask of the Eiffel that we use now only fits the grid of ERA5. A shapefile works on all grids, and cells at the edge count for the part that is inside. But `load_region` only uses the first shape, without a warning, so now we would get only one of the seven rivers.
+- We don't have a shapefile of these rivers. HydroBASINS probably has catchments that are small enough; the whole Rhine in `tests/test_data/shape` looks like it came from there. If we may not share a selection of it, the script makes it from their file.
 - Files have a `source` with the name of the dataset, and `references` with the DOI of our software and the paper of 2014. The paper of version 3 is missing, and so are the citation, licence and required text of the dataset.
 - All data on pressure levels gets clouds, if they are in the file. There is no setting to leave them out.
 - The core needs regular latitudes and longitudes. JRA-3Q is close enough to regular, as the climate model that we tried. CERRA isn't.
@@ -114,11 +114,8 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 - **One box for all**, that fits in CERRA.
 - **ERA5 on model levels from the CDS, and on pressure levels from ARCO.**
 - **Every dataset with its own time resolution.** What explains the differences is not in this spec.
+- **The region is the small rivers around the Eifel together**: Ahr, Erft (with Swist and Veybach), Kyll, Prüm (with Nims), Rur (with Urft, Olef, Inde and Wurm), Vesdre and Geul (with Gulp). Tracking from each of them separately is for [workflow 5](5-many-events.md). The tests keep the old region, with 42.79% found.
 - **The licence of JRA-3Q is fine.** We don't put data of others in our repository: samples for the tests are made up, with the same structure. A figure made from the data can be in the docs, with the credit and licence next to it.
-
-## Decide first
-
-- **Which rain?** The whole Rhine and Meuse is much larger than our Eiffel region, and includes the Alps. So results differ from the 42.79% that we know. Advice: use the catchments here, and keep the old region for the regression tests.
 
 
 ## Steps
