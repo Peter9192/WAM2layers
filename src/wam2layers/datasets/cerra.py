@@ -6,8 +6,6 @@ on a flat map (Lambert projection), so there is no regridding.
 You need an account and a key: https://cds.climate.copernicus.eu/how-to-api. Accept the licence at
 the bottom of this page: https://cds.climate.copernicus.eu/datasets/reanalysis-cerra-model-levels
 
-TODO: a whole run with real data. We only looked at one time (14 July 2021, 12:00) so far.
-
 What we need to know about it:
 - Wind, humidity and surface pressure are values at one time, every 3 hours.
 - The wind is along the rows and columns of the grid, not to the east and north. The files say so
