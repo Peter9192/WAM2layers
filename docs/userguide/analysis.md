@@ -71,7 +71,8 @@ or send it to somebody: it is one file that works without internet. It has:
 - maps of what we tagged and where we found it. You can download them as an image, with the
   title, the scale and the source
 - how much water evaporated or rained out on the map, and how much crossed the edge
-- where the results come from: the input, the version of WAM2layers, and all settings
+- where the results come from: the input and its licence, what to cite, the version of WAM2layers,
+  and all settings, also of the preprocessing
 
 Each output file is one frame of the animation, so `output_frequency` decides how smooth it is.
 We recommend 3 hours. This has no effect on the results.

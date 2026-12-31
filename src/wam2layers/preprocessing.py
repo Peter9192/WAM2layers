@@ -6,7 +6,6 @@ make it in another way, use `check_input` to verify that it follows our conventi
 """
 
 import logging
-from datetime import UTC, datetime
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -16,6 +15,7 @@ import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.checks import check_input
+from wam2layers.provenance import CITE_US
 from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import as_cftime
@@ -120,8 +120,19 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
     )
 
 
-def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Dataset:
-    """Return the data with standard longitudes, and a description of everything in it."""
+def apply_conventions(
+    wam_input: xr.Dataset, title: str, credit: dict[str, str], history: str = ""
+) -> xr.Dataset:
+    """Return the data with standard longitudes, and a description of everything in it.
+
+    Arguments:
+        wam_input: with all variables in INPUT_VARIABLES, and time_bnds
+        title: name of the original data
+        credit: what the licence of the original data asks for, see `CREDIT` in provenance.py:
+            the source, references (what to cite), license, and acknowledgement (a text to
+            include word for word, if any)
+        history: how this data was made, with a line for each step. See `describe_step`
+    """
     # First to float32, because that saves memory for global data
     data = wam_input[[*INPUT_VARIABLES]].astype("float32")
     wam_input = data.assign(time_bnds=wam_input.time_bnds)
@@ -146,12 +157,13 @@ def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Data
 
     wam_input.attrs = {
         "title": f"{title} preprocessed for use in WAM2layers",
-        "source": source,
-        "history": f"created on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} "
-        f"using wam2layers version {__version__}.",
-        "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
+        **credit,
+        "references": f"{credit['references']}. {CITE_US}",
+        "history": history,
         "Conventions": "CF-1.6",
     }
+    if credit.get("license"):  # many licences ask to say that the data was changed
+        wam_input.attrs["license"] += f". Changed by WAM2layers {__version__}"
     return wam_input
 
 
