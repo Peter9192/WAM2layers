@@ -24,6 +24,8 @@ All notable changes to this project will be documented in this file.
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
 - `import wam2layers as wam` gives you all functions for a script, such as `wam.track` and `wam.load_region`
+- `from wam2layers.datasets import era5`: `era5.download` gets ERA5 on model levels from the Climate Data Store, and `era5.preprocess` returns the input for the tracking, for a period and a box. `arco_era5` has the same for pressure levels from the cloud. Files that you have are skipped, so you can stop and continue
+- A setting `clouds` for the preprocessing of ERA5: without it, only the water vapour counts
 - `wam.compare` puts several runs in a table: how much we tagged, and where it went. `wam.plot_comparison` puts their maps next to each other. The runs can have different grids
 - The output has a new variable `tagged_region`, that shows where we tagged
 - All files and the report tell how they were made, and give credit to the makers of the data: `history` has a line for each step with all its settings, `references` what to cite, `license` the licence, and `acknowledgement` the text that it asks for. A figure or report made with `wam2layers` shows them too. `check_input` warns if they are missing

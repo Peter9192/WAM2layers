@@ -70,8 +70,8 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
             data = data.assign_coords(time=time)
             return store(data, convention) if convention else data
 
-        def read(files, day, level_type, levels):
-            times = pd.date_range(day - pd.Timedelta("1h"), periods=4, freq="h")
+        def read(files, day, *settings):
+            times = pd.date_range(day, periods=3, freq="h")
             return xr.concat([read_hour(time) for time in times], "time")
 
         # The files that the tracking uses always have longitudes from -180 to 180
@@ -99,7 +99,7 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
             patch.setattr(era5, "read", read)
             if not convention:
                 patch.setattr(preprocessing, "ensure_longitude_range", lambda ds: ds)
-                patch.setattr(preprocessing, "check_input", lambda ds: None)
+                patch.setattr(preprocessing, "check_input", lambda *settings: None)
             run_command("preprocess", "era5", config_file)
             run_command("track", config_file)
         output = xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()

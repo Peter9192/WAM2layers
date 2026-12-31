@@ -6,14 +6,13 @@ import pytest
 import xarray as xr
 
 import wam2layers as wam
+from wam2layers.downloading import log_download, read_downloads
 from wam2layers.io import FILE
 from wam2layers.provenance import (
     CREDIT,
     add_dates,
     describe_step,
     join_history,
-    log_download,
-    read_downloads,
     read_steps,
 )
 

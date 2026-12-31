@@ -47,6 +47,12 @@ def is_global(longitude: np.ndarray) -> bool:
     return bool(len(longitude) * step > 360 - step / 2)
 
 
+def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
+    """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
+    longitude = (ds.longitude + 180) % 360 - 180
+    return ds.assign_coords(longitude=longitude).sortby("longitude")
+
+
 def in_one_piece(ds: xr.Dataset) -> xr.Dataset:
     """Return the data with all neighbouring columns next to each other.
 

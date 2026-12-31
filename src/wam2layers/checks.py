@@ -9,11 +9,12 @@ import numpy as np
 import xarray as xr
 
 from wam2layers.reference.variables import INPUT_VARIABLES, WITH_LAYERS
+from wam2layers.utils.grid import Box
 
 logger = logging.getLogger(__name__)
 
 
-def check_input(wam_input: xr.Dataset) -> None:
+def check_input(wam_input: xr.Dataset, box: Box | None = None) -> None:
     """Give an error if the structure is wrong, and a warning for unusual values.
 
     Not all mistakes can be found this way, so also look at the residual, see `log_balance`.
@@ -28,7 +29,7 @@ def check_input(wam_input: xr.Dataset) -> None:
         raise ValueError(f"This input can't be used: {'; '.join(wrong)}")
 
     unusual = check_range(wam_input) + check_unknown_intervals(wam_input)
-    unusual += check_credit(wam_input)
+    unusual += check_credit(wam_input) + check_box(wam_input, box)
     if unusual:
         logger.warning(f"Unusual input: {'; '.join(unusual)}")
 
@@ -102,9 +103,10 @@ def check_missing_values(wam_input: xr.Dataset) -> list[str]:
 
 
 def check_unknown_intervals(wam_input: xr.Dataset) -> list[str]:
-    """The averages are known for all intervals. They are not at the start of a dataset."""
+    """The averages are known for all intervals, except the one before the first time."""
     averages = [wam_input[name] for name in ["fx", "fy", "precip", "evap"]]
     unknown = sum(missing_fraction(average) == 1 for average in averages) > 0
+    unknown[0] = False  # we start tracking at the first time, so that's not needed
     if not unknown.any():
         return []
     times = unknown.time[unknown.values].dt.strftime("%Y-%m-%d %H:%M").values
@@ -122,6 +124,22 @@ def check_range(wam_input: xr.Dataset) -> list[str]:
                 f"{lowest} to {highest}. Check the units and sign"
             )
     return unusual
+
+
+def check_box(wam_input: xr.Dataset, box: Box | None) -> list[str]:
+    """The grid covers the box that you want."""
+    if box is None:
+        return []
+    west, south, east, north = box
+    latitude, longitude = wam_input.latitude, (wam_input.longitude - west) % 360
+    step = 1.5 * abs(float(latitude[1] - latitude[0]))
+    covered = (
+        latitude.min() < south + step
+        and latitude.max() > north - step
+        and longitude.min() < step
+        and longitude.max() > (east - west) % 360 - step
+    )
+    return [] if covered else [f"the data doesn't cover the whole box {box}"]
 
 
 def check_credit(wam_input: xr.Dataset) -> list[str]:

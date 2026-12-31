@@ -8,7 +8,6 @@
 
 import json
 from datetime import UTC, datetime
-from pathlib import Path
 
 import xarray as xr
 
@@ -22,7 +21,7 @@ CITE_US = (
 )
 
 
-def describe_step(step: str, **settings) -> str:
+def describe_step(step: str, /, **settings) -> str:
     """Return a line for the history, such as '2026-12-31T12:00:00Z wam2layers 3.4: track {...}'."""
     now = f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}"
     return f"{now} wam2layers {__version__}: {step} {json.dumps(settings, default=str)}"
@@ -42,18 +41,6 @@ def read_steps(data: xr.Dataset | xr.DataArray) -> dict[str, dict]:
         if bracket:  # not in lines of other programs, or of older versions
             steps[before.split()[-1]] = json.loads(bracket.strip() + settings)
     return steps
-
-
-def log_download(folder: str | Path, step: str, **settings) -> None:
-    """Write in the folder with the data that we downloaded something, for the history."""
-    with open(Path(folder) / "history.txt", "a", encoding="utf-8") as file:
-        file.write(describe_step(step, **settings) + "\n")
-
-
-def read_downloads(folder: str | Path) -> str:
-    """Return the history of the downloads in a folder, or nothing if we don't know it."""
-    file = Path(folder) / "history.txt"
-    return file.read_text(encoding="utf-8").strip() if file.exists() else ""
 
 
 def add_dates(credit: dict[str, str], downloads: str) -> dict[str, str]:
