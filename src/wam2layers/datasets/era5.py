@@ -250,8 +250,9 @@ def preprocess(
             layers = add_clouds(layers, on_levels.tcw)
         hours.append(layers.assign(precip=on_levels.precip, evap=on_levels.evap))
 
-    layers = average_transport(xr.concat(hours, "time"))
+    layers = xr.concat(hours, "time")
     del hours  # over 1 GB for a day of the whole globe, and the same for the layers
+    layers = average_transport(layers)
     wam_input = wamprep.close_balance(layers)
     del layers
     downloads = read_downloads(folder)

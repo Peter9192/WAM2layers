@@ -121,8 +121,8 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
         cause in the input) and time_bnds: the start and end of each interval
     """
     # The transport depends on the neighbours, also if a region is split in two in the data
-    if not is_projected(layers):  # some data starts in the south
-        layers = layers.sortby("latitude", ascending=False)
+    if not is_projected(layers) and layers.latitude[0] < layers.latitude[-1]:
+        layers = layers.isel(latitude=slice(None, None, -1))  # it starts in the south
     layers = in_one_piece(layers).transpose("layer", "time", *get_dims(layers))
     area, dy, dx = get_cell_sizes(layers)
     times = layers.indexes["time"]
