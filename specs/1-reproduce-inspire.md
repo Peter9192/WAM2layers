@@ -51,15 +51,23 @@ for event, (first, mask) in events.items():
         wam.write_output(output, event)
 
 # Compare: the published results on the left, ours on the right
-figure, axes = plt.subplots(3, 2, figsize=(12, 9))
+figure, axes = plt.subplots(3, 2, figsize=(12, 12))
 for row, (event, (first, _)) in zip(axes, events.items()):
-    for ax, folder in zip(row, [f"Data4TU/{event}/results WAM2layers", event]):
-        origin = 0
-        for day in pd.date_range(first, periods=3):
-            file = f"{folder}/backtrack_{day:%Y-%m-%d}T00-00.nc"
-            origin = origin + xr.open_dataset(file).e_track.sum("time")
-        origin.plot(ax=ax, vmax=origin.quantile(0.999))
-        ax.set_title(folder)
+    origins = []
+    for folder in [f"Data4TU/{event}/results WAM2layers", event]:
+        days = pd.date_range(first, periods=3).strftime("%Y-%m-%d")
+        files = [f"{folder}/backtrack_{day}T00-00.nc" for day in days]
+        parts = [xr.open_dataset(file).e_track for file in files]
+        origins.append(xr.concat(parts, "time").sum("time"))
+
+    # The same area and colours for both, from the published results
+    published = origins[0]
+    area = published.where(published > published.max() / 1000, drop=True)
+    for ax, origin, name in zip(row, origins, ["published", "now"]):
+        origin = origin.sel(latitude=area.latitude, longitude=area.longitude)
+        origin.plot(ax=ax, vmin=0, vmax=area.quantile(0.98))
+        ax.set_title(f"{event}, {name}")
+figure.tight_layout()
 figure.savefig("inspire.png")
 ```
 
