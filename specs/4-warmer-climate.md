@@ -25,7 +25,8 @@ for experiment, years in {
             outputs.append(output)
         runs[experiment].append(wam.combine(outputs))  # one for each year
 
-print(wam.compare(runs, relative=True))  # as a part of the tagged rain, with the spread of the years
+# As a part of the tagged rain, with the spread of the years
+print(wam.compare(runs, relative=True))
 ```
 
 **Why this one.** It asks the most of the package at once: other calendars, coarse and uneven grids, missing or daily variables, and many years. For a climate question, one event isn't enough.
