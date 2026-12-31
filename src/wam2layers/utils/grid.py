@@ -81,7 +81,9 @@ def in_box(grid: xr.Dataset, box: Sequence[float]) -> tuple[xr.DataArray, xr.Dat
         raise ValueError(f"In the box {box}, south should be smaller than north")
     if not (-180 <= west <= 180 and -180 <= east <= 180):
         raise ValueError(f"In the box {box}, longitudes should be from -180 to 180")
-    after_west, before_east = west <= grid["longitude"], grid["longitude"] <= east
+    longitude = grid["longitude"]
+    longitude = longitude.where(longitude <= 180, longitude - 360)  # from 0 to 360
+    after_west, before_east = west <= longitude, longitude <= east
     if west <= east:
         in_longitude = after_west & before_east
     else:  # across the antimeridian

@@ -1,6 +1,8 @@
 """Do the scripts of the datasets download the right files? Without contacting a server."""
 
+import io
 import sys
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +10,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from wam2layers.datasets import arco_era5, era5
+from wam2layers.datasets import arco_era5, era5, jra3q
 from wam2layers.downloading import cds_area
 
 BOX = (-2, 44, 14, 56)
@@ -86,3 +88,54 @@ def test_arco_era5(monkeypatch, tmp_path):
     assert files[0].stat().st_mtime_ns == changed
     assert len(list(tmp_path.glob("*.nc"))) == 4
     assert (tmp_path / "history.txt").read_text().count("arco_era5.download") == 2
+
+
+def test_jra3q(monkeypatch, tmp_path):
+    """The server has a catalog, and files with several days. Rain has other times."""
+    asked = []
+    first, last = "2021070100", "2021071018"
+
+    def open_catalog(url):
+        group = url.split("/")[-3]
+        paths = [
+            f"files/{group}/{group}.{variable}.{first}_{last}.nc"
+            for folder, variable in jra3q.VARIABLES.values()
+            if folder == group
+        ]
+        text = "".join(f'<dataset urlPath="{path}" />' for path in paths)
+        return io.BytesIO(text.encode())
+
+    def open_dataset(url):
+        asked.append(url)
+        variable = url.split(".")[-3]
+        dims = {"time": pd.date_range("2021-07-01", periods=40, freq="6h")}
+        if "fc-gauss" in variable:
+            dims = {"time": pd.date_range("2021-07-01", periods=240, freq="1h")}
+        if "-hyb-" in variable:
+            dims["hybrid_level"] = [1, 2]
+        dims |= {"lat": np.arange(90, -91, -3.0), "lon": np.arange(0, 360, 3.0)}
+        shape = [len(values) for values in dims.values()]
+        half = {
+            f"{x}_hybrid_half_level": ("hybrid_half_level", [1, 1, 0]) for x in "ab"
+        }
+        coords = dims | {"hybrid_half_level": [1, 2, 3]}
+        data = xr.Dataset(half, coords)
+        return data.assign({variable: (list(dims), np.ones(shape))})
+
+    monkeypatch.setattr(urllib.request, "urlopen", open_catalog)
+    monkeypatch.setattr(xr, "open_dataset", open_dataset)
+    jra3q.download("2021-07-09", "2021-07-10", BOX, tmp_path)
+    monkeypatch.undo()
+
+    assert len(asked) == len(set(asked)) == 6  # one file has both days
+    data = xr.open_dataset(tmp_path / "JRA-3Q_2021-07-10.nc")
+    assert dict(data.sizes)["time"] == 4 and dict(data.sizes)["hour"] == 24
+    np.testing.assert_array_equal(data.longitude, [0, 3, 6, 9, 12])
+    np.testing.assert_array_equal(data.latitude, [54, 51, 48, 45])
+    jra3q.download(
+        "2021-07-09", "2021-07-10", BOX, tmp_path
+    )  # doesn't contact a server
+
+    with pytest.raises(FileNotFoundError, match="No spfh.* for 2021-07-11"):
+        monkeypatch.setattr(urllib.request, "urlopen", open_catalog)
+        jra3q.download("2021-07-11", "2021-07-11", BOX, tmp_path)

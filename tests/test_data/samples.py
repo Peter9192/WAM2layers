@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers.datasets import arco_era5, era5
+from wam2layers.datasets import arco_era5, era5, jra3q
 
 START, HALFWAY, END = "2021-07-10", "2021-07-11", "2021-07-12"
 BOX = (-2, 44, 14, 56)
@@ -93,3 +93,23 @@ def write_arco_era5(folder):
         names = {new: old for old, new in arco_era5.NAMES.items()}
         data = profiles.assign(surface).rename(names).astype("float32")
         data.to_netcdf(f"{folder}/{time:{arco_era5.FILE}}")
+
+
+def write_jra3q(folder):
+    """Values every 6 hours, on levels from the surface upward. Rain has the start of each hour."""
+    grid = {"latitude": LATITUDE.values, "longitude": LONGITUDE.values}
+    a, b = [0, 0, 9000, 0], [1, 0.8, 0.3, 0]  # of the edges of three levels
+    for day in pd.date_range(START, END):
+        times = pd.date_range(day, periods=4, freq="6h")
+        air = xr.concat([atmosphere(time) for time in times], "time")
+        air = air.assign_coords(grid | {"time": times}).expand_dims(hybrid_level=3)
+        hours = pd.date_range(day, periods=24, freq="1h", name="hour")
+        ones = xr.ones_like(air.q.isel(time=0, hybrid_level=0, drop=True))
+        surface = {
+            "sp": xr.ones_like(air.q.isel(hybrid_level=0)) * PRESSURE,
+            "tp": ones.expand_dims(hour=hours) * RAIN,
+            "e": ones.expand_dims(hour=hours) * EVAPORATION,
+            "a": ("hybrid_half_level", a),
+            "b": ("hybrid_half_level", b),
+        }
+        air.assign(surface).to_netcdf(f"{folder}/{day:{jra3q.FILE}}")

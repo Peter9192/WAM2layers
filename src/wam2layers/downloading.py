@@ -7,10 +7,11 @@ name until they are complete.
 import logging
 from pathlib import Path
 
+import numpy as np
 import xarray as xr
 
 from wam2layers.provenance import describe_step
-from wam2layers.utils.grid import Box
+from wam2layers.utils.grid import Box, ensure_longitude_range, in_box
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,22 @@ def save(data: xr.Dataset, file: str | Path) -> None:
     data.drop_encoding().to_netcdf(partial_file, encoding=encoding)
     partial_file.rename(file)
     logger.info(f"Downloaded {file}")
+
+
+def read_box(data: xr.Dataset | xr.DataArray, box: Box) -> xr.Dataset | xr.DataArray:
+    """Return the part of data on a server that is in a box (west, south, east, north).
+
+    Longitudes can go from 0 to 360, and then the box can be in two pieces. We ask for blocks
+    instead of loose columns, because each of those would be a request to the server.
+    """
+    rows, columns = (np.flatnonzero(inside) for inside in in_box(data, box))
+    latitude = slice(rows[0], rows[-1] + 1)
+    pieces = np.split(columns, np.flatnonzero(np.diff(columns) > 1) + 1)
+    blocks = [
+        data.isel(latitude=latitude, longitude=slice(x[0], x[-1] + 1)).load()
+        for x in pieces
+    ]
+    return ensure_longitude_range(xr.concat(blocks, "longitude"))
 
 
 def retrieve_from_cds(
