@@ -3,74 +3,101 @@
 *Do we still get the results that we published? This is the baseline that has to keep working.*
 
 ```python
+import shutil
+from pathlib import Path
+from urllib.request import urlretrieve
+from zipfile import ZipFile
+
+import matplotlib.pyplot as plt
 import pandas as pd
 import wam2layers as wam
+import xarray as xr
 from wam2layers.datasets import era5
 
-events = {  # start of the tracking, start and end of the tagged rain
-    "Pakistan": ("2022-07-06", "2022-08-10", "2022-08-25"),
-    "Australia": ("2022-01-18", "2022-02-22", "2022-03-01"),
-    "Scotland": ("2023-09-01", "2023-10-06", "2023-10-09"),
+# The published results and the regions: 1.7 GB, once
+ARCHIVE = "https://data.4tu.nl/file/0fb9c4e7-5596-4fec-9390-6da856bc3ba5/2eb7c961-07ed-4abf-8c8b-b65229fef139"
+if not Path("Data4TU").exists():
+    urlretrieve(ARCHIVE, "inspire.zip")
+    ZipFile("inspire.zip").extractall()
+
+events = {  # the last three days with rain, and the region
+    "Pakistan": ("2022-08-22", "Mask_PakistanFlood_box_lon-180to180.nc"),
+    "Australia": ("2022-02-26", "mask_australia_box_lon-180to180.nc"),
+    "Scotland": ("2023-10-06", "mask_scotland_box_lon-180to180.nc"),
 }
 one_day = pd.Timedelta("1D")
 
-for event, (start, first, last) in events.items():
-    output, outputs = None, []
-    for day in pd.date_range(start, last, inclusive="left")[::-1]:  # back in time
-        era5.download(day, day + one_day, folder="era5")
-        wam_input = era5.preprocess(day, day + one_day, folder="era5")
-        region = wam.load_region(f"inspire/{event}/mask.nc", wam_input)
-        tags = wam.create_tags(region, wam_input, first, last)
-        output = wam.track(wam_input, rain=tags, timestep=360, previous=output)
-        outputs.append(output)
+# Preprocess: one day at a time, because the original files of a day are 3 GB
+for event, (first, _) in events.items():
+    Path(event).mkdir(exist_ok=True)
+    for day in pd.date_range(first, periods=3):
+        file = Path(f"{event}/wam_input_{day:%Y-%m-%d}.nc")
+        if not file.exists():
+            period = day, day + one_day
+            era5.download(*period, box=(-180, -80, 180, 80), folder="raw")
+            wam_input = era5.preprocess(*period, box=(-180, -80, 180, 80), folder="raw")
+            wam_input.to_netcdf(file)
+            shutil.rmtree("raw")
 
-    files = pd.date_range(start, last, inclusive="left").strftime(
-        f"inspire/{event}/backtrack_%Y-%m-%dT00-00.nc"
-    )
-    published = wam.combine([wam.read_output(file) for file in files[::-1]])
-    print(wam.compare({"published": published, "now": wam.combine(outputs)}))
-    wam.create_report(outputs, f"{event}.html", region)
+# Track: back in time, and write the output of each day
+for event, (first, mask) in events.items():
+    region = xr.open_dataset(f"Data4TU/{event}/{mask}").mask.squeeze(drop=True)
+    region = region.rename(lat="latitude", lon="longitude")
+    output = None
+    for day in pd.date_range(first, periods=3)[::-1]:
+        wam_input = xr.open_dataset(f"{event}/wam_input_{day:%Y-%m-%d}.nc")
+        tags = region.sel(latitude=wam_input.latitude, longitude=wam_input.longitude)
+        output = wam.track(wam_input, rain=tags, timestep=360, previous=output)
+        wam.write_output(output, event)
+
+# Compare: the published results on the left, ours on the right
+figure, axes = plt.subplots(3, 2, figsize=(12, 9))
+for row, (event, (first, _)) in zip(axes, events.items()):
+    for ax, folder in zip(row, [f"Data4TU/{event}/results WAM2layers", event]):
+        origin = 0
+        for day in pd.date_range(first, periods=3):
+            file = f"{folder}/backtrack_{day:%Y-%m-%d}T00-00.nc"
+            origin = origin + xr.open_dataset(file).e_track.sum("time")
+        origin.plot(ax=ax, vmax=origin.quantile(0.999))
+        ax.set_title(folder)
+figure.savefig("inspire.png")
 ```
 
-**Why this one.** INSPIRE ([Benedict et al., 2026](https://doi.org/10.1175/BAMS-D-25-0057.1)) compared 14 methods for three cases of extreme rain. WAM2layers was one of them, with version 3.2.1. It is how people really use the model: the whole globe, more than a month, on model levels.
-
-[The archive](https://doi.org/10.4121/0fb9c4e7-5596-4fec-9390-6da856bc3ba5) (CC BY 4.0) has everything to compare with: for each event the config file, the log, the mask and **our own output for each day**. So we can compare day by day, and a few days already say a lot.
+**Why this one.** INSPIRE ([Benedict et al., 2026](https://doi.org/10.1175/BAMS-D-25-0057.1)) compared 14 methods for three cases of extreme rain. WAM2layers was one of them, with version 3.2.1. [The archive](https://doi.org/10.4121/0fb9c4e7-5596-4fec-9390-6da856bc3ba5) (CC BY 4.0) has our own output for each day, so three days are enough to see if we still get the same. It is also how people really use the model: almost the whole globe, on model levels, in three stages with files in between.
 
 ## Done when
 
-1. The script runs as written for all three events.
-2. The original config files also still work with the command line, after changing only the folders. Settings that no longer exist give a warning.
-3. For the days that it rained in Scotland (6 to 8 October 2023), the results differ from the published ones only for reasons that we know. Each is a line in a table, with its effect.
-4. The same for the three complete events. The limit for the difference is written down after the first run, and Peter agrees with it.
-5. A small version of this is one of our tests: a part of one event, small enough for the repository, or made up if we don't want to store ERA5 data there.
-6. If it stops halfway, it continues with the first day that isn't ready.
-7. A run never needs more than 6 GB of memory.
-8. The report has the settings, and the credit for ERA5 and INSPIRE. See points 10 and 11 of [workflow 2](2-several-reanalyses.md).
+1. The script runs as written. If it stops, it continues with the first day that isn't preprocessed yet.
+2. The figure shows the published and the new results next to each other, and they look the same. The PR has the figure.
+3. The largest differences are explained: a short table with their cause, such as an error that we fixed, and the effect.
+4. The raw files of only one day are on the disk at any time, and a run needs less than 6 GB of memory.
+5. The original config files of INSPIRE also still work with the command line, after changing only the folders and dates. Settings that no longer exist give a warning.
+6. The files have all settings, and the credit for ERA5. See points 10 and 11 of [workflow 2](2-several-reanalyses.md). The figure in the docs has the credit for INSPIRE.
 
 ## How far are we
 
-Looked up in the archive on 31 December 2026; nothing was run yet.
+Tried on 31 December 2026: the last block of the script, with the published files in both columns. The rest was not run yet.
 
-- All three used ERA5 on 22 model levels, every hour, for the whole globe, with steps of 360 seconds and `kvf: 3`. Those are the same levels as in the Eiffel example.
-- The tracking starts 35 days before the first rain: 50 days for Pakistan, 42 for Australia and 38 for Scotland.
-- The files of each day are 0.3 to 8.5 MB.
-- **The input is large**: about 3 GB per day, so 115 to 165 GB for each event (estimates). The three days of Scotland are about 10 GB.
-- **We expect differences**, because we fixed errors since version 3.2.1. `CHANGELOG.md` has the list. How much each matters for these events isn't known.
-- `read_output` can read files of older versions, but we didn't try it with these. The names of the masks in the archive are longer than in the script.
+- The three events used ERA5 on 22 model levels, every hour, between 80° S and 80° N, with steps of 360 seconds and `kvf: 3`. Those are the levels of the Eiffel example.
+- **The regions work with a few lines of xarray.** `load_region` can't read these files: they call the coordinates `lat` and `lon`, and have other variables. In the published results, exactly the cells inside the mask are tagged.
+- **Space** (estimates): 3 GB of original files at any time, 28 GB to download in total, and 5 GB of preprocessed files.
+- **Three days are not the figures of the paper.** After three days, only 6 to 15% of the tagged rain is found, against 96 to 98% in the whole period (38 to 50 days). So we compare with the published files of the same three days.
+- **We expect differences**, because we fixed errors since version 3.2.1. `CHANGELOG.md` has the list.
+- `write_output` was made for output with input from `read_input`. It may not work yet for input that is opened with xarray.
 
-## Decide first
+## Decided (Peter, 31 December 2026)
 
-- **Which input?** Advice: ERA5 on model levels from the Climate Data Store, as in INSPIRE. With ARCO-ERA5 no download is needed, but it has pressure levels, so then we can't tell what makes the difference. It would be a nice extra: anyone could run it, without an account.
-- **All three events, or one?** Advice: first the three days of Scotland, then Scotland as a whole. The other two once before each release, because of the downloads.
-- **Is the input still somewhere?** The configs point to a folder with ERA5 data on a computer of a project. If somebody can copy it, we don't have to download 400 GB.
+- All three events, three days each. For the whole period, change the dates.
+- Download a day, preprocess it, and remove the original.
+- ERA5 on model levels from the Climate Data Store, as in INSPIRE. If that is much too slow, ARCO-ERA5. Then the levels differ too, and the results will be less alike.
+- The regions come from the archive. WAM2layers doesn't store them.
+- The comparison is a few lines in the script, not a function of the package.
+- Output goes to disk after each day, and the analysis is apart.
 
 ## Steps
 
-1. **Three days of Scotland** with the code that we have, and the table of differences. Points 2 and 3.
-2. **The script**, with `download` and `preprocess` of step 3 of [workflow 2](2-several-reanalyses.md). Points 6 to 8.
-3. **A small version as a test.** Point 5.
-4. **The complete events.** Points 1 and 4.
+One PR, with everything above. It needs `download` and `preprocess` for ERA5, from step 3 of [workflow 2](2-several-reanalyses.md).
 
 ## Not in this spec
 
-The other 13 methods. The first idea for this workflow, from the cloud to a report, is now part of workflow 2.
+The other 13 methods, and the figures of the paper.
