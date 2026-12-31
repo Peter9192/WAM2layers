@@ -99,15 +99,12 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 ## How far are we
 
-- `era5.py` and `arco_era5.py` prepare files, but have no `preprocess`, `download` or box. ERA5 is downloaded with separate scripts. A better version is on `feature/download-era5`.
-- ARCO-ERA5 takes about 24 seconds per hour of data, so 50 minutes for this script.
-- There is no `compare`. `get_budget` has the numbers for one run.
-- The mask of the Eiffel that we use now only fits the grid of ERA5. A shapefile works on all grids, and cells at the edge count for the part that is inside. But `load_region` only uses the first shape, without a warning, so now we would get only one of the seven rivers.
-- We don't have a shapefile of these rivers. HydroBASINS probably has catchments that are small enough; the whole Rhine in `tests/test_data/shape` looks like it came from there. If we may not share a selection of it, the script makes it from their file.
-- `track` stores its settings, but those of the preprocessing, such as the levels, are in no file.
-- Files have a `source` with the name of the dataset, and `references` with the DOI of our software and the paper of 2014. The paper of version 3 is missing, and so are the citation, licence and required text of the dataset.
-- All data on pressure levels gets clouds, if they are in the file. There is no setting to leave them out.
-- The time loop only knows kg per cell, so it doesn't mind a Lambert grid. A [test with made-up wind](https://github.com/Peter9192/WAM2layers/issues/113) worked, with other code. What does need regular latitudes and longitudes now: `get_cell_sizes`, `load_region`, `check_input`, the names of the dimensions, and the figures. JRA-3Q is close enough to regular, as the climate model that we tried.
+It runs for all five datasets, in [#114](https://github.com/Peter9192/WAM2layers/pull/114) (a draft, with the table, the maps and what the API lacked). Still open:
+
+- The download of ERA5 from the CDS wasn't used in this run, because we had the files already. Data on model levels waited over two hours there. ARCO has the same levels without waiting; [workflow 1](1-reproduce-inspire.md) uses that.
+- The report doesn't support the grid of CERRA yet.
+- The layout of the figure.
+- The scripts of the datasets repeat each other. The idea is that each only downloads and loads its data in one format, and that the two layers and the balance are shared.
 
 ## Decided (Peter, 31 December 2026)
 
