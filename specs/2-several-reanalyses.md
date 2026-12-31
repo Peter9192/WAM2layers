@@ -58,7 +58,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 | | Licence | What to cite | What else it asks |
 |---|---|---|---|
-| ERA5 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [paper](https://doi.org/10.1002/qj.3803), data on [pressure levels](https://doi.org/10.24381/cds.bd0915c6) and [single levels](https://doi.org/10.24381/cds.adbb2d47) | name the licence, and say that we changed the data |
+| ERA5 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [paper](https://doi.org/10.1002/qj.3803), data on [model levels](https://doi.org/10.24381/cds.143582cf), or [pressure levels](https://doi.org/10.24381/cds.bd0915c6), and [single levels](https://doi.org/10.24381/cds.adbb2d47) | name the licence, and say that we changed the data |
 | ARCO-ERA5 | [Copernicus licence](https://cds.climate.copernicus.eu/api/v2/terms/static/licence-to-use-copernicus-products.pdf), according to its makers | [Carver and Merose (2023)](https://ams.confex.com/ams/103ANNUAL/meetingapp.cgi/Paper/415842), and ERA5 with the date of access | "The results contain modified Copernicus Climate Change Service information [year]. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains." |
 | MERRA-2 | not found; NASA refers to its [guidelines](https://disc.gsfc.nasa.gov/data-guidelines) | [paper](https://doi.org/10.1175/JCLI-D-16-0758.1), and a DOI for each collection, such as [this one](https://doi.org/10.5067/SUOQESM06LPK) | to look up |
 | JRA-3Q, from NCAR | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | [paper](https://doi.org/10.2151/jmsj.2024-004), and [data at NCAR](https://doi.org/10.5065/AVTZ-1H78) | **not for commercial use, and what you make from it and share gets the same licence.** Acknowledge the Japan Meteorological Agency |
@@ -119,18 +119,17 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 - **The region is the small rivers around the Eifel together**: Ahr, Erft (with Swist and Veybach), Kyll, Prüm (with Nims), Rur (with Urft, Olef, Inde and Wurm), Vesdre and Geul (with Gulp). Tracking from each of them separately is for [workflow 5](5-many-events.md). The tests keep the old region, with 42.79% found.
 - **The licence of JRA-3Q is fine.** We don't put data of others in our repository: samples for the tests are made up, with the same structure. A figure made from the data can be in the docs, with the credit and licence next to it.
 
-
 ## Steps
 
 1. **`compare` and `plot_comparison`**, and regions with more than one shape. Points 6 to 8.
 2. **Settings and credit** in the files and the report, for the datasets that we have. Points 10 and 11.
 3. **ERA5 and ARCO-ERA5**: `download` and `preprocess` with a box, clouds as a setting, and the tests for each dataset. Points 3 to 5.
 4. **JRA-3Q.** First of the new ones, because it needs no account.
-5. **MERRA-2.**
+5. **MERRA-2**, when Peter has an account of NASA. It can also come after CERRA.
 6. **CERRA**: first the grid with made-up wind, then one time of real data to check the direction of the wind. Point 9.
 7. **The script and the page.** Points 1, 2 and 12.
 
-Step 3 does part of [workflow 1](1-cloud-to-report.md): whichever comes first makes `preprocess`.
+[Workflow 1](1-reproduce-inspire.md) also needs step 3.
 
 ## Not in this spec
 

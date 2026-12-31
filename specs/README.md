@@ -4,7 +4,7 @@ Each file here describes one workflow that we wish for, and how far we are. The 
 
 | | Workflow | What it tests in the package | Today (31 December 2026) | PRs to go |
 |---|---|---|---|---|
-| 1 | [From the cloud to a report](1-cloud-to-report.md) | Python functions, no files in between | It runs, but the script has to do steps that belong in the package | 3 |
+| 1 | [Reproduce INSPIRE](1-reproduce-inspire.md) | that published results stay the same, the whole globe, old config files | Nothing was run yet. The archive has our output for each day | 4 |
 | 2 | [Several reanalyses](2-several-reanalyses.md) | the input format, downloads, other grids | ERA5 only; nothing to compare results with | 7 |
 | 3 | [How sure is the answer?](3-how-sure.md) | other solvers, sensitivity | Settings: yes. Another scheme: only by overwriting our code | 4 |
 | 4 | [Rain in a warmer climate](4-warmer-climate.md) | climate models, calendars, long periods | It runs for five days of one model, downloaded by hand | 4 |
@@ -12,23 +12,25 @@ Each file here describes one workflow that we wish for, and how far we are. The 
 
 "Today" was tried with the code of #108, not guessed. The number of PRs is an estimate.
 
-**These are being revised one by one** (31 December 2026). Only 2 is up to date. The plan for the others:
-- 3 is split in two: the same data with other settings, and your own solver.
+**These are being revised one by one** (31 December 2026). Peter commented on 2, and that is processed. 1 is new, and waits for his comments. The plan for the others:
+- 3 is split in two: the same data with other settings, and your own solver. A more flexible description of the grid is an [idea for later](https://github.com/Peter9192/WAM2layers/issues/113).
+- 5 also gets: track from each shape in a shapefile separately.
 - 4 becomes: several climate models, tracked forward, with regions from shapefiles or by name from SREX. `regionmask` has those 26 regions, but `load_region` can't use them by name yet.
 - New: moisture recycling. A recycling ratio needs all rain, and `wam_output` only has the tagged and the found water.
-- New: a storm in the United States, with a region that moves along, and NARR or HRRR next to ERA5. HRRR (3 km, hourly) is public on AWS, with humidity and wind on pressure and model levels, rain, and the latent heat flux. A file is 0.4 to 0.7 GB for each hour, but you can read single variables. For NARR, the server of NOAA didn't answer on 31 December; NCAR has it too. Both have a Lambert grid, so CERRA comes first.
+- New: a storm in the United States, with a region that moves along, and NARR or HRRR next to ERA5. HRRR (3 km, hourly) is public on AWS, with humidity and wind on pressure and model levels, rain, and the latent heat flux. A file is 0.4 to 0.7 GB for each hour, but you can read single variables. For NARR, the server of NOAA didn't answer on 31 December; NCAR has it too. Both have a Lambert grid, as CERRA.
 
-**Order.** First 1: it is close, and its first step (`preprocess`) is what 2 and 4 build on. Then 2 and 3, that don't need each other. Then 4 and 5.
+**Order.** First 2, because its functions are what the others build on. The first step of 1 can go next to it, because it only needs the code that we have.
 
 ## What the workflows share
 
 | Building block | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
-| `preprocess(start, end, box)` for each dataset, that returns `wam_input` | makes it | x | | x | |
-| Public names: `import wam2layers as wam` | makes it | x | x | x | x |
-| Settings of the preprocessing in the output | makes it | x | | x | x |
+| `download` and `preprocess(start, end, box, folder)` for each dataset | x | makes it | | x | |
+| Public names: `import wam2layers as wam` | x | makes it | x | x | x |
+| All settings, licence and credit in the output | x | makes it | | x | x |
 | The same tests for each dataset | | makes it | | x | |
-| `compare`: differences between runs, in numbers and maps | | makes it | x | x | |
+| `compare` and `plot_comparison` | x | makes it | x | x | |
+| A Lambert grid | | makes it | | | |
 | The same tests for each solver | | | makes it | | |
 | Regions: one short function instead of `utils/tagging_region.py` | | | | | makes it |
 
@@ -37,7 +39,7 @@ Each file here describes one workflow that we wish for, and how far we are. The 
 Parts of the package only meet in these three places. Whoever keeps to a contract can change everything behind it.
 
 **1. A dataset gives `wam_input`.** An xarray dataset with the variables, units and dimensions in `INPUT_VARIABLES` (`reference/variables.py`). `check_input` verifies it, and [the user guide](../docs/userguide/preprocess.md) explains it. The core never knows which dataset it is.
-- To add: a dataset is a script with two functions: `download(start, end, box, folder)`, that skips what is there, and `preprocess(start, end, box, folder)`. The last one returns every time from start up to and including end. The transport of the first time may be missing, because it belongs to the interval before. The attributes have the licence of the data, and the citation and credit that it asks for.
+- To add: a dataset is a script with two functions: `download(start, end, box, folder)`, that skips what is there, and `preprocess(start, end, box, folder)`. The last one returns every time from start up to and including end. The transport of the first time may be missing, because it belongs to the interval before. The attributes have all settings, the licence of the data, and the citation and credit that it asks for.
 
 **2. A solver is a function like `track`.** It takes `wam_input` and a tag, `rain=` or `evaporation=`, and returns `wam_output`. It doesn't know about files, dates or datasets. It may have settings of its own.
 - To add: tests that every solver has to pass, see [workflow 3](3-how-sure.md).

@@ -62,7 +62,7 @@ Tried on 31 December 2026, with 1 to 5 January 2010 of MPI-ESM1-2-LR, global: `p
 3. **Downloads for CMIP6**, after we looked at how ESMValTool does it. Point 1.
 4. **Many years**: continue after a stop, and `compare` with years. Points 4 to 6.
 
-Needs `preprocess` from [workflow 1](1-cloud-to-report.md), and the tests for each dataset and `compare` from [workflow 2](2-several-reanalyses.md).
+Needs `preprocess`, the tests for each dataset and `compare` from [workflow 2](2-several-reanalyses.md).
 
 ## Not in this spec
 
