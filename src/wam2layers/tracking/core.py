@@ -1,23 +1,31 @@
-"""The steps of the tracking, for one timestep, in both directions.
+"""Moisture tracking: follow rain back to its origin, or evaporation to where it rains out.
 
-All water is in kg per grid cell, so the size of the cells and the length of the timestep only
-matter when we read the input. Arrays are [layer, latitude, longitude]. The lower layer
-comes first, the first row is in the north, and the first column in the west.
+The function `track` does the tracking. All others are steps of the calculation, from the input
+to one timestep. In these, all water is in kg per grid cell, so the size of the cells and the
+length of the timestep only matter when we read the input. Arrays are [layer, latitude,
+longitude]. The lower layer comes first, the first row is in the north, and the first column in
+the west.
 """
 
+from collections.abc import Iterator
+from itertools import pairwise
+from math import ceil
 from typing import Literal, TypedDict
 
 import numpy as np
 import xarray as xr
 
-from wam2layers.utils.grid import get_cell_sizes
+from wam2layers import __version__
+from wam2layers.utils.calendar import CfDateTime, as_cftime
+from wam2layers.utils.grid import get_cell_sizes, is_global
 
 
 class Interval(TypedDict):
     """The input of the tracking for one interval or timestep, in kg per grid cell.
 
-    The names of the variables in the input are between brackets. `start`, `end`, `eastward` and
-    `northward` have two layers, the others are maps.
+    `get_interval` makes it from the variables of the input (between brackets), and `split` cuts
+    it into timesteps. `start`, `end`, `eastward` and `northward` have two layers, the
+    others are maps.
     """
 
     start: np.ndarray  # water in the atmosphere before (s)
@@ -38,6 +46,129 @@ OUTPUT = {
     "gained": "tracked water that was added, to prevent negative amounts",
     "in_atmosphere": "tracked water that is still in the atmosphere where the tracking ends",
 }
+
+
+def create_tags(
+    region: xr.DataArray,
+    wam_input: xr.Dataset,
+    start: str | CfDateTime,
+    end: str | CfDateTime,
+) -> xr.DataArray:
+    """Return which part of the rain or evaporation to tag: that in a region, in some period.
+
+    Arguments:
+        region: 1 inside the region, and 0 outside, in each grid cell. If it moves, it also has
+            a time dimension. For each interval, we use the time nearest to the middle of it
+        wam_input: input of the tracking. The tags get the same times
+        start, end: only tag in this period, such as "2021-07-01" or "2021-07-01T12:00"
+
+    Returns:
+        a number from 0 to 1 for each grid cell and time. As for the rain itself, each value is for
+        the interval that ends at that time. If the period starts or ends halfway an interval, we
+        tag half of the water, because we don't know when it rained within the interval
+    """
+    calendar = wam_input.time.dt.calendar
+    start, end = as_cftime(start, calendar), as_cftime(end, calendar)
+    times = wam_input.time.convert_calendar(calendar, use_cftime=True).indexes["time"]
+    parts, middles = [0.0], [times[0]]  # no interval ends at the first time
+    for before, after in pairwise(times):
+        overlap = min(after, end) - max(before, start)
+        parts.append(max(overlap / (after - before), 0))
+        middles.append(before + (after - before) / 2)
+    if "time" in region.dims:
+        region = region.convert_calendar(calendar, use_cftime=True)
+        region = region.sel(time=middles, method="nearest")
+        region = region.assign_coords(time=wam_input.time)
+    return region * xr.DataArray(parts, {"time": wam_input.time}, ["time"])
+
+
+def track(
+    wam_input: xr.Dataset,
+    rain: xr.DataArray | None = None,
+    evaporation: xr.DataArray | None = None,
+    previous: xr.Dataset | None = None,
+    timestep: float = 600,
+    mixing: float = 3,
+    periodic: bool | None = None,
+) -> xr.Dataset:
+    """Follow tagged rain back to where it evaporated, or evaporation to where it rains out.
+
+    What you tag decides the direction: rain goes back in time, and evaporation goes forward.
+
+    To track a long period, call this for one part after another, and pass the output of each
+    part on to the next one. Backward, the last part comes first.
+
+    Arguments:
+        wam_input: dataset with water and transport in two layers, for the whole period
+        rain, evaporation: tag one of these. Which part of it, from 0 to 1, in each grid cell.
+            If it has a time dimension, it should have the same times as the input. As for the
+            rain itself, each value is for the interval that ends at that time. See `create_tags`
+        previous: output to continue from. By default, there is no tracked water yet
+        timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
+        mixing: extra exchange between the layers, as a factor of the net exchange
+        periodic: whether the first and last column are neighbours. By default, this follows
+            from the longitudes: if they go all around the world
+
+    Returns:
+        dataset with the variables in `OUTPUT`. All tagged water is somewhere:
+        tagged + gained = found + left_domain + lost + in_atmosphere (with that of the previous
+        output on the left side). If flux_factor is below 1, the timestep is too long: more
+        than half of the water in a cell would move away, so there we limited the moisture flux.
+        The attributes tell the version, the settings and the source of the input
+    """
+    if (rain is None) == (evaporation is None):
+        raise ValueError("Tag either rain (goes back) or evaporation (goes forward)")
+    backward = rain is not None
+    tags = rain if backward else evaporation
+
+    # Stop if they have different grids or times
+    xr.align(wam_input, tags, join="exact")
+    # New preprocessed files already have this order, but older files and other data may not
+    wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
+    tags = tags.transpose(..., "latitude", "longitude").astype(float)
+    times = wam_input.indexes["time"]
+    if periodic is None:
+        periodic = is_global(wam_input.longitude.values)
+
+    # The water that we follow, in both layers. In the end it is all in one of the totals
+    tracked = np.zeros(wam_input.s.shape[1:])
+    if previous is not None:
+        tracked = previous.in_atmosphere.values * get_cell_sizes(wam_input)[0]
+    totals = {}
+    flux_factor = np.ones(tracked.shape[1:])
+
+    intervals = range(1, len(times))
+    for i in reversed(intervals) if backward else intervals:
+        interval = get_interval(wam_input, i)
+        if backward:
+            interval = reverse(interval)
+        tag = tags.isel(time=i).values if "time" in tags.dims else tags.values
+
+        n_steps = ceil((times[i] - times[i - 1]).total_seconds() / timestep)
+        for step in split(interval, n_steps):
+            step = limit(step, mixing)
+            tracked, amounts = track_step(
+                tracked, step, tag, backward, mixing, periodic
+            )
+            for name, water in amounts.items():
+                totals[name] = totals.get(name, 0) + water
+            flux_factor = np.minimum(flux_factor, step["flux_factor"].min(axis=0))
+
+    totals["in_atmosphere"] = tracked
+    output = make_output(totals, wam_input, "backward" if backward else "forward")
+    description = (
+        "part of the moisture flux that we used, where the timestep is too long for it"
+    )
+    about = {"units": "1", "description": description}
+    output["flux_factor"] = (["latitude", "longitude"], flux_factor, about)
+    # So that you can always find out where this output comes from
+    return output.assign_attrs(
+        version=__version__,
+        input=wam_input.attrs.get("source", "unknown"),
+        timestep=timestep,
+        mixing=mixing,
+        periodic=str(periodic),  # a netCDF file can't have True or False
+    )
 
 
 def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
@@ -94,6 +225,24 @@ def make_output(
     return output
 
 
+def get_interval(wam_input: xr.Dataset, i: int) -> Interval:
+    """Return the water before and after interval i, and all that moves in between [kg]."""
+    before, after = wam_input.isel(time=i - 1), wam_input.isel(time=i)
+    times = wam_input.indexes["time"]
+    area, dy, dx = get_cell_sizes(wam_input)
+    seconds = (times[i] - times[i - 1]).total_seconds()
+    return {
+        "start": before.s.values * area,
+        "end": after.s.values * area,
+        "eastward": after.fx.values * dy * seconds,
+        "northward": after.fy.values * dx * seconds,
+        # Unknown at the edges, but there we remove the tracked water anyway
+        "downward": np.nan_to_num(after.fz.values) * area * seconds,
+        "rain": after.precip.values * area * seconds,
+        "evaporation": after.evap.values * area * seconds,
+    }
+
+
 def reverse(interval: Interval) -> Interval:
     """Return the same interval back in time: all water moves in the opposite direction."""
     return interval | {
@@ -103,6 +252,18 @@ def reverse(interval: Interval) -> Interval:
         "northward": -interval["northward"],
         "downward": -interval["downward"],
     }
+
+
+def split(interval: Interval, n_steps: int) -> Iterator[Interval]:
+    """Go through equal steps: the water changes linearly, and all moves at a constant rate."""
+    start, end = interval["start"], interval["end"]
+    moves = {k: v / n_steps for k, v in interval.items() if k not in ["start", "end"]}
+    for i in range(n_steps):
+        yield {
+            "start": start + i / n_steps * (end - start),
+            "end": start + (i + 1) / n_steps * (end - start),
+            **moves,
+        }
 
 
 def limit(step: Interval, mixing: float) -> Interval:

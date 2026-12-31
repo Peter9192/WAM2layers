@@ -1,10 +1,13 @@
+"""Read and write the files of the tracking.
+
+The tracking itself doesn't know about files: see `tracking.py`.
+"""
+
 import logging
-import time
-import traceback
+import time as clock
 from collections.abc import Sequence
-from copy import deepcopy
-from datetime import UTC, datetime
-from functools import lru_cache
+from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -13,31 +16,16 @@ import shapely
 import xarray as xr
 
 from wam2layers import __version__
-from wam2layers.config import Config
+from wam2layers.preprocessing import close_balance
 from wam2layers.reference.variables import DATA_ATTRIBUTES
-from wam2layers.utils.calendar import CfDateTime, cut_period, round_cftime
+from wam2layers.utils.calendar import CfDateTime, as_cftime, cut_period
 from wam2layers.utils.grid import add_bounds, in_one_piece
 
 logger = logging.getLogger(__name__)
 
+FILE = "{date}_fluxes_storages.nc"  # with the input of one day
 PREFIX = {"backward": "backtrack", "forward": "forwardtrack"}  # of the output files
 USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)  # for other calendars
-
-
-def input_path(date: CfDateTime, input_dir: Path):
-    return f"{input_dir}/{date.strftime('%Y-%m-%d')}_fluxes_storages.nc"
-
-
-def fully_load_and_detach(ds: xr.Dataset) -> xr.Dataset:
-    """Force all variables into memory and detach from OPeNDAP/netCDF backend."""
-    # Extract data variables with explicit dimension names
-    loaded_vars = {var: (ds[var].dims, ds[var].values) for var in ds.data_vars}
-
-    # Extract coords similarly (some coords are multi-dimensional)
-    loaded_coords = {
-        coord: (ds.coords[coord].dims, ds.coords[coord].values) for coord in ds.coords
-    }
-    return xr.Dataset(data_vars=loaded_vars, coords=loaded_coords, attrs=ds.attrs)
 
 
 def in_box(grid: xr.Dataset, box: Sequence[float]) -> tuple[xr.DataArray, xr.DataArray]:
@@ -109,82 +97,125 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
         raise ValueError(f"{region} has another grid than the input.") from error
 
 
-def read_or_retry(filename: str) -> xr.Dataset:
-    """Read a file, retrying if it fails.
+def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
+    """Open the file with the input of one day.
 
-    Avoids spurious errors in decoding time when using OpenDAP
-
-    Retry behaviour copied from xarray.backends.common.robust_getitem
+    Arguments:
+        files: path or URL of the preprocessed files, with {date} in it. See `FILE`
+        date: any time on that day, such as "2021-07-01T12:00"
     """
-    max_retries = 8  # ~ 4 minutes maximum, so far always worked within 6 tries.
-    initial_delay = 500  # milliseconds
+    file = files.format(date=str(date)[:10])
+    if file.startswith("http"):
+        return open_from_server(file)
+    return xr.open_dataset(file, decode_times=USE_CFTIME)
 
-    for n in range(max_retries + 1):
+
+def open_from_server(url: str) -> xr.Dataset:
+    """Open a file on a server (OPeNDAP), without downloading all of it.
+
+    Reading the times sometimes fails, so try again after half a second, and wait twice as
+    long each time: 4 minutes at most.
+    """
+    settings = {"engine": "netcdf4", "cache": False, "decode_times": USE_CFTIME}
+    for attempt in range(8):
         try:
-            return xr.open_dataset(
-                filename,
-                engine="netcdf4",
-                cache=False,
-                decode_times=USE_CFTIME,
-            )
-        except IndexError:
-            if n == max_retries:
-                raise
-            base_delay = initial_delay * 2**n
-            next_delay = base_delay + np.random.randint(base_delay)
-            msg = (
-                f"file read failed, waiting {next_delay} ms before trying again "
-                f"({max_retries - n} tries remaining). {traceback.format_exc(limit=2, chain=False)}"
-            )
-            logger.debug(msg)
-            time.sleep(1e-3 * next_delay)
+            return xr.open_dataset(url, **settings)
+        except IndexError as error:
+            delay = 0.5 * 2**attempt * np.random.uniform(1, 2)
+            logger.debug(f"Reading failed ({error}), trying again after {delay:.1f} s")
+            clock.sleep(delay)
+    return xr.open_dataset(url, **settings)
 
 
-@lru_cache(maxsize=6)
-def _load_slice_with_cache(filename, time, subset: str, domain: tuple | None = None):
-    """Load data slice from file."""
-    variables = {
-        "fluxes": ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"],
-        "states": ["s_upper", "s_lower"],
-    }[subset]
+def add_transport(old: xr.Dataset) -> xr.Dataset:
+    """Return data of older versions in the format of now, with the average transport.
 
-    logger.debug(f"Loading {subset} at time {time} from {filename}")
-
-    ds = read_or_retry(filename)
-    ds = ds.sel(time=time).drop_vars("time").squeeze()
-    ds = ds[variables]
-
-    return fully_load_and_detach(select_domain(ds, domain))
-
-
-def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
-    filename = input_path(t, config.preprocessed_data_folder)
-    time = t.strftime("%Y-%m-%dT%H:%M:%S")
-    domain = config.tracking_domain
-
-    # Avoid modifying the cached slice!
-    slice = _load_slice_with_cache(filename, time, subset, domain)
-    return deepcopy(slice)
-
-
-def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Dataset:
-    """Load the states at t, or the average fluxes in the interval of the input around t.
-
-    States are interpolated. For the horizontal fluxes, we have the values at the start and
-    end of the interval, and use the mean. Precipitation and evaporation are averages over the
-    interval that ends at their time label already, so use the value at the end.
+    Older files have fx and fy at one moment instead of the average, no vertical flux, and a
+    variable for each layer.
     """
-    t0 = round_cftime(t, config.input_frequency, "floor")
-    t1 = round_cftime(t, config.input_frequency, "ceil")
+    layers = old[["precip", "evap"]]
+    for name in ["s", "fx", "fy"]:
+        lower_and_upper = [old[f"{name}_lower"], old[f"{name}_upper"]]
+        layers[name] = xr.concat(lower_and_upper, "layer")
+    for name in ["fx", "fy"]:
+        layers[name] = (layers[name].shift(time=1) + layers[name]) / 2
+    return close_balance(layers)
 
-    if t == t0 or t == t1:
-        return load_slice(t, subset, config)
 
-    da0 = load_slice(t0, subset, config)
-    da1 = load_slice(t1, subset, config)
-    if subset == "fluxes":
-        return ((da0 + da1) / 2).assign(da1[["precip", "evap"]])
-    return da0 + (t - t0) / (t1 - t0) * (da1 - da0)
+def read_input(
+    files: str,
+    start: str | CfDateTime,
+    end: str | CfDateTime,
+    domain: Sequence[float] | None = None,
+    calendar: str | None = None,
+) -> xr.Dataset:
+    """Return the input of the tracking from start to end, in memory.
+
+    Don't read too much at once: a day of global hourly data on a grid of 0.25 degrees needs
+    2 GB.
+
+    Arguments:
+        files: path or URL of the preprocessed files, with {date} in it. See `FILE`
+        start, end: such as "2021-07-01" or "2021-07-01T12:00"
+        domain: only use the data in this box (west, south, east, north)
+        calendar: of the times that we return. By default, it is that of the first file
+    """
+    if calendar is None:
+        with open_input(files, start) as first_day:
+            calendar = first_day.time.dt.calendar
+    start, end = as_cftime(start, calendar), as_cftime(end, calendar)
+
+    days, times = [], []
+    day = start.replace(hour=0, minute=0, second=0)
+    while not times or times[-1] < end:
+        with open_input(files, day) as data:
+            data = data.drop_vars(["residual", "time_bnds"], errors="ignore")
+            data = data.convert_calendar(calendar, use_cftime=True)
+            hours = data.indexes["time"]
+            times.extend(hours)
+            # From the last time before the start, to the first one after the end
+            first = max(hours[hours <= start], default=hours[0])
+            last = min(hours[hours >= end], default=hours[-1])
+            data = data.sel(time=slice(first, last))
+            days.append(select_domain(data, domain).load())
+        day += timedelta(days=1)
+
+    if times[0] > start:
+        raise ValueError(f"The input starts at {times[0]}, but we need {start}")
+    for before, after in pairwise(times):
+        if after - before != times[1] - times[0]:
+            raise ValueError(f"The input has no data between {before} and {after}")
+
+    wam_input = xr.concat(days, "time")
+    if "fz" not in wam_input:
+        wam_input = add_transport(wam_input)
+    check_transport(wam_input)
+    return cut(wam_input[["s", "fx", "fy", "fz", "precip", "evap"]], start, end)
+
+
+def check_transport(wam_input: xr.Dataset) -> None:
+    """Stop if an interval has no transport. Otherwise we would continue as if there is no wind."""
+    for before, after in pairwise(wam_input.indexes["time"]):
+        if wam_input.fz.sel(time=after).isnull().all():
+            raise ValueError(
+                f"The transport between {before} and {after} is unknown, because the "
+                f"preprocessing started at {after}. Preprocess that day again with the input "
+                f"data of {before} available, or don't track before {after}."
+            )
+
+
+def cut(wam_input: xr.Dataset, start: CfDateTime, end: CfDateTime) -> xr.Dataset:
+    """Return the input with exactly this start and end, also in between two of its times.
+
+    Then the first or last interval becomes shorter: the water changes linearly, and all moves
+    at a constant rate.
+    """
+    times = list(wam_input.indexes["time"])
+    new_times = [start, *times[1:-1], end]
+    if new_times == times:
+        return wam_input
+    water = wam_input.s.interp(time=new_times)
+    return wam_input.assign_coords(time=new_times).assign(s=water)
 
 
 def output_path(output_folder: str | Path, direction: str, time: CfDateTime) -> Path:

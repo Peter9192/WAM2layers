@@ -110,7 +110,8 @@ class Config(BaseModel):
     """Which calendar the input data and preprocessed data is on.
 
     ERA5 uses the standard calendar, however future scenarios in earth system models
-    can be on different calendars.
+    can be on different calendars. The tracking doesn't use this setting: it gets the calendar
+    from the preprocessed data.
 
     For example:
 

@@ -5,7 +5,16 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.tracking.io import load_region, read_output, select_domain
+from wam2layers.tracking.core import get_interval, track
+from wam2layers.tracking.io import (
+    FILE,
+    load_region,
+    open_input,
+    read_input,
+    read_output,
+    select_domain,
+    write_output,
+)
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 
@@ -50,6 +59,37 @@ def test_rolling_subdomain(ds):
     assert np.array_equal(sub.longitude, [150, -180, -150, -120, -90, -60, -30, 0, 30])
 
 
+def test_part_of_an_interval():
+    """If tracking starts in between two times in the input, both parts are the whole."""
+
+    def read(start, end):
+        start, end = f"2022-08-31T{start}", f"2022-08-31T{end}"
+        return get_interval(read_input(f"{INPUT_DIR}/{FILE}", start, end), 1)
+
+    whole = read("12:00", "13:00")
+    first, second = read("12:00", "12:15"), read("12:15", "13:00")
+
+    quarter = 0.75 * whole["start"] + 0.25 * whole["end"]
+    np.testing.assert_allclose(first["end"], quarter, rtol=1e-6)
+    np.testing.assert_array_equal(second["start"], first["end"])
+    for name in ["eastward", "northward", "downward", "rain", "evaporation"]:
+        assert abs(whole[name]).max() > 0
+        np.testing.assert_allclose(first[name], whole[name] / 4, rtol=1e-6)
+        np.testing.assert_allclose(first[name] + second[name], whole[name], rtol=1e-6)
+
+
+def test_missing_times(tmp_path):
+    """Stop if there is a gap in the input, instead of continuing with fewer times."""
+    ds = xr.open_dataset(INPUT_DIR / "2022-08-31_fluxes_storages.nc")
+    ds.drop_isel(time=5).to_netcdf(tmp_path / "2022-08-31_fluxes_storages.nc")
+    with pytest.raises(ValueError, match="between 2022-08-31 04:00:00 and"):
+        read_input(f"{tmp_path}/{FILE}", "2022-08-31T04:00", "2022-08-31T05:00")
+
+    ds.isel(time=slice(5, None)).to_netcdf(tmp_path / "2022-08-30_fluxes_storages.nc")
+    with pytest.raises(ValueError, match="starts at 2022-08-31 05:00:00"):
+        read_input(f"{tmp_path}/{FILE}", "2022-08-30T00:00", "2022-08-31T12:00")
+
+
 @pytest.mark.parametrize("domain", [None, [2, 47, 8, 53]])
 def test_region_in_a_file(domain):
     """A region on a larger grid than the input is fine, but not one on another grid."""
@@ -64,6 +104,39 @@ def test_region_in_a_file(domain):
         load_region(file, grid.assign_coords(longitude=grid.longitude + 5))
 
 
+def test_losses_in_the_output_file(tmp_path):
+    """In the files, water that left the domain and water that didn't fit are together."""
+    files, region = f"{INPUT_DIR}/{FILE}", "tests/test_data/region_rhine.nc"
+    wam_input = read_input(files, "2022-08-31T12:00", "2022-08-31T15:00")
+    output = track(wam_input, rain=load_region(region, wam_input))
+    output["lost"] = output.lost + 1
+    write_output(output, tmp_path)
+    file = xr.open_dataset(tmp_path / "backtrack_2022-08-31T12-00.nc")
+    np.testing.assert_allclose(file.losses[0], output.left_domain + 1, rtol=1e-6)
+
+
+@pytest.mark.parametrize("tag", ["rain", "evaporation"])
+def test_read_output(tmp_path, tag):
+    """Reading gives what we wrote, including the period and where it comes from."""
+    wam_input = read_input(
+        f"{INPUT_DIR}/{FILE}", "2022-08-31T00:00", "2022-08-31T12:00"
+    )
+    output = track(wam_input, **{tag: load_region([4, 48, 7, 52], wam_input)})
+    output["lost"] = output.lost + 1
+    write_output(output, tmp_path)
+    [file] = tmp_path.glob("*.nc")
+    result = read_output(file)
+
+    assert set(result.data_vars) == set(output.data_vars)
+    for name in output.data_vars:
+        assert output[name].max() > 0 or name == "gained"
+        # Files have 32 bits, and left_domain is a difference
+        np.testing.assert_allclose(result[name], output[name], rtol=1e-5, atol=1e-6)
+    for name in ["layer", "start", "end"]:
+        assert (result[name].values == output[name].values).all()
+    assert output.attrs.items() <= result.attrs.items()
+
+
 def test_read_older_output(tmp_path):
     """Files of older versions don't say what is lost, and where we limited the flux."""
     file = "tests/test_data/verify_output/backtrack_2022-08-31T18-00.nc"
@@ -72,3 +145,21 @@ def test_read_older_output(tmp_path):
     result = read_output(tmp_path / "old.nc")
     np.testing.assert_array_equal(result.left_domain, old.losses[0])
     assert (result.lost == 0).all() and result.flux_factor.isnull().all()
+
+
+def test_try_again(monkeypatch):
+    """Reading from a server sometimes fails the first time. This doesn't need a server."""
+    answers = [IndexError("no data yet"), IndexError("no data yet"), "the data"]
+    waiting = []
+
+    def open_dataset(url, **settings):
+        assert url == "https://server/2022-08-31_fluxes_storages.nc"
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("wam2layers.tracking.io.xr.open_dataset", open_dataset)
+    monkeypatch.setattr("wam2layers.tracking.io.clock.sleep", waiting.append)
+    assert open_input(f"https://server/{FILE}", "2022-08-31") == "the data"
+    assert len(waiting) == 2 and waiting[1] > waiting[0]

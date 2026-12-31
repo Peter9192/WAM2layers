@@ -1,5 +1,8 @@
 """The vertical flux: the part of the transport that is not in the input.
 
+It is calculated once and stored in the preprocessed files. The tracking only calculates it
+for files of older versions, that don't have it yet.
+
 Everything here works on plain numpy arrays, and returns new arrays without changing its
 input. Arrays with both layers have shape [layer, latitude, longitude]; the lower layer
 comes first. There can be more times at once: [layer, time, latitude, longitude].
@@ -31,11 +34,15 @@ def divergence(fx, fy, area, dy, dx, periodic_x=False):
 
 
 def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=False):
-    """Calculate the vertical flux during one interval, such as a timestep.
+    """Calculate the vertical flux during one interval of the input.
 
     The vertical flux is calculated as a closure term: the water at the end is the water
     at the start, plus what moved. Residuals are distributed proportionally to the amount
     of moisture in each layer.
+
+    This doesn't depend on what we track, on the direction, or on the timestep. All fluxes
+    are averages over the interval, as rain and evaporation already are. If the input has
+    the wind at the start and end of the interval, the mean of the two is an estimate.
 
     Arguments:
         fx, fy: water that moves eastward and northward, in both layers [kg m-1 s-1]

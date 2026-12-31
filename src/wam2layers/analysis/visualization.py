@@ -10,10 +10,11 @@ import xarray as xr
 
 from wam2layers.config import Config
 from wam2layers.tracking.io import (
-    input_path,
+    FILE,
     list_output,
-    load_data,
     load_region,
+    open_input,
+    select_domain,
 )
 from wam2layers.utils.calendar import round_cftime
 
@@ -61,7 +62,10 @@ def _plot_input(config: Config, ax):
     forwardtrack = evaporation
     """
     # Load config and some useful stuf.
-    grid = load_data(config.tracking_end_date, config, "states")
+    files = f"{config.preprocessed_data_folder}/{FILE}"
+    grid = select_domain(
+        open_input(files, config.tracking_start_date), config.tracking_domain
+    )
     region = load_region(config.tagging_region, grid)
 
     # Load data
@@ -70,7 +74,7 @@ def _plot_input(config: Config, ax):
     first_day = round_cftime(start, "1D", "floor")
     ds = xr.open_mfdataset(
         [
-            input_path(day, config.preprocessed_data_folder)
+            files.format(date=f"{day:%Y-%m-%d}")
             for day in xr.cftime_range(start=first_day, end=end, freq="1D")
         ],
         combine="nested",
@@ -98,7 +102,10 @@ def _plot_output(config: Config, ax):
     forwardtrack = precipitation
     backtrack = evaporation
     """
-    grid = load_data(config.tracking_end_date, config, "states")
+    files = f"{config.preprocessed_data_folder}/{FILE}"
+    grid = select_domain(
+        open_input(files, config.tracking_start_date), config.tracking_domain
+    )
     region = load_region(config.tagging_region, grid)
 
     # Load data

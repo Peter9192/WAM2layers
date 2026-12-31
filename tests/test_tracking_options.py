@@ -9,6 +9,8 @@ import xarray as xr
 import yaml
 
 from wam2layers.config import BoundingBox, Config
+from wam2layers.tracking import core as tracking
+from wam2layers.tracking.io import FILE, load_region, read_input
 from wam2layers.tracking.run import run_experiment
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
@@ -44,6 +46,64 @@ def test_moving_tagging_region(tmp_path):
     assert expected.sum() > 0
     # The smallest numbers (1e-40) have few digits, so ignore differences there
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_without_config(tmp_path):
+    """You can call the functions yourself, with texts and lists, and without output files."""
+    box, domain, day = [4, 48, 7, 52], [1, 46, 9, 54], "2022-08-31"
+    options = {"timestep": 900, "kvf": 0}
+    expected = track(
+        tmp_path / "config", tagging_region=box, tracking_domain=domain, **options
+    )
+
+    start, end = f"{day}T00:00", f"{day}T23:00"
+    wam_input = read_input(f"{INPUT_DIR}/{FILE}", start, end, domain)
+    region = load_region(box, wam_input)
+    tags = tracking.create_tags(region, wam_input, f"{day}T12:00", end)
+    output = tracking.track(wam_input, rain=tags, timestep=900, mixing=0)
+
+    result, expected = output.found.sum("layer"), expected.sum("time")
+    assert expected.sum() > 0
+    np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_calendar_of_the_input(tmp_path):
+    """The calendar comes from the input, so you don't need to set it for the tracking."""
+    wam_input = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    wam_input = wam_input.convert_calendar("noleap", use_cftime=True)
+    (tmp_path / "input").mkdir()
+    wam_input.to_netcdf(tmp_path / "input" / INPUT_FILE)
+
+    expected = track(tmp_path / "standard")
+    result = track(
+        tmp_path / "noleap", preprocessed_data_folder=str(tmp_path / "input")
+    )
+    assert result.time.dt.calendar == "noleap"
+    assert expected.sum() > 0
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_output_of_two_days(tmp_path):
+    """One output file for two days is the same as the sum of a file for each day."""
+    today = xr.open_dataset(INPUT_DIR / INPUT_FILE)
+    today = today.fillna(0)  # the transport at the first time is unknown
+    yesterday = today.assign_coords(time=today.time - np.timedelta64(1, "D"))
+    (tmp_path / "input").mkdir()
+    today.to_netcdf(tmp_path / "input" / INPUT_FILE)
+    yesterday.to_netcdf(tmp_path / "input/2022-08-30_fluxes_storages.nc")
+
+    options = {
+        "preprocessed_data_folder": str(tmp_path / "input"),
+        "tracking_start_date": "2022-08-30T00:00",
+        "tagging_start_date": "2022-08-30T00:00",
+    }
+    expected = track(tmp_path / "1D", output_frequency="1D", **options)
+    result = track(tmp_path / "2D", output_frequency="2D", **options)
+    assert (expected.time.size, result.time.size) == (2, 1)
+    assert (expected.sum(["latitude", "longitude"]) > 0).all()
+    np.testing.assert_allclose(
+        result.sum("time"), expected.sum("time"), rtol=1e-5, atol=1e-30
+    )
 
 
 def test_box_or_file(tmp_path):
@@ -157,9 +217,19 @@ def test_periodic_boundary(tmp_path):
         (INPUT_DIR / INPUT_FILE, tmp_path / "input" / INPUT_FILE),
         (REGION_FILE, tmp_path / "region.nc"),
     ]:
-        xr.open_dataset(source).roll(shift).to_netcdf(target)
+        ds = xr.open_dataset(source)
+        ds["longitude"] = np.linspace(-180, 180, 41, endpoint=False)
+        original = tmp_path / "original" / source.name
+        original.parent.mkdir(exist_ok=True)
+        ds.to_netcdf(original)
+        ds.roll(shift).to_netcdf(target)
 
-    expected = track(tmp_path / "original", periodic_boundary=True)
+    expected = track(
+        tmp_path / "expected",
+        periodic_boundary=True,
+        preprocessed_data_folder=str(tmp_path / "original"),
+        tagging_region=str(tmp_path / "original" / REGION_FILE.name),
+    )
     result = track(
         tmp_path / "shifted",
         periodic_boundary=True,
@@ -193,3 +263,11 @@ def test_strong_flux(tmp_path, caplog):
     assert "A shorter timestep prevents this" in caplog.text
     output = xr.open_mfdataset(str(tmp_path / "long/backtrack_*.nc"))
     assert 0 < output.flux_factor.min() < 1 and output.flux_factor.max() == 1
+
+
+def test_start_between_input_times(tmp_path):
+    """The output has the same order of dimensions as the input, also if we start halfway
+    an interval, and longitude is the first coordinate in the file."""
+    assert next(iter(xr.open_dataset(INPUT_DIR / INPUT_FILE).coords)) == "longitude"
+    result = track(tmp_path / "output", tracking_end_date="2022-08-31T20:30")
+    assert result.dims == ("time", "latitude", "longitude")

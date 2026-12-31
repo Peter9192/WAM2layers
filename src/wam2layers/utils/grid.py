@@ -37,6 +37,12 @@ def get_cell_sizes(
     return area, dy, dx
 
 
+def is_global(longitude: np.ndarray) -> bool:
+    """Return whether the grid goes all around the world."""
+    step = (longitude[1] - longitude[0]) % 360  # also from 180 to -179
+    return bool(len(longitude) * step > 360 - step / 2)
+
+
 def in_one_piece(ds: xr.Dataset) -> xr.Dataset:
     """Return the data with all neighbouring columns next to each other.
 
