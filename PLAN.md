@@ -5,8 +5,8 @@ Agreed on 24 December 2026.
 **Status (31 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101), the new tracking (#104) and settings as function arguments, without `Config` (#108). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, the specs (#112), the proposals #109 to #111 and the old drafts #20 and #26 are open. The branch `pr-previews` only has images for PRs.
 
 **Next, in this order** (Peter, 31 December):
-1. **Refine the workflows** in `specs/` (#112), together with Peter. The five are almost right, but need more detail, and he wants to add a few.
-2. **Trailblaze: make all of them work**, on branches that we don't merge. The code may be rough. What counts is where each script needed something that the API doesn't have, or had to work around it.
+1. **Refine the workflows** in `specs/` (#112), together with Peter, one by one. Workflow 2 (several reanalyses) has his comments. Workflow 1 is now "reproduce INSPIRE", the baseline that has to keep working, and waits for his comments. After that the climate models, tracked forward. The full list is in `specs/README.md`.
+2. **Trailblaze: make all of them work**, on branches that we don't merge. The code may be rough. What counts is where each script needed something that the API doesn't have, or had to work around it. Started on 31 December with workflow 2, on `feature/several-reanalyses`.
 3. **Check the API against all of them.** Does the current design hold up, and do the three contracts in `specs/README.md`? Decide what changes, once for all workflows together.
 4. **Finish or redo #111** with that API. This is why the first three come first: upstream should only have to learn the new API once.
 
@@ -60,7 +60,7 @@ The new command names (`figure input`, `figure output`, `report`) are not in #10
   - *CERRA* (Europe, 5.5 km, 3-hourly) has everything: wind and specific humidity on 106 model levels, surface pressure, total column water vapour, and rain and evaporation from the forecasts. But its grid is a Lambert projection, and WAM needs regular latitude and longitude. To find out: whether the wind follows the grid or true north, and how to put it on another grid without breaking the water balance. *CARRA* (the Arctic) is similar.
   - *UERRA*: 6-hourly wind and relative humidity, but no evaporation on the list. *CMIP6* in the CDS: only daily and monthly, so ESGF stays necessary. *CORDEX*: wind only at 200 and 850 hPa, and humidity only at the surface, so not usable.
   - *Mass-consistent moisture budget* (`derived-reanalysis-energy-moisture-budget`): monthly transport and divergence of water vapour from ERA5, with the wind corrected so that the mass of dry air is conserved. The authors say that it has much less noise than ERA5's own divergence. Useful to compare our residual with, especially above mountains, and an example for "Close the balance by adjusting the transport" in section 3.
-- **A package for grids** (question of Peter, 31 December): our solver has to account for the grid itself: cell sizes, neighbours, edges, periodic. Could a small package or object do that, so that WAM2layers runs on many grids (regular, Gaussian, Lambert, HEALPix) and with different solvers? Open: whether the solvers belong in that package, or in the packages that use it. An agent explores this.
+- **A package for grids** (question of Peter, 31 December): one description of the grid, so that WAM2layers runs on many grids and with different solvers. An agent explored it: see [the issue](https://github.com/Peter9192/WAM2layers/issues/113) and the branch `explore/grid`.
 - [inspire](https://github.com/Peter9192/inspire) (private) is a side project: a proof of concept that runs five of the models of the INSPIRE study on the same input, with output in one format.
 
 ## 0. Start clean
