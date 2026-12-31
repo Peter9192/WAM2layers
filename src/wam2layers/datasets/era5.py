@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 FILES = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
 MODEL_LEVELS = list(range(1, 138))  # all, from the top of the atmosphere to the surface
 # In our files, and in the Climate Data Store
-SURFACE = {"sp": "surface_pressure", "tp": "total_precipitation", "e": "evaporation"}
+SURFACE = {"sp": "surface_pressure", "tp": "total_precipitation", "e": "total_evaporation"}
 PROFILES = {"u": "131", "v": "132", "q": "133"}
 LEVELS = [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128]
 LEVELS += [130, 131, 132, 133, 134, 135, 136, 137]
