@@ -50,11 +50,10 @@ def warn_for_differences(runs: dict[str, xr.Dataset]) -> None:
     settings = {}
     for run, output in runs.items():
         for step, values in read_steps(output).items():
-            for name in (
-                values.keys() - MAY_DIFFER
-            ):  # era5.preprocess is also preprocess
-                setting = settings.setdefault(f"{step.split('.')[-1]}: {name}", {})
-                setting[run] = values[name]
+            # We compare era5.preprocess with jra3q.preprocess
+            step = step.split(".")[-1]
+            for name in values.keys() - MAY_DIFFER:
+                settings.setdefault(f"{step}: {name}", {})[run] = values[name]
     for name, values in settings.items():
         if len({str(value) for value in values.values()}) > 1:
             logger.warning(f"These runs have a different setting for {name}: {values}")
@@ -63,8 +62,8 @@ def warn_for_differences(runs: dict[str, xr.Dataset]) -> None:
 def plot_comparison(runs: dict[str, xr.Dataset]):
     """Show where we found the tagged water in each run, with the same colors.
 
-    Every map has the grid of its own run. The credit for the data is below the maps. The color scale stops at a value that at most 2% of
-    the cells exceed, in all runs.
+    Every map has the grid of its own run. The color scale stops at a value that at most 2% of
+    the cells exceed, in all runs. The credit for the data is below the maps.
 
     Arguments:
         runs: a name for each output of `track` or `combine`. They can have different grids

@@ -13,6 +13,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers.datasets import arco_era5, era5, jra3q, merra2
+from wam2layers.utils.grid import turn_to_north
 
 START, HALFWAY, END = "2021-07-10", "2021-07-11", "2021-07-12"
 BOX = (-2, 44, 14, 56)
@@ -46,6 +47,41 @@ def atmosphere(time, latitude=LATITUDE, longitude=LONGITUDE):
     q = 0.004 + 0.001 * np.sin(20 * x0) * np.cos(20 * y0 + 15 * z0)
     q = q + (EVAPORATION - RAIN) * hours * 3600 * 9.80665 / PRESSURE
     return xr.Dataset({"u": u, "v": v, "q": q})
+
+
+def lambert_grid(size=5500, rows=250, columns=250, centre=(0, 0)):
+    """Return the latitude and longitude of a grid on a flat map: that of CERRA, or a part of it.
+
+    The map touches the earth at 50 degrees north, and north is up at 8 degrees east. The formulas
+    are from Snyder (1987), Map projections, https://doi.org/10.3133/pp1395, page 107.
+
+    Arguments:
+        size: of the grid cells [m]
+        rows, columns: how many. The first row is in the north
+        centre: of the grid, on the map: x and y [m] from 8 degrees east, 50 degrees north
+    """
+    x = centre[0] + size * (np.arange(columns) - (columns - 1) / 2)
+    y = centre[1] - size * (np.arange(rows) - (rows - 1) / 2)
+    x, y = np.meshgrid(x, y)
+    radius, touches = 6.371e6, np.radians(50)
+    n = np.sin(touches)
+    factor = np.cos(touches) * np.tan(np.pi / 4 + touches / 2) ** n / n
+    middle = radius * factor / np.tan(np.pi / 4 + touches / 2) ** n
+    distance, angle = np.hypot(x, middle - y), np.arctan2(x, middle - y)
+    latitude = 2 * np.arctan((radius * factor / distance) ** (1 / n)) - np.pi / 2
+    longitude = np.radians(8) + angle / n
+    dims = ["y", "x"]
+    coords = {
+        "latitude": (dims, np.degrees(latitude)),
+        "longitude": (dims, np.degrees(longitude)),
+    }
+    return xr.Dataset(coords=coords)
+
+
+def turn_to_grid(u, v):
+    """Return the wind along the rows and columns of a grid, from that to the east and north."""
+    x, y = turn_to_north(xr.ones_like(u), xr.zeros_like(u))  # direction of the rows
+    return u * x + v * y, v * x - u * y
 
 
 def write_era5(folder):
