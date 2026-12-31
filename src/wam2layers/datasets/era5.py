@@ -21,6 +21,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers import preprocessing as wamprep
+from wam2layers.provenance import add_dates, describe_step
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,20 @@ FILES = "era5/ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
 MODEL_LEVELS = list(range(1, 138))  # all, from the top of the atmosphere to the surface
 INTERVAL = pd.Timedelta("1h")  # between two times in the data
 TABLE = Path(__file__).parent / "tableERA5model_to_pressure.csv"
-SOURCE = "ERA5, www.ecmwf.int/en/forecasts/dataset/ecmwf-reanalysis-v5"
+CREDIT = {
+    "source": "ERA5, https://www.ecmwf.int/en/forecasts/dataset/ecmwf-reanalysis-v5",
+    "references": (
+        "ERA5: https://doi.org/10.1002/qj.3803 (paper), https://doi.org/10.24381/cds.adbb2d47 "
+        "(single levels), https://doi.org/10.24381/cds.143582cf (model levels) or "
+        "https://doi.org/10.24381/cds.bd0915c6 (pressure levels), {accessed}"
+    ),
+    "license": "CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
+    "acknowledgement": (
+        "The results contain modified Copernicus Climate Change Service information {year}. "
+        "Neither the European Commission nor ECMWF is responsible for any use that may be made "
+        "of the Copernicus information or data it contains."
+    ),
+}
 
 
 def read(files, day, level_type, levels):
@@ -182,11 +196,12 @@ def preprocess_era5(
         parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
         parallel_processes: How many days at once. By default, the number of processors.
     """
+    settings = dict(locals())
     wamprep.check_period(
         preprocess_start_date, preprocess_end_date, input_frequency, INTERVAL
     )
     if parallel_preprocess:  # call this function for each day, several at once
-        return wamprep.run_in_parallel(preprocess_era5, **locals())
+        return wamprep.run_in_parallel(preprocess_era5, **settings)
 
     start, end = preprocess_start_date, preprocess_end_date
     if levels == "All":
@@ -210,7 +225,8 @@ def preprocess_era5(
         wam_input = wamprep.apply_conventions(
             wam_input,
             title=f"ERA5 data on {level_type.replace('_', ' ')}",
-            source=SOURCE,
+            credit=add_dates(CREDIT, downloads=""),
+            history=describe_step("preprocess_era5", **settings),
         )
         wamprep.check_input(wam_input)
         wamprep.log_balance(wam_input)

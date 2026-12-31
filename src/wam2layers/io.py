@@ -7,7 +7,7 @@ import json
 import logging
 import time as clock
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from itertools import pairwise
 from pathlib import Path
 
@@ -16,8 +16,8 @@ import shapefile
 import shapely
 import xarray as xr
 
-from wam2layers import __version__
 from wam2layers.preprocessing import close_balance
+from wam2layers.provenance import describe_step
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, as_cftime
 from wam2layers.utils.grid import add_bounds, in_one_piece
@@ -98,14 +98,16 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
     """
     if not isinstance(region, str | Path):
         in_latitude, in_longitude = in_box(grid, region)
-        return xr.where(in_latitude & in_longitude, 1, 0)
-    if Path(region).suffix == ".shp":
-        return read_shapefile(region, grid)
-    mask = xr.open_dataarray(region)
-    try:
-        return mask.sel(latitude=grid.latitude, longitude=grid.longitude)
-    except KeyError as error:
-        raise ValueError(f"{region} has another grid than the input.") from error
+        mask = xr.where(in_latitude & in_longitude, 1, 0)
+    elif Path(region).suffix == ".shp":
+        mask = read_shapefile(region, grid)
+    else:
+        mask = xr.open_dataarray(region)
+        try:
+            mask = mask.sel(latitude=grid.latitude, longitude=grid.longitude)
+        except KeyError as error:
+            raise ValueError(f"{region} has another grid than the input.") from error
+    return mask.assign_attrs(history=describe_step("load_region", region=region))
 
 
 def region_in_period(
@@ -320,10 +322,6 @@ def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
     ds["time_bnds"] = (["time", "bnds"], [period])
     ds.attrs = output.attrs | {
         "title": f"WAM2Layers {direction}tracking output file",
-        "history": f"created on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} using wam2layers "
-        f"version {__version__}; ",
-        "source": f"Moisture tracking applied to {output.attrs['input']}",
-        "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
         "Conventions": "CF-1.6",
     }
 

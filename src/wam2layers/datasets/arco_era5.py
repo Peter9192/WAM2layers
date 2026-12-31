@@ -21,6 +21,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers import preprocessing as wamprep
+from wam2layers.provenance import add_dates, describe_step
 
 URL = "gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
 NAMES = {
@@ -36,7 +37,25 @@ NAMES = {
     "evaporation": "e",
 }
 INTERVAL = pd.Timedelta("1h")  # between two times in the data
-SOURCE = "ARCO-ERA5, github.com/google-research/arco-era5"
+CREDIT = {
+    "source": "ARCO-ERA5, https://github.com/google-research/arco-era5",
+    "references": (
+        "ARCO-ERA5: Carver, Robert W, and Merose, Alex. (2023): ARCO-ERA5: An Analysis-Ready "
+        "Cloud-Optimized Reanalysis Dataset. 22nd Conf. on AI for Env. Science, Denver, CO, "
+        "Amer. Meteo. Soc, 4A.1, "
+        "https://ams.confex.com/ams/103ANNUAL/meetingapp.cgi/Paper/415842. "
+        "ERA5: https://doi.org/10.1002/qj.3803, {accessed}"
+    ),
+    "license": (
+        "Copernicus licence, https://cds.climate.copernicus.eu/api/v2/terms/static/"
+        "licence-to-use-copernicus-products.pdf"
+    ),
+    "acknowledgement": (
+        "The results contain modified Copernicus Climate Change Service information {year}. "
+        "Neither the European Commission nor ECMWF is responsible for any use that may be made "
+        "of the Copernicus information or data it contains."
+    ),
+}
 
 
 def read(arco, time, levels):
@@ -118,16 +137,19 @@ def preprocess_arco_era5(
         parallel_preprocess: Prepare several days at once.
         parallel_processes: How many days at once. By default, the number of processors.
     """
+    settings = dict(locals())
     wamprep.check_period(
         preprocess_start_date, preprocess_end_date, input_frequency, INTERVAL
     )
     if parallel_preprocess:  # call this function for each day, several at once
-        return wamprep.run_in_parallel(preprocess_arco_era5, **locals())
+        return wamprep.run_in_parallel(preprocess_arco_era5, **settings)
 
     start, end = preprocess_start_date, preprocess_end_date
     levels = None if levels == "All" else levels
     boundary = pressure_boundary_factor, pressure_boundary_offset
 
+    history = describe_step("preprocess_arco_era5", **settings)
+    credit = add_dates(CREDIT, downloads=history)  # we read it now
     arco = xr.open_zarr(URL, chunks=None, storage_options={"token": "anon"})
     times = arco.time.sel(time=slice(start, end)).to_index()
     before = integrate(read(arco, times[0] - INTERVAL, levels), boundary)
@@ -142,7 +164,7 @@ def preprocess_arco_era5(
 
         wam_input = xr.concat(results, "time")
         wam_input = wamprep.apply_conventions(
-            wam_input, title="ARCO-ERA5 data", source=SOURCE
+            wam_input, title="ARCO-ERA5 data", credit=credit, history=history
         )
         wamprep.check_input(wam_input)
         wamprep.log_balance(wam_input)

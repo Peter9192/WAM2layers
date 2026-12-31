@@ -8,6 +8,7 @@ import base64
 import gzip
 import json
 import logging
+import re
 import warnings
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ import shapely
 import xarray as xr
 
 from wam2layers import __version__
+from wam2layers.provenance import read_steps
 from wam2layers.tracking import combine, get_budget
 from wam2layers.utils.grid import get_cell_sizes
 
@@ -89,8 +91,13 @@ def create_report(
     page = PAGE.read_text(encoding="utf-8")
     page = page.replace("<!--TITLE-->", escape(title))
     page = page.replace("<!--BUDGET-->", make_rows(describe_budget(total)))
-    page = page.replace("<!--ORIGIN-->", make_rows(origin))
-    page = page.replace("<!--CONFIG-->", make_rows(config))
+    page = page.replace("<!--ORIGIN-->", make_rows(origin | describe_credit(total)))
+    steps = {
+        f"{step}: {name}": value
+        for step, settings in read_steps(total).items()
+        for name, value in settings.items()
+    }
+    page = page.replace("<!--CONFIG-->", make_rows(config | steps))
     page = page.replace("<!--DATA-->", json.dumps(data).replace("<", "\\u003c"))
     Path(file).write_text(page, encoding="utf-8")
     logger.info(f"Wrote {file}")
@@ -122,7 +129,6 @@ def describe_origin(total: xr.Dataset) -> dict[str, str]:
     names = {
         "input": "Input",
         "version": "Version of WAM2layers",
-        "history": "Output file",
         "timestep": "Timestep, at most [s]",
         "mixing": "Extra mixing between the layers",
         "periodic": "Map goes around the world",
@@ -139,12 +145,25 @@ def describe_origin(total: xr.Dataset) -> dict[str, str]:
     return rows
 
 
+def describe_credit(total: xr.Dataset) -> dict[str, str]:
+    """Return what the licence of the input asks to show with the results."""
+    names = {
+        "references": "To cite",
+        "license": "Licence of the input",
+        "acknowledgement": "Acknowledgement",
+    }
+    return {text: total.attrs[k] for k, text in names.items() if total.attrs.get(k)}
+
+
 def make_rows(table: dict) -> str:
-    """Return the rows of a table in HTML."""
-    return "\n".join(
-        f"<tr><th>{escape(str(name))}</th><td>{escape(str(value))}</td></tr>"
-        for name, value in table.items()
-    )
+    """Return the rows of a table in HTML, in which you can click on addresses."""
+    rows = []
+    for name, value in table.items():
+        text = re.sub(
+            r"(https://[^\s,;)]*[^\s,;:.)])", r'<a href="\1">\1</a>', escape(str(value))
+        )
+        rows.append(f"<tr><th>{escape(str(name))}</th><td>{text}</td></tr>")
+    return "\n".join(rows)
 
 
 def unwrap(longitude: xr.DataArray) -> np.ndarray:

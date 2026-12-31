@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 - `import wam2layers as wam` gives you all functions for a script, such as `wam.track` and `wam.load_region`
 - `wam.compare` puts several runs in a table: how much we tagged, and where it went. `wam.plot_comparison` puts their maps next to each other. The runs can have different grids
 - The output has a new variable `tagged_region`, that shows where we tagged
+- All files and the report tell how they were made, and give credit to the makers of the data: `history` has a line for each step with all its settings, `references` what to cite, `license` the licence, and `acknowledgement` the text that it asks for. A figure or report made with `wam2layers` shows them too. `check_input` warns if they are missing
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
 - `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
 
