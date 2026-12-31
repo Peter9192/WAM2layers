@@ -67,8 +67,9 @@ def download(url, destination, local_filename=None):
 
     local_path = destination / local_filename
 
-    logging.info(f"Downloading {local_filename}")
+    logger.info(f"Downloading {local_filename}")
     with requests.get(url, stream=True) as r:
+        r.raise_for_status()  # don't save an error page as if it were data
         with open(local_path, "wb") as f:
             shutil.copyfileobj(r.raw, f)
 
