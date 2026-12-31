@@ -6,7 +6,7 @@ Agreed on 24 December 2026.
 
 **Next, in this order** (Peter, 31 December):
 1. **Refine the workflows** in `specs/` (#112), together with Peter, one by one. Workflow 2 (several reanalyses) has his comments. Workflow 1 is now "reproduce INSPIRE", the baseline that has to keep working: three days of each event, one day of input at a time because the disk is small (188 GB free on 31 December). His comments are processed; it starts when ERA5 of workflow 2 works. After that the climate models, tracked forward. The full list is in `specs/README.md`.
-2. **Trailblaze: make all of them work**, on branches that we don't merge. The code may be rough. What counts is where each script needed something that the API doesn't have, or had to work around it. Workflow 2 runs for four of its five datasets ([#114](https://github.com/Peter9192/WAM2layers/pull/114), a draft that lists where the API gave way); CERRA is checked with real data of one time, but its run still has to be done. An agent works on workflow 1, on `feature/reproduce-inspire`, which builds on that branch. It uses ARCO, which also has the model levels of INSPIRE, because the Climate Data Store was too slow.
+2. **Trailblaze: make all of them work**, on branches that we don't merge. The code may be rough. What counts is where each script needed something that the API doesn't have, or had to work around it. Workflow 2 runs for all five datasets ([#114](https://github.com/Peter9192/WAM2layers/pull/114), a draft that lists where the API gave way). An agent works on workflow 1, on `feature/reproduce-inspire`, which builds on that branch. It uses ARCO, which also has the model levels of INSPIRE, because the Climate Data Store was too slow.
 3. **Check the API against all of them.** Does the current design hold up, and do the three contracts in `specs/README.md`? Decide what changes, once for all workflows together.
 4. **Finish or redo #111** with that API. This is why the first three come first: upstream should only have to learn the new API once.
 
@@ -134,7 +134,7 @@ Waiting upstream: restart (#544), last period in the figure (#545), periodic ver
 - *Also possible*: limit only what really leaves a cell.
 
 ## 4. API first
-- **Idea of Peter (31 December)**: do the small conversions (names, units, signs, time labels, grid) in the download, so that files of all datasets look the same, and one `preprocess` does the rest. First test: ARCO on model levels, in files that `era5.preprocess` reads. Not decided yet.
+- **Idea of Peter (31 December): a loader for each dataset.** `download` keeps the files as the source made them. `standardize`, next to it, gives our names, units, signs and time labels, adds dew to the rain, and gives the pressures of the levels; `load` opens the files and calls it. Shared: `to_layers` (tops and bottoms for model levels, or points for pressure levels), `average_transport`, `close_balance`, checks and metadata. The average over time comes after the two layers, because the boundary moves with the surface pressure; MERRA-2 skips it. Proposed to build on top of #114, after workflows 1 and 2 have run, with the same results.
 - Three plain xarray datasets: `raw_input`, `wam_input`, `wam_output`. Names: `eastward`, `northward`, `origin` and `fate`. "Levels" are the source's, "layers" are ours; one function `to_layers`.
 - Target script (`wam_input` includes rain and evaporation):
 ```python
