@@ -2,18 +2,19 @@
 
 Agreed on 24 December 2026.
 
-**Status (31 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, #108 (cyclopts), the proposals #109 to #111 and the old drafts #20 and #26 are open. The branch `pr-previews` only has images for PRs.
+**Status (31 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101), the new tracking (#104) and settings as function arguments, without `Config` (#108). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, the specs (#112), the proposals #109 to #111 and the old drafts #20 and #26 are open. The branch `pr-previews` only has images for PRs.
 
-**Next, in this order** (Peter, 30 December):
-1. **Figures** with arguments instead of the config: done (#106).
-2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from: done (#107).
-3. **Cyclopts** instead of Click and argparse: waits for review (#108). It also removes `Config`, makes the dataset scripts the commands (one per dataset, in `scripts/preprocess`), and has new command names: `figure input`, `figure output` and `report`.
-4. **Specs of five workflows** that we want to support: waits for review (#112). Peter wants to use these to choose the next changes, and to hand off work to agents or programmers. Complete workflows with other datasets are the most important to him, and other solvers stay on the list.
-5. **Small repairs**, see "Finish before upstream" below. Proposal, not confirmed by Peter.
-6. **Downloads** as part of the scripts, see "Datasets" below. This belongs to workflows 2 and 4 of the specs.
-7. **Resolving the flux limit**, at the end: the setting and the dynamic timestep, see section 3. The dynamic timestep is also step 2 of workflow 3.
+**Next, in this order** (Peter, 31 December):
+1. **Refine the workflows** in `specs/` (#112), together with Peter. The five are almost right, but need more detail, and he wants to add a few.
+2. **Trailblaze: make all of them work**, on branches that we don't merge. The code may be rough. What counts is where each script needed something that the API doesn't have, or had to work around it.
+3. **Check the API against all of them.** Does the current design hold up, and do the three contracts in `specs/README.md`? Decide what changes, once for all workflows together.
+4. **Finish or redo #111** with that API. This is why the first three come first: upstream should only have to learn the new API once.
 
-**How to present this upstream:** Peter chose the gradual proposal, #111 (31 December): themes, and commits that can be undone one by one. Its description now starts with six key changes and what they mean. #109 (key changes first) and #110 (flatten first) are only for reference. #111 has the code of `develop_next` at a145bb3, so #108 and what follows still have to be added, as new chapters. Nothing goes upstream without Peter's approval.
+Done: figures (#106), report (#107), and cyclopts with a script per dataset (#108). These now belong to a workflow: downloads (2 and 4), and the dynamic timestep and the flux limit (3).
+
+The new command names (`figure input`, `figure output`, `report`) are not in #108, so that less changes for upstream (Peter, 31 December). The commit is on the branch `feature/command-names`. When to use it is not decided.
+
+**How to present this upstream:** Peter chose the gradual proposal, #111: themes, and commits that can be undone one by one. #109 and #110 are only for reference. #111 has the code of `develop_next` at a145bb3, so without #108. It waits for the check of the API. Nothing goes upstream without Peter's approval.
 
 **Finish before upstream** (proposal of 31 December, for Peter to confirm)
 - *Errors*: `download-from-config` skips the last day if the start time is later in the day than the end time. A tag with two regions gives a wrong answer without a warning: the first region is used for the lower layer, and the second for the upper one. A shapefile with more shapes only uses the first, without a warning.
