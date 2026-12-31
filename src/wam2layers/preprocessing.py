@@ -1,7 +1,7 @@
 """Building blocks for scripts that prepare data for the tracking.
 
 What we call `wam_input` is a dataset with the variables in `INPUT_VARIABLES`, on a regular grid.
-All steps to make it from your own data are in the examples in `wam2layers/scripts/preprocess`. If you
+All steps to make it from your own data are in the examples in `wam2layers/datasets`. If you
 make it in another way, use `check_input` to verify that it follows our conventions.
 """
 

@@ -3,11 +3,11 @@
 # dependencies = ["wam2layers[arco]"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
-# wam2layers = { path = "../../../..", editable = true }
+# wam2layers = { path = "../../..", editable = true }
 # ///
 """Prepare ARCO-ERA5 (ERA5 in the cloud, on 37 pressure levels) for WAM2layers.
 
-uv run src/wam2layers/scripts/preprocess/arco_era5.py 2021-07-01 2021-07-14 \
+uv run src/wam2layers/datasets/arco_era5.py 2021-07-01 2021-07-14 \
     --preprocessed-data-folder wam_input
 """
 

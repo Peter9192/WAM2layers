@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from wam2layers.scripts.preprocess import arco_era5, era5
-from wam2layers.scripts.preprocess.era5 import MODEL_LEVELS, level_thickness
+from wam2layers.datasets import arco_era5, era5
+from wam2layers.datasets.era5 import MODEL_LEVELS, level_thickness
 
 INPUT_DIR = Path("tests/test_data/era5")
 TEMPLATE = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"

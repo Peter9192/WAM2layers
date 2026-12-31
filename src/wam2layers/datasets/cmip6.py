@@ -3,11 +3,11 @@
 # dependencies = ["wam2layers"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
-# wam2layers = { path = "../../../..", editable = true }
+# wam2layers = { path = "../../..", editable = true }
 # ///
 """Prepare data of a CMIP6 climate model for WAM2layers.
 
-uv run src/wam2layers/scripts/preprocess/cmip6.py 2010-01-01 2010-01-31 \
+uv run src/wam2layers/datasets/cmip6.py 2010-01-01 2010-01-31 \
     --preprocessed-data-folder wam_input
 
 It needs these variables, for one model, experiment and member:

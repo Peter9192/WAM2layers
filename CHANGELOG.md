@@ -13,7 +13,7 @@ All notable changes to this project will be documented in this file.
 - `~` for your home folder works in all paths in the config file
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 - Ruff replaces black, isort and flake8, and CI checks the code style
-- A script for each dataset (`wam2layers/scripts/preprocess`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
+- A script for each dataset (`wam2layers/datasets`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
 - You can do the tracking from Python without a config file: `from wam2layers.tracking import track`. It takes and returns xarray datasets, and all settings are ordinary arguments. What you tag decides the direction: `track(wam_input, rain=tags)` goes back to where the rain evaporated, and `evaporation=tags` goes forward. `wam2layers.io` reads and writes the files
 - The output has a new variable `flux_factor`, that shows where the timestep is too long for the moisture flux. It replaces the files with the stability correction in the debug folder
 - You can make the figures from Python, without a config file: `plot_input(wam_input, start, end, region)` and `plot_output(output, region)` in `wam2layers.analysis.visualization`. The first works as soon as you have some input, before any tracking. `read_output` in `wam2layers.io` reads an output file, as `track` gave it

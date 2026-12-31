@@ -79,7 +79,7 @@ wam2layers = "wam2layers.cli:app.meta"
 
 [tool.setuptools.package-data]
 "wam2layers.analysis" = ["*.html"]
-"wam2layers.scripts.preprocess" = ["*.csv"]
+"wam2layers.datasets" = ["*.csv"]
 
 [tool.setuptools.dynamic]
 version = {attr = "wam2layers.__version__"}

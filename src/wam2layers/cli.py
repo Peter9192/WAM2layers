@@ -20,12 +20,12 @@ from cyclopts import App, Parameter
 from cyclopts.config import Dict
 
 from wam2layers import __version__
+from wam2layers.datasets.arco_era5 import preprocess_arco_era5
+from wam2layers.datasets.cmip6 import preprocess_cmip
+from wam2layers.datasets.era5 import preprocess_era5
 from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config
 from wam2layers.example_cases import AVAILABLE_CASES
-from wam2layers.scripts.preprocess.arco_era5 import preprocess_arco_era5
-from wam2layers.scripts.preprocess.cmip6 import preprocess_cmip
-from wam2layers.scripts.preprocess.era5 import preprocess_era5
 from wam2layers.scripts.report import generate_report
 from wam2layers.scripts.track import run_experiment
 from wam2layers.scripts.visualize import (

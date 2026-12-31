@@ -33,14 +33,14 @@ have a look at the example config file
 Each command is a function in a script. There is one for each dataset, that shows all steps from the
 original data to the input for the tracking:
 
-- [`era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/era5.py), for model levels and pressure levels
-- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/arco_era5.py)
-- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/cmip6.py)
+- [`era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/datasets/era5.py), for model levels and pressure levels
+- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/datasets/arco_era5.py)
+- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/datasets/cmip6.py)
 
 You can also run a script without a config file:
 
 ```
-uv run src/wam2layers/scripts/preprocess/era5.py 2021-07-01 2021-07-14 \
+uv run src/wam2layers/datasets/era5.py 2021-07-01 2021-07-14 \
     --level-type model_levels --preprocessed-data-folder wam_input
 ```
 

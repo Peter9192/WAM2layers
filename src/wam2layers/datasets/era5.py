@@ -3,11 +3,11 @@
 # dependencies = ["wam2layers"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
-# wam2layers = { path = "../../../..", editable = true }
+# wam2layers = { path = "../../..", editable = true }
 # ///
 """Prepare ERA5 data for WAM2layers, on model levels or pressure levels.
 
-uv run src/wam2layers/scripts/preprocess/era5.py 2021-07-01 2021-07-14 \
+uv run src/wam2layers/datasets/era5.py 2021-07-01 2021-07-14 \
     --level-type model_levels --preprocessed-data-folder wam_input
 """
 
