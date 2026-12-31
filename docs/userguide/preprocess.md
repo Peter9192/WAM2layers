@@ -30,22 +30,22 @@ have a look at the example config file
 
 ### The scripts behind it
 
-These commands pass the settings in your config file on to a script. There is a script for each
-dataset, that shows all steps from the original data to the input for the tracking:
+Each command is a function in a script. There is one for each dataset, that shows all steps from the
+original data to the input for the tracking:
 
-- [`era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5.py), for model levels and pressure levels
-- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/arco_era5.py)
-- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/cmip6.py)
+- [`era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/era5.py), for model levels and pressure levels
+- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/arco_era5.py)
+- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/cmip6.py)
 
 You can also run a script without a config file:
 
 ```
-uv run src/wam2layers/scripts/era5.py 2021-07-01 2021-07-14 --level-type model_levels
+uv run src/wam2layers/scripts/preprocess/era5.py 2021-07-01 2021-07-14 \
+    --level-type model_levels --preprocessed-data-folder wam_input
 ```
 
 A long period goes faster if you start a script several times, each with its own days. That also
-works on a cluster. On one computer you can set `parallel_preprocess` in the config, or use
-`run_in_parallel` from `wam2layers.preprocessing`. Each process needs memory for a day of data.
+works on a cluster. On one computer you can use `--parallel-preprocess`. Each process needs memory for a day of data.
 
 ### ARCO-ERA5
 

@@ -8,7 +8,7 @@ import xarray as xr
 import yaml
 from command_line import run
 
-from wam2layers.scripts.cmip6 import LATENT_HEAT
+from wam2layers.scripts.preprocess.cmip6 import LATENT_HEAT
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 
@@ -236,3 +236,28 @@ def test_other_input_frequency(config_file, tmp_path, caplog):
     run("preprocess", "cmip", config_file)
     assert "input_frequency is 3h" in caplog.text
     assert (tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc").exists()
+
+
+def test_parallel(config_file, tmp_path):
+    """Two days at once give the same files as one after another, with all settings."""
+    config = yaml.safe_load(config_file.read_text())
+    config["preprocess_end_date"] = "2000-01-02T00:00"
+    config["pressure_boundary_factor"] = 0.6  # not the default
+    config_file.write_text(yaml.safe_dump(config))
+    run("preprocess", "cmip", config_file)
+    folder = tmp_path / "in_parallel"
+    parallel = ["--parallel-preprocess", "--parallel-processes", 2]
+    run(
+        "preprocess",
+        "cmip",
+        config_file,
+        "--preprocessed-data-folder",
+        folder,
+        *parallel,
+    )
+
+    files = sorted((tmp_path / "preprocessed").glob("*.nc"))
+    assert len(files) == 2
+    for file in files:
+        expected, result = xr.load_dataset(file), xr.load_dataset(folder / file.name)
+        xr.testing.assert_equal(result, expected)

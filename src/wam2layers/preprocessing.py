@@ -1,13 +1,12 @@
 """Building blocks for scripts that prepare data for the tracking.
 
 What we call `wam_input` is a dataset with the variables in `INPUT_VARIABLES`, on a regular grid.
-All steps to make it from your own data are in the examples in `wam2layers/scripts`. If you
+All steps to make it from your own data are in the examples in `wam2layers/scripts/preprocess`. If you
 make it in another way, use `check_input` to verify that it follows our conventions.
 """
 
 import logging
 from datetime import UTC, datetime
-from functools import partial
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -19,6 +18,7 @@ from wam2layers import __version__
 from wam2layers.checks import check_input
 from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
+from wam2layers.utils.calendar import as_cftime
 from wam2layers.utils.grid import add_bounds, get_cell_sizes, in_one_piece, is_global
 
 logger = logging.getLogger(__name__)
@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "apply_conventions",
     "check_input",
+    "check_period",
     "close_balance",
     "log_balance",
     "points_to_layers",
@@ -192,15 +193,32 @@ def write_day(
     logger.info(f"Wrote {file}")
 
 
-def run_in_parallel(main, start, end, processes=None, calendar="standard", **settings):
-    """Run the main function of a script for several days at once.
+def check_period(start, end, frequency, interval, calendar="standard"):
+    """Stop if the end is before the start, and warn if the data has another interval."""
+    if as_cftime(start, calendar) > as_cftime(end, calendar) and start[:10] != end:
+        raise ValueError(f"The end ({end}) should be later than the start ({start})")
+    if pd.Timedelta(frequency) != interval:
+        logger.warning(
+            f"This data has an interval of {interval}, but input_frequency is {frequency}. "
+            "Update it before you start tracking"
+        )
+
+
+def run_in_parallel(script, *, parallel_preprocess, parallel_processes, **settings):
+    """Call the function of a script for several days at once, with the same settings.
 
     Every day gets its own process, on the same computer. Each needs memory for a day of data,
     so don't use more processes than that fit. On a cluster, you can also start a script
     several times, each with its own period.
     """
+    start, end = settings["preprocess_start_date"], settings["preprocess_end_date"]
+    calendar = settings.get("calendar", "standard")
     days = xr.date_range(start[:10], end[:10], calendar=calendar, use_cftime=True)
-    days = days.strftime("%Y-%m-%d")
-    periods = [(max(start, day), min(end, f"{day}T23:59")) for day in days]
-    with Pool(processes) as pool:
-        pool.starmap(partial(main, **settings), periods)
+    with Pool(parallel_processes) as pool:
+        running = []
+        for day in days.strftime("%Y-%m-%d"):
+            settings["preprocess_start_date"] = max(start, day)
+            settings["preprocess_end_date"] = min(end, f"{day}T23:59")
+            running.append(pool.apply_async(script, kwds=dict(settings)))
+        for result in running:
+            result.get()  # wait until it's ready, and stop if there was an error
