@@ -57,7 +57,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 ## What is the same, and what isn't
 
-- **The same for all**: the box, the region, the period, the boundary between the layers (the formula with the surface pressure), only water vapour and no clouds, and all settings of `track`.
+- **The same for all**: the box, the region, the period, the boundary between the layers (the formula with the surface pressure), only water vapour and no clouds, and all settings of `track`. Only the timestep may differ: on a finer grid it has to be shorter, so that the flux is limited nowhere.
 - **Part of the dataset**: grid, levels, time step, and how much it rained. We don't make these equal. CERRA is the exception: it is moved to a regular grid, see below.
 - **Not the best result of each dataset.** That is another question, with other settings.
 
@@ -66,7 +66,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 1. The script runs as written, for all five. If a download stops, running it again continues.
 2. Every dataset is one script with `download` and `prepare`, with the same arguments. Nothing in the core (`tracking.py`, `transport.py`, `io.py`, `checks.py`) knows which dataset it is.
 3. ERA5 and ARCO-ERA5 have the same `wam_input` on pressure levels, except for rounding. If not, we know why.
-4. The same tests run for every dataset, on a small sample in `tests/test_data` (made up if we may not share the data), with one line to add a dataset:
+4. The same tests run for every dataset, on a small made-up sample in `tests/test_data`, with one line to add a dataset:
    - `check_input` gives no errors and no warnings
    - the water balance closes as well as we expect, with the limit written next to the sample
    - with the wind reversed, or evaporation with the wrong sign, it closes worse
@@ -97,15 +97,18 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 - All data on pressure levels gets clouds, if they are in the file. There is no setting to leave them out.
 - The core needs regular latitudes and longitudes. JRA-3Q is close enough to regular, as the climate model that we tried. CERRA isn't.
 
+## Decided (Peter, 31 December 2026)
+
+- **CERRA is regridded to 0.05 degrees** in `cerra.py`, after the sum over the levels, because then it is only a few maps. First turn the wind to the true north, if it follows the grid. This keeps most of the detail of 5.5 km. The box then has 240,000 cells, and needs steps of about a minute or less. We estimate a few minutes for the tracking, not tried.
+- **Two boxes.** All five with the small box, that fits in CERRA, and the four global datasets also with a large box (-50, 30, 30, 60). That shows how much the small box hides.
+- **The licence of JRA-3Q is fine.** We don't put data of others in our repository: samples for the tests are made up, with the same structure. A figure made from the data can be in the docs, with the credit and licence next to it.
+
 ## Decide first
 
-- **CERRA: regrid, or track on its own grid?** Advice: regrid to 0.25 degrees in `cerra.py`, after the sum over the levels, because then it is only a few maps. First turn the wind to the true north, if it follows the grid. This loses the detail of 5.5 km. Tracking on the own grid is possible in principle, because the time loop only knows kg per cell, but it changes the contract, and needs steps of about a minute.
-- **The box.** CERRA makes it small, so more water leaves the domain. Advice: use this box for all, and run the four global datasets once more with a large box (-50, 30, 30, 60). That shows how much the small box hides.
 - **ERA5 from the CDS: which levels?** Advice: pressure levels, because then point 3 is a real test. Model levels are a better use of ERA5, and can be an extra run.
 - **Which rain?** The whole Rhine and Meuse is much larger than our Eiffel region, and includes the Alps. So results differ from the 42.79% that we know. Advice: use the catchments here, and keep the old region for the regression tests.
 - **Time steps.** Advice: leave them as they are, and run ERA5 once with only every sixth hour. That shows which part of the difference with JRA-3Q can come from that.
 
-- **Is the licence of JRA-3Q acceptable?** Researchers can use it, but output that they share gets the same licence. Our repository is Apache 2.0, so advice: no sample of JRA-3Q in it, but made-up numbers with the same structure. The same for other data until we know that we may share it. If this is a problem, JMA can say if their own terms differ from those at NCAR.
 
 ## Steps
 
