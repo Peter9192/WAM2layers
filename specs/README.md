@@ -37,12 +37,12 @@ Each file here describes one workflow that we wish for, and how far we are. The 
 Parts of the package only meet in these three places. Whoever keeps to a contract can change everything behind it.
 
 **1. A dataset gives `wam_input`.** An xarray dataset with the variables, units and dimensions in `INPUT_VARIABLES` (`reference/variables.py`). `check_input` verifies it, and [the user guide](../docs/userguide/preprocess.md) explains it. The core never knows which dataset it is.
-- To add: a dataset is a script with two functions: `download(start, end, box, folder)`, that skips what is there, and `prepare(start, end, box, folder)`. The last one returns every time from start up to and including end. The transport of the first time may be missing, because it belongs to the interval before. The attributes say how to cite the data, and its licence.
+- To add: a dataset is a script with two functions: `download(start, end, box, folder)`, that skips what is there, and `prepare(start, end, box, folder)`. The last one returns every time from start up to and including end. The transport of the first time may be missing, because it belongs to the interval before. The attributes have the licence of the data, and the citation and credit that it asks for.
 
 **2. A solver is a function like `track`.** It takes `wam_input` and a tag, `rain=` or `evaporation=`, and returns `wam_output`. It doesn't know about files, dates or datasets. It may have settings of its own.
 - To add: tests that every solver has to pass, see [workflow 3](3-how-sure.md).
 
-**3. An analysis takes `wam_output`.** An xarray dataset with the variables in `OUTPUT` (`tracking.py`), in mm. All tagged water is somewhere: `tagged + gained = found + left_domain + lost + in_atmosphere`. The attributes say how it was made, and what to cite.
+**3. An analysis takes `wam_output`.** An xarray dataset with the variables in `OUTPUT` (`tracking.py`), in mm. All tagged water is somewhere: `tagged + gained = found + left_domain + lost + in_atmosphere`. The attributes say how it was made, and have the licence and credit of the input.
 - To add: `check_output`, that verifies this. Now only tests do.
 
 ## How to work with a spec

@@ -43,16 +43,17 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 | JRA-3Q | Gaussian, 480 by 960 (0.375°) | 6-hourly, 100 model levels | hourly averages. The folder on the own grid has the latent heat flux; rain and evaporation we only saw by name at 1.25° | NCAR, OPeNDAP, no account. Reading humidity over a part of Europe worked: 37 s for one time |
 | CERRA | Lambert, 5.5 km | 3-hourly, 106 model levels | from forecasts | CDS, free account. No choice of area: always all of Europe, roughly 6 GB per day (estimate) |
 
-To cite (the DOIs exist, checked on 31 December 2026; licences still to look up):
+**Licences and credit**, looked up on 31 December 2026:
 
-| | Paper | Data |
-|---|---|---|
-| ERA5 | [10.1002/qj.3803](https://doi.org/10.1002/qj.3803) | [pressure levels](https://doi.org/10.24381/cds.bd0915c6), [single levels](https://doi.org/10.24381/cds.adbb2d47) |
-| ARCO-ERA5 | as ERA5, and how its makers want to be cited | to look up |
-| MERRA-2 | [10.1175/JCLI-D-16-0758.1](https://doi.org/10.1175/JCLI-D-16-0758.1) | one DOI for each collection that we use |
-| JRA-3Q | [10.2151/jmsj.2024-004](https://doi.org/10.2151/jmsj.2024-004) | [10.5065/AVTZ-1H78](https://doi.org/10.5065/AVTZ-1H78) |
-| CERRA | [10.1002/qj.4764](https://doi.org/10.1002/qj.4764) | [single levels](https://doi.org/10.24381/cds.622a565a), and the one for model levels |
-| WAM2layers | [10.5194/gmd-18-4335-2025](https://doi.org/10.5194/gmd-18-4335-2025) | [10.5281/zenodo.7010594](https://doi.org/10.5281/zenodo.7010594) |
+| | Licence | What to cite | What else it asks |
+|---|---|---|---|
+| ERA5 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [paper](https://doi.org/10.1002/qj.3803), data on [pressure levels](https://doi.org/10.24381/cds.bd0915c6) and [single levels](https://doi.org/10.24381/cds.adbb2d47) | name the licence, and say that we changed the data |
+| ARCO-ERA5 | [Copernicus licence](https://cds.climate.copernicus.eu/api/v2/terms/static/licence-to-use-copernicus-products.pdf), according to its makers | [Carver and Merose (2023)](https://ams.confex.com/ams/103ANNUAL/meetingapp.cgi/Paper/415842), and ERA5 with the date of access | "The results contain modified Copernicus Climate Change Service information [year]. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains." |
+| MERRA-2 | not found; NASA refers to its [guidelines](https://disc.gsfc.nasa.gov/data-guidelines) | [paper](https://doi.org/10.1175/JCLI-D-16-0758.1), and a DOI for each collection, such as [this one](https://doi.org/10.5067/SUOQESM06LPK) | to look up |
+| JRA-3Q, from NCAR | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | [paper](https://doi.org/10.2151/jmsj.2024-004), and [data at NCAR](https://doi.org/10.5065/AVTZ-1H78) | **not for commercial use, and what you make from it and share gets the same licence.** Acknowledge the Japan Meteorological Agency |
+| CERRA | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [paper](https://doi.org/10.1002/qj.4764), data on [model levels](https://doi.org/10.24381/cds.7c27fd20) and [single levels](https://doi.org/10.24381/cds.622a565a) | as ERA5 |
+| Catchments, if from HydroBASINS | that of HydroSHEDS, with rules for sharing: to read | [Lehner and Grill (2013)](https://doi.org/10.1002/hyp.9740) | a link to www.hydrosheds.org, if possible |
+| WAM2layers | Apache 2.0 | [paper](https://doi.org/10.5194/gmd-18-4335-2025), and the [software](https://doi.org/10.5281/zenodo.7010594) | |
 
 ## What is the same, and what isn't
 
@@ -65,7 +66,7 @@ To cite (the DOIs exist, checked on 31 December 2026; licences still to look up)
 1. The script runs as written, for all five. If a download stops, running it again continues.
 2. Every dataset is one script with `download` and `prepare`, with the same arguments. Nothing in the core (`tracking.py`, `transport.py`, `io.py`, `checks.py`) knows which dataset it is.
 3. ERA5 and ARCO-ERA5 have the same `wam_input` on pressure levels, except for rounding. If not, we know why.
-4. The same tests run for every dataset, on a small sample in `tests/test_data`, with one line to add a dataset:
+4. The same tests run for every dataset, on a small sample in `tests/test_data` (made up if we may not share the data), with one line to add a dataset:
    - `check_input` gives no errors and no warnings
    - the water balance closes as well as we expect, with the limit written next to the sample
    - with the wind reversed, or evaporation with the wrong sign, it closes worse
@@ -76,7 +77,13 @@ To cite (the DOIs exist, checked on 31 December 2026; licences still to look up)
 8. `load_region` uses all shapes in a shapefile. The tagged region has the same area on every grid, within 1%.
 9. For CERRA, the total amount of water and rain is the same before and after regridding, within 0.1%. The docs say how much worse the water balance closes.
 10. The settings that should be the same are in the attributes, and `compare` warns if they differ.
-11. **Everybody gets the credit.** Each `wam_input`, `wam_output` and report says how to cite the reanalysis (the paper, and the DOI of the data), its licence, and the version of WAM2layers with its paper. This comes along by itself: from the script of the dataset to the attributes of `wam_input`, `track` copies it to the output, and the report shows it with links. `check_input` warns if it's missing, for people with their own data.
+11. **Credit as the licences ask.** Each `wam_input`, `wam_output` and report has, for the dataset and the software:
+    - what to cite: the paper, and the DOI of the data with the date of access
+    - the name and link of the licence, and the text that it asks for, word for word
+    - that the data was changed, and by which version of WAM2layers
+    - limits that stay on the results, such as "not for commercial use"
+
+    The script of the dataset puts this in the attributes of `wam_input`, `track` copies it to the output, and the report shows it with links. A figure or report of several runs has the credit of all of them. `check_input` warns if it's missing, for people with their own data. A test checks it for each dataset.
 12. The user guide has a page "Use your own data", that follows these steps.
 
 ## How far are we
@@ -86,7 +93,7 @@ To cite (the DOIs exist, checked on 31 December 2026; licences still to look up)
 - There is no `compare`. Our own number for "somewhere else" is only in private scripts, for one grid.
 - The mask of the Eiffel that we use now only fits the grid of ERA5. A shapefile works on all grids, and cells at the edge count for the part that is inside. But `load_region` only uses the first shape, without a warning, so now we would get only one of the two rivers.
 - `tests/test_data/shape/Rhine.shp` has the whole catchment, from 46.3 to 52.2° N, and fits in the box. We don't have the Meuse. The columns of this file look like those of HydroBASINS, so the Meuse can probably come from there.
-- Files have a `source` with the name of the dataset, and `references` with the DOI of our software and the paper of 2014. The paper of version 3, the paper and DOI of the dataset, and licences are missing.
+- Files have a `source` with the name of the dataset, and `references` with the DOI of our software and the paper of 2014. The paper of version 3 is missing, and so are the citation, licence and required text of the dataset.
 - All data on pressure levels gets clouds, if they are in the file. There is no setting to leave them out.
 - The core needs regular latitudes and longitudes. JRA-3Q is close enough to regular, as the climate model that we tried. CERRA isn't.
 
@@ -98,10 +105,12 @@ To cite (the DOIs exist, checked on 31 December 2026; licences still to look up)
 - **Which rain?** The whole Rhine and Meuse is much larger than our Eiffel region, and includes the Alps. So results differ from the 42.79% that we know. Advice: use the catchments here, and keep the old region for the regression tests.
 - **Time steps.** Advice: leave them as they are, and run ERA5 once with only every sixth hour. That shows which part of the difference with JRA-3Q can come from that.
 
+- **Is the licence of JRA-3Q acceptable?** Researchers can use it, but output that they share gets the same licence. Our repository is Apache 2.0, so advice: no sample of JRA-3Q in it, but made-up numbers with the same structure. The same for other data until we know that we may share it. If this is a problem, JMA can say if their own terms differ from those at NCAR.
+
 ## Steps
 
 1. **`compare` on one grid**, and regions with more than one shape. Points 6 and 8.
-2. **Citations** in the files and the report, for the datasets that we have. Point 11.
+2. **Credit** in the files and the report, for the datasets that we have. Point 11.
 3. **ERA5 and ARCO-ERA5**: `download` and `prepare` with a box, clouds as a setting, and the tests for each dataset. Points 3 to 5 and 10.
 4. **JRA-3Q.** First of the new ones, because it needs no account.
 5. **MERRA-2**, and `compare` on different grids. Point 7.
