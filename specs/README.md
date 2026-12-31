@@ -18,13 +18,13 @@ Each file here describes one workflow that we wish for, and how far we are. The 
 - New: moisture recycling. A recycling ratio needs all rain, and `wam_output` only has the tagged and the found water.
 - New: a storm in the United States, with a region that moves along, and NARR or HRRR next to ERA5. HRRR (3 km, hourly) is public on AWS, with humidity and wind on pressure and model levels, rain, and the latent heat flux. A file is 0.4 to 0.7 GB for each hour, but you can read single variables. For NARR, the server of NOAA didn't answer on 31 December; NCAR has it too. Both have a Lambert grid, so CERRA comes first.
 
-**Order.** First 1: it is close, and its first step (`prepare`) is what 2 and 4 build on. Then 2 and 3, that don't need each other. Then 4 and 5.
+**Order.** First 1: it is close, and its first step (`preprocess`) is what 2 and 4 build on. Then 2 and 3, that don't need each other. Then 4 and 5.
 
 ## What the workflows share
 
 | Building block | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
-| `prepare(start, end, box)` for each dataset, that returns `wam_input` | makes it | x | | x | |
+| `preprocess(start, end, box)` for each dataset, that returns `wam_input` | makes it | x | | x | |
 | Public names: `import wam2layers as wam` | makes it | x | x | x | x |
 | Settings of the preprocessing in the output | makes it | x | | x | x |
 | The same tests for each dataset | | makes it | | x | |
@@ -37,7 +37,7 @@ Each file here describes one workflow that we wish for, and how far we are. The 
 Parts of the package only meet in these three places. Whoever keeps to a contract can change everything behind it.
 
 **1. A dataset gives `wam_input`.** An xarray dataset with the variables, units and dimensions in `INPUT_VARIABLES` (`reference/variables.py`). `check_input` verifies it, and [the user guide](../docs/userguide/preprocess.md) explains it. The core never knows which dataset it is.
-- To add: a dataset is a script with two functions: `download(start, end, box, folder)`, that skips what is there, and `prepare(start, end, box, folder)`. The last one returns every time from start up to and including end. The transport of the first time may be missing, because it belongs to the interval before. The attributes have the licence of the data, and the citation and credit that it asks for.
+- To add: a dataset is a script with two functions: `download(start, end, box, folder)`, that skips what is there, and `preprocess(start, end, box, folder)`. The last one returns every time from start up to and including end. The transport of the first time may be missing, because it belongs to the interval before. The attributes have the licence of the data, and the citation and credit that it asks for.
 
 **2. A solver is a function like `track`.** It takes `wam_input` and a tag, `rain=` or `evaporation=`, and returns `wam_output`. It doesn't know about files, dates or datasets. It may have settings of its own.
 - To add: tests that every solver has to pass, see [workflow 3](3-how-sure.md).

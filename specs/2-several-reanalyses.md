@@ -20,7 +20,7 @@ datasets = {
 runs = {}
 for name, dataset in datasets.items():
     dataset.download(*period, box=box, folder=f"data/{name}")  # skips what is there
-    wam_input = dataset.prepare(*period, box=box, folder=f"data/{name}")
+    wam_input = dataset.preprocess(*period, box=box, folder=f"data/{name}")
     region = wam.load_region(catchments, wam_input)
     tags = wam.create_tags(region, wam_input, "2021-07-13", "2021-07-15")
     runs[name] = wam.track(wam_input, rain=tags)
@@ -64,13 +64,13 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 ## Done when
 
 1. The script runs as written, for all five. If a download stops, running it again continues.
-2. Every dataset is one script with `download` and `prepare`, with the same arguments. Nothing in the core (`tracking.py`, `transport.py`, `io.py`, `checks.py`) knows which dataset it is.
+2. Every dataset is one script with `download` and `preprocess`, with the same arguments. Nothing in the core (`tracking.py`, `transport.py`, `io.py`, `checks.py`) knows which dataset it is.
 3. ERA5 and ARCO-ERA5 have the same `wam_input` on pressure levels, except for rounding. If not, we know why.
 4. The same tests run for every dataset, on a small made-up sample in `tests/test_data`, with one line to add a dataset:
    - `check_input` gives no errors and no warnings
    - the water balance closes as well as we expect, with the limit written next to the sample
    - with the wind reversed, or evaporation with the wrong sign, it closes worse
-   - `prepare` for two days is the same as for each day apart
+   - `preprocess` for two days is the same as for each day apart
 5. Tests never contact a server. `download` is tested with a fixed answer.
 6. `compare` shows for each run: the tagged rain in mm, where it went in % of that (found, left the domain), and how much of the origin is somewhere else than in the reference. The last one compares shares of the found water, so that less rain doesn't look like another origin.
 7. `compare` works for different grids. It first moves the maps to the coarsest grid, and keeps the total amount of water. A run with itself gives 0%, and two maps without overlap 100%.
@@ -88,7 +88,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 ## How far are we
 
-- `era5.py` and `arco_era5.py` prepare files, but have no `prepare`, `download` or box. ERA5 is downloaded with separate scripts. A better version is on `feature/download-era5`.
+- `era5.py` and `arco_era5.py` prepare files, but have no `preprocess`, `download` or box. ERA5 is downloaded with separate scripts. A better version is on `feature/download-era5`.
 - ARCO-ERA5 takes about 24 seconds per hour of data, so 50 minutes for this script.
 - There is no `compare`. Our own number for "somewhere else" is only in private scripts, for one grid.
 - The mask of the Eiffel that we use now only fits the grid of ERA5. A shapefile works on all grids, and cells at the edge count for the part that is inside. But `load_region` only uses the first shape, without a warning, so now we would get only one of the two rivers.
@@ -114,13 +114,13 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 1. **`compare` on one grid**, and regions with more than one shape. Points 6 and 8.
 2. **Credit** in the files and the report, for the datasets that we have. Point 11.
-3. **ERA5 and ARCO-ERA5**: `download` and `prepare` with a box, clouds as a setting, and the tests for each dataset. Points 3 to 5 and 10.
+3. **ERA5 and ARCO-ERA5**: `download` and `preprocess` with a box, clouds as a setting, and the tests for each dataset. Points 3 to 5 and 10.
 4. **JRA-3Q.** First of the new ones, because it needs no account.
 5. **MERRA-2**, and `compare` on different grids. Point 7.
 6. **CERRA**: first one time, to check the wind and the regridding. Point 9.
 7. **The script and the page.** Points 1, 2 and 12.
 
-Step 3 does part of [workflow 1](1-cloud-to-report.md): whichever comes first makes `prepare`.
+Step 3 does part of [workflow 1](1-cloud-to-report.md): whichever comes first makes `preprocess`.
 
 ## Not in this spec
 

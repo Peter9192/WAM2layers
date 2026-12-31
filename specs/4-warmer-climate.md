@@ -18,7 +18,7 @@ for experiment, years in {
         output, outputs = None, []
         for month in [8, 7, 6, 5]:  # tag June to August, and follow until May
             start, end = f"{year}-{month:02}-01", f"{year}-{month + 1:02}-01"
-            wam_input = cmip6.prepare(start, end, box=box, files=files)
+            wam_input = cmip6.preprocess(start, end, box=box, files=files)
             region = wam.load_region(rhine, wam_input)
             tags = wam.create_tags(region, wam_input, f"{year}-06-01", f"{year}-09-01")
             output = wam.track(wam_input, rain=tags, previous=output)
@@ -34,7 +34,7 @@ print(wam.compare(runs, relative=True))
 ## Done when
 
 1. The script runs as written for two years of each period.
-2. `cmip6.prepare` works for at least three models with different grids and calendars, and the tests have a small sample of each.
+2. `cmip6.preprocess` works for at least three models with different grids and calendars, and the tests have a small sample of each.
 3. If a variable is missing, or has another table, name or unit, the script uses an alternative from a list that you can read, and says so in the attributes ([#423](https://github.com/WAM2layers/WAM2layers/issues/423)). Without an alternative, it stops, and says what is missing.
 4. A run of one month never has more than one month in memory, and preferably one day.
 5. If it stops, it continues with the first month that isn't ready.
@@ -62,7 +62,7 @@ Tried on 31 December 2026, with 1 to 5 January 2010 of MPI-ESM1-2-LR, global: `p
 3. **Downloads for CMIP6**, after we looked at how ESMValTool does it. Point 1.
 4. **Many years**: continue after a stop, and `compare` with years. Points 4 to 6.
 
-Needs `prepare` from [workflow 1](1-cloud-to-report.md), and the tests for each dataset and `compare` from [workflow 2](2-several-reanalyses.md).
+Needs `preprocess` from [workflow 1](1-cloud-to-report.md), and the tests for each dataset and `compare` from [workflow 2](2-several-reanalyses.md).
 
 ## Not in this spec
 
