@@ -11,7 +11,7 @@ from wam2layers.config import Config
 from wam2layers.tracking.core import combine, get_budget, make_output, track_step
 from wam2layers.tracking.io import (
     load_data,
-    load_tagging_region,
+    load_region,
     output_path,
     read_output,
     write_output,
@@ -20,7 +20,6 @@ from wam2layers.tracking.shared import (
     get_step,
     get_times,
     get_vertical_flux,
-    initialize_tagging_region,
 )
 from wam2layers.utils.calendar import round_cftime
 from wam2layers.utils.grid import get_cell_sizes
@@ -58,14 +57,13 @@ def run_experiment(config_file: str | Path):
     totals, since_start = {}, None
     flux_factor = np.ones(tracked.shape[1:])
 
-    if isinstance(config.tagging_region, Path):
-        tagging_region = load_tagging_region(config)
-        tagging_region_stationary = tagging_region.ndim == 2
-    else:
-        lat, lon = grid["latitude"], grid["longitude"]
-        bbox = config.tagging_region
-        tagging_region = initialize_tagging_region(bbox, lat, lon)
-        tagging_region_stationary = True
+    # Load the tagging region
+    region = load_region(config.tagging_region, grid)
+    if str(config.tagging_region).endswith(".shp"):
+        # So that you can check what we made of it
+        debug = Path(config.output_folder) / "debug"
+        debug.mkdir(exist_ok=True, parents=True)
+        region.to_netcdf(debug / "tagging_region.nc")
 
     # Each timestep goes from t_start to t_end, in the direction of the tracking
     for t_start, t_end in pairwise(times):
@@ -88,10 +86,10 @@ def run_experiment(config_file: str | Path):
         # Load/update tagging mask
         tagging_mask = np.zeros(tracked.shape[1:])
         if config.tagging_start_date <= th <= config.tagging_end_date:
-            if tagging_region_stationary:
-                tagging_mask = np.asarray(tagging_region)
-            else:
-                tagging_mask = load_tagging_region(config, t=t_start).values
+            tagging_mask = region
+            if "time" in region.dims:
+                tagging_mask = region.sel(time=t_start, method="nearest")
+            tagging_mask = tagging_mask.values
 
         # Follow the tracked water for one timestep, in kg per grid cell
         step = get_step(F, fz, S0, S1, (t1 - t0).total_seconds(), config)

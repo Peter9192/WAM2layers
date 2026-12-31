@@ -1,20 +1,22 @@
 import logging
 import time
 import traceback
+from collections.abc import Sequence
 from copy import deepcopy
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import shapefile
+import shapely
 import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.config import Config
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, cut_period, round_cftime
-from wam2layers.utils.grid import add_bounds
-from wam2layers.utils.shapefile_mask import create_mask
+from wam2layers.utils.grid import add_bounds, in_one_piece
 
 logger = logging.getLogger(__name__)
 
@@ -38,24 +40,73 @@ def fully_load_and_detach(ds: xr.Dataset) -> xr.Dataset:
     return xr.Dataset(data_vars=loaded_vars, coords=loaded_coords, attrs=ds.attrs)
 
 
-def select_subdomain(ds: xr.Dataset, bbox: str):
-    """Limit the data to a subdomain."""
-    west, south, east, north = [float(p) for p in bbox.split(", ")]
-    if west < east:
-        return ds.sel(
-            longitude=slice(west, east),  # -180 to 180
-            latitude=slice(north, south),  # 90 - -90 (decreasing)
-            drop=True,
-        )
-    else:
-        # Need to roll coordinates to maintain a continuous longitude
-        # Roll the first lon that's NOT in the bbox to the front of the array
-        # That way, all values that ARE in the bbox, must be contiguous.
-        in_bbox = (ds.longitude < east) | (ds.longitude > west)
-        n_roll = in_bbox.argmin().item()  # first false value
-        ds_rolled = ds.roll(longitude=-n_roll, roll_coords=True)
-        in_bbox = (ds_rolled.longitude < east) | (ds_rolled.longitude > west)
-        return ds_rolled.sel(longitude=in_bbox, latitude=slice(north, south))
+def in_box(grid: xr.Dataset, box: Sequence[float]) -> tuple[xr.DataArray, xr.DataArray]:
+    """Return which rows and which columns are in a box.
+
+    Arguments:
+        grid: any data with a latitude and longitude
+        box: west, south, east and north [degrees]. If west is larger than east, the box
+            crosses the antimeridian
+    """
+    west, south, east, north = box
+    after_west, before_east = west <= grid["longitude"], grid["longitude"] <= east
+    if west <= east:
+        in_longitude = after_west & before_east
+    else:  # across the antimeridian
+        in_longitude = after_west | before_east
+    return (south <= grid["latitude"]) & (grid["latitude"] <= north), in_longitude
+
+
+def select_domain(ds: xr.Dataset, domain: Sequence[float] | None) -> xr.Dataset:
+    """Limit the data to a box (west, south, east, north), or use all data if it is None.
+
+    All neighbouring columns come next to each other, also if there is no domain and the
+    antimeridian splits the data in two. Otherwise the tracking would remove the tag on both
+    sides of the split.
+    """
+    if domain is not None:
+        in_latitude, in_longitude = in_box(ds, domain)
+        ds = ds.sel(latitude=in_latitude, longitude=in_longitude)
+    return in_one_piece(ds)
+
+
+def read_shapefile(file: str | Path, grid: xr.Dataset) -> xr.DataArray:
+    """Return which part of each grid cell is inside the first shape in a file, from 0 to 1.
+
+    Arguments:
+        file: the shapefile, with latitudes and longitudes
+        grid: any data with the latitude and longitude of the grid cells
+    """
+    shape = shapely.geometry.shape(shapefile.Reader(file).shape(0))
+    latitude, longitude = grid["latitude"].values, grid["longitude"].values
+    half_y = abs(latitude[1] - latitude[0]) / 2
+    half_x = (longitude[1] - longitude[0]) % 360 / 2
+    x, y = np.meshgrid(longitude, latitude)
+    cells = shapely.box(x - half_x, y - half_y, x + half_x, y + half_y)
+    inside = shapely.area(shapely.intersection(cells, shape)) / shapely.area(cells)
+    dims = ["latitude", "longitude"]
+    return xr.DataArray(inside, {d: grid[d] for d in dims}, dims, "tagging_region")
+
+
+def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.DataArray:
+    """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
+
+    Arguments:
+        region: a netCDF file, a shapefile, or a box (west, south, east, north). In a netCDF
+            file it can move: then it also has a time dimension
+        grid: the input of the tracking, or any data with the same latitude and longitude. A
+            netCDF file can be larger than this, but not smaller
+    """
+    if not isinstance(region, str | Path):
+        in_latitude, in_longitude = in_box(grid, region)
+        return xr.where(in_latitude & in_longitude, 1, 0)
+    if Path(region).suffix == ".shp":
+        return read_shapefile(region, grid)
+    mask = xr.open_dataarray(region)
+    try:
+        return mask.sel(latitude=grid.latitude, longitude=grid.longitude)
+    except KeyError as error:
+        raise ValueError(f"{region} has another grid than the input.") from error
 
 
 def read_or_retry(filename: str) -> xr.Dataset:
@@ -90,7 +141,7 @@ def read_or_retry(filename: str) -> xr.Dataset:
 
 
 @lru_cache(maxsize=6)
-def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None):
+def _load_slice_with_cache(filename, time, subset: str, domain: tuple | None = None):
     """Load data slice from file."""
     variables = {
         "fluxes": ["fx_upper", "fx_lower", "fy_upper", "fy_lower", "evap", "precip"],
@@ -103,16 +154,13 @@ def _load_slice_with_cache(filename, time, subset: str, bbox: str | None = None)
     ds = ds.sel(time=time).drop_vars("time").squeeze()
     ds = ds[variables]
 
-    if bbox is not None:
-        ds = select_subdomain(ds, bbox)
-
-    return fully_load_and_detach(ds)
+    return fully_load_and_detach(select_domain(ds, domain))
 
 
 def load_slice(t: CfDateTime, subset: str, config: Config) -> xr.Dataset:
     filename = input_path(t, config.preprocessed_data_folder)
     time = t.strftime("%Y-%m-%dT%H:%M:%S")
-    domain = str(config.tracking_domain) if config.tracking_domain else None
+    domain = config.tracking_domain
 
     # Avoid modifying the cached slice!
     slice = _load_slice_with_cache(filename, time, subset, domain)
@@ -137,27 +185,6 @@ def load_data(t: CfDateTime, config: Config, subset: str = "fluxes") -> xr.Datas
     if subset == "fluxes":
         return ((da0 + da1) / 2).assign(da1[["precip", "evap"]])
     return da0 + (t - t0) / (t1 - t0) * (da1 - da0)
-
-
-def load_tagging_region(config: Config, t: CfDateTime | None = None):
-    if config.tagging_region.suffix == ".shp":
-        logger.info("Generating mask from shapefile...")
-        ds = xr.open_dataset(next(config.preprocessed_data_folder.glob("*.nc")))
-        tagging_region = create_mask(ds, config.tagging_region)
-        logger.info("Writing mask to debug folder.")
-        (config.output_folder / "debug").mkdir(exist_ok=True)
-        tagging_region.to_dataset().to_netcdf(
-            config.output_folder / "debug" / "tagging_region.nc"
-        )
-    else:
-        tagging_region = xr.open_dataarray(config.tagging_region)
-
-    if config.tracking_domain is not None:
-        tagging_region = select_subdomain(tagging_region, str(config.tracking_domain))
-
-    if t is not None:
-        return tagging_region.sel(time=t, method="nearest")
-    return tagging_region
 
 
 def output_path(output_folder: str | Path, direction: str, time: CfDateTime) -> Path:

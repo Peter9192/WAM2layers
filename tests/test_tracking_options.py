@@ -3,9 +3,12 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
+import shapefile
 import xarray as xr
 import yaml
 
+from wam2layers.config import BoundingBox, Config
 from wam2layers.tracking.run import run_experiment
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
@@ -41,6 +44,94 @@ def test_moving_tagging_region(tmp_path):
     assert expected.sum() > 0
     # The smallest numbers (1e-40) have few digits, so ignore differences there
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+
+def test_box_or_file(tmp_path):
+    """The same region gives the same result as a box, a netCDF file or a shapefile."""
+    west, south, east, north = 4, 48, 7, 52
+    expected = track(tmp_path / "box", tagging_region=[west, south, east, north])
+
+    grid = xr.open_dataset(INPUT_DIR / INPUT_FILE)[["latitude", "longitude"]]
+    in_lat = (grid.latitude >= south) & (grid.latitude <= north)
+    in_lon = (grid.longitude >= west) & (grid.longitude <= east)
+    region = (in_lat & in_lon).astype(float).rename("tagging_region")
+    region.to_netcdf(tmp_path / "region.nc")
+
+    # A box includes grid cells by their centre, a shapefile by their area
+    half = 0.25 / 2
+    west, south, east, north = west - half, south - half, east + half, north + half
+    with shapefile.Writer(tmp_path / "region.shp") as file:
+        file.field("name")
+        file.record("box")
+        file.poly([[(west, south), (west, north), (east, north), (east, south)]])
+
+    assert expected.sum() > 0
+    for name in ["region.nc", "region.shp"]:
+        result = track(tmp_path / name[-3:], tagging_region=str(tmp_path / name))
+        np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-30)
+
+    in_debug_folder = xr.open_dataarray(tmp_path / "shp/debug/tagging_region.nc")
+    np.testing.assert_allclose(in_debug_folder, region, atol=1e-6)
+
+
+def move_to_antimeridian(data):
+    """Move data from 0-10 to 175--175 degrees. The antimeridian splits it in two."""
+    longitude = (data.longitude + 175 + 180) % 360 - 180
+    return data.assign_coords(longitude=longitude).sortby("longitude")
+
+
+@pytest.mark.parametrize(
+    ("domain", "moved_domain"),
+    [
+        (None, None),
+        ([-1, 40, 11, 60], [174, 40, -174, 60]),  # more than all data
+        ([4.7, 46, 9.1, 54], [179.7, 46, -175.9, 54]),  # 179.75 is the first column
+    ],
+)
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+def test_region_across_antimeridian(tmp_path, direction, domain, moved_domain):
+    """The same weather in another place gives the same result."""
+    region = xr.open_dataset(REGION_FILE)
+    region["tagging_region"] = region.tagging_region.where(region.longitude < 7, 0)
+    for name, move in {
+        "here": lambda data: data,
+        "moved": move_to_antimeridian,
+    }.items():
+        (tmp_path / name).mkdir()
+        move(xr.open_dataset(INPUT_DIR / INPUT_FILE)).to_netcdf(
+            tmp_path / name / INPUT_FILE
+        )
+        move(region).to_netcdf(tmp_path / name / "region.nc")
+
+    def track(name, domain):
+        config = Config.from_yaml(CONFIG_FILE)
+        config.tracking_direction = direction
+        config.tracking_domain = BoundingBox(*domain) if domain else None
+        config.preprocessed_data_folder = tmp_path / name
+        config.tagging_region = tmp_path / name / "region.nc"
+        config.output_folder = tmp_path / name / "output"
+        config.to_file(tmp_path / f"{name}.yaml")
+        run_experiment(str(tmp_path / f"{name}.yaml"))
+        return xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
+
+    expected, result = track("here", domain), track("moved", moved_domain)
+
+    found = expected.p_track_lower if direction == "forward" else expected.e_track
+    assert found.sum() > 0
+    assert result.longitude[0] > 174 and result.longitude[-1] < -174  # in one piece
+    for name in expected.data_vars:
+        if "bnds" not in name:
+            np.testing.assert_array_equal(result[name], expected[name])
+
+
+def test_region_on_another_grid(tmp_path):
+    """Stop if the region has the same shape as the input, but is somewhere else."""
+    region = xr.open_dataarray(REGION_FILE)
+    region["longitude"] = region.longitude + 1
+    region.to_netcdf(tmp_path / "region.nc")
+
+    with pytest.raises(ValueError, match="another grid"):
+        track(tmp_path / "output", tagging_region=str(tmp_path / "region.nc"))
 
 
 def test_restart(tmp_path):

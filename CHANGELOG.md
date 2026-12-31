@@ -16,6 +16,8 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - During tracking, there is one line about the progress for each output file. There is one warning at the end if the moisture flux was limited, instead of a new one each time it gets worse. The memory use is no longer reported
 - Tracking is more than twice as fast, with the same results
+- If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
+- Tracking with a moving tagging region is faster, because the file with the region is opened only once
 - Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code with a config file, import `run_experiment` from `wam2layers.cli`. The direction comes from the config file
 - The calculation of a timestep is split into short functions, such as `advect` and `redistribute`, that work with kg of water per grid cell. Results are the same, except for rounding
 - The wind and the vertical flux are now averages over each interval of the input, such as an hour, instead of different in every timestep. Rain and evaporation already were. This makes the model easier to understand and to check. Results change slightly: in our example with hourly input, 0.8% of the sources end up elsewhere backward, and 0.3% of the rain forward. With 6-hourly input it is 2%
@@ -23,6 +25,9 @@ All notable changes to this project will be documented in this file.
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 
 ### Fixed
+- A `tracking_domain` across the antimeridian now includes the columns exactly on its east and west edge, as other domains already did. So it can be up to two columns wider
+- Tracking lost all moisture that reached the antimeridian (180°) if the input is a region that crosses it, unless you used a smaller `tracking_domain`. The grid cells also got the wrong size if the first column of the region was just west of the antimeridian. Output of such a region now has its columns from west to east, for example 179, 180, -179
+- A shapefile as tagging region now also works if the preprocessed data comes from a URL (OPeNDAP)
 - `wam2layers visualize input` always stopped with an error
 - Restarting from earlier output stopped with an error ([#309](https://github.com/WAM2layers/WAM2layers/issues/309))
 - Two commands within the same second no longer overwrite each other's log file. The time in the name of the log file now includes microseconds
