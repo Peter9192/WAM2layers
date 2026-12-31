@@ -6,7 +6,7 @@ Agreed on 24 December 2026.
 
 **Next, in this order** (Peter, 31 December):
 1. **Refine the workflows** in `specs/` (#112), together with Peter, one by one. Workflow 2 (several reanalyses) has his comments. Workflow 1 is now "reproduce INSPIRE", the baseline that has to keep working: three days of each event, one day of input at a time because the disk is small (188 GB free on 31 December). His comments are processed; it starts when ERA5 of workflow 2 works. After that the climate models, tracked forward. The full list is in `specs/README.md`.
-2. **Trailblaze: make all of them work**, on branches that we don't merge. The code may be rough. What counts is where each script needed something that the API doesn't have, or had to work around it. Started on 31 December with workflow 2, on `feature/several-reanalyses`.
+2. **Trailblaze: make all of them work**, on branches that we don't merge. The code may be rough. What counts is where each script needed something that the API doesn't have, or had to work around it. Workflow 2 runs for four of its five datasets ([#114](https://github.com/Peter9192/WAM2layers/pull/114), a draft that lists where the API gave way); CERRA waits for real data from the Climate Data Store. An agent works on workflow 1, on `feature/reproduce-inspire`, which builds on that branch.
 3. **Check the API against all of them.** Does the current design hold up, and do the three contracts in `specs/README.md`? Decide what changes, once for all workflows together.
 4. **Finish or redo #111** with that API. This is why the first three come first: upstream should only have to learn the new API once.
 
