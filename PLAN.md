@@ -2,14 +2,22 @@
 
 Agreed on 24 December 2026.
 
-**Status (30 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, #108 (cyclopts) and the old drafts #20 and #26 are open. The branch `pr-previews` only has images for PRs.
+**Status (31 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101) and the new tracking (#104). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, #108 (cyclopts), the proposals #109 to #111 and the old drafts #20 and #26 are open. The branch `pr-previews` only has images for PRs.
 
 **Next, in this order** (Peter, 30 December):
 1. **Figures** with arguments instead of the config: done (#106).
 2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from: done (#107).
-3. **Cyclopts** instead of Click and argparse: waits for review (#108). Its description has four questions for Peter: remove `Config`, find the settings for the figures in the output files, warn for unknown settings in the config file, and other names for the commands.
+3. **Cyclopts** instead of Click and argparse: waits for review (#108). It now also removes `Config`, and figures and report find their settings in the output files. Open: other names for the commands.
 4. **Downloads** as part of the scripts, see "Datasets" below.
 5. **Resolving the flux limit**, at the end: the setting and the dynamic timestep, see section 3.
+
+**How to present this upstream:** three draft PRs in the fork show the same end result in another order, so that Peter can compare: key changes first (#109, 24 commits), flatten first (#110, 43 commits) and gradual (#111, 32 commits). They have the code of `develop_next` at a145bb3, so without #108. Peter chooses; nothing goes upstream before that.
+
+**Found by a review of the tests and the ideas**, not planned yet:
+- `download-from-config` skips the last day if the start time is later in the day than the end time
+- Tracking crashes in our tests with xarray 2026.9.0, that `pyproject.toml` allows. With 2026.12.0 it works
+- Mistakes in the calculation of the ARCO-ERA5 script are not noticed by any test. A test that it gives the same as ERA5 on pressure levels would do that
+- With #108, the settings of the preprocessing, such as the levels, are not stored in any file
 
 **Upstream:** nothing merged since #542. #543 to #547 are open, have no conflicts with `main`, and have no reviews yet. The license notation must change before 18 February 2027; the fix is on `fix/licence`, but not in any of these PRs. Proposal, not decided: offer it separately and soon, and write the overview issue (section 7) after the figures.
 
