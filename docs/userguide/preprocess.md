@@ -35,6 +35,7 @@ dataset, that shows all steps from the original data to the input for the tracki
 
 - [`era5_model_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_model_levels.py)
 - [`era5_pressure_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_pressure_levels.py)
+- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/cmip6.py)
 
 You can also run a script without a config file:
 
@@ -102,6 +103,10 @@ Data currently needs to come from the following MIP tables:
   - variables `hus`, `huss`, `ua`, `uas`, `va`, `vas`
 - [CMIP6_6hr_Lev](https://github.com/PCMDI/cmip6-cmor-tables/blob/main/Tables/CMIP6_6hrLev.json)
   - variables `ps`
+
+We tested this with one model: MPI-ESM1-2-LR, historical, r1i1p1f1. Other models should work if
+they have the same variables on a regular grid. The preprocessed files say which model,
+experiment and member they come from.
 
 A bash script that downloads these variables from the MPI-ESM1-2-LR model is
 available [here](https://github.com/WAM2layers/WAM2layers/blob/main/scripts/download_MPI_cmip_data.sh).

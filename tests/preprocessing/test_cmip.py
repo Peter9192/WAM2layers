@@ -7,8 +7,9 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.preprocessing.cmip import LATENT_HEAT
-from wam2layers.preprocessing.shared import prep_experiment
+from wam2layers.cli import prep_experiment
+from wam2layers.scripts import cmip6
+from wam2layers.scripts.cmip6 import LATENT_HEAT
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 
@@ -16,6 +17,12 @@ CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 HUMIDITY = 0.01  # kg/kg
 WIND = {"ua": 10, "uas": 10, "va": -5, "vas": -5}  # m/s
 SURFACE_PRESSURE = 100_000  # Pa
+MODEL = {
+    "institution_id": "MPI-M",
+    "source_id": "MPI-ESM1-2-LR",
+    "experiment_id": "historical",
+    "variant_label": "r1i1p1f1",
+}
 RAIN = 1e-4  # kg m-2 s-1
 EVAPORATION = [3e-5, 0, -2e-5]  # kg m-2 s-1, per latitude; negative is dew
 
@@ -28,10 +35,11 @@ def config_file(tmp_path):
     six_hourly = {"time": xr.date_range("2000-01-01", periods=5, freq="6h")}
     three_hourly = {"time": xr.date_range("2000-01-01T01:30", periods=8, freq="3h")}
 
-    def write(name, value, coords):
+    def write(name, value, coords, **attrs):
         shape = [len(values) for values in coords.values()]
         field = xr.DataArray(np.broadcast_to(value, shape), coords, name=name)
-        field.to_netcdf(tmp_path / f"{name}_test.nc")
+        field.attrs = attrs
+        field.to_dataset().assign_attrs(MODEL).to_netcdf(tmp_path / f"{name}_test.nc")
 
     write("hus", HUMIDITY, six_hourly | levels | grid)
     write("ua", WIND["ua"], six_hourly | levels | grid)
@@ -42,7 +50,8 @@ def config_file(tmp_path):
     write("ps", SURFACE_PRESSURE, six_hourly | grid)
     write("pr", RAIN, three_hourly | grid)
     evaporation = np.array(EVAPORATION)[:, np.newaxis]
-    write("hfls", evaporation * LATENT_HEAT, three_hourly | grid)
+    name = {"standard_name": "surface_upward_latent_heat_flux"}
+    write("hfls", evaporation * LATENT_HEAT, three_hourly | grid, **name)
 
     config = yaml.safe_load(CONFIG_FILE.read_text())
     config["filename_template"] = str(tmp_path / "{variable}_*.nc")
@@ -58,22 +67,57 @@ def config_file(tmp_path):
 
 
 def test_preprocess_cmip(config_file, tmp_path):
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     assert list(output.time.dt.hour) == [6, 12, 18]
+    assert output.source == "CMIP6, MPI-M MPI-ESM1-2-LR, historical, r1i1p1f1"
+    assert "standard_name" not in output.evap.attrs  # it is not latent heat anymore
 
     # The humidity decreases to 0 at the top of the atmosphere, above 5000 Pa
     total_water = HUMIDITY * (SURFACE_PRESSURE - 5000 / 2) / 9.80665
-    states = output.s_upper + output.s_lower
-    np.testing.assert_allclose(states, total_water, rtol=0.001)
-    np.testing.assert_allclose(output.fx_lower, WIND["ua"] * output.s_lower, rtol=1e-5)
-    np.testing.assert_allclose(output.fy_upper, WIND["va"] * output.s_upper, rtol=1e-5)
+    np.testing.assert_allclose(output.s.sum("layer"), total_water, rtol=0.001)
+
+    # The transport is the average of the wind at two times, that are the same here
+    np.testing.assert_allclose(output.fx, WIND["ua"] * output.s, rtol=1e-5)
+    np.testing.assert_allclose(output.fy, WIND["va"] * output.s, rtol=1e-5)
+
+
+def test_transport_at_the_start_of_a_day(config_file, tmp_path):
+    """The average needs the wind at the end of the day before, from another file."""
+    for file in [*tmp_path.glob("ua_*.nc"), *tmp_path.glob("uas_*.nc")]:
+        wind = xr.load_dataset(file)
+        hours = xr.DataArray([0, 6, 12, 18, 24], dims="time")
+        (wind * 0 + hours).to_netcdf(file)  # it increases from 0 to 24 m/s
+
+    config = yaml.safe_load(config_file.read_text())
+    config["preprocess_end_date"] = "2000-01-02T00:00"
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, cmip6)
+
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-02_fluxes_storages.nc")
+    np.testing.assert_allclose(output.fx, (18 + 24) / 2 * output.s, rtol=1e-5)
+
+
+def test_report_water_balance(config_file, tmp_path, caplog):
+    """Rain falls while nothing else changes, so that water appears without a cause."""
+    for file in [*tmp_path.glob("va_*.nc"), *tmp_path.glob("vas_*.nc")]:
+        (xr.load_dataset(file) * 0).to_netcdf(file)  # its convergence is a cause
+
+    caplog.set_level("INFO")
+    prep_experiment(config_file, cmip6)
+
+    rain = RAIN * 6 * 3600
+    message = (
+        f"{rain:.3g} appears without a cause in the input, 0 vanishes, "
+        f"net +{rain:.3g}. For comparison: {rain:.3g} rain"
+    )
+    assert message in caplog.text
 
 
 def test_latitude_is_decreasing(config_file, tmp_path):
     """The input is from south to north, but the tracking needs north to south."""
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     np.testing.assert_array_equal(output.latitude, [12, 11, 10])
@@ -83,7 +127,7 @@ def test_latitude_is_decreasing(config_file, tmp_path):
 
 def test_dew_counts_as_rain(config_file, tmp_path):
     """Where evaporation is negative, water condenses. The model adds that to rain."""
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     by_latitude = output.isel(time=0, longitude=0).sortby("latitude")
@@ -102,6 +146,94 @@ def test_select_levels(config_file, tmp_path):
     config["levels"] = [92500, 85000, 70000, 25000, 5000]
     config_file.write_text(yaml.safe_dump(config))
 
-    prep_experiment(config_file, data_source="CMIP")
+    prep_experiment(config_file, cmip6)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
-    np.testing.assert_allclose(output.fx_upper, WIND["ua"] * output.s_upper, rtol=1e-5)
+    np.testing.assert_allclose(output.fx, WIND["ua"] * output.s, rtol=1e-5)
+
+
+def move(folder, longitude):
+    """Move all input data to other longitudes."""
+    for file in folder.glob("*_test.nc"):
+        xr.load_dataset(file).assign_coords(lon=longitude).to_netcdf(file)
+
+
+@pytest.mark.parametrize(
+    ("longitude", "order", "output_longitude", "output_order"),
+    [
+        ([178, 179, 180, 181], [0, 1, 2, 3], [-180, -179, 178, 179], [2, 3, 0, 1]),
+        ([-180, -179, 178, 179], [2, 3, 0, 1], [-180, -179, 178, 179], [2, 3, 0, 1]),
+        ([0, 1, 358, 359], [2, 3, 0, 1], [-2, -1, 0, 1], [0, 1, 2, 3]),
+    ],
+)
+def test_split_region(
+    config_file, tmp_path, longitude, order, output_longitude, output_order
+):
+    """The same weather gives the same result, also if a region is split in two.
+
+    The order says which column, counted from the west, is where in the file."""
+    file = tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc"
+    humidity = xr.load_dataset(tmp_path / "hus_test.nc")
+    humidity["hus"] *= xr.DataArray([1.0, 1.2, 1.1, 1.4], dims="lon")
+    humidity.to_netcdf(tmp_path / "hus_test.nc")
+    prep_experiment(config_file, cmip6)
+    expected = xr.load_dataset(file).isel(longitude=output_order)
+
+    (tmp_path / "moved").mkdir()
+    for path in tmp_path.glob("*_test.nc"):
+        data = xr.load_dataset(path).isel(lon=order)
+        data = data.assign_coords(lon=np.array(longitude, float))
+        data.to_netcdf(tmp_path / "moved" / path.name)
+    config = yaml.safe_load(config_file.read_text())
+    config["filename_template"] = str(tmp_path / "moved/{variable}_*.nc")
+    config["preprocessed_data_folder"] = str(tmp_path / "moved/preprocessed")
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, cmip6)
+    output = xr.load_dataset(tmp_path / "moved/preprocessed" / file.name)
+
+    np.testing.assert_array_equal(output.longitude, output_longitude)
+    assert output.fz.isel(time=-1).notnull().any()
+    for name in ["s", "fx", "fy", "fz"]:
+        np.testing.assert_array_equal(output[name], expected[name])
+
+
+def test_missing_column(config_file, tmp_path):
+    """Cells next to a missing column are not neighbours, so the transport is unknown."""
+    for path in tmp_path.glob("*_test.nc"):
+        data = xr.load_dataset(path).assign_coords(lon=[1.0, 2.0, 5.0, 6.0])
+        data.to_netcdf(path)
+    with pytest.raises(ValueError, match="longitude should have equal steps"):
+        prep_experiment(config_file, cmip6)
+
+
+def test_missing_values(config_file, tmp_path):
+    """They should not count as air without water. Below the surface they don't matter."""
+    humidity = xr.load_dataset(tmp_path / "hus_test.nc")
+    humidity["hus"] = humidity.hus.where(humidity.plev != 70000)
+    humidity.to_netcdf(tmp_path / "hus_test.nc")
+    with pytest.raises(ValueError, match="s has missing values"):
+        prep_experiment(config_file, cmip6)
+
+
+def test_start_of_the_data(config_file, tmp_path, caplog):
+    """The transport before the first time is unknown, but the water is known."""
+    config = yaml.safe_load(config_file.read_text())
+    config["preprocess_start_date"] = "2000-01-01T00:00"
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, cmip6)
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
+    assert output.s.notnull().all()
+    np.testing.assert_array_equal(
+        output.fx.isnull().all(["layer", "latitude", "longitude"]),
+        [True, False, False, False],
+    )
+    assert "can't track through the intervals before 2000-01-01 00:00" in caplog.text
+
+
+def test_other_input_frequency(config_file, tmp_path, caplog):
+    """The preprocessing doesn't use it, but the tracking would go wrong."""
+    config = yaml.safe_load(config_file.read_text())
+    config["input_frequency"] = "3h"
+    config_file.write_text(yaml.safe_dump(config))
+    prep_experiment(config_file, cmip6)
+    assert "input_frequency in your config file is 3h" in caplog.text
+    assert (tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc").exists()

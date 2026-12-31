@@ -9,7 +9,7 @@ from typing import Literal
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.preprocessing import arco, cmip, logger
+from wam2layers.preprocessing import arco, logger
 from wam2layers.preprocessing.input_validation import validate_input
 from wam2layers.preprocessing.pressure_levels import (
     extend_pressurelevels,
@@ -19,7 +19,7 @@ from wam2layers.preprocessing.pressure_levels import (
 from wam2layers.preprocessing.utils import add_bounds
 from wam2layers.preprocessing.xarray_append import append_to_netcdf
 from wam2layers.reference.variables import PREPROCESSED_DATA_ATTRIBUTES
-from wam2layers.utils.calendar import CfDateTime, validate_calendar_type
+from wam2layers.utils.calendar import CfDateTime
 
 
 def get_input_dates(config: Config) -> xr.CFTimeIndex:
@@ -67,11 +67,7 @@ def get_input_data(
         Prepared input data
         Attributes corresponding to the input data source
     """
-    if data_source == "CMIP":
-        data = cmip.get_input_data(datetime, config)
-        data.load()
-        input_data_attrs = {}
-    elif data_source == "ARCO":
+    if data_source == "ARCO":
         data, input_data_attrs = arco.get_input_data(datetime, config)
     else:
         msg = "Only the ERA5 input data loader has been implemented."
@@ -103,9 +99,6 @@ def prep_experiment(config_file: str | Path, data_source: Literal["ERA5", "CMIP"
       FloodCase_202107_sp.nc
     """
     config = Config.from_yaml(config_file)
-
-    if data_source == "CMIP":
-        validate_calendar_type(config)
 
     daterange = get_input_dates(config)
     day_groups = group_timestamps_by_day(daterange)
