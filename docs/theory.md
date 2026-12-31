@@ -50,6 +50,9 @@ The model answers two questions, one after the other:
    track, or in which direction.
 2. **Where does the tag go?** The tag moves along with that water, in smaller timesteps.
 
+The answer to the first question is calculated once and stored, together with the amount
+of water. Tracking only has to answer the second.
+
 So all fluxes are averages over an interval of the input, and only the amount of water in
 the layers is interpolated in time. ERA5 has the wind at every full hour, not its average
 over the hour, so we use the mean of the wind at the start and the end.

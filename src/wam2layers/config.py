@@ -235,7 +235,6 @@ class Config(BaseModel):
 
     Optional configuration. Should be True of False.
     Parallel preprocessing is a lot faster but much more resource intensive.
-    Note that this feature is still experimental, and needs more testing.
 
     For example:
 
@@ -448,7 +447,7 @@ class Config(BaseModel):
     """Which level to use for the layer boundary.
 
     Defaults to layer number 111 (ERA5). The pressure at this boundary can be found
-    in `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    in `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
         TODO: Check if this is a reasonable choice for boundary
 
     Any layer numbers greater than the specified one will be
@@ -476,7 +475,7 @@ class Config(BaseModel):
 
     Defaults together with pressure_boundary_offset to layer number 111 (ERA5).
     The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
 
     For example:
 
@@ -500,7 +499,7 @@ class Config(BaseModel):
 
     Defaults together with pressure_boundary_factor to layer number 111 (ERA5).
     The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
 
     For example:
 

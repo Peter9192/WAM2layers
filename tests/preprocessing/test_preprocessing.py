@@ -1,0 +1,124 @@
+"""Test the building blocks of the preprocessing, and the check of the result."""
+
+import numpy as np
+import pytest
+import xarray as xr
+
+from wam2layers.preprocessing import (
+    apply_conventions,
+    check_input,
+    close_balance,
+    run_in_parallel,
+)
+
+GRID = {"latitude": [52.0, 51.0, 50.0], "longitude": [4.0, 5.0, 6.0, 7.0]}
+
+
+@pytest.fixture
+def layers():
+    """Return layers without wind. Rain and evaporation differ, so water vanishes."""
+    times = xr.date_range("2020-01-01", periods=3, freq="h")
+    coords = {"time": times, "layer": ["lower", "upper"], **GRID}
+    values = {"s": 10.0, "fx": 0.0, "fy": 0.0, "precip": 1e-4, "evap": 5e-5}
+    ds = xr.Dataset(
+        {name: xr.DataArray(v, coords, coords) for name, v in values.items()}
+    )
+    for name in ["precip", "evap"]:
+        ds[name] = ds[name].isel(layer=0, drop=True)
+    return ds
+
+
+@pytest.fixture
+def wam_input(layers):
+    """Return data that follows our conventions."""
+    return apply_conventions(close_balance(layers), title="Test", source="Test")
+
+
+def test_vertical_flux_closes_balance(layers):
+    """Rain takes the same from both layers, and only the lower one gets evaporation.
+
+    The part that remains is divided over both layers.
+    """
+    result = close_balance(layers).isel(time=1, latitude=1, longitude=[1, 2])
+    rain, evap = 1e-4, 5e-5
+    np.testing.assert_allclose(result.residual, rain - evap)
+    np.testing.assert_allclose(
+        result.fz, rain / 2 - evap - (rain - evap) / 2, atol=1e-15
+    )
+
+
+def test_when_values_are_valid(wam_input):
+    """An interval starts at the time before, and ends at its time label."""
+    start, end = wam_input.time_bnds.values.T
+    np.testing.assert_array_equal(end, wam_input.time)
+    np.testing.assert_array_equal(end - start, np.timedelta64(1, "h"))
+    assert wam_input.time.bounds == "time_bnds"
+    assert wam_input.s.cell_methods == "time: point"
+    assert wam_input.fx.cell_methods == "time: mean"
+
+
+def test_check_accepts_good_input(wam_input, caplog):
+    check_input(wam_input)
+    assert not caplog.text
+
+
+def test_check_works_on_files(wam_input, tmp_path):
+    """Also with the reference data of the workflow, that has other time units."""
+    wam_input.to_netcdf(tmp_path / "test.nc")
+    check_input(xr.open_dataset(tmp_path / "test.nc"))
+
+
+def change_units(ds):
+    return ds.assign(s=ds.s.assign_attrs(units="mm"))
+
+
+@pytest.mark.parametrize(
+    "mistake, message",
+    [
+        (lambda ds: ds.drop_vars("evap"), "evap .* should exist"),
+        (lambda ds: ds.assign(precip=ds.s), "precip .* should exist"),
+        (change_units, "s should have the attribute units, with 'kg m-2'"),
+        (lambda ds: ds.assign(fx=ds.fx.where(ds.longitude > 4)), "fx has missing"),
+        (lambda ds: ds.assign(s=ds.s.where(ds.time > ds.time[0])), "s has missing"),
+        (lambda ds: ds.isel(layer=[1, 0]), "'lower' and 'upper', in that order"),
+        (lambda ds: ds.isel(latitude=[2, 1, 0]), "latitude should decrease"),
+        (lambda ds: ds.isel(longitude=[0, 1, 3]), "longitude should have equal steps"),
+        (lambda ds: ds.assign_coords(longitude=ds.longitude + 180), "-180 and 180"),
+        (lambda ds: ds.drop_vars("time_bnds"), "time_bnds should exist"),
+        (lambda ds: ds.assign(time_bnds=ds.time_bnds[:, ::-1]), "each interval"),
+    ],
+)
+def test_check_refuses_wrong_structure(wam_input, mistake, message):
+    with pytest.raises(ValueError, match=message):
+        check_input(mistake(wam_input))
+
+
+@pytest.mark.parametrize(
+    "mistake, message",
+    [
+        (lambda ds: ds.assign(evap=-ds.evap), "evap is between"),
+        (lambda ds: ds.assign(precip=ds.precip * 3600), "precip is between"),
+        (lambda ds: ds.assign(s=ds.s * 1000), "s is between"),
+    ],
+)
+def test_check_warns_for_unusual_values(wam_input, mistake, message, caplog):
+    with xr.set_options(keep_attrs=True):
+        check_input(mistake(wam_input))
+    assert message in caplog.text
+
+
+def write_period(start, end, output):
+    """Stand in for the main function of a script."""
+    (output / start.replace(":", "")).write_text(end)
+
+
+def test_run_in_parallel(tmp_path):
+    """Every day is done once, also around the end of February in other calendars."""
+    period = "2020-02-28T06:00", "2020-03-01T18:00"
+    settings = {"processes": 2, "calendar": "noleap", "output": tmp_path}
+    run_in_parallel(write_period, *period, **settings)
+    result = {file.name: file.read_text() for file in tmp_path.iterdir()}
+    assert result == {
+        "2020-02-28T0600": "2020-02-28T23:59",
+        "2020-03-01": "2020-03-01T18:00",
+    }

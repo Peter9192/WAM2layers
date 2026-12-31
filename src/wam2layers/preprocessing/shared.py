@@ -146,12 +146,9 @@ def preprocess(
         surface_data = input_data.drop_dims("level")
         level_data = input_data.drop_vars(surface_data.data_vars)
 
-        if config.level_type == "pressure_levels":
-            level_data, pb = extend_pressurelevels(level_data, surface_data, config)
-            level_data, dp = interp_dp_midpoints(level_data)
-            level_data = mask_below_surface_data(level_data, surface_data["ps"])
-        else:
-            dp = level_data["dp"]
+        level_data, pb = extend_pressurelevels(level_data, surface_data, config)
+        level_data, dp = interp_dp_midpoints(level_data)
+        level_data = mask_below_surface_data(level_data, surface_data["ps"])
 
         # Calculate column water vapour
         g = 9.80665  # gravitational acceleration [m/s2]
@@ -171,13 +168,8 @@ def preprocess(
             cw = cwv
 
         # Integrate fluxes and states to upper and lower layer
-        if config.level_type == "model_levels":
-            lower_layer = dp["level"] > config.level_layer_boundary
-            upper_layer = ~lower_layer
-
-        if config.level_type == "pressure_levels":
-            upper_layer = level_data["p"] < pb.broadcast_like(level_data["p"])
-            lower_layer = ~upper_layer
+        upper_layer = level_data["p"] < pb.broadcast_like(level_data["p"])
+        lower_layer = ~upper_layer
 
         # Vertically integrate state over two layers
         s_lower = cw.where(lower_layer).sum(dim="level")

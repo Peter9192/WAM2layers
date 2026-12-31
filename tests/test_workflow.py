@@ -33,8 +33,9 @@ REGRESSION_DATA_PRESSURE_LAYERS = (
     "tests/test_data/verify_output/preprocessed_data/2020-01-01_fluxes_storages.nc"
 )
 
-PREPROCESSED_VARIABLES = ["precip", "evap", "s_upper", "s_lower"]
-PREPROCESSED_VARIABLES += ["fx_upper", "fy_upper", "fx_lower", "fy_lower"]
+PREPROCESSED_VARIABLES = ["precip", "evap", "s", "fx", "fy", "fz"]
+WITHOUT_SCRIPT = ["precip", "evap", "s_upper", "s_lower"]
+WITHOUT_SCRIPT += ["fx_upper", "fy_upper", "fx_lower", "fy_lower"]
 STATE_VARIABLES = ["s_track_upper_restart", "s_track_lower_restart", "losses", "gains"]
 
 TOLERANCE = 1e-5  # 0.001 % of the largest value
@@ -214,7 +215,7 @@ def assert_matches_reference(
 
     diff_figure = figures_directory / f"{output_path.stem}_{var}_diff.png"
     atol = TOLERANCE * float(abs(expected_output).max())
-    if not numpy.allclose(output, expected_output, rtol=0, atol=atol):
+    if not numpy.allclose(output, expected_output, 0, atol, equal_nan=True):
         plot_difference(expected_output.sum("time"), output.sum("time"), diff_figure)
 
     numpy.testing.assert_allclose(
@@ -259,7 +260,7 @@ class TestPreprocessPl:
     def run_preprocess(self, preprocess_pl):
         pass
 
-    @pytest.mark.parametrize("var", PREPROCESSED_VARIABLES)
+    @pytest.mark.parametrize("var", WITHOUT_SCRIPT)
     def test_preprocess(self, preprocessed_dir_pl: Path, figures_directory: Path, var):
         output_path = preprocessed_dir_pl / "2020-01-01_fluxes_storages.nc"
         assert_matches_reference(

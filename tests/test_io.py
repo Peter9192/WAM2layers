@@ -78,6 +78,22 @@ def test_part_of_an_interval():
         np.testing.assert_allclose(first[name] + second[name], whole[name], rtol=1e-6)
 
 
+def test_several_days(tmp_path):
+    """The input can come from several files. All times are there once, in order."""
+    today = xr.open_dataset(INPUT_DIR / "2022-08-31_fluxes_storages.nc")
+    today = today.fillna(0)  # the transport at the first time is unknown
+    tomorrow = today.assign_coords(time=today.time + np.timedelta64(1, "D"))
+    today.to_netcdf(tmp_path / "2022-08-31_fluxes_storages.nc")
+    tomorrow.to_netcdf(tmp_path / "2022-09-01_fluxes_storages.nc")
+
+    result = read_input(f"{tmp_path}/{FILE}", "2022-08-31T22:00", "2022-09-01T01:30")
+    hours = [f"{time:%d %H:%M}" for time in result.indexes["time"]]
+    assert hours == ["31 22:00", "31 23:00", "01 00:00", "01 01:00", "01 01:30"]
+    np.testing.assert_array_equal(result.s[1], today.s[23])
+    np.testing.assert_array_equal(result.s[2], today.s[0])
+    np.testing.assert_allclose(result.s[4], (today.s[1] + today.s[2]) / 2, rtol=1e-6)
+
+
 def test_missing_times(tmp_path):
     """Stop if there is a gap in the input, instead of continuing with fewer times."""
     ds = xr.open_dataset(INPUT_DIR / "2022-08-31_fluxes_storages.nc")
@@ -135,6 +151,7 @@ def test_read_output(tmp_path, tag):
     for name in ["layer", "start", "end"]:
         assert (result[name].values == output[name].values).all()
     assert output.attrs.items() <= result.attrs.items()
+    assert "ERA5" in result.input
 
 
 def test_read_older_output(tmp_path):

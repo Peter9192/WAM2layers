@@ -132,11 +132,6 @@ def add_bounds(ds: xr.Dataset) -> None:
     )
 
 
-def midpoints(x):
-    """Linearly interpolate between the values of an array."""
-    return (x[1:] + x[:-1]) / 2
-
-
 @lru_cache(10)
 def log_once(logger, msg: str):
     """Keep track of 10 different messages and then warn again.

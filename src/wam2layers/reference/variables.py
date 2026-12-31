@@ -1,5 +1,24 @@
 """Holds reference information on variables (names, units, etc.)."""
 
+# What the tracking needs: units, lowest and highest value that we expect, and description.
+# The value of s is at each time. All others are averages over the interval that ends there
+INPUT_VARIABLES = {
+    "s": ("kg m-2", 0, 100, "water in each layer"),
+    "fx": ("kg m-1 s-1", -3000, 3000, "eastward transport of water in each layer"),
+    "fy": ("kg m-1 s-1", -3000, 3000, "northward transport of water in each layer"),
+    "precip": ("kg m-2 s-1", 0, 0.1, "precipitation, including dew"),
+    "evap": ("kg m-2 s-1", 0, 0.002, "evaporation, without dew"),
+    "fz": ("kg m-2 s-1", -1, 1, "transport of water from the upper to the lower layer"),
+    "residual": (
+        "kg m-2 s-1",
+        -1,
+        1,
+        "water that appears without a cause in the input",
+    ),
+}
+WITH_LAYERS = ["s", "fx", "fy"]
+
+# What the tracking writes
 DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
     "e_track": {
         "long_name": "tracked evaporation",

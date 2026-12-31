@@ -2,10 +2,8 @@
 
 import datetime as pydt
 from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import xarray as xr
 
 from wam2layers import __version__
@@ -15,11 +13,8 @@ from wam2layers.preprocessing.utils import (
     accumulation_to_flux,
     calculate_humidity,
     log_once,
-    midpoints,
 )
 from wam2layers.utils.calendar import CfDateTime
-
-ALL_MODEL_LEVELS = list(range(1, 138))
 
 PREPROCESS_ATTRS = {
     "title": "ERA5 data preprocessed for use in WAM2layers",
@@ -43,13 +38,10 @@ def get_input_data(datetime: CfDateTime, config: Config):
     data["u"] = load_data("u", datetime, config)  # in m/s
     data["v"] = load_data("v", datetime, config)  # in m/s
     data["ps"] = load_data("sp", datetime, config)  # in Pa
-    if config.level_type == "pressure_levels":
-        d2m = load_data("d2m", datetime, config)  # Dew point in K
-        data["qs"] = calculate_humidity(d2m, data["ps"])  # kg kg-1
-        data["us"] = load_data("u10", datetime, config)  # in m/s
-        data["vs"] = load_data("v10", datetime, config)  # in m/s
-    if config.level_type == "model_levels":
-        data["dp"] = get_dp_modellevels(data["ps"], config.levels)
+    d2m = load_data("d2m", datetime, config)  # Dew point in K
+    data["qs"] = calculate_humidity(d2m, data["ps"])  # kg kg-1
+    data["us"] = load_data("u10", datetime, config)  # in m/s
+    data["vs"] = load_data("v10", datetime, config)  # in m/s
 
     data["precip"], data["evap"] = preprocess_precip_and_evap(datetime, config)
     try:
@@ -60,9 +52,8 @@ def get_input_data(datetime: CfDateTime, config: Config):
             "Total column water input data not available; using water vapour only",
         )
 
-    if config.level_type == "pressure_levels":
-        data["level"] = data["level"] * 100  # hPa --> Pa
-        data["level"].attrs.update(units="Pa")
+    data["level"] = data["level"] * 100  # hPa --> Pa
+    data["level"].attrs.update(units="Pa")
 
     return data, PREPROCESS_ATTRS
 
@@ -94,10 +85,7 @@ def load_data(variable: str, datetime: CfDateTime, config: Config) -> xr.DataArr
 
     # If it's a 4d variable, we need to set the level type
     if variable in ["u", "v", "q"]:
-        if config.level_type == "model_levels":
-            prefix = "_ml"
-        elif config.level_type == "pressure_levels":
-            prefix = "_pl"
+        prefix = "_pl"
     # If it's a 3d variable we do not need to set the level type
     else:
         prefix = ""
@@ -120,8 +108,6 @@ def load_data(variable: str, datetime: CfDateTime, config: Config) -> xr.DataArr
     # If it's 4d data we want to select a subset of the levels
     if variable in ["u", "v", "q"] and isinstance(config.levels, list):
         return da.sel(level=config.levels)
-    if prefix == "_ml":  # All: give an error if the file doesn't have all levels
-        return da.sel(level=ALL_MODEL_LEVELS)
 
     return da
 
@@ -143,57 +129,3 @@ def preprocess_precip_and_evap(
     precip = accumulation_to_flux(precip, input_frequency=config.input_frequency)
     evap = accumulation_to_flux(evap, input_frequency=config.input_frequency)
     return precip, evap
-
-
-def load_era5_ab():
-    """Load a and b coefficients."""
-    table = Path(__file__).parent / "tableERA5model_to_pressure.csv"
-    df = pd.read_csv(table)
-    a = df["a [Pa]"].values
-    b = df.b.values
-    return a, b
-
-
-def get_edges(era5_modellevels):
-    """Get the values of a and b at the edges of a subset of ERA5 modellevels."""
-    a, b = load_era5_ab()
-
-    if era5_modellevels == "All":
-        return a, b
-
-    # With python indexing starting at 0 and 137 full levels,
-    # count from 0-136 instead of 1-137.
-    era5_modellevels = [i - 1 for i in era5_modellevels]
-
-    # Calculate the values of a and be at midpoints and extract levels
-    a_full = midpoints(a)[era5_modellevels]
-    b_full = midpoints(b)[era5_modellevels]
-
-    # Calculate the values of a and b at the edges *between* these levels
-    a_edge = midpoints(a_full)
-    b_edge = midpoints(b_full)
-
-    # Reinsert the original outer edges
-    a_edge = np.block([a[0], a_edge, a[-1]])
-    b_edge = np.block([b[0], b_edge, b[-1]])
-
-    return a_edge, b_edge
-
-
-def get_dp_modellevels(sp, levels):
-    """Calculate pressure jump over subset of era5 modellevels."""
-    a, b = get_edges(levels)
-    if levels == "All":
-        levels = ALL_MODEL_LEVELS
-
-    # Use dummy level -1 to avoid collision with existing levels
-    # first coord will be discarded anyway on taking the diff below.
-    a = xr.DataArray(a, coords={"level": np.insert(levels, 0, -1)})
-    b = xr.DataArray(b, coords={"level": np.insert(levels, 0, -1)})
-
-    p_edge = a + b * sp
-
-    # Calculate the difference between the pressure levels
-    dp = p_edge.diff("level")  # in Pa
-
-    return dp

@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.io import FILE, read_input
 from wam2layers.tracking import combine, create_tags, get_budget, track
 from wam2layers.utils.grid import get_cell_sizes
 
@@ -16,7 +15,7 @@ DATA = Path("tests/test_data")
 @pytest.fixture
 def wam_input():
     folder = DATA / "verify_output/preprocessed_data"
-    return read_input(f"{folder}/{FILE}", "2022-08-31T00:00", "2022-08-31T23:00")
+    return xr.open_dataset(folder / "2022-08-31_fluxes_storages.nc").load()
 
 
 @pytest.fixture

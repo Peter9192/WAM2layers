@@ -8,7 +8,7 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.preprocessing import arco, era5
+from wam2layers.preprocessing import arco
 
 INPUT_DIR = Path("tests/test_data/era5")
 TIME = cftime.DatetimeGregorian(2022, 8, 31, 12)
@@ -19,29 +19,6 @@ def config():
     config = Config.from_yaml("tests/test_data/config_rhine.yaml")
     config.levels = "All"
     return config
-
-
-def test_all_model_levels(config, tmp_path):
-    """The layers between all 137 levels together make up the whole atmosphere."""
-    for file in INPUT_DIR.glob("*.nc"):
-        data = xr.open_dataset(file).sel(time=[str(TIME)])
-        if "level" in data.dims:
-            data = data.reindex(level=range(1, 138), method="nearest")
-        data.to_netcdf(tmp_path / file.name)
-    template = Path(config.filename_template).name
-    config.filename_template = str(tmp_path / template)
-
-    data, _ = era5.get_input_data(TIME, config)
-
-    np.testing.assert_array_equal(data.level, range(1, 138))
-    np.testing.assert_allclose(data.dp.sum("level"), data.ps, rtol=1e-6)
-    assert not data.q.isnull().any()
-
-
-def test_missing_model_levels(config):
-    """Don't continue with a part of the atmosphere. The test data has 22 levels."""
-    with pytest.raises(KeyError, match="level"):
-        era5.get_input_data(TIME, config)
 
 
 def test_all_levels_arco(config, monkeypatch):
