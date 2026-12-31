@@ -1,0 +1,20 @@
+lat-lon 4        axis [0, 0, 1]: rms    0.000  max    0.000 mm/day
+lat-lon 2        axis [0, 0, 1]: rms    0.000  max    0.000 mm/day
+lat-lon 1        axis [0, 0, 1]: rms    0.000  max    0.000 mm/day
+HEALPix 16       axis [0, 0, 1]: rms    1.271  max    4.824 mm/day
+HEALPix 32       axis [0, 0, 1]: rms    0.946  max    4.995 mm/day
+HEALPix 64       axis [0, 0, 1]: rms    0.686  max    5.086 mm/day
+HEALPix 128      axis [0, 0, 1]: rms    0.491  max    5.132 mm/day
+Lambert 44 km    axis [0, 0, 1]: rms    0.000  max    0.000 mm/day
+Lambert 22 km    axis [0, 0, 1]: rms    0.000  max    0.000 mm/day
+Lambert 11 km    axis [0, 0, 1]: rms    0.000  max    0.000 mm/day
+lat-lon 4        axis [0, 1, 0]: rms    0.062  max    0.378 mm/day
+lat-lon 2        axis [0, 1, 0]: rms    0.022  max    0.189 mm/day
+lat-lon 1        axis [0, 1, 0]: rms    0.008  max    0.095 mm/day
+HEALPix 16       axis [0, 1, 0]: rms    0.523  max    4.388 mm/day
+HEALPix 32       axis [0, 1, 0]: rms    0.371  max    4.511 mm/day
+HEALPix 64       axis [0, 1, 0]: rms    0.263  max    4.572 mm/day
+HEALPix 128      axis [0, 1, 0]: rms    0.186  max    4.603 mm/day
+Lambert 44 km    axis [0, 1, 0]: rms    0.000  max    0.000 mm/day
+Lambert 22 km    axis [0, 1, 0]: rms    0.000  max    0.000 mm/day
+Lambert 11 km    axis [0, 1, 0]: rms    0.000  max    0.000 mm/day

@@ -1,0 +1,9 @@
+  wam_input = xr.concat(days, "time")
+periodic False largest difference 4.440892098500626e-16 of 3.7396427538976793
+periodic True largest difference 4.440892098500626e-16 of 4.169159051767912
+ours 0.75 ms, faces 1.80 ms, faces with flow known 0.57 ms
+faces, per layer 0.60 ms, same True; make a matrix 5.1 ms
+as matrix, once made 0.33 ms; difference 8.9e-16
+Eiffel, 1 day: found 189.0468 and 189.0468, largest difference 7.1e-15 mm; 0.48 s and 0.80 s
+implicit, one step of an hour: 0.05 s, kept -6.7e-08, range 0.0e+00 to 1.000; largest Courant 5.57, water after step positive: False
+grid of CERRA, 1.14 million cells: ours 38 ms, faces with flow known 35 ms

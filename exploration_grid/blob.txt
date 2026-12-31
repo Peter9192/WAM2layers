@@ -1,0 +1,16 @@
+Lambert area against plane: 0.8703975310038613 0.999999999686574 edge cells 796
+Lambert 22 km, upwind        cells  40000 steps   265 moved 0.9993 of expected, kept -7.1e-04, lowest +0.0e+00, peak 0.95, water drifts 4.7e-13, 0.2 s
+Lambert 22 km, turned, upwind cells  40000 steps   519 moved 0.9998 of expected, kept -1.4e-03, lowest +0.0e+00, peak 0.96, water drifts 6.4e-07, 0.4 s
+lat-lon 1.5, equator, upwind cells  28800 steps   101 moved 0.9999 of expected, kept +0.0e+00, lowest +1.6e-189, peak 0.52, water drifts 3.8e-14, 0.0 s
+lat-lon 1.5, over pole, upwind cells   7200 steps  3822 moved 0.9833 of expected, kept +6.7e-16, lowest +9.5e-31, peak 0.20, water drifts 3.7e-02, 0.4 s
+HEALPix area spread 0.9004754618712834 1.0055693122913683 sum 1.0 faces 24576 edges 0
+HEALPix 32, equator, upwind  cells  12288 steps   107 moved 0.9995 of expected, kept +2.2e-16, lowest +3.3e-95, peak 0.24, water drifts 3.2e-01, 0.0 s
+HEALPix 32, over pole, upwind cells  12288 steps   252 moved 1.0008 of expected, kept +2.2e-16, lowest +1.2e-53, peak 0.15, water drifts 5.8e-01, 0.0 s
+Lambert area against plane: 0.8703975310038613 0.999999999686574 edge cells 796
+Lambert 22 km, mc            cells  40000 steps   265 moved 0.9997 of expected, kept -3.9e-04, lowest -6.2e-54, peak 1.00, water drifts 4.7e-13, 1.7 s
+Lambert 22 km, turned, mc    cells  40000 steps   519 moved 1.0001 of expected, kept -9.1e-04, lowest -1.3e-09, peak 1.00, water drifts 6.4e-07, 3.3 s
+lat-lon 1.5, equator, mc     cells  28800 steps   101 moved 0.9999 of expected, kept -2.2e-16, lowest -1.7e-32, peak 0.99, water drifts 3.8e-14, 0.4 s
+lat-lon 1.5, over pole, mc   cells   7200 steps  3822 moved 0.9978 of expected, kept +6.7e-16, lowest -2.9e-05, peak 0.65, water drifts 3.7e-02, 3.9 s
+HEALPix area spread 0.9004754618712834 1.0055693122913683 sum 1.0 faces 24576 edges 0
+HEALPix 32, equator, mc      cells  12288 steps   107 moved 0.9998 of expected, kept +4.4e-16, lowest -2.3e-05, peak 0.91, water drifts 3.2e-01, 0.2 s
+HEALPix 32, over pole, mc    cells  12288 steps   252 moved 1.0001 of expected, kept +0.0e+00, lowest -2.4e-05, peak 0.88, water drifts 5.8e-01, 0.5 s
