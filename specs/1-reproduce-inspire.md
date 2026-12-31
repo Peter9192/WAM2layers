@@ -35,7 +35,13 @@ for event, (first, _) in events.items():
         if not file.exists():
             period = day, day + one_day
             era5.download(*period, box=(-180, -80, 180, 80), folder="raw")
-            wam_input = era5.preprocess(*period, box=(-180, -80, 180, 80), folder="raw")
+            wam_input = era5.preprocess(
+                *period,
+                box=(-180, -80, 180, 80),
+                folder="raw",
+                clouds=True,
+                boundary=111,  # number of a model level, as in INSPIRE
+            )
             wam_input.to_netcdf(file)
             shutil.rmtree("raw")
 
@@ -90,6 +96,7 @@ Tried on 31 December 2026: the last block of the script, with the published file
 - **The regions work with a few lines of xarray.** `load_region` can't read these files: they call the coordinates `lat` and `lon`, and have other variables. In the published results, exactly the cells inside the mask are tagged.
 - **Space** (estimates): 3 GB of original files at any time, 28 GB to download in total, and 5 GB of preprocessed files.
 - **Three days are not the figures of the paper.** After three days, only 6 to 15% of the tagged rain is found, against 96 to 98% in the whole period (38 to 50 days). So we compare with the published files of the same three days.
+- Version 3.2.1 counted clouds, and had the boundary between the layers at model level 111. Workflow 2 uses other defaults, so the script sets both.
 - **We expect differences**, because we fixed errors since version 3.2.1. `CHANGELOG.md` has the list.
 - `write_output` was made for output with input from `read_input`. It may not work yet for input that is opened with xarray.
 
