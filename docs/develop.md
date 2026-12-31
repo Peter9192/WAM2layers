@@ -321,8 +321,10 @@ files/folders:
 ├── src/wam2layers/    --> This folder contains the source code of the model
 │   ├── __init__.py    --> Needed for standard package structure
 │   ├── analysis/      --> Code related to analyzing the input/output files
+│   ├── checks.py      --> Checks that preprocessed data follows our conventions
 │   ├── cli.py         --> Code for the command line interface - entry point of WAM2layers
-│   ├── preprocessing/ --> Code for preprocessing of raw input data
+│   ├── preprocessing.py --> Building blocks to prepare data
+│   ├── scripts/       --> A script for each dataset, that prepares it for the tracking
 │   ├── io.py          --> Reading and writing the files of the tracking
 │   ├── tracking.py    --> Actual moisture tracking code
 │   └── utils/         --> Utilities that can be used in other parts of the code

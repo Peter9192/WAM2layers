@@ -25,8 +25,7 @@ from wam2layers.download import download_from_doi
 from wam2layers.download_preprocessed import download_from_config as download_bakels25
 from wam2layers.example_cases import AVAILABLE_CASES
 from wam2layers.preprocessing import run_in_parallel
-from wam2layers.preprocessing.shared import prep_experiment as prep_without_script
-from wam2layers.scripts import cmip6, era5_model_levels, era5_pressure_levels
+from wam2layers.scripts import arco_era5, cmip6, era5_model_levels, era5_pressure_levels
 from wam2layers.utils.calendar import as_cftime, cut_period, validate_calendar_type
 
 logger = logging.getLogger(__name__)
@@ -266,7 +265,8 @@ def prep_experiment(config_file, script):
     }
     if script is era5_model_levels:
         settings["boundary"] = config.level_layer_boundary
-    settings["files"] = config.filename_template
+    if script is not arco_era5:  # that comes from the cloud
+        settings["files"] = config.filename_template
 
     start = config.preprocess_start_date.isoformat()
     end = config.preprocess_end_date.isoformat()
@@ -344,10 +344,10 @@ def cmip(ctx, config_file):
     prep_experiment(config_file, cmip6)
 
 
-@preproc_cli.command()
+@preproc_cli.command(name="arco-era5")
 @click.pass_context
 @click.argument("config_file", type=click.Path(exists=True))
-def arco_era5(ctx, config_file):
+def arco(ctx, config_file):
     """Preprocess ARCO-ERA5 data for WAM2layers tracking experiments.
 
     CONFIG_FILE: Path to WAM2layers experiment configuration file.
@@ -362,7 +362,9 @@ def arco_era5(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing ARCO-ERA5 data.")
-    prep_without_script(config_file, data_source="ARCO")
+    if Config.from_yaml(config_file).calendar != "proleptic_gregorian":
+        raise ValueError("For ARCO-ERA5, calendar should be proleptic_gregorian")
+    prep_experiment(config_file, arco_era5)
 
 
 # Command line setup for visualization
