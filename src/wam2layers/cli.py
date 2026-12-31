@@ -56,15 +56,19 @@ app.command(preprocess)
 
 app.command(run_experiment, name="track")
 
-visualize = App(name="visualize", help="Make figures of the input or the output.")
+figure = App(name="figure", help="Make a figure of the input or the output.")
+figure.command(visualize_input, name="input")
+figure.command(visualize_output, name="output")
+app.command(figure)
+
+app.command(generate_report, name="report")
+
+# The names of the figures in older versions. They still work, but --help doesn't show them
+visualize = App(name="visualize", show=False)
 visualize.command(visualize_input, name="input")
 visualize.command(visualize_output, name="output")
 visualize.command(visualize_both, name="both")
 app.command(visualize)
-
-generate = App(name="generate", help="Make a report to share your results.")
-generate.command(generate_report, name="report")
-app.command(generate)
 
 app.command(download_from_config)
 

@@ -28,7 +28,7 @@ wam2layers download example-input-eiffel
 cd example-input-eiffel
 wam2layers preprocess era5 config-eiffel.yaml
 wam2layers track config-eiffel.yaml
-wam2layers visualize output config-eiffel.yaml
+wam2layers figure output config-eiffel.yaml
 ```
 
 See the [documentation](https://wam2layers.readthedocs.io/en/latest/) for a more detailed description. We also have a [video walkthrough](https://youtu.be/QudlILlZnOg)!

@@ -7,16 +7,16 @@ To this end, WAM2layers includes a few visualization scripts.
 
 ```
 # See what's available
-wam2layers visualize --help
+wam2layers figure --help
 
 # Visualize the pre-processed data
-wam2layers visualize input config-file.yaml
+wam2layers figure input config-file.yaml
 
 # Visualize the output data after tracking
-wam2layers visualize output output_folder
+wam2layers figure output output_folder
 
 # Make a web page with an animation, to share your results
-wam2layers generate report output_folder
+wam2layers report output_folder
 ```
 
 The figures are written to the folder `figures` in your output folder. For the output, WAM2layers
@@ -66,7 +66,7 @@ liking. These utilities are just meant to quickly inspect the data!
 
 ## A report to share
 
-`wam2layers generate report` writes `report.html` in your output folder. Open it in a browser,
+`wam2layers report` writes `report.html` in your output folder. Open it in a browser,
 or send it to somebody: it is one file that works without internet. It has:
 
 - an animation of the tagged water in the air, and of where we find it

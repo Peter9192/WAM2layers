@@ -1,4 +1,4 @@
-"""Make a web page about the results: `wam2layers generate report`."""
+"""Make a web page about the results: `wam2layers report`."""
 
 import logging
 from datetime import timedelta

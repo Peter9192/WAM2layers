@@ -28,7 +28,7 @@ A model run, in a folder with input data:
 ```sh
 wam2layers preprocess era5 config-eiffel.yaml   # or cmip, arco-era5
 wam2layers track config-eiffel.yaml
-wam2layers visualize output config-eiffel.yaml
+wam2layers figure output config-eiffel.yaml
 ```
 
 ## The code as it is now

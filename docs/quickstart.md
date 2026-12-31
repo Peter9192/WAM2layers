@@ -41,7 +41,7 @@ wam2layers preprocess era5 config-eiffel.yaml  # or example-config-volta.yaml
 wam2layers track config-eiffel.yaml  # or example-config-volta.yaml
 
 # Make a default plot of the results
-wam2layers visualize output config-eiffel.yaml  # or example-config-volta.yaml
+wam2layers figure output config-eiffel.yaml  # or example-config-volta.yaml
 ```
 
 A detailed explanation for each of these steps is available in the [user

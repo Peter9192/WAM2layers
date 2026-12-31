@@ -17,16 +17,17 @@ All notable changes to this project will be documented in this file.
 - You can do the tracking from Python without a config file: `from wam2layers.tracking import track`. It takes and returns xarray datasets, and all settings are ordinary arguments. What you tag decides the direction: `track(wam_input, rain=tags)` goes back to where the rain evaporated, and `evaporation=tags` goes forward. `wam2layers.io` reads and writes the files
 - The output has a new variable `flux_factor`, that shows where the timestep is too long for the moisture flux. It replaces the files with the stability correction in the debug folder
 - You can make the figures from Python, without a config file: `plot_input(wam_input, start, end, region)` and `plot_output(output, region)` in `wam2layers.analysis.visualization`. The first works as soon as you have some input, before any tracking. `read_output` in `wam2layers.io` reads an output file, as `track` gave it
-- `wam2layers generate report` makes a web page about your results, that you can share as one file. It has an animation of the tagged water, maps to download, how much we found, and where the results come from. In Python: `create_report(outputs, "report.html", region)` in `wam2layers.analysis.report`
+- `wam2layers report` makes a web page about your results, that you can share as one file. It has an animation of the tagged water, maps to download, how much we found, and where the results come from. In Python: `create_report(outputs, "report.html", region)` in `wam2layers.analysis.report`
 - Output files tell where they come from: the source of the input (it was "UNKNOWN"), the version and the settings, also without a config file. A new variable `lost` is the part of the `losses` that didn't leave the domain
 - `check_input` verifies that preprocessed data follows our conventions, also if you made it yourself (`wam2layers.preprocessing`)
 - Preprocessed CMIP6 files say which model, experiment and member they come from
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
-- `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
+- `wam2layers figure output` and `wam2layers report` only need the output folder: `wam2layers report output_folder`. They find the settings in the output files
 
 ### Changed
+- `wam2layers figure input` and `wam2layers figure output` make the figures. The old names `visualize input`, `visualize output` and `visualize both` still work
 - The command line is made with cyclopts instead of click. All commands and config files still work, but the name of the config file should end with `.yaml` or `.yml`. The functions behind the commands are in `wam2layers.scripts`, with ordinary arguments instead of a config file
 - Each command only needs its own settings in the config file. The figure of the input uses the calendar of the input instead of `calendar`, and the preprocessing of CMIP and ARCO-ERA5 no longer looks at `level_type`
 - Paths in the output files and the report are as you wrote them, instead of always the full path. The settings in there are those of the tracking, no longer those of the preprocessing

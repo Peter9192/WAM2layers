@@ -152,7 +152,7 @@ def visualize_backward(test_config_backward: str, backtrack) -> None:
 
 @pytest.fixture(scope="session")
 def visualize_forward(test_config_forward: str, forwardtrack) -> None:
-    run("visualize", "output", test_config_forward)
+    run("figure", "output", test_config_forward)
 
 
 @pytest.fixture(scope="session")
@@ -430,7 +430,7 @@ class TestVisualize:
     )
     def test_report(self, request, folder):
         output_folder = request.getfixturevalue(folder)
-        run("generate", "report", output_folder)
+        run("report", output_folder)
         page = (output_folder / "report.html").read_text()
         assert "tagging_region" in page  # all settings are in it
 

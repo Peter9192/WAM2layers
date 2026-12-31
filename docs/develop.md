@@ -324,7 +324,7 @@ files/folders:
 │   ├── checks.py      --> Checks that preprocessed data follows our conventions
 │   ├── cli.py         --> Code for the command line interface - entry point of WAM2layers
 │   ├── preprocessing.py --> Building blocks to prepare data
-│   ├── scripts/       --> Complete workflows: a script for each dataset, and for each command
+│   ├── scripts/       --> Complete workflows: a script for each command, and for each dataset
 │   ├── io.py          --> Reading and writing the files of the tracking
 │   ├── tracking.py    --> Actual moisture tracking code
 │   └── utils/         --> Utilities that can be used in other parts of the code

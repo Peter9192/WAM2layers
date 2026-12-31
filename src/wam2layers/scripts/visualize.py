@@ -1,4 +1,4 @@
-"""Make figures of the input and the output: `wam2layers visualize`."""
+"""Make figures of the input and the output: `wam2layers figure`."""
 
 import logging
 from pathlib import Path

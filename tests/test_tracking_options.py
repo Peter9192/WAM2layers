@@ -35,7 +35,7 @@ def get_map(input_or_output, config_file, monkeypatch):
     monkeypatch.setattr(
         "wam2layers.scripts.visualize.save_figure", lambda fig, _: figures.append(fig)
     )
-    run("visualize", input_or_output, config_file)
+    run("figure", input_or_output, config_file)
     return figures[0].axes[0]
 
 

@@ -55,7 +55,7 @@ def test_region_that_is_gone(config_file, tmp_path, caplog):
     region.write_bytes(Path("tests/test_data/region_rhine.nc").read_bytes())
     run("track", config_file, "--tagging-region", region)
     region.unlink()
-    run("visualize", "output", tmp_path / "output")
+    run("figure", "output", tmp_path / "output")
     assert f"we can't find {region}" in caplog.text
     assert (tmp_path / "output/figures/cumulative_sources.png").exists()
 
@@ -79,7 +79,7 @@ def test_without_config_file(config_file, tmp_path):
 @pytest.mark.parametrize("file", ["figures/cumulative_sources.png", "report.html"])
 def test_settings_from_the_output(config_file, tmp_path, caplog, file):
     """The figure and the report only need the output folder, and find the region too."""
-    command = ["visualize", "output"] if "png" in file else ["generate", "report"]
+    command = ["figure", "output"] if "png" in file else ["report"]
     run("track", config_file)
     run(*command, config_file)
     with_config = (tmp_path / "output" / file).read_bytes()
