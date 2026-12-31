@@ -25,6 +25,7 @@ import xarray as xr
 from wam2layers import preprocessing as wamprep
 from wam2layers.downloading import (
     cds_area,
+    log_download,
     read_downloads,
     retrieve_from_cds,
 )
@@ -83,13 +84,15 @@ def download(start, end, box, folder, levels=LEVELS):
         date = {"date": f"{day:%Y-%m-%d}"}
         for name, variable in SURFACE.items():
             request = same | date | {"product_type": "reanalysis", "variable": variable}
-            file = file_name(f"{folder}/{FILES}", day, name)
+            file = Path(file_name(f"{folder}/{FILES}", day, name))
             requests[file] = "reanalysis-era5-single-levels", request
         for name, number in PROFILES.items():
             request = same | same_ml | date | {"param": number}
-            file = file_name(f"{folder}/{FILES}", day, name, "_ml")
+            file = Path(file_name(f"{folder}/{FILES}", day, name, "_ml"))
             requests[file] = "reanalysis-era5-complete", request
-    retrieve_from_cds(requests, folder, "era5.download", **settings)
+    if not all(file.exists() for file in requests):
+        log_download(folder, "era5.download", **settings)
+        retrieve_from_cds(requests)
 
 
 def file_name(files, day, name, levtype=""):

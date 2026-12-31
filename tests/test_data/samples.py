@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers.datasets import arco_era5, era5, jra3q, merra2
+from wam2layers.datasets import arco_era5, cerra, era5, jra3q, merra2
 from wam2layers.utils.grid import turn_to_north
 
 START, HALFWAY, END = "2021-07-10", "2021-07-11", "2021-07-12"
@@ -177,3 +177,27 @@ def write_merra2(folder):
         parts["surface"]["time"] = hours + pd.Timedelta("30min")
         for part, data in parts.items():
             data.to_netcdf(f"{folder}/{merra2.FILE.format(day=day, part=part)}")
+
+
+def write_cerra(folder):
+    """On a flat map, with the wind along the rows and columns. Rain is a total over 3 hours."""
+    grid = lambert_grid(size=100_000, rows=16, columns=17, centre=(-1e5, 0))
+    levels = [2, 40, 60, 80, 100]
+    for day in pd.date_range(START, END):
+        times = pd.date_range(day, periods=8, freq="3h")
+        air = [atmosphere(time, grid.latitude, grid.longitude) for time in times]
+        air = xr.concat(air, "time").assign_coords(time=times)
+        u, v = zip(
+            *(turn_to_grid(x.u, x.v) for _, x in air.groupby("time")), strict=True
+        )
+        air = air.assign(u=xr.concat(u, "time"), v=xr.concat(v, "time"))
+        ones = xr.ones_like(air.q)
+        surface = {
+            "sp": ones * PRESSURE,
+            "tp": ones.rename(time="forecast") * RAIN * 3 * 3600,
+            "e": ones.rename(time="forecast") * EVAPORATION * 3 * 3600,
+            "a": ("edge", np.zeros(107)),
+            "b": ("edge", np.linspace(0, 1, 107)),
+        }
+        data = air.expand_dims(level=levels).assign(surface)
+        data.to_netcdf(f"{folder}/{day:{cerra.FILE}}")

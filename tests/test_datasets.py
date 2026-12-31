@@ -12,8 +12,9 @@ from test_data import samples
 from test_data.samples import BOX, END, HALFWAY, START
 
 import wam2layers as wam
-from wam2layers.datasets import arco_era5, era5, jra3q, merra2
+from wam2layers.datasets import arco_era5, cerra, era5, jra3q, merra2
 from wam2layers.preprocessing import close_balance
+from wam2layers.utils.grid import is_projected
 
 # The script, its sample, and how much water may appear or vanish without a cause, compared to the
 # rain. It is not zero, because we know the wind and humidity only at some times and places
@@ -22,6 +23,7 @@ DATASETS = {
     "arco_era5": (arco_era5, samples.write_arco_era5, 0.05),
     "jra3q": (jra3q, samples.write_jra3q, 0.1),
     "merra2": (merra2, samples.write_merra2, 0.05),
+    "cerra": (cerra, samples.write_cerra, 0.05),
 }
 
 
@@ -47,6 +49,8 @@ def test_no_warnings(case, caplog):
     assert not caplog.text
     assert str(result.time.values[0])[:13] == f"{START}T00"
     assert str(result.time.values[-1])[:13] == f"{END}T00"
+    if is_projected(result):  # the box is not along its rows and columns
+        return
     west, south, east, north = BOX
     assert west <= result.longitude.min() < west + 2
     assert east - 2 < result.longitude.max() <= east
@@ -63,6 +67,9 @@ def test_values(case):
         samples.atmosphere(time, result.latitude, result.longitude)
         for time in result.indexes["time"][:2]
     )
+    if is_projected(result):  # the wind and transport are along the rows and columns
+        for air in [before, after]:
+            air["u"], air["v"] = samples.turn_to_grid(air.u, air.v)
     water = samples.PRESSURE / 9.80665  # of all air [kg m-2]
     total = result.sum("layer", skipna=False)
     np.testing.assert_allclose(total.s[1], after.q * water, rtol=0.02)

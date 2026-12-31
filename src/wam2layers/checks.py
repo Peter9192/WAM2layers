@@ -146,7 +146,10 @@ def check_box(wam_input: xr.Dataset, box: Box | None) -> list[str]:
     if is_projected(wam_input):
         cells = get_corners(wam_input)
         edges = [cells[0, :, 0], cells[:, -1, 1], cells[-1, ::-1, 2], cells[::-1, 0, 3]]
-        covered = shapely.Polygon(np.concatenate(edges)).covers(shapely.box(*box))
+        outline = shapely.Polygon(np.concatenate(edges))
+        # The corner of the box can be in a cell of which the centre is outside
+        size = abs(float(wam_input.latitude[1, 0] - wam_input.latitude[0, 0]))
+        covered = outline.buffer(1.5 * size).covers(shapely.box(*box))
         return [] if covered else [problem]
 
     latitude, longitude = wam_input.latitude, (wam_input.longitude - west) % 360

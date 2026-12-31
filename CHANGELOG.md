@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 - `import wam2layers as wam` gives you all functions for a script, such as `wam.track` and `wam.load_region`
 - `from wam2layers.datasets import era5`: `era5.download` gets ERA5 on model levels from the Climate Data Store, and `era5.preprocess` returns the input for the tracking, for a period and a box. `arco_era5` has the same for pressure levels from the cloud. Files that you have are skipped, so you can stop and continue
 - The same for two other reanalyses on model levels: `jra3q`, without an account, and `merra2`, with an account of NASA
+- And `cerra`, the regional reanalysis for Europe, on its own grid with cells of 5.5 km
 - A setting `clouds` for the preprocessing of ERA5: without it, only the water vapour counts
 - You can track on a grid on a flat map, such as a Lambert projection, without regridding: then the dimensions are `y` and `x`, and `latitude` and `longitude` are maps. Only the report doesn't support it yet
 - `wam.compare` puts several runs in a table: how much we tagged, and where it went. `wam.plot_comparison` puts their maps next to each other. The runs can have different grids

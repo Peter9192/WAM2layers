@@ -506,6 +506,21 @@ wheels = [
 ]
 
 [[package]]
+name = "cfgrib"
+version = "0.9.15.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "attrs" },
+    { name = "click" },
+    { name = "eccodes" },
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4a/51/cace2747a517667bbbe5fcab1f35958ad05c778251a452c461b8b3649dbe/cfgrib-0.9.15.1.tar.gz", hash = "sha256:d959d8b97e55a63646fa86686b297905ff7f2918a91e3a11d6292dab09598e4d", size = 9746591, upload-time = "2025-09-30T22:46:14.133Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6d/e8/16c58c57c9ce1474dd1e50090ebd78b008c70fc4f06793da65f9a0aba391/cfgrib-0.9.15.1-py3-none-any.whl", hash = "sha256:f1bee90e86917389be9f767051bf32d00f95f6f4e4312b344567511b3cfd62d2", size = 49123, upload-time = "2025-09-30T22:46:12.206Z" },
+]
+
+[[package]]
 name = "cfgv"
 version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1051,6 +1066,74 @@ wheels = [
 ]
 
 [[package]]
+name = "eccodes"
+version = "2.51.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "attrs" },
+    { name = "cffi" },
+    { name = "findlibs" },
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/38/bf/7f9105dfa04297aa8f8c37bacec1d992b2b77ea7b5dc1fd34ddc1225a99d/eccodes-2.51.0.tar.gz", hash = "sha256:bc285becd6024bcd4febf96905264caffbd64945f38c2aaf3e861c53c7ac076d", size = 2470586, upload-time = "2026-12-20T16:41:28.123Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/84/25/d6423f6afa904cebb858a7a20cf8abc67afe453fea41c4432f3df411e653/eccodes-2.51.0-cp312-cp312-win_amd64.whl", hash = "sha256:dd4b6e9d05e9ebe8070f37bcf2c1c698165f327b3fb6dc721c9ad75a1cac674f", size = 8151410, upload-time = "2026-12-20T16:40:55.956Z" },
+    { url = "https://files.pythonhosted.org/packages/06/21/e01dab9939095b51916cd6f04a889b5b77a61ea574ccc1a9e574b930ce51/eccodes-2.51.0-cp313-cp313-win_amd64.whl", hash = "sha256:aac19ecd6e98a9c30f36f46a7a96145f43f454eb302d78fb3f3bd8048c13ce68", size = 8151407, upload-time = "2026-12-20T16:40:57.815Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/c7/eb40e8e5bb990f5e103104e0bdbc4c337afd69097f3cad3dd0c8f4a17a09/eccodes-2.51.0-cp314-cp314-win_amd64.whl", hash = "sha256:29bd5c1e1c65e1e978fc27fb3463699c3bedef6716144aa5ef35c8273d511378", size = 8215193, upload-time = "2026-12-20T16:40:59.612Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/f0/6da70946ee9afce932d50610d04a764f905f4fa83784712e26bb7f2b68d8/eccodes-2.51.0-cp315-cp315-win_amd64.whl", hash = "sha256:90b80b00cad61bb796d01c9430f0e6bfebcfca80fc59381aa185ba2c2221825f", size = 8215193, upload-time = "2026-12-20T16:40:57.327Z" },
+    { url = "https://files.pythonhosted.org/packages/15/6c/e2183191901532897723d121861cfa196d8c5034eeeafa523f49170af669/eccodes-2.51.0-py3-none-any.whl", hash = "sha256:67d291c4cec0fd413be3d8a39b1fd95ef4134fa6892844c2141d077381e6d8e6", size = 91619, upload-time = "2026-12-20T16:41:27.107Z" },
+]
+
+[[package]]
+name = "eccodeslib"
+version = "2.50.2.38"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "eckitlib" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/91/790e7499a1d1e2b72270f99bb2a896390ad1816c26589042c9e8560ded1c/eccodeslib-2.50.2.38-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:f63955c92bd171249fafea8c9c5d45727edb935a7bd3dca980e8d14c25be1f74", size = 9060041, upload-time = "2026-12-15T09:19:25.283Z" },
+    { url = "https://files.pythonhosted.org/packages/25/6b/407503080671a56acf9a293771e06f208fd4fbb7def7ae1fc37753b81ef8/eccodeslib-2.50.2.38-cp312-cp312-macosx_15_0_x86_64.whl", hash = "sha256:0627f50691ef572e5aeac58955b9304d09aaa90be2fbd5b62175b3ee2a8a6518", size = 8837969, upload-time = "2026-12-15T09:54:24.015Z" },
+    { url = "https://files.pythonhosted.org/packages/af/d4/c58be82662b7051fe7c4e4692f7eec9f71ca7ec086855734fb8471f1d2b7/eccodeslib-2.50.2.38-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:6c6c979ef02825d40e4f609a042d5172239c65dd07480c0160f7c65e2351ab84", size = 9106009, upload-time = "2026-12-15T09:03:55.049Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/ae/e7827a6d6f0883f19888b94f0b85372a9f4ac44a9c572be37bb05918c5f0/eccodeslib-2.50.2.38-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:551d21478dfb45fd411b573119d4fdda7046e96abc8bacf7deba1372fc31a93b", size = 9009845, upload-time = "2026-12-15T09:04:20.58Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/df/e4483468a0dbaac84f520e23909c9a46e3ffd41a4510e405220607b41a99/eccodeslib-2.50.2.38-cp313-cp313-macosx_15_0_arm64.whl", hash = "sha256:69e5c7b0ea18e123d579a087c83de3121db38da66cda30e1aa676c05edea37af", size = 9060054, upload-time = "2026-12-15T08:56:09.786Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/1c/5f674f8ea49979ed2dda6d7375e15f38ebb2740c7c6b9e8f6349e327d6b3/eccodeslib-2.50.2.38-cp313-cp313-macosx_15_0_x86_64.whl", hash = "sha256:de23955d2de7a4ec894dd3bb67994cf86167698adfb72b7218d77788c7cd6787", size = 8837977, upload-time = "2026-12-15T09:35:20.477Z" },
+    { url = "https://files.pythonhosted.org/packages/08/90/95d9e778f897976d9c1c4a5aad477101199e9c80c606d9c797f1c0bf7cc8/eccodeslib-2.50.2.38-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:911adcb5a93e61f1cddb20d0811c624bb1d97136c8e971c97de5c96bafa1d4cc", size = 9106006, upload-time = "2026-12-15T09:04:59.38Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/33/e832e49bf8177dc4ebfe9f351f2e75800687be396218d4cf776be553429c/eccodeslib-2.50.2.38-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:7951cf2b6e5943ac3b637be7de67963daa06c208604bb0fe55b81dcae1714192", size = 9009845, upload-time = "2026-12-15T09:06:16.439Z" },
+    { url = "https://files.pythonhosted.org/packages/14/e1/67abb177df879fe266630a709b99ae416516cc63d6261c7b7fe80e3b3971/eccodeslib-2.50.2.38-cp314-cp314-macosx_15_0_arm64.whl", hash = "sha256:26869795fff218a1ca85180a1454fa5baf9a3124177d79e407352cbea59ec02b", size = 9060040, upload-time = "2026-12-15T09:06:19.882Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/17/9eebb8ec242c9c1936e2533ff5289b4c6cd7f9083cfe3ceb2072bc458446/eccodeslib-2.50.2.38-cp314-cp314-macosx_15_0_x86_64.whl", hash = "sha256:38e24a4655434b11af4950037fc397bdb7f817af9ad696cf888f7a817319d173", size = 8838037, upload-time = "2026-12-15T09:13:45.641Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/f0/3ce7ab3893edcb513861fdd828c6d681e57aed4aa3eda7a3379a7eee91a6/eccodeslib-2.50.2.38-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:798b83441e9941aa8c0c10edf3cd3b468bc7c4efdede06adbcbc1187af889ac5", size = 9106008, upload-time = "2026-12-15T09:04:15.246Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/3d/3814e037537f3287c1b5835f6dbc572d2a31bab4f304efbf01495d028fa7/eccodeslib-2.50.2.38-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:1e59411fc5f3d5d5f16c17b3577f0efdd4934f9caca935927e421ae9f8bb6343", size = 9009840, upload-time = "2026-12-15T09:08:10.085Z" },
+    { url = "https://files.pythonhosted.org/packages/35/45/93e8896091b371834150ae073a892bdaee3d98862e9597051ae3f885834d/eccodeslib-2.50.2.38-cp315-cp315-macosx_15_0_arm64.whl", hash = "sha256:54afe69f1c1399709b8b8f1cd38979f05ed561b08b2b59932ebcd0dde60e6999", size = 9060086, upload-time = "2026-12-15T09:07:46.894Z" },
+    { url = "https://files.pythonhosted.org/packages/81/e3/9509f35442b7aeaea9b09d51d27f744df0d225955cbdd817df59e698afb5/eccodeslib-2.50.2.38-cp315-cp315-macosx_15_0_x86_64.whl", hash = "sha256:ea73e9dfc091390cd0ebb9e8e209b1a37268f8cab3f1a7dec558ba636389c612", size = 8838053, upload-time = "2026-12-15T09:42:55.904Z" },
+    { url = "https://files.pythonhosted.org/packages/02/b0/1b411c432fd5a03f71be605c074b29f07ed6e468885e6222126d21f5c71c/eccodeslib-2.50.2.38-cp315-cp315-manylinux_2_28_aarch64.whl", hash = "sha256:51b8a6ad2137cc771017d6a45cef6d091aa9c66b08e9795f59df98fa038ae15c", size = 9106011, upload-time = "2026-12-15T08:58:49.703Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/5c/d83be9d424c57c20466a87137ea59255a50f09f984be3462d5e74d41e944/eccodeslib-2.50.2.38-cp315-cp315-manylinux_2_28_x86_64.whl", hash = "sha256:f1d19557abf06241cb7c85d9d408dda99092028f7bd1e66898ceb065448505a6", size = 9009843, upload-time = "2026-12-15T09:06:31.621Z" },
+]
+
+[[package]]
+name = "eckitlib"
+version = "2.5.1.38"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2d/4b/303965ec2929030682140734371067b6c5e01594de37139e2da2ae739b43/eckitlib-2.5.1.38-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:6c70fc6b151010c659baabc286c04f155a10fa3046ab6ea3c563e86ea9b4dcd2", size = 6570998, upload-time = "2026-12-15T09:19:30.431Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/e6/39a1b09098b7293996af9c9182e5e6aadf0296621538722c43c0b934949d/eckitlib-2.5.1.38-cp312-cp312-macosx_15_0_x86_64.whl", hash = "sha256:3979f6223c3c81362e77816ba8f9b1164074216214f879f9c666ea72bdc95307", size = 6719956, upload-time = "2026-12-15T09:54:30.062Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/a9/f849ab1e0cefaa71d459de5541b6483b861a3674102125196c5098364bf0/eckitlib-2.5.1.38-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:c63546cc4027161508bb3f78cde9f92381152529eb889ef67e006d8841252528", size = 35236807, upload-time = "2026-12-15T09:04:01.566Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/89/2a3e77d7b2f4196841a4950be5bffddf8d4c4a9f1ed7aa95fb3cec6e3eec/eckitlib-2.5.1.38-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:b7620c301bb9febff5b53edbaf7b90de315be245a631ec49df2832efa5a2fd1f", size = 36698028, upload-time = "2026-12-15T09:04:29.425Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/cb/080e3f296b24742c21b1b936a98fffe1ce05560080c7a86b5f9dc9d5451e/eckitlib-2.5.1.38-cp313-cp313-macosx_15_0_arm64.whl", hash = "sha256:23a9d944b0d2a6a016fded018f94702ff02b3967d86d8f5e05d81f0fecf8c2ff", size = 6571003, upload-time = "2026-12-15T08:56:15.694Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/6c/7e7de2aec96feb1f150e6e7b342ae2d63acefbce4ec7309a1f2555edebac/eckitlib-2.5.1.38-cp313-cp313-macosx_15_0_x86_64.whl", hash = "sha256:27fe43291d507cc5f6cb0f303732fbf2a23a47e80872e3204256f3ba8245d4ba", size = 6719958, upload-time = "2026-12-15T09:35:27.432Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/19/cc75920e3a0f54338b7e0b0d6d933963d9bce4b02e33d34f9d95d7b9d02e/eckitlib-2.5.1.38-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:45653dc395e275960f4d0d161cf534538043ac6d897469ef0866b887680c0cfd", size = 35236803, upload-time = "2026-12-15T09:05:04.918Z" },
+    { url = "https://files.pythonhosted.org/packages/af/32/eb32f2dc2e5645c10cb781e02ef653b560e1a614505cde794c127e62a129/eckitlib-2.5.1.38-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:b5e7ce50d263e50fce44a5db1b9b7f852b15143c4b7254a99c99a8ffdb5b3ae8", size = 36698029, upload-time = "2026-12-15T09:06:25.14Z" },
+    { url = "https://files.pythonhosted.org/packages/92/e7/7ef3e95052dfe1230d425d46022b4a0bf266ad84c208f50722383ca7d6e6/eckitlib-2.5.1.38-cp314-cp314-macosx_15_0_arm64.whl", hash = "sha256:b028c820b36caad7e64397f9ff4e4e526b1cb32deff14b282f488daa0b96ec3a", size = 6571005, upload-time = "2026-12-15T09:06:25.414Z" },
+    { url = "https://files.pythonhosted.org/packages/47/5a/9943663d1640e0cb4cb8cf1c7fb15075b86fbc3404f9eb27b796cdcb7889/eckitlib-2.5.1.38-cp314-cp314-macosx_15_0_x86_64.whl", hash = "sha256:3842e370563e5ed04cdd7de00a10d7a8b8969940ded4eaa7c311a0d7d564e1f9", size = 6625604, upload-time = "2026-12-15T09:13:53.348Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/c1/b4c6873654412399052201f5730269f9a30defad138173cddcb844cf8dec/eckitlib-2.5.1.38-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:894a075ba349c282c45d5c9ea4a224ab504cc7e0494f2c120a9eed130c6105cc", size = 35236806, upload-time = "2026-12-15T09:04:21.96Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/22/53dc7dd34b157737fcb5c5d632d3d8230355f1cc0451e41a3c974e793a18/eckitlib-2.5.1.38-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:9c015f900e861f151aa562b34ef222f3d31b800c950dac293fe20355875ea857", size = 36698027, upload-time = "2026-12-15T09:08:20.06Z" },
+    { url = "https://files.pythonhosted.org/packages/09/4e/a083da4ae402e2b84815bc2dbd55bfd564d47f972dba211ed953812a1b5e/eckitlib-2.5.1.38-cp315-cp315-macosx_15_0_arm64.whl", hash = "sha256:5d4eebaf0726ffdac59327803e56bb7b98e37b39edfdc0d58202b9cdce74764a", size = 6570999, upload-time = "2026-12-15T09:07:52.285Z" },
+    { url = "https://files.pythonhosted.org/packages/91/ad/7f4fba876e7572c82bab8f2e8883851ec6851912c804eb0eaaa97a323faa/eckitlib-2.5.1.38-cp315-cp315-macosx_15_0_x86_64.whl", hash = "sha256:9ade6af5585f81759ad2d6398048b337f60159e171d7a6d32cd979618590f41d", size = 6625603, upload-time = "2026-12-15T09:43:04.211Z" },
+    { url = "https://files.pythonhosted.org/packages/40/19/5eda50e84f3528dd67ec4d5f3ed55651ec0572150e100b98716637b987ae/eckitlib-2.5.1.38-cp315-cp315-manylinux_2_28_aarch64.whl", hash = "sha256:c948b3e6f7b45568d60fe30e8bf2b5213ff473de9989a7c9090c53b50162585b", size = 35236806, upload-time = "2026-12-15T08:58:54.363Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/0c/4c67fa686361bb6b598e228ef3d00f924e119030b8f5e64dd73fbad8075b/eckitlib-2.5.1.38-cp315-cp315-manylinux_2_28_x86_64.whl", hash = "sha256:6c74e47030775db47201d4a59c958d0eadf61d07b2ccce46861b1120ad21ba79", size = 36698027, upload-time = "2026-12-15T09:06:41.712Z" },
+]
+
+[[package]]
 name = "ecmwf-datastores-client"
 version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1090,6 +1173,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/fd/31/6a97257d2f6c287adae314ac5cdaf20fd89d700497daacbb16b9fa415b73/filelock-4.7.0.tar.gz", hash = "sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076", size = 776112, upload-time = "2026-12-18T23:46:05.467Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl", hash = "sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b", size = 250968, upload-time = "2026-12-18T23:46:03.958Z" },
+]
+
+[[package]]
+name = "findlibs"
+version = "0.1.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/60/3199cd48cd54a7cefd0a501654021ac8e8a82f2e6daebe990e8a1d9a8896/findlibs-0.1.5.tar.gz", hash = "sha256:68bc98d26cbd73ea2a20ee11920f60d8ad29c504e2ce82191aafd8ef734cb865", size = 11559, upload-time = "2026-11-04T16:30:22.886Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b7/de/2c0e2b1dfbcbf745f58652c4b67da9a7b57fe5d1b7ac684703c8a3848d4a/findlibs-0.1.5-py3-none-any.whl", hash = "sha256:48088b276ea3699422fb3921934db05f9eddfb3cd3fb689c39f5127a97350661", size = 10859, upload-time = "2026-11-04T16:30:21.303Z" },
 ]
 
 [[package]]
@@ -4448,11 +4540,15 @@ arco = [
 ]
 cds = [
     { name = "cdsapi" },
+    { name = "cfgrib" },
+    { name = "eccodeslib", marker = "sys_platform != 'win32'" },
 ]
 complete = [
     { name = "cartopy" },
     { name = "cdsapi" },
     { name = "cffconvert" },
+    { name = "cfgrib" },
+    { name = "eccodeslib", marker = "sys_platform != 'win32'" },
     { name = "gcsfs" },
     { name = "ipdb" },
     { name = "mypy" },
@@ -4487,11 +4583,13 @@ requires-dist = [
     { name = "cartopy", marker = "extra == 'viz'" },
     { name = "cdsapi", marker = "extra == 'cds'" },
     { name = "cffconvert", marker = "extra == 'dev'" },
+    { name = "cfgrib", marker = "extra == 'cds'" },
     { name = "cftime" },
     { name = "cmocean" },
     { name = "cyclopts", specifier = ">=5.10" },
     { name = "dask" },
     { name = "distributed" },
+    { name = "eccodeslib", marker = "sys_platform != 'win32' and extra == 'cds'" },
     { name = "gcsfs", marker = "extra == 'arco'" },
     { name = "ipdb", marker = "extra == 'dev'" },
     { name = "matplotlib" },

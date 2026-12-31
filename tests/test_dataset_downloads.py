@@ -9,8 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from test_data.samples import lambert_grid
 
-from wam2layers.datasets import arco_era5, era5, jra3q, merra2
+from wam2layers.datasets import arco_era5, cerra, era5, jra3q, merra2
 from wam2layers.downloading import cds_area
 
 BOX = (-2, 44, 14, 56)
@@ -179,3 +180,41 @@ def test_merra2(monkeypatch, tmp_path):
 
     with pytest.raises(ValueError, match="antimeridian"):
         merra2.download("2021-07-14", "2021-07-14", (170, 0, -170, 10), tmp_path)
+
+
+def test_cerra(data_store, monkeypatch, tmp_path):
+    """We get all of Europe, and keep the box, with the first row in the north."""
+    asked = []
+    grid = lambert_grid(size=100_000, rows=40, columns=40)
+    grid = grid.isel(y=slice(None, None, -1))  # as in the files: from the south
+    grid["longitude"] = grid.longitude % 360
+
+    def open_dataset(file, engine, backend_kwargs):
+        asked.append(file)
+        parts = {"profiles": ["q", "u", "v"], "pressure": ["sp"], "rain": ["tp", "e"]}
+        names = parts[file.stem.split("_")[-1]]
+        dims = {"time": pd.date_range("2021-07-14", periods=8, freq="3h")}
+        if "q" in names:
+            dims["hybrid"] = [100.0, 106.0]
+        about = {"GRIB_pv": np.arange(214.0), "GRIB_uvRelativeToGrid": 1}
+        ones = np.ones([*(len(x) for x in dims.values()), 40, 40])
+        fields = {name: ([*dims, "y", "x"], ones, about) for name in names}
+        return xr.Dataset(fields, {**dims, "step": 0}).assign_coords(grid.coords)
+
+    monkeypatch.setattr(xr, "open_dataset", open_dataset)
+    cerra.download("2021-07-14", "2021-07-14", BOX, tmp_path)
+    cerra.download("2021-07-14", "2021-07-14", BOX, tmp_path)
+    monkeypatch.undo()
+    assert len(asked) == len(data_store) == 3
+    assert {file.name for file in tmp_path.glob("*")} == {
+        "CERRA_2021-07-14.nc",
+        "history.txt",
+    }
+    data = xr.open_dataset(tmp_path / "CERRA_2021-07-14.nc")
+    assert set(data.q.dims) == {"time", "level", "y", "x"}
+    assert set(data.tp.dims) == {"forecast", "y", "x"}
+    assert data.latitude[0, 0] > data.latitude[-1, 0] and data.sizes["y"] < 20
+    assert data.longitude.min() < 0
+    np.testing.assert_array_equal(data.b, np.arange(107, 214))
+    request = data_store[2][1]
+    assert request["leadtime_hour"] == "3" and request["product_type"] == "forecast"

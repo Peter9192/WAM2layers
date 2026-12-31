@@ -41,9 +41,7 @@ def read_box(data: xr.Dataset | xr.DataArray, box: Box) -> xr.Dataset | xr.DataA
     return ensure_longitude_range(xr.concat(blocks, "longitude"))
 
 
-def retrieve_from_cds(
-    requests: dict[str, tuple[str, dict]], folder: str | Path, step: str, /, **settings
-) -> None:
+def retrieve_from_cds(requests: dict[Path, tuple[str, dict]]) -> None:
     """Download files from the Climate Data Store (CDS), except those that are there already.
 
     You need an account and a key: https://cds.climate.copernicus.eu/how-to-api. We ask for one
@@ -51,15 +49,12 @@ def retrieve_from_cds(
 
     Arguments:
         requests: for each file, the name of the dataset and what we want from it
-        folder, step, settings: for the history, see `log_download`
     """
     import cdsapi  # only needed for downloading
 
-    missing = {file: r for file, r in requests.items() if not Path(file).exists()}
-    if not missing:
-        return
-    log_download(folder, step, **settings)
-    for file, (dataset, request) in missing.items():
+    for file, (dataset, request) in requests.items():
+        if file.exists():
+            continue
         cdsapi.Client().retrieve(dataset, request, f"{file}.part")
         Path(f"{file}.part").rename(file)
         logger.info(f"Downloaded {file}")
