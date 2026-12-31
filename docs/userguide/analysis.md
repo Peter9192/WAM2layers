@@ -16,10 +16,50 @@ wam2layers visualize input config-file.yaml
 wam2layers visualize output config-file.yaml
 ```
 
-The configuration file is used to find the path to the data.
+The configuration file is used to find the path to the data. The figures are written to
+the folder `figures` in your output folder.
+
+The figure of the input shows the rain, evaporation, water and transport during the tagging
+period. The figure of the output shows where the tagged rain evaporated, or where the tagged
+evaporation rained out. Both have the outline of the tagging region.
+
+You can also make them in Python, for example to look at new input before you start tracking:
+
+```python
+from wam2layers.analysis.visualization import plot_input, plot_output
+from wam2layers.io import FILE, load_region, read_input, read_output
+from wam2layers.tracking import combine
+
+start, end = "2021-07-13", "2021-07-14"
+wam_input = read_input(f"preprocessed_data/{FILE}", start, end)
+region = load_region("region.nc", wam_input)
+figure, axes = plot_input(wam_input, start, end, region)
+figure.savefig("input.png")
+
+# After tracking, with all output files that you want to add up
+files = ["output/backtrack_2021-07-14T00-00.nc", "output/backtrack_2021-07-13T00-00.nc"]
+output = combine([read_output(file) for file in files])
+figure, ax = plot_output(output, region)
+figure.savefig("output.png")
+```
+
+You get the figure and its maps from matplotlib, so you can change them before you save:
+
+```python
+ax.set_title("Eifel, July 2021", loc="left")
+ax.set_xlim(-10, 20)
+ax.plot(6.8, 50.5, "r*")  # mark a place
+figure.savefig("output.png", dpi=200, bbox_inches="tight")  # without white edges
+```
+
+`read_input` keeps the whole period in memory. For a long period, call `average_input` for each
+day, and give the result of `combine_averages` to
+`plot_average_input`.
 
 Of course, you are free to analyse and plot the data completely to your own
 liking. These utilities are just meant to quickly inspect the data!
+
+## More examples
 
 More visualizations of users can be found on [User
 Examples](https://github.com/WAM2layers/user-examples)

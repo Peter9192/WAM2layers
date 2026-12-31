@@ -97,6 +97,21 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
         raise ValueError(f"{region} has another grid than the input.") from error
 
 
+def region_in_period(
+    region: xr.DataArray, start: CfDateTime, end: CfDateTime
+) -> xr.DataArray:
+    """Return a moving region at the times in some period.
+
+    A region that doesn't move stays as it is.
+    """
+    if "time" not in region.dims:
+        return region
+    region = region.convert_calendar(start.calendar, use_cftime=True)
+    # As in the tracking, the region is where it was at the nearest time in its file
+    nearest = region.time.sel(time=[start, end], method="nearest").values
+    return region.sel(time=slice(*nearest))
+
+
 def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
     """Open the file with the input of one day.
 
@@ -216,6 +231,22 @@ def cut(wam_input: xr.Dataset, start: CfDateTime, end: CfDateTime) -> xr.Dataset
         return wam_input
     water = wam_input.s.interp(time=new_times)
     return wam_input.assign_coords(time=new_times).assign(s=water)
+
+
+def select_period(
+    wam_input: xr.Dataset, start: str | CfDateTime, end: str | CfDateTime
+) -> xr.Dataset:
+    """Return the part of the input with exactly this start and end, such as "2021-07-01T12:00"."""
+    calendar = wam_input.time.dt.calendar
+    start, end = as_cftime(start, calendar), as_cftime(end, calendar)
+    wam_input = wam_input.convert_calendar(calendar, use_cftime=True)
+    times = wam_input.indexes["time"]
+    if not times[0] <= start < end <= times[-1]:
+        raise ValueError(
+            f"The input is from {times[0]} to {times[-1]}, so it can't be used from {start} to {end}"
+        )
+    first, last = max(times[times <= start]), min(times[times >= end])
+    return cut(wam_input.sel(time=slice(first, last)), start, end)
 
 
 def output_path(output_folder: str | Path, direction: str, time: CfDateTime) -> Path:
