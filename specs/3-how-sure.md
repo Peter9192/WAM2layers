@@ -69,7 +69,7 @@ Tried on 31 December 2026: two days of the Eiffel example, 14 July tagged, steps
 3. **`scheme="mc"`.** Points 3 to 6.
 4. **One other strategy as a page in the docs.** Point 1.
 
-Needs `compare`, from step 4 of [workflow 2](2-another-dataset.md). On one grid, a simple version is enough.
+Needs `compare`, from step 4 of [workflow 2](2-several-reanalyses.md). On one grid, a simple version is enough.
 
 ## Not in this spec
 
