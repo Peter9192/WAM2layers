@@ -69,13 +69,13 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 ## What is the same, and what isn't
 
 - **The same for all**: the box, the region, the period, the boundary between the layers (the formula with the surface pressure), only water vapour and no clouds, and all settings of `track`. Only the timestep of the tracking may differ: on a finer grid it has to be shorter, so that the flux is limited as little as possible.
-- **Part of the dataset**: grid, levels, how often there is data, and how much it rained. We use all of these as they are. CERRA is the exception: it is moved to a regular grid, see below.
+- **Part of the dataset**: grid, levels, how often there is data, and how much it rained. We use all of these as they are.
 - **Not the best result of each dataset.** That is another question, with other settings.
 
 ## Done when
 
 1. The script runs as written, for all five. If a download stops, running it again continues.
-2. Every dataset is one script with `download` and `preprocess`, with the same arguments. Nothing in the core (`tracking.py`, `transport.py`, `io.py`, `checks.py`) knows which dataset it is.
+2. Every dataset is one script with `download` and `preprocess`, with the same arguments. Nothing in the core (`tracking.py`, `transport.py`, `io.py`, `checks.py`) knows which dataset it is. It may know what kind of grid it is.
 3. ERA5 works on model levels (CDS) and on pressure levels (ARCO).
 4. The same tests run for every dataset, on a small made-up sample in `tests/test_data`, with one line to add a dataset:
    - `check_input` gives no errors and no warnings
@@ -86,7 +86,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 6. `compare` gives the table above, from the budget that we already have (`get_budget`), in about 15 lines. The amount of rain is the mean over the region, so it doesn't depend on the grid.
 7. `plot_comparison` works for runs on different grids, without regridding.
 8. `load_region` uses all shapes in a shapefile. The tagged region has the same area on every grid, within 1%.
-9. For CERRA, the total amount of water and rain is the same before and after regridding, within 0.1%. The docs say how much worse the water balance closes.
+9. CERRA is tracked on its own Lambert grid. A test shows that a blob moves as far as it should there, and that no water gets lost.
 10. **The output tells how it was made.** Every step adds itself to what was already there: download, preprocessing and tracking, each with all its settings, the version of WAM2layers and the date. So you can repeat a run from its output alone. `compare` warns if settings differ that should be the same.
 11. **Credit as the licences ask.** Each `wam_input`, `wam_output` and report has, for the dataset and the software:
     - what to cite: the paper, and the DOI of the data with the date of access
@@ -107,11 +107,12 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 - `track` stores its settings, but those of the preprocessing, such as the levels, are in no file.
 - Files have a `source` with the name of the dataset, and `references` with the DOI of our software and the paper of 2014. The paper of version 3 is missing, and so are the citation, licence and required text of the dataset.
 - All data on pressure levels gets clouds, if they are in the file. There is no setting to leave them out.
-- The core needs regular latitudes and longitudes. JRA-3Q is close enough to regular, as the climate model that we tried. CERRA isn't.
+- The time loop only knows kg per cell, so it doesn't mind a Lambert grid. A [test with made-up wind](https://github.com/Peter9192/WAM2layers/issues/113) worked, with other code. What does need regular latitudes and longitudes now: `get_cell_sizes`, `load_region`, `check_input`, the names of the dimensions, and the figures. JRA-3Q is close enough to regular, as the climate model that we tried.
 
 ## Decided (Peter, 31 December 2026)
 
-- **CERRA is regridded to 0.05 degrees** in `cerra.py`, after the sum over the levels, because then it is only a few maps. First turn the wind to the true north, if it follows the grid. This keeps most of the detail of 5.5 km. The box then has 240,000 cells, and needs steps of about a minute or less. We estimate a few minutes for the tracking, not tried.
+- **CERRA stays on its own grid.** Next to `get_cell_sizes` comes the same for a Lambert grid, that gives the area and sides of each cell. The wind has to follow the grid: check how CERRA gives it, and turn it if needed. The box becomes the smallest block of rows and columns that contains it, so its corners stick out a bit. That is about 180,000 cells, with steps of less than a minute (estimates).
+- **Only regrid if this is far too much work.** Then to 0.05 degrees, after the sum over the levels. Whoever builds it first lists what has to change, and asks before choosing this.
 - **One box for all**, that fits in CERRA.
 - **ERA5 on model levels from the CDS, and on pressure levels from ARCO.**
 - **Every dataset with its own time resolution.** What explains the differences is not in this spec.
@@ -126,7 +127,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 3. **ERA5 and ARCO-ERA5**: `download` and `preprocess` with a box, clouds as a setting, and the tests for each dataset. Points 3 to 5.
 4. **JRA-3Q.** First of the new ones, because it needs no account.
 5. **MERRA-2.**
-6. **CERRA**: first one time, to check the wind and the regridding. Point 9.
+6. **CERRA**: first the grid with made-up wind, then one time of real data to check the direction of the wind. Point 9.
 7. **The script and the page.** Points 1, 2 and 12.
 
 Step 3 does part of [workflow 1](1-cloud-to-report.md): whichever comes first makes `preprocess`.
