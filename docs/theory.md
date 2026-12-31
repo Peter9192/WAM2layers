@@ -60,6 +60,9 @@ over the hour, so we use the mean of the wind at the start and the end.
 Reanalysis data don't close the balance exactly. What remains is divided over both
 layers, in proportion to the moisture that they contain.
 
+Solving these equations on a grid also smears out the moisture a little. The page about
+[numerical diffusion](./numerical_diffusion.md) shows how much.
+
 ## Sensitivity analysis time and vertical resolution
 In WAM2layers (and in most other moisture tracking mdodels) several settings are
 optional regarding resolutions in time and space.

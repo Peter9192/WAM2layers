@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - The preprocessing reports how well the water balance of the input closes, with a line per day in the log. A mistake in the input, such as a wrong unit or sign, often shows up there
+- A page in the documentation about numerical diffusion, with a movie
 - Tests for the physics of the tracking, with idealized cases where the answer is known, for moving tagging regions, and regression tests for all output variables
 - The license is written in the new standard notation, because the old one stops working in 2027
 - Support for Python 3.14 and 3.15. Python 3.11 is no longer supported
