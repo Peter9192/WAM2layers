@@ -23,7 +23,7 @@ wam.create_report(outputs, "pakistan.html", region)
 ## Done when
 
 1. The script runs as written, after `pip install wam2layers[arco]`, without an account. It is in `scripts/`, and in the docs.
-2. It gives the same output as `preprocess arco-era5`, `track` and `report`, except for rounding. Tested on a small file on disk, with the same structure as the data in the cloud.
+2. It gives the same output as `preprocess arco-era5`, `track` and `generate report`, except for rounding. Tested on a small file on disk, with the same structure as the data in the cloud.
 3. The script for ARCO-ERA5 gives the same `wam_input` as the one for ERA5 on pressure levels, from the same numbers. (Now no test notices mistakes in it.)
 4. It needs less than 6 GB of memory.
 5. The report says which dataset, box, levels and boundary between the layers were used.

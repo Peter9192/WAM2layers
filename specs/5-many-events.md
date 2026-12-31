@@ -22,7 +22,7 @@ for name, event in events.iterrows():
 ```
 
 ```sh
-wam2layers report output/*    # one page for each event, and a table of all of them
+wam2layers generate report output/*    # one page for each event, and a table of all of them
 ```
 
 **Why this one.** It is what most users do after their first event. Now they make hundreds of config files. It also covers a long climatology: that is a list of months.

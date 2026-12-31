@@ -43,7 +43,7 @@ print(wam.compare(runs, relative=True))
 
 ## How far are we
 
-Tried on 31 December 2026, with 1 to 5 January 2010 of MPI-ESM1-2-LR, global: `preprocess cmip`, `track` and `report` work.
+Tried on 31 December 2026, with 1 to 5 January 2010 of MPI-ESM1-2-LR, global: `preprocess cmip`, `track` and `generate report` work.
 - That is the only model that we ever tried. The files were downloaded by hand, because the script in the repository uses a server that no longer answers.
 - With steps of 1800 seconds, the flux was limited in 30% of the grid cells. Near the poles the cells are narrow. So long global runs need the dynamic timestep, or a better limit.
 - In this model, about 0.7 times the amount of rain appears without a cause, and as much vanishes.
