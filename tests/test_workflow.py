@@ -34,8 +34,6 @@ REGRESSION_DATA_PRESSURE_LAYERS = (
 )
 
 PREPROCESSED_VARIABLES = ["precip", "evap", "s", "fx", "fy", "fz"]
-WITHOUT_SCRIPT = ["precip", "evap", "s_upper", "s_lower"]
-WITHOUT_SCRIPT += ["fx_upper", "fy_upper", "fx_lower", "fy_lower"]
 STATE_VARIABLES = ["s_track_upper_restart", "s_track_lower_restart", "losses", "gains"]
 
 TOLERANCE = 1e-5  # 0.001 % of the largest value
@@ -260,7 +258,7 @@ class TestPreprocessPl:
     def run_preprocess(self, preprocess_pl):
         pass
 
-    @pytest.mark.parametrize("var", WITHOUT_SCRIPT)
+    @pytest.mark.parametrize("var", PREPROCESSED_VARIABLES)
     def test_preprocess(self, preprocessed_dir_pl: Path, figures_directory: Path, var):
         output_path = preprocessed_dir_pl / "2020-01-01_fluxes_storages.nc"
         assert_matches_reference(

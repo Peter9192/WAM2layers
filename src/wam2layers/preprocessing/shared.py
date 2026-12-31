@@ -9,7 +9,7 @@ from typing import Literal
 import xarray as xr
 
 from wam2layers.config import Config
-from wam2layers.preprocessing import arco, cmip, era5, logger
+from wam2layers.preprocessing import arco, cmip, logger
 from wam2layers.preprocessing.input_validation import validate_input
 from wam2layers.preprocessing.pressure_levels import (
     extend_pressurelevels,
@@ -67,9 +67,7 @@ def get_input_data(
         Prepared input data
         Attributes corresponding to the input data source
     """
-    if data_source == "ERA5":
-        data, input_data_attrs = era5.get_input_data(datetime, config)
-    elif data_source == "CMIP":
+    if data_source == "CMIP":
         data = cmip.get_input_data(datetime, config)
         data.load()
         input_data_attrs = {}

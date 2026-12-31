@@ -34,6 +34,7 @@ These commands pass the settings in your config file on to a script. There is a 
 dataset, that shows all steps from the original data to the input for the tracking:
 
 - [`era5_model_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_model_levels.py)
+- [`era5_pressure_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_pressure_levels.py)
 
 You can also run a script without a config file:
 

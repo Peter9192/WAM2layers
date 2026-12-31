@@ -26,7 +26,7 @@ from wam2layers.download_preprocessed import download_from_config as download_ba
 from wam2layers.example_cases import AVAILABLE_CASES
 from wam2layers.preprocessing import run_in_parallel
 from wam2layers.preprocessing.shared import prep_experiment as prep_without_script
-from wam2layers.scripts import era5_model_levels
+from wam2layers.scripts import era5_model_levels, era5_pressure_levels
 from wam2layers.utils.calendar import as_cftime, cut_period
 
 logger = logging.getLogger(__name__)
@@ -248,7 +248,6 @@ def forwardtrack():
 
 
 # Command line setup for preprocess
-# Command line setup for preprocess
 def prep_experiment(config_file, script):
     """Run a script that prepares data, with the settings of a config file."""
     config = Config.from_yaml(config_file)
@@ -304,10 +303,9 @@ def era5(ctx, config_file):
     _copy_config_yaml(config_file, log_path)
     logger.info("Welcome to WAM2layers.")
     logger.info("Starting preprocessing ERA5 data.")
-    if Config.from_yaml(config_file).level_type == "model_levels":
-        prep_experiment(config_file, era5_model_levels)
-    else:
-        prep_without_script(config_file, data_source="ERA5")
+    on_model_levels = Config.from_yaml(config_file).level_type == "model_levels"
+    script = era5_model_levels if on_model_levels else era5_pressure_levels
+    prep_experiment(config_file, script)
 
 
 @preproc_cli.command()

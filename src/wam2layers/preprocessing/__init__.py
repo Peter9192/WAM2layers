@@ -12,6 +12,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import xarray as xr
 
 from wam2layers import __version__
@@ -27,9 +28,48 @@ __all__ = [
     "check_input",
     "close_balance",
     "log_balance",
+    "points_to_layers",
     "run_in_parallel",
     "write_day",
 ]
+
+
+def points_to_layers(
+    levels: xr.Dataset, surface: xr.Dataset, boundary: xr.DataArray
+) -> xr.Dataset:
+    """Integrate values on pressure levels to two layers.
+
+    Arguments:
+        levels: q [kg kg-1], u and v [m s-1], with coordinate level [Pa]
+        surface: the same at the surface, and the surface pressure p [Pa]
+        boundary: pressure at the boundary between the layers [Pa]
+
+    Returns:
+        s: water in each layer [kg m-2]
+        fx, fy: transport of that water with the wind [kg m-1 s-1]
+    """
+    # Add the top of the atmosphere (no water, same wind as the highest level) and the surface.
+    # Levels below the surface get the values at the surface, so they have no thickness
+    levels = levels.sortby("level")  # from the top down
+    points = levels.assign(p=levels.level).where(levels.level < surface.p, surface)
+    top = levels.isel(level=0, drop=True).assign(p=0 * surface.p)
+    top["q"] = 0 * top.q
+    points = xr.concat([top, points.drop_vars("level"), surface], "level")
+
+    # Between two points, all values are a straight line. Each layer has a part of that line
+    upper, lower = points.isel(level=slice(None, -1)), points.isel(level=slice(1, None))
+    layers = []
+    for bottom, ceiling in [(surface.p, boundary), (boundary, 0)]:  # lower layer first
+        p0, p1 = upper.p.clip(ceiling, bottom), lower.p.clip(ceiling, bottom)
+        position = ((p0 + p1) / 2 - upper.p) / (lower.p - upper.p)  # of the middle
+        position = position.where(lower.p > upper.p, 0)  # below the surface
+        # One variable at a time, to save memory for global data
+        q, u, v = (upper[x] + (lower[x] - upper[x]) * position for x in ["q", "u", "v"])
+        water = q * (p1 - p0) / 9.80665  # kg m-2
+        moving = {"s": water, "fx": water * u, "fy": water * v}
+        # Missing values in the input stay missing, instead of counting as no water
+        layers.append(xr.Dataset(moving).sum("level", skipna=False))
+    return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
 
 
 def close_balance(layers: xr.Dataset) -> xr.Dataset:

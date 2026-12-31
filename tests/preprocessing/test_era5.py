@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from wam2layers.scripts import era5_model_levels
+from wam2layers.scripts import era5_model_levels, era5_pressure_levels
 from wam2layers.scripts.era5_model_levels import ALL_LEVELS, LEVELS, level_thickness
 
 INPUT_DIR = Path("tests/test_data/era5")
@@ -58,3 +58,18 @@ def test_missing_model_levels():
     """Don't continue with a part of the atmosphere. The test data has 22 levels."""
     with pytest.raises(KeyError):
         era5_model_levels.read(str(INPUT_DIR / TEMPLATE), DAY, ALL_LEVELS)
+
+
+def test_names_of_new_climate_data_store(tmp_path):
+    """Since 2024, files have other names and extra coordinates."""
+    folder = Path("tests/test_data/era5_pl")
+    names = {"time": "valid_time", "level": "pressure_level"}
+    for file in folder.glob("*.nc"):
+        data = xr.load_dataset(file).assign_coords(number=0)
+        data = data.rename({a: b for a, b in names.items() if a in data.dims})
+        data.to_netcdf(tmp_path / file.name)
+
+    day = pd.Timestamp("2020-01-01")
+    expected = era5_pressure_levels.read(str(folder / TEMPLATE), day, None)
+    result = era5_pressure_levels.read(str(tmp_path / TEMPLATE), day, None)
+    xr.testing.assert_equal(result, expected)
