@@ -28,6 +28,7 @@ All notable changes to this project will be documented in this file.
 - The same for two other reanalyses on model levels: `jra3q`, without an account, and `merra2`, with an account of NASA
 - And `cerra`, the regional reanalysis for Europe, on its own grid with cells of 5.5 km
 - A setting `clouds` for the preprocessing of ERA5: without it, only the water vapour counts
+- The preprocessing of ERA5 on files reads an hour at a time instead of a day, so a day of the whole globe fits in 5 GB of memory
 - You can track on a grid on a flat map, such as a Lambert projection, without regridding: then the dimensions are `y` and `x`, and `latitude` and `longitude` are maps. Only the report doesn't support it yet
 - `wam.compare` puts several runs in a table: how much we tagged, and where it went. `wam.plot_comparison` puts their maps next to each other. The runs can have different grids
 - The output has a new variable `tagged_region`, that shows where we tagged

@@ -60,7 +60,7 @@ def test_integrate_levels():
 def test_missing_model_levels():
     """Don't continue with a part of the atmosphere. The test data has 22 levels."""
     with pytest.raises(KeyError):
-        era5.read(str(INPUT_DIR / TEMPLATE), DAY, "model_levels", MODEL_LEVELS)
+        era5.read(str(INPUT_DIR / TEMPLATE), DAY, "model_levels", MODEL_LEVELS, False)
 
 
 def test_names_of_new_climate_data_store(tmp_path):

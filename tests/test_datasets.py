@@ -42,6 +42,32 @@ def imbalance(wam_input):
     return float(abs(close_balance(layers).residual).mean() / samples.RAIN)
 
 
+def test_era5_without_total_column_water(tmp_path):
+    """Don't leave out the clouds without telling: the result would be another one."""
+    samples.write_era5(tmp_path)
+    with pytest.raises(FileNotFoundError, match="tcw"):
+        era5.preprocess(START, END, BOX, tmp_path, clouds=True)
+
+
+def test_era5_file_that_ends_early(tmp_path):
+    """era5.download only gets the hours that we need, so the command shouldn't want more."""
+    samples.write_era5(tmp_path)
+    for file in tmp_path.glob(f"ERA5_{END}*.nc"):
+        first_time = xr.load_dataset(file).isel(valid_time=[0])
+        first_time.to_netcdf(file)
+    template = f"{tmp_path}/{era5.FILES}"
+    era5.preprocess_era5(
+        START,
+        f"{END}T00:00",
+        filename_template=template,
+        preprocessed_data_folder=tmp_path / "output",
+        level_type="model_levels",
+        levels=era5.LEVELS,
+    )
+    result = xr.open_dataset(tmp_path / "output" / f"{END}_fluxes_storages.nc")
+    assert result.time.size == 1
+
+
 def test_no_warnings(case, caplog):
     """The result follows our conventions, and is about the box and period that we asked."""
     dataset, folder, _, _ = case

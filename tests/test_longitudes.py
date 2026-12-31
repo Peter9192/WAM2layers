@@ -5,7 +5,6 @@ same weather in one piece, with longitudes that simply continue beyond 180 or 36
 """
 
 import numpy as np
-import pandas as pd
 import pytest
 import xarray as xr
 from command_line import run as run_command
@@ -70,9 +69,8 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
             data = data.assign_coords(time=time)
             return store(data, convention) if convention else data
 
-        def read(files, day, *settings):
-            times = pd.date_range(day, periods=3, freq="h")
-            return xr.concat([read_hour(time) for time in times], "time")
+        def read(files, time, *settings):
+            return read_hour(time).expand_dims("time")
 
         # The files that the tracking uses always have longitudes from -180 to 180
         region_file = store(tags, from_minus_180_to_180) if convention else tags

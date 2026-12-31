@@ -118,22 +118,19 @@ def file_name(files, day, name, levtype=""):
     return files.format(**date, levtype=levtype, variable=name)
 
 
-def read(files, day, level_type, levels, clouds=True, box=None):
-    """Return a day on the original levels, with our units."""
+def read(files, time, level_type, levels, clouds=True, box=None):
+    """Return one time on the original levels, with our units."""
     levtype = {"model_levels": "_ml", "pressure_levels": "_pl"}[level_type]
     names = ["sp", "tp", "e"]
     if level_type == "pressure_levels":  # they can end far above the surface
         names += ["d2m", "u10", "v10"]
-    data = [open_variable(files, day, name, levtype, box) for name in ["q", "u", "v"]]
-    data += [open_variable(files, day, name, box=box) for name in names]
+    if clouds:
+        names += ["tcw"]
+    data = [open_variable(files, time, name, levtype, box) for name in ["q", "u", "v"]]
+    data += [open_variable(files, time, name, box=box) for name in names]
     on_levels = xr.merge(data, join="exact")
     if levels:
         on_levels = on_levels.sel(level=levels)
-    if clouds:
-        try:
-            on_levels["tcw"] = open_variable(files, day, "tcw", box=box)
-        except FileNotFoundError:
-            logger.warning("No total column water, so we only use the water vapour")
 
     # Rain and evaporation are totals over the hour before, in m. Evaporation is negative;
     # positive values are dew, which we add to the rain. Now both are positive, in kg m-2 s-1
@@ -145,14 +142,14 @@ def read(files, day, level_type, levels, clouds=True, box=None):
     return on_levels
 
 
-def open_variable(files, day, name, levtype="", box=None):
-    """Return one variable for a day."""
-    data = xr.open_dataarray(file_name(files, day, name, levtype))
+def open_variable(files, time, name, levtype="", box=None):
+    """Return one variable at one time."""
+    data = xr.open_dataarray(file_name(files, time, name, levtype))
     # Files of the new Climate Data Store have extra coordinates, and other names
     data = data.drop_vars(["number", "expver"], errors="ignore")
     names = {"valid_time": "time", "model_level": "level", "pressure_level": "level"}
     data = data.rename({old: new for old, new in names.items() if old in data.dims})
-    data = data.sel(time=slice(day, day + pd.Timedelta("23h")))  # some have more days
+    data = data.sel(time=[time])
     # Half the memory of float64
     return select_domain(data, box).astype("float32").load().rename(name)
 
@@ -243,27 +240,28 @@ def preprocess(
         folder: with the files
         level_type: model_levels or pressure_levels
         levels: numbers of the model levels, or pressures in hPa
-        clouds: also count liquid water and ice, if you have the total column water (tcw)
+        clouds: also count liquid water and ice. This needs the total column water (tcw)
         boundary: between the layers, as a factor of the surface pressure, plus an offset in Pa.
             Or the number of the lowest model level in the upper layer
         files: names of the files, with {year}, {month}, {day}, {levtype} and {variable} in it
     """
     settings = dict(locals())
     start, end = pd.Timestamp(start), pd.Timestamp(end)
-    days = []
-    for day in pd.date_range(start.floor("D"), end):
-        on_levels = read(f"{folder}/{files}", day, level_type, levels, clouds, box)
-        on_levels = on_levels.sel(time=slice(start, end))
+    hours = []  # one at a time, because a day of the whole globe doesn't fit in memory
+    for time in pd.date_range(start, end, freq=INTERVAL):
+        on_levels = read(f"{folder}/{files}", time, level_type, levels, clouds, box)
         if level_type == "model_levels":
             layers = integrate_model_levels(on_levels, boundary)
         else:
             layers = integrate_pressure_levels(on_levels, boundary)
-        if "tcw" in on_levels:
+        if clouds:
             layers = add_clouds(layers, on_levels.tcw)
-        days.append(layers.assign(precip=on_levels.precip, evap=on_levels.evap))
+        hours.append(layers.assign(precip=on_levels.precip, evap=on_levels.evap))
 
-    layers = average_transport(xr.concat(days, "time"))
+    layers = average_transport(xr.concat(hours, "time"))
+    del hours  # over 1 GB for a day of the whole globe, and the same for the layers
     wam_input = wamprep.close_balance(layers)
+    del layers
     downloads = read_downloads(folder)
     wam_input = wamprep.apply_conventions(
         wam_input,
@@ -307,7 +305,7 @@ def preprocess_era5(
         pressure_boundary_offset: See the factor, in Pa.
         clouds: Also count liquid water and ice, if you have files with the total column water.
         input_frequency: Interval of your files. We only support hourly data.
-        parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
+        parallel_preprocess: Prepare several days at once. Each needs memory for a day of results.
         parallel_processes: How many days at once. By default, the number of processors.
     """
     settings = dict(locals())
@@ -325,19 +323,25 @@ def preprocess_era5(
         boundary = level_layer_boundary
 
     for day in pd.date_range(start[:10], end[:10]):
+        # The file of the last day can end at the last time. A date means the whole day
+        last = min(day + pd.Timedelta("23h"), pd.Period(end).end_time.floor("h"))
         first = (
             day - INTERVAL
         )  # the transport is an average, so it needs the hour before
         if not Path(file_name(filename_template, first, "sp")).exists():
             first = day  # the very start of the data
+        files = [Path(file_name(filename_template, x, "tcw")) for x in [first, day]]
+        has_clouds = clouds and all(file.exists() for file in files)
+        if clouds and not has_clouds:
+            logger.warning("No total column water, so we only use the water vapour")
         wam_input = preprocess(
             first,
-            day + pd.Timedelta("23h"),
+            last,
             box=None,
             folder=Path(filename_template).parent,
             level_type=level_type,
             levels=levels,
-            clouds=clouds,
+            clouds=has_clouds,
             boundary=boundary,
             files=Path(filename_template).name,
         )
