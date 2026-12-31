@@ -7,15 +7,15 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from wam2layers.scripts import arco_era5, era5_model_levels, era5_pressure_levels
-from wam2layers.scripts.era5_model_levels import ALL_LEVELS, LEVELS, level_thickness
+from wam2layers.scripts import arco_era5, era5
+from wam2layers.scripts.era5 import MODEL_LEVELS, level_thickness
 
 INPUT_DIR = Path("tests/test_data/era5")
 TEMPLATE = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
 DAY = pd.Timestamp("2022-08-31")
 
 
-@pytest.mark.parametrize("levels", [LEVELS, ALL_LEVELS])
+@pytest.mark.parametrize("levels", [[20, 60, 100, 120, 130, 137], MODEL_LEVELS])
 def test_levels_make_up_the_whole_atmosphere(levels):
     thickness = level_thickness(xr.DataArray(101325.0), levels)
     assert (thickness > 0).all()
@@ -24,7 +24,7 @@ def test_levels_make_up_the_whole_atmosphere(levels):
 
 def test_exact_thickness_of_all_levels():
     """The lowest level is between 0.99763 times the surface pressure and the surface."""
-    thickness = level_thickness(xr.DataArray(1e5), ALL_LEVELS)
+    thickness = level_thickness(xr.DataArray(1e5), MODEL_LEVELS)
     np.testing.assert_allclose(thickness.sel(level=137), (1 - 0.99763) * 1e5, rtol=1e-3)
 
 
@@ -37,27 +37,25 @@ def test_integrate_levels():
             "u": ("level", [20, 10, 1]),
             "v": ("level", [0, -10, 1]),
             "sp": 1e5,
-            "precip": 0,
-            "evap": 0,
         },
         grid,
     )
     a, b, c = on_levels.q * level_thickness(on_levels.sp, grid["level"]) / 9.80665
 
-    layers = era5_model_levels.integrate(on_levels, boundary=111)
+    layers = era5.integrate_model_levels(on_levels, boundary=111)
     np.testing.assert_allclose(layers.s, [b + c, a])  # the lower layer comes first
     np.testing.assert_allclose(layers.fx, [10 * b + c, 20 * a])
     np.testing.assert_allclose(layers.fy, [-10 * b + c, 0], atol=1e-12)
 
     # A tenth more water in total means a tenth more everywhere
-    more = era5_model_levels.integrate(on_levels.assign(tcw=1.1 * (a + b + c)), 111)
+    more = era5.add_clouds(layers, total_column_water=1.1 * float(a + b + c))
     xr.testing.assert_allclose(more.fx, 1.1 * layers.fx)
 
 
 def test_missing_model_levels():
     """Don't continue with a part of the atmosphere. The test data has 22 levels."""
     with pytest.raises(KeyError):
-        era5_model_levels.read(str(INPUT_DIR / TEMPLATE), DAY, ALL_LEVELS)
+        era5.read(str(INPUT_DIR / TEMPLATE), DAY, "model_levels", MODEL_LEVELS)
 
 
 def test_names_of_new_climate_data_store(tmp_path):
@@ -70,8 +68,8 @@ def test_names_of_new_climate_data_store(tmp_path):
         data.to_netcdf(tmp_path / file.name)
 
     day = pd.Timestamp("2020-01-01")
-    expected = era5_pressure_levels.read(str(folder / TEMPLATE), day, None)
-    result = era5_pressure_levels.read(str(tmp_path / TEMPLATE), day, None)
+    expected = era5.read(str(folder / TEMPLATE), day, "pressure_levels", None)
+    result = era5.read(str(tmp_path / TEMPLATE), day, "pressure_levels", None)
     xr.testing.assert_equal(result, expected)
 
 

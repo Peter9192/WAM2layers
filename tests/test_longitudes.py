@@ -12,7 +12,7 @@ from command_line import run as run_command
 from command_line import write_config
 
 from wam2layers import preprocessing
-from wam2layers.scripts import era5_model_levels
+from wam2layers.scripts import era5
 
 STEP = 20  # degrees
 REGIONS = {  # the first longitude, and the number of columns
@@ -70,7 +70,7 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
             data = data.assign_coords(time=time)
             return store(data, convention) if convention else data
 
-        def read(files, day, levels):
+        def read(files, day, level_type, levels):
             times = pd.date_range(day - pd.Timedelta("1h"), periods=4, freq="h")
             return xr.concat([read_hour(time) for time in times], "time")
 
@@ -96,7 +96,7 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
         )
 
         with monkeypatch.context() as patch:
-            patch.setattr(era5_model_levels, "read", read)
+            patch.setattr(era5, "read", read)
             if not convention:
                 patch.setattr(preprocessing, "ensure_longitude_range", lambda ds: ds)
                 patch.setattr(preprocessing, "check_input", lambda ds: None)

@@ -142,7 +142,7 @@ def test_check_warns_for_unusual_values(wam_input, mistake, message, caplog):
 
 def test_run_as_script(tmp_path):
     """The command line has its own tests, in test_workflow.py."""
-    script = Path("src/wam2layers/scripts/era5_pressure_levels.py")
+    script = Path("src/wam2layers/scripts/era5.py")
     template = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
     files = f"tests/test_data/era5_pl/{template}"
     arguments = [
@@ -152,6 +152,8 @@ def test_run_as_script(tmp_path):
         files,
         "--output",
         tmp_path,
+        "--level-type",
+        "pressure_levels",
     ]
     subprocess.run([sys.executable, script, *arguments], check=True)
     result = xr.open_dataset(tmp_path / "2020-01-01_fluxes_storages.nc")
