@@ -7,17 +7,22 @@ Agreed on 24 December 2026.
 **Next, in this order** (Peter, 30 December):
 1. **Figures** with arguments instead of the config: done (#106).
 2. **Report**: one HTML file with an animation of the tracked moisture, and where it comes from: done (#107).
-3. **Cyclopts** instead of Click and argparse: waits for review (#108). It now also removes `Config`, and figures and report find their settings in the output files. Open: other names for the commands.
-4. **Downloads** as part of the scripts, see "Datasets" below.
-5. **Resolving the flux limit**, at the end: the setting and the dynamic timestep, see section 3.
+3. **Cyclopts** instead of Click and argparse: waits for review (#108). It also removes `Config`, makes the dataset scripts the commands (one per dataset, in `scripts/preprocess`), and has new command names: `figure input`, `figure output` and `report`.
+4. **Specs of five workflows** that we want to support: waits for review (#112). Peter wants to use these to choose the next changes, and to hand off work to agents or programmers. Complete workflows with other datasets are the most important to him, and other solvers stay on the list.
+5. **Small repairs**, see "Finish before upstream" below. Proposal, not confirmed by Peter.
+6. **Downloads** as part of the scripts, see "Datasets" below. This belongs to workflows 2 and 4 of the specs.
+7. **Resolving the flux limit**, at the end: the setting and the dynamic timestep, see section 3. The dynamic timestep is also step 2 of workflow 3.
 
-**How to present this upstream:** three draft PRs in the fork show the same end result in another order, so that Peter can compare: key changes first (#109, 24 commits), flatten first (#110, 43 commits) and gradual (#111, 32 commits). They have the code of `develop_next` at a145bb3, so without #108. Peter chooses; nothing goes upstream before that.
+**How to present this upstream:** Peter chose the gradual proposal, #111 (31 December): themes, and commits that can be undone one by one. Its description now starts with six key changes and what they mean. #109 (key changes first) and #110 (flatten first) are only for reference. #111 has the code of `develop_next` at a145bb3, so #108 and what follows still have to be added, as new chapters. Nothing goes upstream without Peter's approval.
 
-**Found by a review of the tests and the ideas**, not planned yet:
-- `download-from-config` skips the last day if the start time is later in the day than the end time
-- Tracking crashes in our tests with xarray 2026.9.0, that `pyproject.toml` allows. With 2026.12.0 it works
-- Mistakes in the calculation of the ARCO-ERA5 script are not noticed by any test. A test that it gives the same as ERA5 on pressure levels would do that
-- With #108, the settings of the preprocessing, such as the levels, are not stored in any file
+**Finish before upstream** (proposal of 31 December, for Peter to confirm)
+- *Errors*: `download-from-config` skips the last day if the start time is later in the day than the end time. A tag with two regions gives a wrong answer without a warning: the first region is used for the lower layer, and the second for the upper one. A shapefile with more shapes only uses the first, without a warning.
+- *Safety*: a higher minimum version of xarray (tracking crashes in our tests with 2026.9.0, 2026.12.0 works). A test that ARCO-ERA5 gives the same as ERA5 on pressure levels, because now no test notices mistakes there. `check_input` when tracking starts.
+- *Lost*: with #108, the settings of the preprocessing, such as the levels, are not stored in any file.
+- *Clean-up*: `utils/tagging_region.py` (563 lines), packages that we don't use, and mypy.
+- *Results*: water without a cause the same in both directions, and the flux limit.
+
+**Later, still wanted** (Peter, 31 December: less important): CMIP7, the overview of papers and example cases in the docs, and time and memory use in the log.
 
 **Upstream:** nothing merged since #542. #543 to #547 are open, have no conflicts with `main`, and have no reviews yet. The license notation must change before 18 February 2027; the fix is on `fix/licence`, but not in any of these PRs. Proposal, not decided: offer it separately and soon, and write the overview issue (section 7) after the figures.
 
