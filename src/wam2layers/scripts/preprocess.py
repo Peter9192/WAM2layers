@@ -7,12 +7,7 @@ from typing import Literal
 import pandas as pd
 
 from wam2layers.preprocessing import run_in_parallel
-from wam2layers.scripts import (
-    arco_era5,
-    cmip6,
-    era5_model_levels,
-    era5_pressure_levels,
-)
+from wam2layers.scripts import arco_era5, cmip6, era5
 from wam2layers.utils.calendar import CALENDAR_TYPES, as_cftime, validate_calendar_type
 
 logger = logging.getLogger(__name__)
@@ -26,9 +21,9 @@ def preprocess_era5(
     preprocess_end_date: str,
     level_type: Literal["model_levels", "pressure_levels"],
     levels: list[int] | Literal["All"] = "All",
-    level_layer_boundary: int = era5_model_levels.BOUNDARY,
-    pressure_boundary_factor: float = era5_pressure_levels.BOUNDARY[0],
-    pressure_boundary_offset: float = era5_pressure_levels.BOUNDARY[1],
+    level_layer_boundary: int = 111,
+    pressure_boundary_factor: float = 0.72878581,
+    pressure_boundary_offset: float = 7438.803223,
     input_frequency: str = "1h",
     parallel_preprocess: bool = False,
     parallel_processes: int | None = None,
@@ -51,20 +46,19 @@ def preprocess_era5(
         parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
         parallel_processes: How many days at once. By default, the number of processors.
     """
-    script, boundary = era5_model_levels, level_layer_boundary
-    if level_type == "pressure_levels":
-        script = era5_pressure_levels
-        boundary = (pressure_boundary_factor, pressure_boundary_offset)
     run_script(
-        script,
+        era5,
         preprocess_start_date,
         preprocess_end_date,
         input_frequency,
         processes=parallel_processes if parallel_preprocess else 1,
         files=filename_template,
         output=preprocessed_data_folder,
-        levels=None if levels == "All" else levels,
-        boundary=boundary,
+        level_type=level_type,
+        levels=levels,
+        level_layer_boundary=level_layer_boundary,
+        pressure_boundary_factor=pressure_boundary_factor,
+        pressure_boundary_offset=pressure_boundary_offset,
     )
 
 

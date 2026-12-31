@@ -5,13 +5,14 @@
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
 # wam2layers = { path = "../../..", editable = true }
 # ///
-"""Prepare ERA5 data on model levels for WAM2layers.
+"""Prepare ERA5 data for WAM2layers, on model levels or pressure levels.
 
-uv run src/wam2layers/scripts/era5_model_levels.py 2021-07-01 2021-07-14 --output wam_input
+uv run src/wam2layers/scripts/era5.py 2021-07-01 2021-07-14 --level-type model_levels
 """
 
 import logging
 from pathlib import Path
+from typing import Literal
 
 import cyclopts
 import numpy as np
@@ -23,22 +24,23 @@ from wam2layers import preprocessing as wamprep
 logger = logging.getLogger(__name__)
 
 FILES = "era5/ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
-LEVELS = [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120]
-LEVELS += [123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]
-BOUNDARY = 111  # the lowest level in the upper layer
-ALL_LEVELS = list(range(1, 138))
+MODEL_LEVELS = list(range(1, 138))  # all, from the top of the atmosphere to the surface
 INTERVAL = pd.Timedelta("1h")  # between two times in the data
 TABLE = Path(__file__).parent / "tableERA5model_to_pressure.csv"
 SOURCE = "ERA5, www.ecmwf.int/en/forecasts/dataset/ecmwf-reanalysis-v5"
 
 
-def read(files, day, levels):
+def read(files, day, level_type, levels):
     """Return a day and the hour before on the original levels, with our units."""
-    profiles = [open_variable(files, day, name, "_ml") for name in ["q", "u", "v"]]
-    surface = [open_variable(files, day, name) for name in ["sp", "tp", "e"]]
-    on_levels = xr.merge(profiles + surface, join="exact").sel(
-        level=levels or ALL_LEVELS
-    )
+    levtype = {"model_levels": "_ml", "pressure_levels": "_pl"}[level_type]
+    names = ["sp", "tp", "e"]
+    if level_type == "pressure_levels":  # they can end far above the surface
+        names += ["d2m", "u10", "v10"]
+    profiles = [open_variable(files, day, name, levtype) for name in ["q", "u", "v"]]
+    surface = [open_variable(files, day, name) for name in names]
+    on_levels = xr.merge(profiles + surface, join="exact")
+    if levels:
+        on_levels = on_levels.sel(level=levels)
     try:
         on_levels["tcw"] = open_variable(files, day, "tcw")
     except FileNotFoundError:
@@ -95,24 +97,44 @@ def level_thickness(surface_pressure, levels):
     return da + db * surface_pressure
 
 
-def integrate(on_levels, boundary):
+def integrate_model_levels(on_levels, boundary):
     """Return the water in two layers, and its transport with the wind, at each time."""
-    water = (
-        on_levels.q * level_thickness(on_levels.sp, on_levels.level.values) / 9.80665
-    )  # kg m-2
-
-    # Liquid water and ice are not in the humidity. Add them in proportion to the water vapour
-    if "tcw" in on_levels:
-        water = water * (on_levels.tcw / water.sum("level"))
-
-    # Add up the levels in each layer
+    thickness = level_thickness(on_levels.sp, on_levels.level.values)
+    water = on_levels.q * thickness / 9.80665  # kg m-2
     moving = xr.Dataset(
         {"s": water, "fx": water * on_levels.u, "fy": water * on_levels.v}
     )
     lower = moving.sel(level=moving.level > boundary).sum("level", skipna=False)
     upper = moving.sel(level=moving.level <= boundary).sum("level", skipna=False)
-    layers = xr.concat([lower, upper], pd.Index(["lower", "upper"], name="layer"))
-    return layers.assign(precip=on_levels.precip, evap=on_levels.evap)
+    return xr.concat([lower, upper], pd.Index(["lower", "upper"], name="layer"))
+
+
+def integrate_pressure_levels(on_levels, boundary):
+    """Return the water in two layers, and its transport with the wind, at each time."""
+    factor, offset = boundary
+
+    # The surface has the dew point [K] instead of the humidity: Teten's formula, as in the IFS
+    celsius = on_levels.d2m - 273.15
+    vapour = 611.21 * np.exp(17.502 * celsius / (celsius + 240.96))  # Pa
+    ratio = 287.0597 / 461.5250  # gas constants of dry air and water vapour
+    q_surface = ratio * vapour / (on_levels.sp - (1 - ratio) * vapour)  # kg kg-1
+
+    surface = xr.Dataset(
+        {
+            "u": on_levels.u10,
+            "v": on_levels.v10,
+            "q": q_surface,
+            "p": on_levels.sp,
+        }
+    )
+    profiles = on_levels[["u", "v", "q"]]
+    profiles["level"] = profiles.level.astype("float32") * 100  # hPa to Pa
+    return wamprep.points_to_layers(profiles, surface, factor * on_levels.sp + offset)
+
+
+def add_clouds(layers, total_column_water):
+    """Add liquid water and ice, that are not in the humidity, in proportion to the vapour."""
+    return layers * (total_column_water / layers.s.sum("layer"))
 
 
 def average_transport(layers):
@@ -132,8 +154,11 @@ def main(
     *,
     files: str = FILES,
     output: str | Path = "wam_input",
-    levels: list[int] = LEVELS,
-    boundary: int = BOUNDARY,
+    level_type: Literal["model_levels", "pressure_levels"],
+    levels: list[int] | Literal["All"] = "All",
+    level_layer_boundary: int = 111,
+    pressure_boundary_factor: float = 0.72878581,
+    pressure_boundary_offset: float = 7438.803223,
 ):
     """Prepare all times from start up to and including end, with a file for each day.
 
@@ -142,18 +167,35 @@ def main(
         end: Last time, such as 2021-07-14 or 2021-07-14T06:00.
         files: Path of the input, with {year}, {month}, {day}, {levtype} and {variable} in it.
         output: Folder for the results.
-        levels: Numbers of the levels to use.
-        boundary: The lowest level in the upper layer.
+        level_type: Which levels your files have.
+        levels: Numbers of the model levels, or pressures in hPa. All uses those in the files.
+        level_layer_boundary: Model levels with a higher number are in the lower layer.
+        pressure_boundary_factor: On pressure levels, the boundary between the layers is at this
+            factor times the surface pressure, plus the offset.
+        pressure_boundary_offset: See the factor, in Pa.
     """
+    if levels == "All":
+        levels = MODEL_LEVELS if level_type == "model_levels" else None
+
     for day in pd.date_range(start[:10], end[:10]):
-        on_levels = read(files, day, levels)
-        layers = integrate(on_levels, boundary)
+        on_levels = read(files, day, level_type, levels)
+        if level_type == "model_levels":
+            layers = integrate_model_levels(on_levels, level_layer_boundary)
+        else:
+            boundary = pressure_boundary_factor, pressure_boundary_offset
+            layers = integrate_pressure_levels(on_levels, boundary)
+        if "tcw" in on_levels:
+            layers = add_clouds(layers, on_levels.tcw)
+
         layers = average_transport(layers)
+        layers = layers.assign(precip=on_levels.precip, evap=on_levels.evap)
         wam_input = wamprep.close_balance(layers)
 
         wam_input = wam_input.sel(time=f"{day:%Y-%m-%d}").sel(time=slice(start, end))
         wam_input = wamprep.apply_conventions(
-            wam_input, title="ERA5 data on model levels", source=SOURCE
+            wam_input,
+            title=f"ERA5 data on {level_type.replace('_', ' ')}",
+            source=SOURCE,
         )
         wamprep.check_input(wam_input)
         wamprep.log_balance(wam_input)

@@ -33,15 +33,14 @@ have a look at the example config file
 These commands pass the settings in your config file on to a script. There is a script for each
 dataset, that shows all steps from the original data to the input for the tracking:
 
-- [`era5_model_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_model_levels.py)
-- [`era5_pressure_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_pressure_levels.py)
+- [`era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5.py), for model levels and pressure levels
 - [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/arco_era5.py)
 - [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/cmip6.py)
 
 You can also run a script without a config file:
 
 ```
-uv run src/wam2layers/scripts/era5_model_levels.py 2021-07-01 2021-07-14 --output wam_input
+uv run src/wam2layers/scripts/era5.py 2021-07-01 2021-07-14 --level-type model_levels
 ```
 
 A long period goes faster if you start a script several times, each with its own days. That also
