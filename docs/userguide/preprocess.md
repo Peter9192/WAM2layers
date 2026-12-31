@@ -37,6 +37,9 @@ original data to the input for the tracking:
 - [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/datasets/arco_era5.py)
 - [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/datasets/cmip6.py)
 
+There are also scripts for MERRA-2, JRA-3Q and CERRA. Those have no command, but you can use them from
+Python: see [](./own_data).
+
 You can also run a script without a config file:
 
 ```
