@@ -52,30 +52,24 @@ def mask_with_regionmask(region_source, regions, input_file, output_dir, return_
         try:
             available_regions = getattr(regionmask.defined_regions.ar6, region_source)
 
-        except:
+        except AttributeError:
             raise KeyError(
                 'region_source not specified correctly, please check the "regionmask.defined_regions" options in the Region Mask documentation for more details'
             )
     else:
         try:
             available_regions = getattr(regionmask.defined_regions, region_source)
-        except:
+        except AttributeError:
             raise KeyError(
                 'region_source not specified correctly, please check the "regionmask.defined_regions" options in the Region Mask documentation for more details'
             )
 
     # create (a) mask(s) of the required region(s):
-    mask = getattr(available_regions, "mask_3D")(longitude, latitude)
+    mask = available_regions.mask_3D(longitude, latitude)
 
     # Specify region ID - what to store
     region_ids = np.array(regions)
 
-    if (
-        "srex" in region_source
-        or "giorgi" in region_source
-        or "prudence" in region_source
-    ):
-        region_ids = region_ids - 1
     if "ocean" in region_source or "land" in region_source:
         raise KeyError(
             "Entry for ar6 not recognized. Please only use the ar6.all options to make the selection. This option ensures proper indexing of the region."
@@ -83,18 +77,13 @@ def mask_with_regionmask(region_source, regions, input_file, output_dir, return_
 
     region_ids = region_ids.tolist()
 
-    if type(region_ids) == int:
+    if isinstance(region_ids, int):
         raise KeyError(
             "regions not specified correctly, please check whether your input is provided as a list [...,...], even if it is a single tagging region!"
         )
 
-    new_masks = mask.isel(region=region_ids).values
-
-    # Make WAM2layers fitting
-    new_masks = np.where(
-        new_masks == False, 0, 1
-    )  # Replace True and False by 1 and 0's
-    new_masks = np.nanmean(new_masks, axis=0)  # Multiple masks into 1D array
+    # Combine the regions into one mask with 1 and 0's
+    new_masks = mask.sel(region=region_ids).any("region").values.astype(int)
 
     # Export as tagging region for WAM2layers
 
@@ -119,7 +108,6 @@ def mask_with_regionmask(region_source, regions, input_file, output_dir, return_
         # Visualise all regions available
 
         fontsizes = 10
-        pads = 20
 
         text_kws = dict(
             bbox=dict(color="none"),
@@ -135,8 +123,6 @@ def mask_with_regionmask(region_source, regions, input_file, output_dir, return_
         plt.rcParams["figure.dpi"] = 200  # Set the DPI to 300 (adjust as needed)
 
         mask_plot = new_masks
-
-        indices = export.where(export.tagging_region > 0, drop=True)
 
         ax.contourf(
             longitude, latitude, mask_plot, levels=[0.1, 1], zorder=5, alpha=0.8
@@ -185,30 +171,19 @@ def mask_with_shapefile(shapefile, regions, reference_file, output_dir, return_p
     mask = regionmask.mask_3D_geopandas(ds, longitude, latitude)
 
     # Specify region ID - what to store
-    if regions != False:
+    if regions:
         region_ids = np.array(regions)
         region_ids = region_ids.tolist()
 
-        if type(region_ids) == int:
+        if isinstance(region_ids, int):
             raise KeyError(
                 "regions not specified correctly, please check whether your input is provided as a list [...,...], even if it is a single tagging region!"
             )
 
-        new_masks = mask.isel(region=region_ids).values
-
-        # Make WAM2layers fitting
-        new_masks = np.where(
-            new_masks == False, 0, 1
-        )  # Replace True and False by 1 and 0's
-        new_masks = np.nanmean(new_masks, axis=0)  # Multiple masks into 1D array
+        # Combine the regions into one mask with 1 and 0's
+        new_masks = mask.sel(region=region_ids).any("region").values.astype(int)
     else:
-        new_masks = mask.isel(region=[0]).values
-
-        # Make WAM2layers fitting
-        new_masks = np.where(
-            new_masks == False, 0, 1
-        )  # Replace True and False by 1 and 0's
-        new_masks = np.nanmean(new_masks, axis=0)  # Multiple masks into 1D array
+        new_masks = mask.isel(region=0).values.astype(int)
 
     # Export as tagging region for WAM2layers
 
@@ -233,7 +208,6 @@ def mask_with_shapefile(shapefile, regions, reference_file, output_dir, return_p
         # Visualise all regions available
 
         fontsizes = 10
-        pads = 20
 
         # Zoomed-in
         fig = plt.figure(figsize=(16, 10), dpi=200)
@@ -381,7 +355,7 @@ def mask_around_point(
         np.abs(longitude - center_lon) <= radius
     )
 
-    new_masks = np.where(mask == False, 0, 1)  # Replace True and False by 1 and 0's
+    new_masks = np.where(mask, 1, 0)  # Replace True and False by 1 and 0's
 
     # Export as tagging region for WAM2layers
 
@@ -405,7 +379,6 @@ def mask_around_point(
         # Visualise all regions available
 
         fontsizes = 10
-        pads = 20
 
         fig = plt.figure(figsize=(16, 10), dpi=200)
         ax = fig.add_subplot(111, projection=ccrs.PlateCarree())
@@ -510,9 +483,7 @@ def mask_around_track(
             np.abs(longitude - center_lon) <= radius
         )
 
-        new_masks[t, ::] = np.where(
-            mask == False, 0, 1
-        )  # Replace True and False by 1 and 0's
+        new_masks[t, ::] = np.where(mask, 1, 0)  # Replace True and False by 1 and 0's
 
     # Export as source region for WAM2layers
     # create xarray dataset
@@ -536,7 +507,6 @@ def mask_around_track(
         # Visualise all regions available
 
         fontsizes = 10
-        pads = 20
 
         fig = plt.figure(figsize=(16, 10), dpi=200)
         ax = fig.add_subplot(111, projection=ccrs.PlateCarree())

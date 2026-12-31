@@ -1,7 +1,8 @@
 import json
 import logging
+import os
 from pathlib import Path
-from typing import List, Literal, NamedTuple, Optional, Union
+from typing import Annotated, Literal, NamedTuple
 
 import yaml
 from pydantic import (
@@ -14,7 +15,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from typing_extensions import Annotated
 
 from wam2layers.utils.calendar import (
     CfDateTime,
@@ -93,7 +93,7 @@ class Config(BaseModel):
     for date 2022-07-15, variable u, and levtype "_ml" (note the underscore).
     """
 
-    preprocessed_data_folder: Union[HttpUrl, Path]
+    preprocessed_data_folder: HttpUrl | Path
     """Location where the pre-processed data should be stored.
 
     If it does not exist, it will be created during pre-processing.
@@ -110,7 +110,8 @@ class Config(BaseModel):
     """Which calendar the input data and preprocessed data is on.
 
     ERA5 uses the standard calendar, however future scenarios in earth system models
-    can be on different calendars.
+    can be on different calendars. The tracking doesn't use this setting: it gets the calendar
+    from the preprocessed data.
 
     For example:
 
@@ -132,9 +133,7 @@ class Config(BaseModel):
 
     """
 
-    tagging_region: Annotated[
-        Union[FilePath, BoundingBox], AfterValidator(validate_region)
-    ]
+    tagging_region: Annotated[FilePath | BoundingBox, AfterValidator(validate_region)]
     """Subdomain delimiting the tagging region from which in forward mode
     evaporation is tagged (i.e., a source region) or from which in backward mode
     precipitation is tagged (i.e., a sink region)
@@ -167,9 +166,9 @@ class Config(BaseModel):
         tagging_region: [0, 50, 10, 55]
     """
 
-    tracking_domain: Optional[
-        Annotated[BoundingBox, AfterValidator(validate_region)]
-    ] = None
+    tracking_domain: Annotated[BoundingBox, AfterValidator(validate_region)] | None = (
+        None
+    )
     """Subdomain delimiting the region considered during tracking.
 
     This is useful when you have global pre-processed data but you don't need
@@ -236,7 +235,6 @@ class Config(BaseModel):
 
     Optional configuration. Should be True of False.
     Parallel preprocessing is a lot faster but much more resource intensive.
-    Note that this feature is still experimental, and needs more testing.
 
     For example:
 
@@ -245,7 +243,7 @@ class Config(BaseModel):
         parallel_preprocess: True
     """
 
-    parallel_processes: Optional[int] = None
+    parallel_processes: int | None = None
     """The number of parallel processes to use (if parallel processing is enabled).
 
     If this is left empty, the number of processes is set to the number of
@@ -292,8 +290,8 @@ class Config(BaseModel):
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
     start and end date to something different than the total tracking start and
-    end date, you can also indicate the hours that you want to track. The
-    start date is included.
+    end date, you can also indicate the hours that you want to track. Timesteps are
+    tagged if their midpoint is between the start and end date.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.
@@ -311,8 +309,8 @@ class Config(BaseModel):
 
     For tracking individual (e.g. heavy precipitation) events, you can set the
     start and end date to something different than the total tracking start and
-    end date, you can also indicate the hours that you want to track. The
-    end date is included.
+    end date, you can also indicate the hours that you want to track. Timesteps are
+    tagged if their midpoint is between the start and end date.
 
     Should be formatted as: `"YYYY-MM-DD[T]HH:MM"`. Start date < end date, even if
     backtracking.
@@ -345,10 +343,14 @@ class Config(BaseModel):
     timestep: int
     """Timestep in seconds with which to perform the tracking.
 
-    The data will be interpolated during model execution. Too large timestep will
+    The amount of moisture in the atmosphere is interpolated in time during tracking. The
+    fluxes are averages over each interval of the input. Too large timestep will
     violate CFL criterion, too small timestep will lead to excessive numerical
-    diffusion and slow progress. For best performance, the input_frequency
-    should be divisible by the timestep.
+    diffusion and slow progress.
+
+    Each interval of the input is divided into equal timesteps. If the timestep doesn't
+    fit, they become a bit shorter: with hourly input, 480 seconds becomes 8 timesteps
+    of 450 seconds.
 
     For example:
 
@@ -383,11 +385,15 @@ class Config(BaseModel):
 
     """
 
-    levels: "Union[List[int], Literal['All']]"
+    levels: "list[int] | Literal['All']"
     """Which levels to use from the raw input data.
 
     A list of integers corresponding to the levels in the input data, or a
-    subset thereof. Shorthand `"all"` will attempt to use all 137 ERA5 levels.
+    subset thereof. Shorthand `All` uses all levels. For ERA5 on model levels,
+    your files should then have all 137.
+
+    For CMIP data, these are pressure levels in Pa. They should be available for
+    humidity and both wind components. `All` uses every level that these three share.
 
     For example:
 
@@ -441,7 +447,7 @@ class Config(BaseModel):
     """Which level to use for the layer boundary.
 
     Defaults to layer number 111 (ERA5). The pressure at this boundary can be found
-    in `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    in `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
         TODO: Check if this is a reasonable choice for boundary
 
     Any layer numbers greater than the specified one will be
@@ -469,7 +475,7 @@ class Config(BaseModel):
 
     Defaults together with pressure_boundary_offset to layer number 111 (ERA5).
     The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
 
     For example:
 
@@ -493,7 +499,7 @@ class Config(BaseModel):
 
     Defaults together with pressure_boundary_factor to layer number 111 (ERA5).
     The pressure at this boundary can be found in
-    `WAM2layers/src/wam2layers/preprocessing/tableERA5model_to_pressure.csv'
+    `WAM2layers/src/wam2layers/scripts/tableERA5model_to_pressure.csv`
 
     For example:
 
@@ -521,10 +527,22 @@ class Config(BaseModel):
 
         return cls(**settings)
 
-    @field_validator("preprocessed_data_folder", "output_folder")
+    @field_validator(
+        "filename_template",
+        "preprocessed_data_folder",
+        "tagging_region",
+        "output_folder",
+        mode="before",
+    )
     @classmethod
     def _expanduser(cls, path):
-        """Resolve ~ in input paths."""
+        """Replace ~ by the home folder. Leaves URLs and bounding boxes untouched."""
+        return os.path.expanduser(path) if isinstance(path, str | Path) else path
+
+    @field_validator("preprocessed_data_folder", "output_folder")
+    @classmethod
+    def _make_absolute(cls, path):
+        """Make sure that paths don't depend on the current folder."""
         if isinstance(path, Path):
             return path.absolute()
         return path  # Leave URLs untouched
@@ -582,7 +600,7 @@ class Config(BaseModel):
 
         return self
 
-    def to_file(self, fname: Union[str, Path]) -> None:
+    def to_file(self, fname: str | Path) -> None:
         """Export the configuration to a file.
 
         Note that any comments and formatting from an original yaml file is lost.
