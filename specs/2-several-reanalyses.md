@@ -54,7 +54,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 | JRA-3Q | Gaussian, 480 by 960 (0.375°) | 6-hourly, 100 model levels | hourly averages. The folder on the own grid has the latent heat flux; rain and evaporation we only saw by name at 1.25° | NCAR, OPeNDAP, no account. Reading humidity over a part of Europe worked: 37 s for one time |
 | CERRA | Lambert, 5.5 km | 3-hourly, 106 model levels | from forecasts | CDS, free account. No choice of area: always all of Europe, roughly 6 GB per day (estimate) |
 
-**Licences and credit**, looked up on 31 December 2026:
+**Licences and credit**, looked up on 31 December 2026. These become attributes of our files, see point 11:
 
 | | Licence | What to cite | What else it asks |
 |---|---|---|---|
@@ -87,14 +87,14 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 7. `plot_comparison` works for runs on different grids, without regridding.
 8. `load_region` uses all shapes in a shapefile. The tagged region has the same area on every grid, within 1%.
 9. For CERRA, the total amount of water and rain is the same before and after regridding, within 0.1%. The docs say how much worse the water balance closes.
-10. The settings that should be the same are in the attributes, and `compare` warns if they differ.
+10. **The output tells how it was made.** Every step adds itself to what was already there: download, preprocessing and tracking, each with all its settings, the version of WAM2layers and the date. So you can repeat a run from its output alone. `compare` warns if settings differ that should be the same.
 11. **Credit as the licences ask.** Each `wam_input`, `wam_output` and report has, for the dataset and the software:
     - what to cite: the paper, and the DOI of the data with the date of access
     - the name and link of the licence, and the text that it asks for, word for word
     - that the data was changed, and by which version of WAM2layers
     - limits that stay on the results, such as "not for commercial use"
 
-    The script of the dataset puts this in the attributes of `wam_input`, `track` copies it to the output, and the report shows it with links. A figure or report of several runs has the credit of all of them. `check_input` warns if it's missing, for people with their own data. A test checks it for each dataset.
+    This goes into the attributes of all netCDF files that we make, with the usual names: `source`, `references`, `license`, `acknowledgement` and `history`. The script of the dataset fills them, `track` passes them on and adds its own, and the report shows them with links. A figure or report of several runs has the credit of all of them. `check_input` warns if it's missing, for people with their own data. A test checks it for each dataset.
 12. The user guide has a page "Use your own data", that follows these steps.
 
 ## How far are we
@@ -104,6 +104,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 - There is no `compare`. `get_budget` has the numbers for one run.
 - The mask of the Eiffel that we use now only fits the grid of ERA5. A shapefile works on all grids, and cells at the edge count for the part that is inside. But `load_region` only uses the first shape, without a warning, so now we would get only one of the seven rivers.
 - We don't have a shapefile of these rivers. HydroBASINS probably has catchments that are small enough; the whole Rhine in `tests/test_data/shape` looks like it came from there. If we may not share a selection of it, the script makes it from their file.
+- `track` stores its settings, but those of the preprocessing, such as the levels, are in no file.
 - Files have a `source` with the name of the dataset, and `references` with the DOI of our software and the paper of 2014. The paper of version 3 is missing, and so are the citation, licence and required text of the dataset.
 - All data on pressure levels gets clouds, if they are in the file. There is no setting to leave them out.
 - The core needs regular latitudes and longitudes. JRA-3Q is close enough to regular, as the climate model that we tried. CERRA isn't.
@@ -121,8 +122,8 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 ## Steps
 
 1. **`compare` and `plot_comparison`**, and regions with more than one shape. Points 6 to 8.
-2. **Credit** in the files and the report, for the datasets that we have. Point 11.
-3. **ERA5 and ARCO-ERA5**: `download` and `preprocess` with a box, clouds as a setting, and the tests for each dataset. Points 3 to 5 and 10.
+2. **Settings and credit** in the files and the report, for the datasets that we have. Points 10 and 11.
+3. **ERA5 and ARCO-ERA5**: `download` and `preprocess` with a box, clouds as a setting, and the tests for each dataset. Points 3 to 5.
 4. **JRA-3Q.** First of the new ones, because it needs no account.
 5. **MERRA-2.**
 6. **CERRA**: first one time, to check the wind and the regridding. Point 9.
