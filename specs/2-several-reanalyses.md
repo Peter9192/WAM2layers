@@ -25,9 +25,18 @@ for name, dataset in datasets.items():
     tags = wam.create_tags(region, wam_input, "2021-07-13", "2021-07-15")
     runs[name] = wam.track(wam_input, rain=tags)
 
-print(wam.compare(runs, reference="ERA5"))
-wam.plot_comparison(runs)
+print(wam.compare(runs))  # a table, with a line for each run
+wam.plot_comparison(runs)  # the maps next to each other
 ```
+
+`compare` gives a table with where the tagged rain came from:
+
+| | tagged rain (mm) | found (%) | left the domain (%) | still in the atmosphere (%) |
+|---|---|---|---|---|
+| ERA5 (CDS) | .. | .. | .. | .. |
+| ERA5 (ARCO) | .. | .. | .. | .. |
+
+`plot_comparison` draws a map of `found` for each run, with the same colours and the outline of the region. Each map stays on its own grid, so nothing is regridded.
 
 **Why this one.** It is the hardest test of the input format: five sources with their own grid, levels, time steps and way to get the data, and one loop without exceptions. ERA5 is in it twice on purpose. The difference between those two comes from our own work, not from the reanalysis, so it is the lowest difference that means anything.
 
@@ -72,8 +81,8 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
    - with the wind reversed, or evaporation with the wrong sign, it closes worse
    - `preprocess` for two days is the same as for each day apart
 5. Tests never contact a server. `download` is tested with a fixed answer.
-6. `compare` shows for each run: the tagged rain in mm, where it went in % of that (found, left the domain), and how much of the origin is somewhere else than in the reference. The last one compares shares of the found water, so that less rain doesn't look like another origin.
-7. `compare` works for different grids. It first moves the maps to the coarsest grid, and keeps the total amount of water. A run with itself gives 0%, and two maps without overlap 100%.
+6. `compare` gives the table above, from the budget that we already have (`get_budget`), in about 15 lines. The amount of rain is the mean over the region, so it doesn't depend on the grid.
+7. `plot_comparison` works for runs on different grids, without regridding.
 8. `load_region` uses all shapes in a shapefile. The tagged region has the same area on every grid, within 1%.
 9. For CERRA, the total amount of water and rain is the same before and after regridding, within 0.1%. The docs say how much worse the water balance closes.
 10. The settings that should be the same are in the attributes, and `compare` warns if they differ.
@@ -90,7 +99,7 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 - `era5.py` and `arco_era5.py` prepare files, but have no `preprocess`, `download` or box. ERA5 is downloaded with separate scripts. A better version is on `feature/download-era5`.
 - ARCO-ERA5 takes about 24 seconds per hour of data, so 50 minutes for this script.
-- There is no `compare`. Our own number for "somewhere else" is only in private scripts, for one grid.
+- There is no `compare`. `get_budget` has the numbers for one run.
 - The mask of the Eiffel that we use now only fits the grid of ERA5. A shapefile works on all grids, and cells at the edge count for the part that is inside. But `load_region` only uses the first shape, without a warning, so now we would get only one of the two rivers.
 - `tests/test_data/shape/Rhine.shp` has the whole catchment, from 46.3 to 52.2° N, and fits in the box. We don't have the Meuse. The columns of this file look like those of HydroBASINS, so the Meuse can probably come from there.
 - Files have a `source` with the name of the dataset, and `references` with the DOI of our software and the paper of 2014. The paper of version 3 is missing, and so are the citation, licence and required text of the dataset.
@@ -112,11 +121,11 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 ## Steps
 
-1. **`compare` on one grid**, and regions with more than one shape. Points 6 and 8.
+1. **`compare` and `plot_comparison`**, and regions with more than one shape. Points 6 to 8.
 2. **Credit** in the files and the report, for the datasets that we have. Point 11.
 3. **ERA5 and ARCO-ERA5**: `download` and `preprocess` with a box, clouds as a setting, and the tests for each dataset. Points 3 to 5 and 10.
 4. **JRA-3Q.** First of the new ones, because it needs no account.
-5. **MERRA-2**, and `compare` on different grids. Point 7.
+5. **MERRA-2.**
 6. **CERRA**: first one time, to check the wind and the regridding. Point 9.
 7. **The script and the page.** Points 1, 2 and 12.
 
