@@ -1,6 +1,6 @@
 # 2. Several reanalyses
 
-*How much does the origin of the rain differ between reanalyses, if everything else is the same?*
+*Can we track the same rain in five reanalyses, with the same settings, and put the results next to each other?*
 
 ```python
 import wam2layers as wam
@@ -11,8 +11,8 @@ box = (-10, 40, 20, 60)  # has to fit in CERRA, that only covers Europe
 catchments = "rhine_meuse.shp"  # two shapes: both count
 
 datasets = {
-    "ERA5": era5,
-    "ARCO-ERA5": arco_era5,
+    "ERA5 (CDS)": era5,  # on model levels
+    "ERA5 (ARCO)": arco_era5,  # on pressure levels
     "MERRA-2": merra2,
     "JRA-3Q": jra3q,
     "CERRA": cerra,
@@ -38,7 +38,9 @@ wam.plot_comparison(runs)  # the maps next to each other
 
 `plot_comparison` draws a map of `found` for each run, with the same colours and the outline of the region. Each map stays on its own grid, so nothing is regridded.
 
-**Why this one.** It is the hardest test of the input format: five sources with their own grid, levels, time steps and way to get the data, and one loop without exceptions. ERA5 is in it twice on purpose. The difference between those two comes from our own work, not from the reanalysis, so it is the lowest difference that means anything.
+**Why this one.** It is the hardest test of the input format: five sources with their own grid, levels, time steps and way to get the data, and one loop without exceptions. ERA5 is in it twice, to test both model levels and pressure levels.
+
+It is a proof of principle, not a study: we don't explain the differences.
 
 ## The datasets
 
@@ -46,8 +48,8 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 | | Grid | Water and wind | Rain and evaporation | Access |
 |---|---|---|---|---|
-| ERA5 | 0.25° | hourly, 37 pressure levels | hourly | Climate Data Store (CDS), free account |
-| ARCO-ERA5 | 0.25° | the same | the same | Google cloud, no account |
+| ERA5 (CDS) | 0.25° | hourly, 137 model levels. We take the 22 of the Eiffel example | hourly | Climate Data Store (CDS), free account. One request at a time |
+| ERA5 (ARCO) | 0.25° | hourly, 37 pressure levels | hourly | Google cloud, no account |
 | MERRA-2 | 0.5° by 0.625° | 3-hourly, 72 model levels, also as averages, and with cloud water and ice | hourly averages | NASA, free account (we got a 401 without). A file has a day for the whole globe: 2.1 GB for the levels. OPeNDAP should give only a box |
 | JRA-3Q | Gaussian, 480 by 960 (0.375°) | 6-hourly, 100 model levels | hourly averages. The folder on the own grid has the latent heat flux; rain and evaporation we only saw by name at 1.25° | NCAR, OPeNDAP, no account. Reading humidity over a part of Europe worked: 37 s for one time |
 | CERRA | Lambert, 5.5 km | 3-hourly, 106 model levels | from forecasts | CDS, free account. No choice of area: always all of Europe, roughly 6 GB per day (estimate) |
@@ -66,15 +68,15 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 
 ## What is the same, and what isn't
 
-- **The same for all**: the box, the region, the period, the boundary between the layers (the formula with the surface pressure), only water vapour and no clouds, and all settings of `track`. Only the timestep may differ: on a finer grid it has to be shorter, so that the flux is limited nowhere.
-- **Part of the dataset**: grid, levels, time step, and how much it rained. We don't make these equal. CERRA is the exception: it is moved to a regular grid, see below.
+- **The same for all**: the box, the region, the period, the boundary between the layers (the formula with the surface pressure), only water vapour and no clouds, and all settings of `track`. Only the timestep of the tracking may differ: on a finer grid it has to be shorter, so that the flux is limited as little as possible.
+- **Part of the dataset**: grid, levels, how often there is data, and how much it rained. We use all of these as they are. CERRA is the exception: it is moved to a regular grid, see below.
 - **Not the best result of each dataset.** That is another question, with other settings.
 
 ## Done when
 
 1. The script runs as written, for all five. If a download stops, running it again continues.
 2. Every dataset is one script with `download` and `preprocess`, with the same arguments. Nothing in the core (`tracking.py`, `transport.py`, `io.py`, `checks.py`) knows which dataset it is.
-3. ERA5 and ARCO-ERA5 have the same `wam_input` on pressure levels, except for rounding. If not, we know why.
+3. ERA5 works on model levels (CDS) and on pressure levels (ARCO).
 4. The same tests run for every dataset, on a small made-up sample in `tests/test_data`, with one line to add a dataset:
    - `check_input` gives no errors and no warnings
    - the water balance closes as well as we expect, with the limit written next to the sample
@@ -109,14 +111,14 @@ Looked up on 31 December 2026, on the servers themselves unless it says otherwis
 ## Decided (Peter, 31 December 2026)
 
 - **CERRA is regridded to 0.05 degrees** in `cerra.py`, after the sum over the levels, because then it is only a few maps. First turn the wind to the true north, if it follows the grid. This keeps most of the detail of 5.5 km. The box then has 240,000 cells, and needs steps of about a minute or less. We estimate a few minutes for the tracking, not tried.
-- **Two boxes.** All five with the small box, that fits in CERRA, and the four global datasets also with a large box (-50, 30, 30, 60). That shows how much the small box hides.
+- **One box for all**, that fits in CERRA.
+- **ERA5 on model levels from the CDS, and on pressure levels from ARCO.**
+- **Every dataset with its own time resolution.** What explains the differences is not in this spec.
 - **The licence of JRA-3Q is fine.** We don't put data of others in our repository: samples for the tests are made up, with the same structure. A figure made from the data can be in the docs, with the credit and licence next to it.
 
 ## Decide first
 
-- **ERA5 from the CDS: which levels?** Advice: pressure levels, because then point 3 is a real test. Model levels are a better use of ERA5, and can be an extra run.
 - **Which rain?** The whole Rhine and Meuse is much larger than our Eiffel region, and includes the Alps. So results differ from the 42.79% that we know. Advice: use the catchments here, and keep the old region for the regression tests.
-- **Time steps.** Advice: leave them as they are, and run ERA5 once with only every sixth hour. That shows which part of the difference with JRA-3Q can come from that.
 
 
 ## Steps
@@ -134,5 +136,5 @@ Step 3 does part of [workflow 1](1-cloud-to-report.md): whichever comes first ma
 ## Not in this spec
 
 - **A storm in the United States**, with a region that moves along, and NARR or HRRR next to ERA5. That becomes a workflow of its own.
-- Which reanalysis is right. For that you need observations.
+- Which reanalysis is right, or why they differ.
 - More than two layers.
