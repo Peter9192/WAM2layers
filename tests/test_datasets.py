@@ -116,8 +116,8 @@ def test_credit(case):
     assert "{" not in result.references + result.attrs.get("acknowledgement", "")
 
 
-def test_track(case):
-    """From the files to a table, with all settings in the history."""
+def test_track(case, tmp_path):
+    """From the files to a table and a file, with all settings in the history."""
     dataset, _, wam_input, _ = case
     region = wam.load_region([4, 48, 8, 52], wam_input)
     tags = wam.create_tags(region, wam_input, HALFWAY, END)
@@ -126,4 +126,6 @@ def test_track(case):
     np.testing.assert_allclose(table["tagged rain (mm)"], 5, rtol=0.01)
     np.testing.assert_allclose(table.iloc[0, 1:].sum(), 100, atol=1)
     name = dataset.__name__.split(".")[-1]
-    assert f"{name}.preprocess " in output.history
+    wam.write_output(output, tmp_path)
+    [file] = tmp_path.glob("backtrack_2021-07-10T00-00.nc")
+    assert f"{name}.preprocess " in wam.read_output(file).history

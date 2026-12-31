@@ -238,12 +238,13 @@ def make_output(
     """Return a dataset with the totals in mm, from maps in kg per grid cell."""
     area = get_cell_sizes(wam_input)[0]
     maps = get_dims(wam_input)
+    times, calendar = wam_input.indexes["time"], wam_input.time.dt.calendar
     output = xr.Dataset(
         coords={
             "layer": ["lower", "upper"],
             **{name: wam_input[name] for name in ["latitude", "longitude"]},
-            "start": wam_input.time.values[0],
-            "end": wam_input.time.values[-1],
+            "start": as_cftime(times[0], calendar),
+            "end": as_cftime(times[-1], calendar),
         },
         attrs={"direction": direction},
     )
