@@ -122,7 +122,8 @@ def open_grib(file, box):
     longitude = (data.longitude + 180) % 360 - 180
     grid = {"latitude": data.latitude, "longitude": longitude}
     data = data.reset_coords(drop=True).assign_coords(grid)
-    return select_domain(data, box).load()
+    # Without the copy, all of Europe stays in memory: 2.6 GB for a day
+    return select_domain(data, box).load().copy(deep=True)
 
 
 def read(file, box=None):
