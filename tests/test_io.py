@@ -12,10 +12,10 @@ from wam2layers.io import (
     open_input,
     read_input,
     read_output,
-    select_domain,
     write_output,
 )
 from wam2layers.tracking import get_interval, track
+from wam2layers.utils.grid import select_domain
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 

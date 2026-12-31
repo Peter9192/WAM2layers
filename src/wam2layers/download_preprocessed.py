@@ -18,8 +18,8 @@ from typing import Literal
 
 import xarray as xr
 
-from wam2layers.io import Box, select_domain
 from wam2layers.utils.calendar import cftime_from_iso
+from wam2layers.utils.grid import Box, select_domain
 
 ENDPOINT_HTTP = "https://opendap.4tu.nl/thredds/fileServer/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
 ENDPOINT_DAP4 = "dap4://opendap.4tu.nl/thredds/dap4/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
