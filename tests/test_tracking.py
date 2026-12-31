@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.tracking.core import combine, create_tags, get_budget, track
-from wam2layers.tracking.io import FILE, read_input
+from wam2layers.io import FILE, read_input
+from wam2layers.tracking import combine, create_tags, get_budget, track
 from wam2layers.utils.grid import get_cell_sizes
 
 DATA = Path("tests/test_data")

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wam2layers.tracking.core import advect
+from wam2layers.tracking import advect
 
 
 def test_advection():

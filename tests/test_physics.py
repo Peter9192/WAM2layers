@@ -8,8 +8,8 @@ import pytest
 import xarray as xr
 import yaml
 
-from wam2layers.tracking.core import advect
-from wam2layers.tracking.run import run_experiment
+from wam2layers.cli import run_experiment
+from wam2layers.tracking import advect
 from wam2layers.utils.grid import get_cell_sizes
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")

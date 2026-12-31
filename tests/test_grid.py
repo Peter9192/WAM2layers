@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.tracking.core import find_edge
+from wam2layers.tracking import find_edge
 from wam2layers.utils.grid import get_cell_sizes
 
 

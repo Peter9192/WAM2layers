@@ -5,8 +5,7 @@ import pytest
 import xarray as xr
 
 from wam2layers.config import BoundingBox
-from wam2layers.tracking.core import get_interval, track
-from wam2layers.tracking.io import (
+from wam2layers.io import (
     FILE,
     load_region,
     open_input,
@@ -15,6 +14,7 @@ from wam2layers.tracking.io import (
     select_domain,
     write_output,
 )
+from wam2layers.tracking import get_interval, track
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 
@@ -159,7 +159,7 @@ def test_try_again(monkeypatch):
             raise answer
         return answer
 
-    monkeypatch.setattr("wam2layers.tracking.io.xr.open_dataset", open_dataset)
-    monkeypatch.setattr("wam2layers.tracking.io.clock.sleep", waiting.append)
+    monkeypatch.setattr("wam2layers.io.xr.open_dataset", open_dataset)
+    monkeypatch.setattr("wam2layers.io.clock.sleep", waiting.append)
     assert open_input(f"https://server/{FILE}", "2022-08-31") == "the data"
     assert len(waiting) == 2 and waiting[1] > waiting[0]

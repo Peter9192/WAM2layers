@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wam2layers.tracking.core import make_it_fit
+from wam2layers.tracking import make_it_fit
 
 
 @pytest.mark.parametrize(

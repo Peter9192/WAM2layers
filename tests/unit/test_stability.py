@@ -1,6 +1,6 @@
 import numpy as np
 
-from wam2layers.tracking.core import limit
+from wam2layers.tracking import limit
 
 
 def make_step(eastward=0, northward=0, downward=0):

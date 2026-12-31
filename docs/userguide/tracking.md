@@ -25,10 +25,10 @@ For more information, see [](./config) or have a look at the example config file
 
 ```{tip}
 The actual code that is executed can be found in
-`src/wam2layers/tracking/core.py`. The function `track` follows the tagged moisture through
+`src/wam2layers/tracking.py`. The function `track` follows the tagged moisture through
 the preprocessed data of some period, and returns the output. The steps of the calculation, such
 as `advect` for the wind and `redistribute` between the layers, are short functions in the same file.
-The function `run_experiment` in `tracking/run.py` reads the data day by day, and writes the output to
+The function `run_experiment` in `cli.py` reads the data day by day, and writes the output to
 files. You can configure how often.
 
 For more information on the equations being solved, see the

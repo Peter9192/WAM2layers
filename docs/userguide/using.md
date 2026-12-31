@@ -42,8 +42,8 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
-from wam2layers.tracking.io import load_region, read_input
-from wam2layers.tracking.core import create_tags, track
+from wam2layers.io import load_region, read_input
+from wam2layers.tracking import create_tags, track
 
 files = "preprocessed_data/{date}_fluxes_storages.nc"
 wam_input = read_input(files, "2021-07-14", "2021-07-15")

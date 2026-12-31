@@ -8,10 +8,10 @@ import shapefile
 import xarray as xr
 import yaml
 
+from wam2layers import tracking
+from wam2layers.cli import run_experiment
 from wam2layers.config import BoundingBox, Config
-from wam2layers.tracking import core as tracking
-from wam2layers.tracking.io import FILE, load_region, read_input
-from wam2layers.tracking.run import run_experiment
+from wam2layers.io import FILE, load_region, read_input
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")

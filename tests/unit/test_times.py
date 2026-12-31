@@ -2,7 +2,7 @@ from itertools import pairwise
 
 import numpy as np
 
-from wam2layers.tracking.core import reverse, split
+from wam2layers.tracking import reverse, split
 
 # All water goes from 6 to 12 kg, and 3 kg of each flux moves
 FLUXES = ["eastward", "northward", "downward", "rain", "evaporation"]
