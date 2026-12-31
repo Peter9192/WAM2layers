@@ -42,7 +42,7 @@ def read_box(data: xr.Dataset | xr.DataArray, box: Box) -> xr.Dataset | xr.DataA
 
 
 def retrieve_from_cds(requests: dict[Path, tuple[str, dict]]) -> None:
-    """Download files from the Climate Data Store (CDS), except those that are there already.
+    """Download files from the Climate Data Store (CDS). Files with the same name are replaced.
 
     You need an account and a key: https://cds.climate.copernicus.eu/how-to-api. We ask for one
     file at a time, because the CDS can suspend accounts that ask for many at once.
@@ -53,10 +53,8 @@ def retrieve_from_cds(requests: dict[Path, tuple[str, dict]]) -> None:
     import cdsapi  # only needed for downloading
 
     for file, (dataset, request) in requests.items():
-        if file.exists():
-            continue
         cdsapi.Client().retrieve(dataset, request, f"{file}.part")
-        Path(f"{file}.part").rename(file)
+        Path(f"{file}.part").replace(file)
         logger.info(f"Downloaded {file}")
 
 

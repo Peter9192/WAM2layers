@@ -37,7 +37,12 @@ logger = logging.getLogger(__name__)
 FILES = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
 MODEL_LEVELS = list(range(1, 138))  # all, from the top of the atmosphere to the surface
 # In our files, and in the Climate Data Store
-SURFACE = {"sp": "surface_pressure", "tp": "total_precipitation", "e": "total_evaporation"}
+SURFACE = {
+    "sp": "surface_pressure",
+    "tp": "total_precipitation",
+    "e": "total_evaporation",
+    "tcw": "total_column_water",
+}
 PROFILES = {"u": "131", "v": "132", "q": "133"}
 LEVELS = [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128]
 LEVELS += [130, 131, 132, 133, 134, 135, 136, 137]
@@ -67,32 +72,44 @@ def download(start, end, box, folder, levels=LEVELS):
     levels comes from tape, so it can take hours. Files that are there already are skipped.
 
     Args:
-        start, end: such as 2021-07-01 and 2021-07-15. We download whole days
+        start, end: first and last time, such as 2021-07-01 and 2021-07-15T06:00
         box: west, south, east and north
         folder: where to put the files
         levels: numbers of the model levels, from 1 (top) to 137 (surface)
     """
     settings = dict(locals())
-    same = {"time": [f"{hour:02}:00" for hour in range(24)], "grid": [0.25, 0.25]}
-    same |= {"area": cds_area(box), "data_format": "netcdf"}
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    same = {"grid": [0.25, 0.25], "area": cds_area(box), "data_format": "netcdf"}
     same |= {"download_format": "unarchived"}
     same_ml = {"class": "ea", "expver": "1", "stream": "oper", "type": "an"}
     same_ml |= {"levtype": "ml", "levelist": levels}
-
     requests = {}
-    for day in pd.date_range(start[:10], end[:10]):
-        date = {"date": f"{day:%Y-%m-%d}"}
+    for day in pd.date_range(start.floor("D"), end):
+        hours = pd.date_range(day, periods=24, freq=INTERVAL)
+        hours = hours[(hours >= start) & (hours <= end)]
+        when = {"date": f"{day:%Y-%m-%d}", "time": list(hours.strftime("%H:%M"))}
         for name, variable in SURFACE.items():
-            request = same | date | {"product_type": "reanalysis", "variable": variable}
+            request = same | when | {"product_type": "reanalysis", "variable": variable}
             file = Path(file_name(f"{folder}/{FILES}", day, name))
-            requests[file] = "reanalysis-era5-single-levels", request
+            if not has_times(file, hours):
+                requests[file] = "reanalysis-era5-single-levels", request
         for name, number in PROFILES.items():
-            request = same | same_ml | date | {"param": number}
+            request = same | same_ml | when | {"param": number}
             file = Path(file_name(f"{folder}/{FILES}", day, name, "_ml"))
-            requests[file] = "reanalysis-era5-complete", request
-    if not all(file.exists() for file in requests):
+            if not has_times(file, hours):
+                requests[file] = "reanalysis-era5-complete", request
+    if requests:
         log_download(folder, "era5.download", **settings)
         retrieve_from_cds(requests)
+
+
+def has_times(file, times):
+    """Return whether a file exists, and has all these times. It can be from a shorter period."""
+    if not file.exists():
+        return False
+    with xr.open_dataset(file) as data:
+        in_file = data["valid_time" if "valid_time" in data.coords else "time"]
+        return bool(times.isin(in_file.values).all())
 
 
 def file_name(files, day, name, levtype=""):
