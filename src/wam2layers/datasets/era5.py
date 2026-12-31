@@ -25,6 +25,7 @@ import xarray as xr
 from wam2layers import preprocessing as wamprep
 from wam2layers.downloading import (
     cds_area,
+    has_times,
     log_download,
     read_downloads,
     retrieve_from_cds,
@@ -101,15 +102,6 @@ def download(start, end, box, folder, levels=LEVELS):
     if requests:
         log_download(folder, "era5.download", **settings)
         retrieve_from_cds(requests)
-
-
-def has_times(file, times):
-    """Return whether a file exists, and has all these times. It can be from a shorter period."""
-    if not file.exists():
-        return False
-    with xr.open_dataset(file) as data:
-        in_file = data["valid_time" if "valid_time" in data.coords else "time"]
-        return bool(times.isin(in_file.values).all())
 
 
 def file_name(files, day, name, levtype=""):
@@ -263,10 +255,13 @@ def preprocess(
     wam_input = wamprep.close_balance(layers)
     del layers
     downloads = read_downloads(folder)
+    with xr.open_dataset(file_name(f"{folder}/{files}", start, "sp")) as file:
+        # ERA5 from elsewhere has its own credit in the files, see `arco_era5.download`
+        credit = CREDIT | {k: v for k, v in file.attrs.items() if k in CREDIT}
     wam_input = wamprep.apply_conventions(
         wam_input,
         title=f"ERA5 data on {level_type.replace('_', ' ')}",
-        credit=add_dates(CREDIT, downloads),
+        credit=add_dates(credit, downloads),
         history=join_history(downloads, describe_step("era5.preprocess", **settings)),
     )
     wamprep.check_input(wam_input, box)

@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import xarray as xr
 
 from wam2layers.provenance import describe_step
@@ -23,6 +24,15 @@ def save(data: xr.Dataset, file: str | Path) -> None:
     data.drop_encoding().to_netcdf(partial_file, encoding=encoding)
     partial_file.rename(file)
     logger.info(f"Downloaded {file}")
+
+
+def has_times(file: Path, times: pd.DatetimeIndex) -> bool:
+    """Return whether a file exists, and has all these times. It can be from a shorter period."""
+    if not file.exists():
+        return False
+    with xr.open_dataset(file) as data:
+        in_file = data["valid_time" if "valid_time" in data.coords else "time"]
+        return bool(times.isin(in_file.values).all())
 
 
 def read_box(data: xr.Dataset | xr.DataArray, box: Box) -> xr.Dataset | xr.DataArray:

@@ -104,6 +104,50 @@ def test_arco_era5(monkeypatch, tmp_path):
     assert (tmp_path / "history.txt").read_text().count("arco_era5.download") == 2
 
 
+def test_arco_era5_model_levels(monkeypatch, tmp_path):
+    """The files are like those of era5.download, but with the credit of ARCO-ERA5."""
+    times = pd.date_range("2021-07-10", periods=30, freq="1h")
+    grid = {"latitude": np.arange(90, -91, -2.0), "longitude": np.arange(0, 360, 2.0)}
+    values = {"u": 5, "v": 3, "q": 0.005, "sp": 1e5, "tp": 1e-4, "e": -1e-4, "tcw": 50}
+    values |= {"u10": 5, "v10": 3, "d2m": 280}
+    level = {"hybrid": np.arange(1, 138, dtype="float32")}
+    worlds = {}
+    for url, extra in [(arco_era5.URL_MODEL_LEVELS, level), (arco_era5.URL, {})]:
+        coords = {"time": times} | extra | grid
+        shape = [len(x) for x in coords.values()]
+        worlds[url] = xr.Dataset(
+            {
+                name: (list(coords), np.full(shape, values[short], "float32"))
+                for name, short in arco_era5.NAMES.items()
+            },
+            coords,
+        )
+    monkeypatch.setattr(xr, "open_zarr", lambda url, **kwargs: worlds[url])
+
+    period = times[0], times[24]
+    arco_era5.download_model_levels(*period, BOX, tmp_path)
+    assert len(list(tmp_path.glob("*.nc"))) == 2 * 7
+    profile = xr.open_dataset(tmp_path / "ERA5_2021-07-10_ml_u.nc")
+    assert profile.u.dims == ("valid_time", "model_level", "latitude", "longitude")
+    assert list(profile.model_level) == era5.LEVELS
+
+    result = era5.preprocess(*period, BOX, tmp_path, clouds=True, boundary=111)
+    np.testing.assert_array_equal(result.longitude, np.arange(-2, 15, 2))
+    np.testing.assert_allclose(result.s.sum("layer"), 50, rtol=1e-5)
+    np.testing.assert_allclose(result.fx.sum("layer")[1:], 5 * 50, rtol=1e-5)
+    assert result.source.startswith("ARCO-ERA5")
+    assert "ARCO-ERA5: Carver" in result.references
+    assert "arco_era5.download_model_levels" in result.history
+
+    changed = [file.stat().st_mtime_ns for file in tmp_path.glob("*.nc")]
+    arco_era5.download_model_levels(*period, BOX, tmp_path)  # everything is there
+    assert changed == [file.stat().st_mtime_ns for file in tmp_path.glob("*.nc")]
+
+    worlds[arco_era5.URL]["total_column_water"][25] = np.nan
+    with pytest.raises(ValueError, match="missing values of tcw on 2021-07-11"):
+        arco_era5.download_model_levels(times[24], times[26], BOX, tmp_path)
+
+
 def test_jra3q(monkeypatch, tmp_path):
     """The server has a catalog, and files with several days. Rain has other times."""
     asked = []
