@@ -76,7 +76,8 @@ def download(start, end, box, folder, levels=LEVELS):
     log_download(folder, "cerra.download", **settings)
     for day in days:
         parts = {name: Path(folder, f"{day:%Y-%m-%d}_{name}.grib") for name in PARTS}
-        retrieve_from_cds(make_requests(day, levels, parts))
+        requests = make_requests(day, levels, parts)
+        retrieve_from_cds({f: r for f, r in requests.items() if not f.exists()})
         profiles, pressure, rain = (open_grib(file, box) for file in parts.values())
         a, b = np.split(profiles.q.attrs["GRIB_pv"], 2)
         # The times of the forecasts are those of their start

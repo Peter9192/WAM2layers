@@ -130,9 +130,10 @@ def is_global(longitude: np.ndarray) -> bool:
 def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
     """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
     longitude = (ds.longitude + 180) % 360 - 180
-    if is_projected(ds):
-        return ds.assign_coords(longitude=longitude)
-    return ds.assign_coords(longitude=longitude).sortby("longitude")
+    ds = ds.assign_coords(longitude=longitude)
+    if is_projected(ds) or (np.diff(longitude) > 0).all():
+        return ds  # sorting would make a copy, and that is too much for global data
+    return ds.sortby("longitude")
 
 
 def in_one_piece(ds: xr.Dataset) -> xr.Dataset:

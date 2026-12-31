@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import xarray as xr
 
 from wam2layers.provenance import describe_step
@@ -23,6 +24,15 @@ def save(data: xr.Dataset, file: str | Path) -> None:
     data.drop_encoding().to_netcdf(partial_file, encoding=encoding)
     partial_file.rename(file)
     logger.info(f"Downloaded {file}")
+
+
+def has_times(file: Path, times: pd.DatetimeIndex) -> bool:
+    """Return whether a file exists, and has all these times. It can be from a shorter period."""
+    if not file.exists():
+        return False
+    with xr.open_dataset(file) as data:
+        in_file = data["valid_time" if "valid_time" in data.coords else "time"]
+        return bool(times.isin(in_file.values).all())
 
 
 def read_box(data: xr.Dataset | xr.DataArray, box: Box) -> xr.Dataset | xr.DataArray:
@@ -42,7 +52,7 @@ def read_box(data: xr.Dataset | xr.DataArray, box: Box) -> xr.Dataset | xr.DataA
 
 
 def retrieve_from_cds(requests: dict[Path, tuple[str, dict]]) -> None:
-    """Download files from the Climate Data Store (CDS), except those that are there already.
+    """Download files from the Climate Data Store (CDS). Files with the same name are replaced.
 
     You need an account and a key: https://cds.climate.copernicus.eu/how-to-api. We ask for one
     file at a time, because the CDS can suspend accounts that ask for many at once.
@@ -53,10 +63,8 @@ def retrieve_from_cds(requests: dict[Path, tuple[str, dict]]) -> None:
     import cdsapi  # only needed for downloading
 
     for file, (dataset, request) in requests.items():
-        if file.exists():
-            continue
         cdsapi.Client().retrieve(dataset, request, f"{file}.part")
-        Path(f"{file}.part").rename(file)
+        Path(f"{file}.part").replace(file)
         logger.info(f"Downloaded {file}")
 
 

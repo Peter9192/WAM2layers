@@ -25,6 +25,7 @@ import xarray as xr
 from wam2layers import preprocessing as wamprep
 from wam2layers.downloading import (
     cds_area,
+    has_times,
     log_download,
     read_downloads,
     retrieve_from_cds,
@@ -37,7 +38,12 @@ logger = logging.getLogger(__name__)
 FILES = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
 MODEL_LEVELS = list(range(1, 138))  # all, from the top of the atmosphere to the surface
 # In our files, and in the Climate Data Store
-SURFACE = {"sp": "surface_pressure", "tp": "total_precipitation", "e": "evaporation"}
+SURFACE = {
+    "sp": "surface_pressure",
+    "tp": "total_precipitation",
+    "e": "total_evaporation",
+    "tcw": "total_column_water",
+}
 PROFILES = {"u": "131", "v": "132", "q": "133"}
 LEVELS = [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128]
 LEVELS += [130, 131, 132, 133, 134, 135, 136, 137]
@@ -67,30 +73,33 @@ def download(start, end, box, folder, levels=LEVELS):
     levels comes from tape, so it can take hours. Files that are there already are skipped.
 
     Args:
-        start, end: such as 2021-07-01 and 2021-07-15. We download whole days
+        start, end: first and last time, such as 2021-07-01 and 2021-07-15T06:00
         box: west, south, east and north
         folder: where to put the files
         levels: numbers of the model levels, from 1 (top) to 137 (surface)
     """
     settings = dict(locals())
-    same = {"time": [f"{hour:02}:00" for hour in range(24)], "grid": [0.25, 0.25]}
-    same |= {"area": cds_area(box), "data_format": "netcdf"}
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    same = {"grid": [0.25, 0.25], "area": cds_area(box), "data_format": "netcdf"}
     same |= {"download_format": "unarchived"}
     same_ml = {"class": "ea", "expver": "1", "stream": "oper", "type": "an"}
     same_ml |= {"levtype": "ml", "levelist": levels}
-
     requests = {}
-    for day in pd.date_range(start[:10], end[:10]):
-        date = {"date": f"{day:%Y-%m-%d}"}
+    for day in pd.date_range(start.floor("D"), end):
+        hours = pd.date_range(day, periods=24, freq=INTERVAL)
+        hours = hours[(hours >= start) & (hours <= end)]
+        when = {"date": f"{day:%Y-%m-%d}", "time": list(hours.strftime("%H:%M"))}
         for name, variable in SURFACE.items():
-            request = same | date | {"product_type": "reanalysis", "variable": variable}
+            request = same | when | {"product_type": "reanalysis", "variable": variable}
             file = Path(file_name(f"{folder}/{FILES}", day, name))
-            requests[file] = "reanalysis-era5-single-levels", request
+            if not has_times(file, hours):
+                requests[file] = "reanalysis-era5-single-levels", request
         for name, number in PROFILES.items():
-            request = same | same_ml | date | {"param": number}
+            request = same | same_ml | when | {"param": number}
             file = Path(file_name(f"{folder}/{FILES}", day, name, "_ml"))
-            requests[file] = "reanalysis-era5-complete", request
-    if not all(file.exists() for file in requests):
+            if not has_times(file, hours):
+                requests[file] = "reanalysis-era5-complete", request
+    if requests:
         log_download(folder, "era5.download", **settings)
         retrieve_from_cds(requests)
 
@@ -101,22 +110,19 @@ def file_name(files, day, name, levtype=""):
     return files.format(**date, levtype=levtype, variable=name)
 
 
-def read(files, day, level_type, levels, clouds=True, box=None):
-    """Return a day on the original levels, with our units."""
+def read(files, time, level_type, levels, clouds=True, box=None):
+    """Return one time on the original levels, with our units."""
     levtype = {"model_levels": "_ml", "pressure_levels": "_pl"}[level_type]
     names = ["sp", "tp", "e"]
     if level_type == "pressure_levels":  # they can end far above the surface
         names += ["d2m", "u10", "v10"]
-    data = [open_variable(files, day, name, levtype, box) for name in ["q", "u", "v"]]
-    data += [open_variable(files, day, name, box=box) for name in names]
+    if clouds:
+        names += ["tcw"]
+    data = [open_variable(files, time, name, levtype, box) for name in ["q", "u", "v"]]
+    data += [open_variable(files, time, name, box=box) for name in names]
     on_levels = xr.merge(data, join="exact")
     if levels:
         on_levels = on_levels.sel(level=levels)
-    if clouds:
-        try:
-            on_levels["tcw"] = open_variable(files, day, "tcw", box=box)
-        except FileNotFoundError:
-            logger.warning("No total column water, so we only use the water vapour")
 
     # Rain and evaporation are totals over the hour before, in m. Evaporation is negative;
     # positive values are dew, which we add to the rain. Now both are positive, in kg m-2 s-1
@@ -128,14 +134,14 @@ def read(files, day, level_type, levels, clouds=True, box=None):
     return on_levels
 
 
-def open_variable(files, day, name, levtype="", box=None):
-    """Return one variable for a day."""
-    data = xr.open_dataarray(file_name(files, day, name, levtype))
+def open_variable(files, time, name, levtype="", box=None):
+    """Return one variable at one time."""
+    data = xr.open_dataarray(file_name(files, time, name, levtype))
     # Files of the new Climate Data Store have extra coordinates, and other names
     data = data.drop_vars(["number", "expver"], errors="ignore")
     names = {"valid_time": "time", "model_level": "level", "pressure_level": "level"}
     data = data.rename({old: new for old, new in names.items() if old in data.dims})
-    data = data.sel(time=slice(day, day + pd.Timedelta("23h")))  # some have more days
+    data = data.sel(time=[time])
     # Half the memory of float64
     return select_domain(data, box).astype("float32").load().rename(name)
 
@@ -226,32 +232,37 @@ def preprocess(
         folder: with the files
         level_type: model_levels or pressure_levels
         levels: numbers of the model levels, or pressures in hPa
-        clouds: also count liquid water and ice, if you have the total column water (tcw)
+        clouds: also count liquid water and ice. This needs the total column water (tcw)
         boundary: between the layers, as a factor of the surface pressure, plus an offset in Pa.
             Or the number of the lowest model level in the upper layer
         files: names of the files, with {year}, {month}, {day}, {levtype} and {variable} in it
     """
     settings = dict(locals())
     start, end = pd.Timestamp(start), pd.Timestamp(end)
-    days = []
-    for day in pd.date_range(start.floor("D"), end):
-        on_levels = read(f"{folder}/{files}", day, level_type, levels, clouds, box)
-        on_levels = on_levels.sel(time=slice(start, end))
+    hours = []  # one at a time, because a day of the whole globe doesn't fit in memory
+    for time in pd.date_range(start, end, freq=INTERVAL):
+        on_levels = read(f"{folder}/{files}", time, level_type, levels, clouds, box)
         if level_type == "model_levels":
             layers = integrate_model_levels(on_levels, boundary)
         else:
             layers = integrate_pressure_levels(on_levels, boundary)
-        if "tcw" in on_levels:
+        if clouds:
             layers = add_clouds(layers, on_levels.tcw)
-        days.append(layers.assign(precip=on_levels.precip, evap=on_levels.evap))
+        hours.append(layers.assign(precip=on_levels.precip, evap=on_levels.evap))
 
-    layers = average_transport(xr.concat(days, "time"))
+    layers = xr.concat(hours, "time")
+    del hours  # over 1 GB for a day of the whole globe, and the same for the layers
+    layers = average_transport(layers)
     wam_input = wamprep.close_balance(layers)
+    del layers
     downloads = read_downloads(folder)
+    with xr.open_dataset(file_name(f"{folder}/{files}", start, "sp")) as file:
+        # ERA5 from elsewhere has its own credit in the files, see `arco_era5.download`
+        credit = CREDIT | {k: v for k, v in file.attrs.items() if k in CREDIT}
     wam_input = wamprep.apply_conventions(
         wam_input,
         title=f"ERA5 data on {level_type.replace('_', ' ')}",
-        credit=add_dates(CREDIT, downloads),
+        credit=add_dates(credit, downloads),
         history=join_history(downloads, describe_step("era5.preprocess", **settings)),
     )
     wamprep.check_input(wam_input, box)
@@ -290,7 +301,7 @@ def preprocess_era5(
         pressure_boundary_offset: See the factor, in Pa.
         clouds: Also count liquid water and ice, if you have files with the total column water.
         input_frequency: Interval of your files. We only support hourly data.
-        parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
+        parallel_preprocess: Prepare several days at once. Each needs memory for a day of results.
         parallel_processes: How many days at once. By default, the number of processors.
     """
     settings = dict(locals())
@@ -308,19 +319,25 @@ def preprocess_era5(
         boundary = level_layer_boundary
 
     for day in pd.date_range(start[:10], end[:10]):
+        # The file of the last day can end at the last time. A date means the whole day
+        last = min(day + pd.Timedelta("23h"), pd.Period(end).end_time.floor("h"))
         first = (
             day - INTERVAL
         )  # the transport is an average, so it needs the hour before
         if not Path(file_name(filename_template, first, "sp")).exists():
             first = day  # the very start of the data
+        files = [Path(file_name(filename_template, x, "tcw")) for x in [first, day]]
+        has_clouds = clouds and all(file.exists() for file in files)
+        if clouds and not has_clouds:
+            logger.warning("No total column water, so we only use the water vapour")
         wam_input = preprocess(
             first,
-            day + pd.Timedelta("23h"),
+            last,
             box=None,
             folder=Path(filename_template).parent,
             level_type=level_type,
             levels=levels,
-            clouds=clouds,
+            clouds=has_clouds,
             boundary=boundary,
             files=Path(filename_template).name,
         )

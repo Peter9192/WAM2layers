@@ -7,7 +7,7 @@ steps for a dataset that WAM2layers doesn't know yet. For these it does:
 | | Levels | Time between two values | Account |
 |---|---|---|---|
 | `era5` | model levels, from the Climate Data Store (CDS) | 1 hour | [CDS](https://cds.climate.copernicus.eu/how-to-api) |
-| `arco_era5` | pressure levels, from the cloud | 1 hour | no |
+| `arco_era5` | pressure levels, from the cloud. Or model levels: `download_model_levels`, and then `era5.preprocess` | 1 hour | no |
 | `merra2` | model levels | 3 hours | [NASA](https://urs.earthdata.nasa.gov) |
 | `jra3q` | model levels | 6 hours | no |
 | `cerra` | model levels, only Europe | 3 hours | [CDS](https://cds.climate.copernicus.eu/how-to-api) |

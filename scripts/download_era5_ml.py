@@ -65,7 +65,7 @@ ml_variables = {
 
 surface_variables = {
     "tp": "total_precipitation",
-    "e": "evaporation",
+    "e": "total_evaporation",
     "sp": "surface_pressure",
     "tcw": "total_column_water",
 }

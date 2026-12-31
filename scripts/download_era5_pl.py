@@ -84,7 +84,7 @@ pl_variables = {
 
 surface_variables = {
     "tp": "total_precipitation",
-    "e": "evaporation",
+    "e": "total_evaporation",
     "sp": "surface_pressure",
     "d2m": "2m_dewpoint_temperature",
     "u10": "10m_u_component_of_wind",

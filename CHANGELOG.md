@@ -28,6 +28,8 @@ All notable changes to this project will be documented in this file.
 - The same for two other reanalyses on model levels: `jra3q`, without an account, and `merra2`, with an account of NASA
 - And `cerra`, the regional reanalysis for Europe, on its own grid with cells of 5.5 km
 - A setting `clouds` for the preprocessing of ERA5: without it, only the water vapour counts
+- `arco_era5.download_model_levels` gets ERA5 on model levels from the cloud of Google, without an account or a queue, in the same files as `era5.download`. Use `era5.preprocess` for them
+- The preprocessing of ERA5 on files reads an hour at a time instead of a day, so a day of the whole globe fits in 5 GB of memory
 - You can track on a grid on a flat map, such as a Lambert projection, without regridding: then the dimensions are `y` and `x`, and `latitude` and `longitude` are maps. Only the report doesn't support it yet
 - `wam.compare` puts several runs in a table: how much we tagged, and where it went. `wam.plot_comparison` puts their maps next to each other. The runs can have different grids
 - The output has a new variable `tagged_region`, that shows where we tagged
@@ -54,6 +56,7 @@ All notable changes to this project will be documented in this file.
 - The tracking gets the interval of the input from the preprocessed files, instead of from `input_frequency` in the config file. The figures don't use that setting any more either. The calendar also comes from these files, instead of from `calendar` in the config file
 - The calculation of a timestep is split into short functions, such as `advect` and `redistribute`, that work with kg of water per grid cell. Results are the same, except for rounding
 - The wind and the vertical flux are now averages over each interval of the input, such as an hour, instead of different in every timestep. Rain and evaporation already were. This makes the model easier to understand and to check. Results change slightly: in our example with hourly input, 0.8% of the sources end up elsewhere backward, and 0.3% of the rain forward. With 6-hourly input it is 2%
+- The vertical flux now comes from the moisture flux before we limit it. Before, it was calculated again in every timestep, from the limited flux. This only matters where `timestep` is too long for the wind, but there it can be the largest change: with steps of 360 seconds on a global grid of 0.25 degrees, 5% of the sources of three days of rain in Scotland end up elsewhere
 - If `timestep` doesn't fit in `input_frequency`, the timesteps become a bit shorter, so that a whole number fits: with hourly input, 480 seconds becomes 450 seconds. Before, a timestep could cover two intervals of the input. This changes the results slightly, but only if the timestep doesn't fit
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 - `wam2layers visualize input` shows four maps of the whole tracking domain: rain, evaporation, water and transport, with the outline of the tagging region. Before, it was one map of the rain or evaporation in the region
@@ -66,6 +69,8 @@ All notable changes to this project will be documented in this file.
 - The class `Config` (`wam2layers.config`), and pydantic. The settings are now ordinary arguments of the functions in `wam2layers.scripts`, such as `run_experiment` in `track.py`. Config files stay the same
 
 ### Fixed
+- `output_frequency: "1d"` works, as in the config files of INSPIRE. It stopped with "Invalid frequency string provided", because xarray only knows `1D`
+- The download of ERA5 uses the new name `total_evaporation` of the Climate Data Store. The old name still works now, but not for long
 - `wam2layers visualize input` included one interval before the start of the tagging, so it showed more than we tag: 2% more rain in our example of the Eifel
 - `wam2layers visualize output` couldn't find the output files if the tracking didn't start at a whole output period, such as at 1:00 with output every 6 hours
 - A `tracking_domain` across the antimeridian now includes the columns exactly on its east and west edge, as other domains already did. So it can be up to two columns wider

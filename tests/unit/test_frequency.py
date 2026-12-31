@@ -23,6 +23,7 @@ from wam2layers.utils.calendar import fix_deprecated_frequency
         ("30U", "30us"),
         ("N", "ns"),
         ("40N", "40ns"),
+        ("1d", "1D"),  # xarray only knows the capital
         # Valid aliases (should stay unchanged)
         ("MS", "MS"),  # month start
         ("BMS", "BMS"),  # business month start
