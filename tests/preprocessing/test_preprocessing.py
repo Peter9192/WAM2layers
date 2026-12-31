@@ -142,6 +142,13 @@ def test_check_warns_for_unusual_values(wam_input, mistake, message, caplog):
     assert message in caplog.text
 
 
+def test_from_south_to_north(wam_input):
+    """Some data starts in the south. The result is the same."""
+    layers = wam_input[["s", "fx", "fy", "precip", "evap"]]
+    result = close_balance(layers.isel(latitude=slice(None, None, -1)))
+    xr.testing.assert_equal(result, close_balance(layers))
+
+
 def test_run_as_script(tmp_path):
     """The command line has its own tests, in test_workflow.py."""
     script = Path("src/wam2layers/datasets/era5.py")

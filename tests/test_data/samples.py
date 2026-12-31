@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers.datasets import arco_era5, era5, jra3q
+from wam2layers.datasets import arco_era5, era5, jra3q, merra2
 
 START, HALFWAY, END = "2021-07-10", "2021-07-11", "2021-07-12"
 BOX = (-2, 44, 14, 56)
@@ -113,3 +113,31 @@ def write_jra3q(folder):
             "b": ("hybrid_half_level", b),
         }
         air.assign(surface).to_netcdf(f"{folder}/{day:{jra3q.FILE}}")
+
+
+def write_merra2(folder):
+    """Values at a time and averages, on levels from the top down. It starts in the south."""
+    grid = {"lat": LATITUDE.values[::-1], "lon": LONGITUDE.values}
+    thickness = xr.DataArray(
+        [39999.0, 30000.0, 30000.0], dims="lev"
+    )  # and 1 Pa above it
+
+    def sample(times):
+        air = xr.concat([atmosphere(time) for time in times], "time")
+        air = air.isel(latitude=slice(None, None, -1))
+        air = air.rename(latitude="lat", longitude="lon", u="U", v="V", q="QV")
+        air = air.assign_coords(grid | {"time": times}).expand_dims(lev=3)
+        return air.assign(DELP=thickness * xr.ones_like(air.QV))
+
+    for day in pd.date_range(START, END):
+        times = pd.date_range(day, periods=8, freq="3h")
+        hours = pd.date_range(day, periods=24, freq="1h")
+        ones = xr.ones_like(sample(hours).QV.isel(lev=0))
+        parts = {
+            "moments": sample(times)[["QV", "DELP"]],
+            "averages": sample(times + pd.Timedelta("90min")),
+            "surface": xr.Dataset({"PRECTOT": ones * RAIN, "EVAP": ones * EVAPORATION}),
+        }
+        parts["surface"]["time"] = hours + pd.Timedelta("30min")
+        for part, data in parts.items():
+            data.to_netcdf(f"{folder}/{merra2.FILE.format(day=day, part=part)}")

@@ -38,6 +38,7 @@ dependencies = [
     "dask",
     "distributed",
     "regionmask",
+    "requests",
     "matplotlib",
     "cmocean",
     "seaborn",

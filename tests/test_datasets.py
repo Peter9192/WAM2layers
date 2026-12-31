@@ -12,7 +12,7 @@ from test_data import samples
 from test_data.samples import BOX, END, HALFWAY, START
 
 import wam2layers as wam
-from wam2layers.datasets import arco_era5, era5, jra3q
+from wam2layers.datasets import arco_era5, era5, jra3q, merra2
 from wam2layers.preprocessing import close_balance
 
 # The script, its sample, and how much water may appear or vanish without a cause, compared to the
@@ -21,6 +21,7 @@ DATASETS = {
     "era5": (era5, samples.write_era5, 0.05),
     "arco_era5": (arco_era5, samples.write_arco_era5, 0.05),
     "jra3q": (jra3q, samples.write_jra3q, 0.1),
+    "merra2": (merra2, samples.write_merra2, 0.05),
 }
 
 
