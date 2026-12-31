@@ -1,7 +1,7 @@
 # Theory
 
-The equations implemented in WAM2layers v3 are described in detail in 
-[this manuscript](https://doi.org/10.5194/gmd-18-4335-2025). Below, we 
+The equations implemented in WAM2layers v3 are described in detail in
+[this manuscript](https://doi.org/10.5194/gmd-18-4335-2025). Below, we
 provide a brief summary of the main principle.
 
 Considering the schematic illustration below, forward- and backward tracking can
@@ -39,12 +39,36 @@ In WAM2Layers code, these equations are solved for one upper and one lower layer
 layer). The evaporation term is used for the lower layer only, while the
 precipitation contribution is distributed across the two layers.
 
+### How much water moves, and where the tag goes
+
+The model answers two questions, one after the other:
+
+1. **How much water moves?** For each interval of the input, such as an hour, we take the
+   average transport by the wind, in both layers. The input doesn't have the vertical
+   flux, so we choose it such that the balance fits: the water at the end of the
+   interval is the water at the start, plus what moved. This doesn't depend on what you
+   track, or in which direction.
+2. **Where does the tag go?** The tag moves along with that water, in smaller timesteps.
+
+The answer to the first question is calculated once and stored, together with the amount
+of water. Tracking only has to answer the second.
+
+So all fluxes are averages over an interval of the input, and only the amount of water in
+the layers is interpolated in time. ERA5 has the wind at every full hour, not its average
+over the hour, so we use the mean of the wind at the start and the end.
+
+Reanalysis data don't close the balance exactly. What remains is divided over both
+layers, in proportion to the moisture that they contain.
+
+Solving these equations on a grid also smears out the moisture a little. The page about
+[numerical diffusion](./numerical_diffusion.md) shows how much.
+
 ## Sensitivity analysis time and vertical resolution
 In WAM2layers (and in most other moisture tracking mdodels) several settings are
-optional regarding resolutions in time and space. 
+optional regarding resolutions in time and space.
 We recommend to at least critically think about these settings
-in the light of your research question rather than just applying the default 
+in the light of your research question rather than just applying the default
 values from the config file. A recommended sensitivity study is [this
 thesis](http://resolver.tudelft.nl/uuid:b6b356f1-d182-4877-b228-32541574a159),
-for which the underlying data can be found 
+for which the underlying data can be found
 [here](https://doi.org/10.4121/8491b1ea-9964-4db6-9c64-93382945eb24).

@@ -127,7 +127,7 @@ for date in datelist:
                     request,
                     str(outfolder / outfile),
                 )
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 print(e)
                 print(
                     ""
@@ -162,7 +162,7 @@ for date in datelist:
                     request,
                     str(outfolder / outfile),
                 )
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 print(e)
                 print(
                     ""
