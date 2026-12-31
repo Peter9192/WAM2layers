@@ -12,7 +12,7 @@ from command_line import run as run_command
 from command_line import write_config
 
 from wam2layers import preprocessing
-from wam2layers.scripts.preprocess import era5
+from wam2layers.datasets import era5
 
 STEP = 20  # degrees
 REGIONS = {  # the first longitude, and the number of columns

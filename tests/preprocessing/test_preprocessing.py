@@ -153,7 +153,7 @@ def test_check_warns_for_unusual_values(wam_input, mistake, message, caplog):
 
 def test_run_as_script(tmp_path):
     """The command line has its own tests, in test_workflow.py."""
-    script = Path("src/wam2layers/scripts/preprocess/era5.py")
+    script = Path("src/wam2layers/datasets/era5.py")
     template = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
     files = f"tests/test_data/era5_pl/{template}"
     arguments = [

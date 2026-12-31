@@ -41,12 +41,12 @@ These are the settings of each command, with their default if they have one. You
 
 The default boundary between the layers is model level 111 of ERA5. For data on pressure levels, the
 default factor and offset give almost the same place. `tableERA5model_to_pressure.csv` in
-`src/wam2layers/scripts/preprocess` has the pressure of all levels.
+`src/wam2layers/datasets` has the pressure of all levels.
 
 ```{eval-rst}
-.. autofunction:: wam2layers.scripts.preprocess.era5.preprocess_era5
-.. autofunction:: wam2layers.scripts.preprocess.arco_era5.preprocess_arco_era5
-.. autofunction:: wam2layers.scripts.preprocess.cmip6.preprocess_cmip
+.. autofunction:: wam2layers.datasets.era5.preprocess_era5
+.. autofunction:: wam2layers.datasets.arco_era5.preprocess_arco_era5
+.. autofunction:: wam2layers.datasets.cmip6.preprocess_cmip
 ```
 
 ### Figures and report
