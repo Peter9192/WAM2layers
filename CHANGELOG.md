@@ -23,6 +23,9 @@ All notable changes to this project will be documented in this file.
 - Preprocessed CMIP6 files say which model, experiment and member they come from
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
+- `import wam2layers as wam` gives you all functions for a script, such as `wam.track` and `wam.load_region`
+- `wam.compare` puts several runs in a table: how much we tagged, and where it went. `wam.plot_comparison` puts their maps next to each other. The runs can have different grids
+- The output has a new variable `tagged_region`, that shows where we tagged
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
 - `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
 
@@ -37,6 +40,7 @@ All notable changes to this project will be documented in this file.
 - If `preprocess_end_date` is only a date, that whole day is included. Before, it was only the first hour
 - `wam2layers preprocess` uses the new scripts. Results are the same, except for rounding. They need hourly data for ERA5 and 6-hourly data for CMIP6, and warn if `input_frequency` is different. If you list all 137 levels of ERA5, the edges between them are now exact
 - Tracking is more than twice as fast, with the same results
+- If a shapefile has more than one shape, all of them together are the tagging region. Before, it was only the first one, without a warning
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - If a tagging region moves, or if the tagging period starts or ends in between two times in the input, each interval of the input now has one tag. Before, it could change in every timestep. This changes results slightly
 - Tracking with a moving tagging region is faster, because the file with the region is opened only once

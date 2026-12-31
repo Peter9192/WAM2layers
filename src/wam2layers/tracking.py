@@ -116,6 +116,7 @@ def track(
         tagged + gained = found + left_domain + lost + in_atmosphere (with that of the previous
         output on the left side). If flux_factor is below 1, the timestep is too long: more
         than half of the water in a cell would move away, so there we limited the moisture flux.
+        tagged_region is where we tagged, so that others can see it too.
         The attributes tell the version, the settings and the source of the input
     """
     if (rain is None) == (evaporation is None):
@@ -163,6 +164,10 @@ def track(
     )
     about = {"units": "1", "description": description}
     output["flux_factor"] = (["latitude", "longitude"], flux_factor, about)
+    description = "part of the grid cell that we tagged, or the most if that changes"
+    region = tags.max("time") if "time" in tags.dims else tags
+    about = {"units": "1", "description": description}
+    output["tagged_region"] = (["latitude", "longitude"], region.values, about)
     # So that you can always find out where this output comes from
     return output.assign_attrs(
         version=__version__,
@@ -181,6 +186,8 @@ def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
         combined[name] = combined[name].copy(data=total)
     lowest = np.min([ds.flux_factor.values for ds in outputs], axis=0)
     combined["flux_factor"] = combined.flux_factor.copy(data=lowest)
+    region = np.max([ds.tagged_region.values for ds in outputs], axis=0)
+    combined["tagged_region"] = combined.tagged_region.copy(data=region)
     return combined.assign_coords(
         start=min(output.start.values[()] for output in outputs),
         end=max(output.end.values[()] for output in outputs),

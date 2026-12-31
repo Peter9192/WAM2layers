@@ -81,6 +81,7 @@ def draw_map(
     colors,
     region: xr.DataArray | None = None,
     show_extremes: bool = False,
+    highest: float | None = None,
 ) -> None:
     """Draw data on a map from `make_maps`, with coastlines and borders if cartopy is installed.
 
@@ -93,6 +94,7 @@ def draw_map(
             the outline is around everywhere it has been
         show_extremes: let the color scale go to the highest value. By default it stops at the
             value that 2% of the cells exceed, so that you can see differences elsewhere
+        highest: or let it stop at this value, to give several maps the same scale
     """
     data = to_map(data, find_centre(data))
     data.plot.pcolormesh(
@@ -100,6 +102,7 @@ def draw_map(
         x="longitude",
         y="latitude",
         vmin=0,
+        vmax=highest,
         robust=not show_extremes,
         cmap=colors,
         cbar_kwargs={"label": unit, "shrink": 0.7},

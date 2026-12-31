@@ -65,13 +65,18 @@ def select_domain(ds: xr.Dataset, domain: Sequence[float] | None) -> xr.Dataset:
 
 
 def read_shapefile(file: str | Path, grid: xr.Dataset) -> xr.DataArray:
-    """Return which part of each grid cell is inside the first shape in a file, from 0 to 1.
+    """Return which part of each grid cell is inside the shapes in a file, from 0 to 1.
+
+    All shapes together are one region.
 
     Arguments:
         file: the shapefile, with latitudes and longitudes
         grid: any data with the latitude and longitude of the grid cells
     """
-    shape = shapely.geometry.shape(shapefile.Reader(file).shape(0))
+    shapes = [shapely.geometry.shape(s) for s in shapefile.Reader(file).shapes()]
+    shape = shapely.union_all(shapes)
+    if len(shapes) > 1:
+        logger.info(f"All {len(shapes)} shapes in {file} are one tagging region")
     latitude, longitude = grid["latitude"].values, grid["longitude"].values
     half_y = abs(latitude[1] - latitude[0]) / 2
     half_x = (longitude[1] - longitude[0]) % 360 / 2
@@ -303,6 +308,7 @@ def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
         "lost": output.lost,
         "gains": output.gained,
         "flux_factor": output.flux_factor,
+        "tagged_region": output.tagged_region,
         "s_track_lower_restart": lower.in_atmosphere,
         "s_track_upper_restart": upper.in_atmosphere,
     }
@@ -396,6 +402,7 @@ def read_output(file: str | Path) -> xr.Dataset:
             "gained": ds.gains,
             "in_atmosphere": xr.concat(in_atmosphere, **layers),
             "flux_factor": flux_factor,
+            "tagged_region": ds.get("tagged_region", (tagged > 0).astype(float)),
         },
         attrs=ds.attrs | {"direction": direction},
     )
