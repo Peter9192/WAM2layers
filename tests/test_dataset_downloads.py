@@ -191,7 +191,7 @@ def test_cerra(data_store, monkeypatch, tmp_path):
 
     def open_dataset(file, engine, backend_kwargs):
         asked.append(file)
-        parts = {"profiles": ["q", "u", "v"], "pressure": ["sp"], "rain": ["tp", "e"]}
+        parts = {"profiles": ["q", "u", "v"], "pressure": ["sp"], "rain": ["tp", "eva"]}
         names = parts[file.stem.split("_")[-1]]
         dims = {"time": pd.date_range("2021-07-14", periods=8, freq="3h")}
         if "q" in names:

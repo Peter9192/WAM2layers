@@ -6,15 +6,15 @@ on a flat map (Lambert projection), so there is no regridding.
 You need an account and a key: https://cds.climate.copernicus.eu/how-to-api. Accept the licence at
 the bottom of this page: https://cds.climate.copernicus.eu/datasets/reanalysis-cerra-model-levels
 
-TODO: this has not run on real data yet, except for reading the grid, humidity and surface pressure
-of one time. Check the direction of the wind, and that evaporation is positive.
+TODO: a whole run with real data. We only looked at one time (14 July 2021, 12:00) so far.
 
 What we need to know about it:
 - Wind, humidity and surface pressure are values at one time, every 3 hours.
 - The wind is along the rows and columns of the grid, not to the east and north. The files say so
-  (uvRelativeToGrid), and it is what the tracking needs.
+  (uvRelativeToGrid), and it is what the tracking needs. Compared with the wind of ERA5 it is
+  turned by 5 to 10 degrees in the west of the box, and hardly in the middle, as the grid is.
 - Rain and evaporation come from short forecasts, that start every 3 hours. We use the total of
-  the first 3 hours, in kg m-2.
+  the first 3 hours, in kg m-2. Evaporation is negative.
 - The levels follow the terrain, from the top of the atmosphere to the surface. Their pressure is
   a + b * surface pressure, with a and b from the files.
 """
@@ -82,7 +82,7 @@ def download(start, end, box, folder, levels=LEVELS):
         profiles, pressure, rain = (open_grib(file, box) for file in parts.values())
         a, b = np.split(profiles.q.attrs["GRIB_pv"], 2)
         # The times of the forecasts are those of their start
-        forecast = rain[["tp", "e"]].rename(time="forecast")
+        forecast = rain[["tp", "eva"]].rename(time="forecast")
         data = xr.merge([profiles, pressure, forecast], compat="override")
         save(data.assign(a=("edge", a), b=("edge", b)), Path(folder, f"{day:{FILE}}"))
         for file in parts.values():
@@ -138,7 +138,7 @@ def read(file, box=None):
     on_levels["bottom"] = edges.isel(level=slice(1, None))
 
     seconds = INTERVAL.total_seconds()
-    total, evaporation = data.tp / seconds, data.e / seconds
+    total, evaporation = data.tp / seconds, -data.eva / seconds
     # Negative evaporation is dew, which we add to the rain
     precip = total.clip(min=0) - evaporation.clip(max=0)
     surface = xr.Dataset({"precip": precip, "evap": evaporation.clip(min=0)})

@@ -180,7 +180,10 @@ def write_merra2(folder):
 
 
 def write_cerra(folder):
-    """On a flat map, with the wind along the rows and columns. Rain is a total over 3 hours."""
+    """On a flat map, with the wind along the rows and columns. Rain is a total over 3 hours.
+
+    Evaporation is negative.
+    """
     grid = lambert_grid(size=100_000, rows=16, columns=17, centre=(-1e5, 0))
     levels = [2, 40, 60, 80, 100]
     for day in pd.date_range(START, END):
@@ -195,7 +198,7 @@ def write_cerra(folder):
         surface = {
             "sp": ones * PRESSURE,
             "tp": ones.rename(time="forecast") * RAIN * 3 * 3600,
-            "e": ones.rename(time="forecast") * EVAPORATION * 3 * 3600,
+            "eva": ones.rename(time="forecast") * -EVAPORATION * 3 * 3600,
             "a": ("edge", np.zeros(107)),
             "b": ("edge", np.linspace(0, 1, 107)),
         }
