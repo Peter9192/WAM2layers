@@ -133,11 +133,14 @@ def download_model_levels(start, end, box, folder, levels=LEVELS):
         data = profiles if name in PROFILES else surface
         [original_name] = [old for old, new in NAMES.items() if new == name]
         data = data[[original_name]].rename({original_name: name}).sel(time=hours)
-        data = select_domain(ensure_longitude_range(data), box).load()
-        if data[name].isnull().any():
-            raise ValueError(
-                f"ARCO-ERA5 has missing values of {name} on {hours[0]:%Y-%m-%d}"
-            )
+        data = select_domain(ensure_longitude_range(data), box)
+        # One hour at a time, because loading all at once needs twice the memory
+        values = np.empty(data[name].shape, "float32")
+        for i, hour in enumerate(hours):
+            values[i] = data[name].isel(time=i).values
+            if np.isnan(values[i]).any():
+                raise ValueError(f"ARCO-ERA5 has missing values of {name} on {hour}")
+        data = data.assign({name: (data[name].dims, values, data[name].attrs)})
         data.attrs = add_dates(CREDIT, read_downloads(folder))
         save(data.rename(time="valid_time"), file)
 
