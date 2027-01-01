@@ -16,6 +16,15 @@ from wam2layers.utils.grid import Box
 logger = logging.getLogger(__name__)
 
 
+def save(data: xr.Dataset, file: str | Path) -> None:
+    """Write data that we read from a server, with some compression."""
+    partial_file = Path(f"{file}.part")
+    encoding = {name: {"zlib": True, "complevel": 1} for name in data.data_vars}
+    data.drop_encoding().to_netcdf(partial_file, encoding=encoding)
+    partial_file.rename(file)
+    logger.info(f"Downloaded {file}")
+
+
 def has_times(file: Path, times: pd.DatetimeIndex) -> bool:
     """Return whether a file exists, and has all these times. It can be from a shorter period."""
     if not file.exists():

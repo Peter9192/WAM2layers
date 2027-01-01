@@ -12,7 +12,7 @@ from test_data import samples
 from test_data.samples import BOX, END, HALFWAY, START
 
 import wam2layers as wam
-from wam2layers.datasets import era5
+from wam2layers.datasets import arco_era5, era5
 from wam2layers.preprocessing import close_balance
 from wam2layers.utils.grid import get_cell_sizes
 
@@ -20,6 +20,7 @@ from wam2layers.utils.grid import get_cell_sizes
 # rain. It is not zero, because we know the wind and humidity only at some times and places
 DATASETS = {
     "era5": (era5, samples.write_era5, 0.05),
+    "arco_era5": (arco_era5, samples.write_arco_era5, 0.05),
 }
 
 

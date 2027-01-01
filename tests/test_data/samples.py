@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from wam2layers.datasets import era5
+from wam2layers.datasets import arco_era5, era5
 
 START, HALFWAY, END = "2021-07-10", "2021-07-11", "2021-07-12"
 BOX = (-2, 44, 14, 56)
@@ -71,3 +71,28 @@ def write_era5(folder):
             data = air[name].expand_dims(model_level=era5.LEVELS, axis=1)
             file = era5.file_name(f"{folder}/{era5.FILES}", day, name, "_ml")
             data.rename(name).to_netcdf(file)
+
+
+def write_arco_era5(folder):
+    """The same, but with other names, and on pressure levels, also below the surface."""
+    grid = {"latitude": LATITUDE.values, "longitude": LONGITUDE.values}
+    for time in pd.date_range(START, END, freq="1h"):
+        air = atmosphere(time).assign_coords(grid).expand_dims(time=[time])
+        profiles = air.expand_dims(
+            level=[1, 100, 300, 500, 700, 850, 925, 1000], axis=1
+        )
+        ones = xr.ones_like(air.q)
+        vapour = air.q * PRESSURE / (0.62198 + 0.37802 * air.q)  # Pa
+        log = np.log(vapour / 611.21)  # dew point: the formula of Teten, the other way
+        surface = {
+            "u10": air.u,
+            "v10": air.v,
+            "d2m": 273.15 + 240.96 * log / (17.502 - log),
+            "sp": ones * PRESSURE,
+            "tcw": air.q * PRESSURE / 9.80665,
+            "tp": ones * RAIN * 3600 / 1000,
+            "e": ones * -EVAPORATION * 3600 / 1000,
+        }
+        names = {new: old for old, new in arco_era5.NAMES.items()}
+        data = profiles.assign(surface).rename(names).astype("float32")
+        data.to_netcdf(f"{folder}/{time:{arco_era5.FILE}}")

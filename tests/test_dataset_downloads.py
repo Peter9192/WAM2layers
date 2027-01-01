@@ -2,11 +2,12 @@
 
 import sys
 
+import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
 
-from wam2layers.datasets import era5
+from wam2layers.datasets import arco_era5, era5
 from wam2layers.downloading import cds_area
 
 BOX = (-2, 44, 14, 56)
@@ -74,3 +75,27 @@ def test_era5_until_the_end(data_store, tmp_path):
 
 def test_box_across_antimeridian():
     assert cds_area((170, -10, -170, 10)) == [10, 170, -10, 190]
+
+
+def test_arco_era5(monkeypatch, tmp_path):
+    """Only the box, although the data in the cloud goes from 0 to 360 degrees."""
+    times = pd.date_range("2021-07-10", periods=5, freq="1h")
+    grid = {"latitude": np.arange(90, -91, -2.0), "longitude": np.arange(0, 360, 2.0)}
+    coords = {"time": times, "level": [500, 1000]} | grid
+    world = xr.DataArray(np.ones((5, 2, 91, 180)), coords) * xr.DataArray(times.hour)
+    world = xr.Dataset(dict.fromkeys(arco_era5.NAMES, world)).assign(more=world)
+    monkeypatch.setattr(xr, "open_zarr", lambda *args, **kwargs: world)
+
+    arco_era5.download(times[0], times[2], BOX, tmp_path)
+    files = sorted(tmp_path.glob("*.nc"))
+    assert [file.name[-6:] for file in files] == ["T00.nc", "T01.nc", "T02.nc"]
+    data = xr.open_dataset(files[1])
+    assert set(data.data_vars) == set(arco_era5.NAMES)
+    np.testing.assert_array_equal(data.longitude, np.arange(-2, 15, 2))
+    np.testing.assert_array_equal(data.latitude, np.arange(56, 43, -2))
+
+    changed = files[0].stat().st_mtime_ns
+    arco_era5.download(times[0], times[3], BOX, tmp_path)
+    assert files[0].stat().st_mtime_ns == changed
+    assert len(list(tmp_path.glob("*.nc"))) == 4
+    assert (tmp_path / "history.txt").read_text().count("arco_era5.download") == 2
