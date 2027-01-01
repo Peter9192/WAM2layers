@@ -1,0 +1,36 @@
+case,experiment,variant,found,left_domain,in_atmosphere,lost,gained,distance_km,lowest_flux_factor,wind_held_back,exchange_held_back,settings,src
+eifel,boundary,0.70 ps,41.713,54.955,3.271,0.062,0.000,1054.3,0.357,0.000,0.000,"{'boundaries': (0.7,)}",cb90a0a
+eifel,boundary,0.80 ps,42.150,54.472,3.362,0.017,0.000,1043.0,0.858,0.000,0.000,"{'boundaries': (0.8,)}",cb90a0a
+eifel,boundary,0.90 ps,42.152,54.420,3.428,0.000,0.000,1052.4,1,0.000,0.000,"{'boundaries': (0.9,)}",cb90a0a
+eifel,boundary,usual formula,42.232,54.386,3.369,0.013,0.000,1042.4,0.863,0.000,0.000,{},cb90a0a
+eifel,boundary,half of the water,42.105,54.490,3.398,0.008,0.000,1047.0,1,0.000,0.000,"{'boundaries': ('half',)}",cb90a0a
+eifel,mixing,kvf 0,46.968,48.874,4.158,0.000,0.000,892.3,0.863,0.000,0.000,{'mixing': 0},cb90a0a
+eifel,mixing,kvf 0.5,44.838,51.295,3.867,0.000,0.000,955.6,0.863,0.000,0.000,{'mixing': 0.5},cb90a0a
+eifel,mixing,kvf 1,43.805,52.511,3.684,0.000,0.000,989.3,0.863,0.000,0.000,{'mixing': 1},cb90a0a
+eifel,mixing,kvf 2,42.758,53.765,3.477,0.000,0.000,1024.1,0.863,0.000,0.000,{'mixing': 2},cb90a0a
+eifel,mixing,kvf 3,42.232,54.386,3.369,0.013,0.000,1042.4,0.863,0.000,0.000,{'mixing': 3},cb90a0a
+eifel,mixing,kvf 5,41.725,54.964,3.271,0.039,0.000,1062.2,0.863,0.000,0.000,{'mixing': 5},cb90a0a
+eifel,mixing,kvf 10,41.324,55.387,3.215,0.073,0.000,1083.0,0.863,0.000,0.000,{'mixing': 10},cb90a0a
+eifel,mixing,complete mixing,40.787,55.877,3.195,0.141,0.000,1110.8,0.863,0.000,0.000,"{'mixing': 0, 'groups': [[[0]], [[0]]]}",cb90a0a
+eifel,timestep,900 s,48.241,45.762,5.971,0.026,0.000,988.0,0.115,26.656,0.013,{'timestep': 900},cb90a0a
+eifel,timestep,600 s,44.134,52.168,3.679,0.018,0.000,1026.7,0.173,8.671,0.002,{'timestep': 600},cb90a0a
+eifel,timestep,450 s,42.715,53.882,3.386,0.017,0.000,1043.8,0.23,2.445,0.000,{'timestep': 450},cb90a0a
+eifel,timestep,225 s,42.235,54.383,3.368,0.014,0.000,1042.3,0.46,0.001,0.000,{'timestep': 225},cb90a0a
+eifel,timestep,120 s,42.232,54.386,3.369,0.013,0.000,1042.4,0.863,0.000,0.000,{'timestep': 120},cb90a0a
+eifel,timestep,60 s,42.230,54.387,3.370,0.013,0.000,1042.4,1,0.000,0.000,{'timestep': 60},cb90a0a
+eifel,timestep,30 s,42.229,54.388,3.370,0.012,0.000,1042.4,1,0.000,0.000,{'timestep': 30},cb90a0a
+eifel,boundary,0.65 ps,41.342,55.325,3.261,0.072,0.000,1068.1,0.214,0.000,0.000,"{'boundaries': (0.65,)}",cb90a0a
+eifel,boundary,0.75 ps,42.026,54.621,3.308,0.044,0.000,1047.8,0.62,0.000,0.000,"{'boundaries': (0.75,)}",cb90a0a
+eifel,boundary,0.85 ps,42.226,54.365,3.409,0.000,0.000,1041.8,1,0.000,0.000,"{'boundaries': (0.85,)}",cb90a0a
+eifel,boundary,0.95 ps,42.117,54.251,3.589,0.042,0.000,1074.9,1,0.000,0.000,"{'boundaries': (0.95,)}",cb90a0a
+eifel,boundary,level 111,42.222,54.400,3.371,0.007,0.000,1042.9,0.882,0.000,0.000,"{'boundaries': (111,)}",cb90a0a
+eifel,diffusion,upwind,42.232,54.386,3.369,0.013,0.000,1042.4,0.863,0.000,0.000,{},cb90a0a
+eifel,diffusion,mc,42.528,53.867,3.340,0.266,0.000,1030.2,0.863,0.000,0.000,{'advect': 'advect_mc'},cb90a0a
+eifel,mixing at 1.5 degrees,kvf 0,47.430,49.349,3.221,0.000,0.000,866.6,1,0.000,0.000,"{'mixing': 0, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 0.5,45.147,51.807,3.047,0.000,0.000,921.6,1,0.000,0.000,"{'mixing': 0.5, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 1,44.019,53.057,2.924,0.000,0.000,955.8,1,0.000,0.000,"{'mixing': 1, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 2,42.819,54.422,2.759,0.000,0.000,994.5,1,0.000,0.000,"{'mixing': 2, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 3,42.163,55.183,2.654,0.000,0.000,1015.9,1,0.000,0.000,"{'mixing': 3, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 5,41.447,56.022,2.531,0.000,0.000,1039.4,1,0.000,0.000,"{'mixing': 5, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 10,40.723,56.876,2.400,0.000,0.000,1063.5,1,0.000,0.000,"{'mixing': 10, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,complete mixing,39.564,58.251,2.185,0.000,0.000,1101.3,1,0.000,0.000,"{'mixing': 0, 'groups': [[[0]], [[0]]], 'coarsen': 6}",cb90a0a
