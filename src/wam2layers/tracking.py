@@ -354,6 +354,10 @@ def advect(
         eastward, northward: water that moves in this timestep [kg], in each layer
         periodic: whether the first and last column are neighbours
     """
+    # The flow through a side is the average of the cells next to it. We also tried to take this
+    # average for each level, before adding them up to layers. That changed the results by 0.1%,
+    # and the input would need more storage
+
     # Between each cell and the one to the west. If periodic, the first follows the last
     flow = (np.roll(eastward, 1, axis=2) + eastward) / 2
     if not periodic:
