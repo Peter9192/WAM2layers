@@ -133,3 +133,19 @@ def test_get_4tu_catalog(monkeypatch):
     monkeypatch.setattr(requests, "get", lambda url: response)
 
     assert get_4tu_catalog("some-id") == f"{catalog}.xml"
+
+
+def test_dap4_gives_a_warning(tmp_path, monkeypatch, caplog):
+    """This protocol is unstable, but people can try it."""
+    days = []
+    monkeypatch.setattr(
+        download_preprocessed, "download_dap4", lambda day, *_: days.append(day.day)
+    )
+    download_preprocessed.download_from_config(
+        preprocessed_data_folder=tmp_path,
+        preprocess_start_date="2021-07-01",
+        preprocess_end_date="2021-07-02",
+        protocol="dap4",
+    )
+    assert days == [1, 2]
+    assert caplog.text.count("files with wrong values") == 1

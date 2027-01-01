@@ -322,7 +322,8 @@ def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
         "Conventions": "CF-1.6",
     }
 
-    encoding = {name: {"zlib": True, "complevel": 8} for name in ds.data_vars}
+    # A higher level takes longer, for files that are only 2% smaller
+    encoding = {name: {"zlib": True, "complevel": 1} for name in ds.data_vars}
     for name in ["time", "time_bnds"]:
         encoding[name] = {"units": "seconds since 1900-01-01"}
     file = output_path(output_folder, direction, period[1])

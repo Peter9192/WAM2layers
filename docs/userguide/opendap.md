@@ -35,7 +35,7 @@ If you want to retain the full domain of the data, you can use the `--no-crop` o
 wam2layers download-from-config --no-crop <your-config.yaml>
 ```
 
-We implemented two protocols, `http` and `dap4`. HTTP is the most stable protocol, but unlike DAP4, it does not allow subsetting data on the server side. This means data will first be downloaded to your machine, and then the tracking domain is cropped. DAP4 allows server-side subsetting, so you will have reduced data transfers. However, DAP4 is unstable (producing garbage data), and we have disabled it until further notice.
+We implemented two protocols, `http` and `dap4`. HTTP is the most stable protocol, but unlike DAP4, it does not allow subsetting data on the server side. This means data will first be downloaded to your machine, and then the tracking domain is cropped. DAP4 allows server-side subsetting, so you will have reduced data transfers. However, DAP4 is unstable: in our last test, most values were wrong. So you get a warning, and you need to check the files. It also needs an extra package: `pip install pydap`.
 
 Advantages of the two-step approach:
 

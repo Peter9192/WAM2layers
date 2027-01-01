@@ -490,17 +490,6 @@ inputs should be, as well as make it easier for a developer's IDE to give useful
 suggestions.
 More info on typing can be found [here](https://docs.python.org/3/library/typing.html).
 
-To check if types are defined correctly, we use ["mypy"](https://mypy-lang.org/).
-Mypy will go through all the source files, as well as imported packages, and check for
-errors.
-To run mypy do:
-
-```sh
-mypy src/ --install-types --ignore-missing-imports
-```
-
-`install-types` only needs to be run the first time, afterwards this is not needed.
-
 If you are unsure about adding types, it is not required so you can leave them out.
 
 ### Python version support
