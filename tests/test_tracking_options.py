@@ -273,7 +273,7 @@ def test_restart(tmp_path):
     np.testing.assert_allclose(result, expected, rtol=1e-5)
 
 
-def test_periodic_boundary(tmp_path):
+def test_periodic_boundary(tmp_path, caplog):
     """On a periodic grid, it should not matter at which longitude the data starts."""
     shift = {"longitude": 15}
     (tmp_path / "input").mkdir()
@@ -292,6 +292,8 @@ def test_periodic_boundary(tmp_path):
     )
 
     np.testing.assert_allclose(result, expected.roll(shift), rtol=1e-5, atol=1e-7)
+    # These data are not global, so we say that this is strange
+    assert "periodic_boundary is True, but the longitudes" in caplog.text
 
 
 def test_timestep_that_does_not_fit(tmp_path, caplog):

@@ -238,7 +238,7 @@ def preprocess_arco_era5(
     pressure_boundary_factor: float = 0.72878581,
     pressure_boundary_offset: float = 7438.803223,
     clouds: bool = True,
-    input_frequency: str = "1h",
+    input_frequency: str | None = None,
     parallel_preprocess: bool = False,
     parallel_processes: int | None = None,
 ):
@@ -253,7 +253,7 @@ def preprocess_arco_era5(
             surface pressure, plus the offset.
         pressure_boundary_offset: See the factor, in Pa.
         clouds: Also count liquid water and ice, that are not in the humidity.
-        input_frequency: This data is hourly.
+        input_frequency: You don't need this any more: it is always an hour.
         parallel_preprocess: Prepare several days at once.
         parallel_processes: How many days at once. By default, the number of processors.
     """

@@ -249,13 +249,16 @@ def write_day(
 
 
 def check_period(start, end, frequency, interval, calendar="standard"):
-    """Stop if the end is before the start, and warn if the data has another interval."""
+    """Stop if the end is before the start, and warn if the data has another interval.
+
+    The frequency comes from older config files. We don't need it, because we know the interval.
+    """
     if as_cftime(start, calendar) > as_cftime(end, calendar) and start[:10] != end:
         raise ValueError(f"The end ({end}) should be later than the start ({start})")
-    if pd.Timedelta(frequency) != interval:
+    if frequency is not None and pd.Timedelta(frequency) != interval:
         logger.warning(
-            f"This data has an interval of {interval}, but input_frequency is {frequency}. "
-            "Update it before you start tracking"
+            f"input_frequency is {frequency}, but this data has an interval of {interval}. We use "
+            "that of the data. You can remove the setting"
         )
 
 

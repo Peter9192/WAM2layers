@@ -147,17 +147,11 @@ preprocess_start_date: "2012-05-02T00:00"
 preprocess_end_date: "2012-08-01T00:00"
 levels: [5000, 25000, 50000, 60000, 70000, 85000, 92500]
 
-input_frequency: "6h"
 output_frequency: "1D"
 ```
 
-If the data you use is not on a standard calendar (which is often the case
-for future scenario runs), you will also have to configure the calendar
-in the configuration file:
-
-```yml
-calendar: standard  # or, for example, 'noleap'
-```
+Climate models can have another calendar, for example without leap days. WAM2layers gets it from the
+data.
 
 ## Does the water balance close?
 

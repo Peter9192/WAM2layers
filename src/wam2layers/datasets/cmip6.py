@@ -33,7 +33,9 @@ import xarray as xr
 
 from wam2layers import preprocessing as wamprep
 from wam2layers.provenance import describe_step
-from wam2layers.utils.calendar import CALENDAR_TYPES, validate_calendar_type
+from wam2layers.utils.calendar import CALENDAR_TYPES, as_cftime
+
+logger = logging.getLogger(__name__)
 
 FILES = "cmip/{variable}_*.nc"
 INTERVAL = pd.Timedelta("6h")  # between two times in the data
@@ -117,8 +119,8 @@ def preprocess_cmip(
     levels: list[int] | Literal["All"] = "All",
     pressure_boundary_factor: float = 0.72878581,
     pressure_boundary_offset: float = 7438.803223,
-    calendar: CALENDAR_TYPES = "standard",
-    input_frequency: str = "6h",
+    calendar: CALENDAR_TYPES | None = None,
+    input_frequency: str | None = None,
     parallel_preprocess: bool = False,
     parallel_processes: int | None = None,
 ):
@@ -136,12 +138,27 @@ def preprocess_cmip(
         pressure_boundary_factor: The boundary between the layers is at this factor times the
             surface pressure, plus the offset.
         pressure_boundary_offset: See the factor, in Pa.
-        calendar: Calendar of the data.
-        input_frequency: Interval of your files. We only support 6-hourly data.
+        calendar: You don't need this any more: we use that of the data.
+        input_frequency: You don't need this any more: it is always 6 hours.
         parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
         parallel_processes: How many days at once. By default, the number of processors.
     """
     settings = dict(locals())
+    file = glob(filename_template.format(variable="ua"))[0]
+    example = xr.open_dataset(file, decode_times=CALENDAR)
+    times = example.indexes["time"]
+    from_data = times[0].calendar
+    if calendar:  # the same can have two names, such as noleap and 365_day
+        calendar = as_cftime("2000-01-01", calendar).calendar
+        both = {calendar, from_data}
+        if len(both) > 1 and both != {"standard", "proleptic_gregorian"}:
+            logger.warning(
+                f"calendar is {calendar}, but that of the data is {from_data}. We use that of the "
+                "data. You can remove the setting"
+            )
+    calendar = settings["calendar"] = from_data
+    if times[1] - times[0] != INTERVAL:
+        raise ValueError(f"We need data every 6 hours. {file} has {times[:2]}")
     wamprep.check_period(
         preprocess_start_date, preprocess_end_date, input_frequency, INTERVAL, calendar
     )
@@ -149,18 +166,14 @@ def preprocess_cmip(
         return wamprep.run_in_parallel(preprocess_cmip, **settings)
 
     start, end = preprocess_start_date, preprocess_end_date
-    validate_calendar_type(filename_template.format(variable="ua"), calendar)
     levels = None if levels == "All" else levels
     boundary = pressure_boundary_factor, pressure_boundary_offset
 
-    file = glob(filename_template.format(variable="ua"))[0]
-    example = xr.open_dataset(file, decode_times=CALENDAR)
     # All CMIP6 files say where they come from, but the references depend on the model
     credit = {"source": SOURCE.format(**example.attrs)}
     credit["license"] = example.attrs.get("license", "")
     credit["references"] = example.attrs.get("references") or credit["source"]
     history = describe_step("preprocess_cmip", **settings)
-    calendar = example.time.dt.calendar
     for day in xr.date_range(start[:10], end[:10], calendar=calendar, use_cftime=True):
         on_levels = read(filename_template, day, levels)
         layers = integrate(on_levels, boundary)

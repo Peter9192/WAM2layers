@@ -86,7 +86,7 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
             "tests/test_data/config_rhine.yaml",
             timestep=1800,
             tracking_direction=direction,
-            periodic_boundary=region == "global",
+            periodic_boundary=None,  # follows from the longitudes
             preprocessed_data_folder=tmp_path / name / "input",
             output_folder=tmp_path / name / "output",
             tagging_region=tmp_path / name / "region.nc",
