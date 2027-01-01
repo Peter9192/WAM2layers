@@ -42,15 +42,14 @@ run it in an interactive session such as IPython or Jupyter Lab. You can import
 WAM2layers functionality and build your own scripts. For example:
 
 ```python
-from wam2layers.io import load_region, read_input
-from wam2layers.tracking import create_tags, track
+import wam2layers as wam
 
 files = "preprocessed_data/{date}_fluxes_storages.nc"
-wam_input = read_input(files, "2021-07-14", "2021-07-15")
-region = load_region("region-eiffel.nc", wam_input)
-tags = create_tags(region, wam_input, "2021-07-14T12:00", "2021-07-15")
+wam_input = wam.read_input(files, "2021-07-14", "2021-07-15")
+region = wam.load_region("region-eiffel.nc", wam_input)
+tags = wam.create_tags(region, wam_input, "2021-07-14T12:00", "2021-07-15")
 
-output = track(wam_input, rain=tags)
+output = wam.track(wam_input, rain=tags)
 output.found.sum("layer").plot()
 ```
 
@@ -63,12 +62,12 @@ can also make them in another way.
 from the output:
 
 ```python
-day_before = read_input(files, "2021-07-13", "2021-07-14")
-no_tags = create_tags(region, day_before, "2021-07-14T12:00", "2021-07-15")
-output = track(day_before, rain=no_tags, previous=output)
+day_before = wam.read_input(files, "2021-07-13", "2021-07-14")
+no_tags = wam.create_tags(region, day_before, "2021-07-14T12:00", "2021-07-15")
+output = wam.track(day_before, rain=no_tags, previous=output)
 ```
 
-All other options are in the documentation of the functions: type `help(track)`.
+All other options are in the documentation of the functions: type `help(wam.track)`.
 
 You can also import specific functions. However, you should be conscious that
 the code was not designed to be used in this way, so it might not be the most

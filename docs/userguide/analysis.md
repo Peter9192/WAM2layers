@@ -31,20 +31,18 @@ evaporation rained out. Both have the outline of the tagging region.
 You can also make them in Python, for example to look at new input before you start tracking:
 
 ```python
-from wam2layers.analysis.visualization import plot_input, plot_output
-from wam2layers.io import FILE, load_region, read_input, read_output
-from wam2layers.tracking import combine
+import wam2layers as wam
 
 start, end = "2021-07-13", "2021-07-14"
-wam_input = read_input(f"preprocessed_data/{FILE}", start, end)
-region = load_region("region.nc", wam_input)
-figure, axes = plot_input(wam_input, start, end, region)
+wam_input = wam.read_input("preprocessed_data/{date}_fluxes_storages.nc", start, end)
+region = wam.load_region("region.nc", wam_input)
+figure, axes = wam.plot_input(wam_input, start, end, region)
 figure.savefig("input.png")
 
 # After tracking, with all output files that you want to add up
 files = ["output/backtrack_2021-07-14T00-00.nc", "output/backtrack_2021-07-13T00-00.nc"]
-output = combine([read_output(file) for file in files])
-figure, ax = plot_output(output, region)
+output = wam.combine([wam.read_output(file) for file in files])
+figure, ax = wam.plot_output(output, region)
 figure.savefig("output.png")
 ```
 
@@ -83,11 +81,9 @@ The settings include the names of your folders. Keep that in mind if you publish
 In Python, you can also choose the title:
 
 ```python
-from wam2layers.analysis.report import create_report
-
 # In the order of the tracking: backward, the last period comes first
-outputs = [read_output(file) for file in files]
-create_report(
+outputs = [wam.read_output(file) for file in files]
+wam.create_report(
     outputs, "report.html", region, title="Where did the Eifel flood come from?"
 )
 ```

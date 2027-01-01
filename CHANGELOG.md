@@ -22,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - Preprocessed CMIP6 files say which model, experiment and member they come from
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
+- `import wam2layers as wam` gives you all functions for a script, such as `wam.track` and `wam.load_region`
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
 - `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
 
@@ -36,6 +37,7 @@ All notable changes to this project will be documented in this file.
 - If `preprocess_end_date` is only a date, that whole day is included. Before, it was only the first hour
 - `wam2layers preprocess` uses the new scripts. Results are the same, except for rounding. They need hourly data for ERA5 and 6-hourly data for CMIP6, and warn if `input_frequency` is different. If you list all 137 levels of ERA5, the edges between them are now exact
 - Tracking is more than twice as fast, with the same results
+- If a shapefile has more than one shape, all of them together are the tagging region. Before, it was only the first one, without a warning
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - If a tagging region moves, or if the tagging period starts or ends in between two times in the input, each interval of the input now has one tag. Before, it could change in every timestep. This changes results slightly
 - Tracking with a moving tagging region is faster, because the file with the region is opened only once
@@ -43,6 +45,7 @@ All notable changes to this project will be documented in this file.
 - The tracking gets the interval of the input from the preprocessed files, instead of from `input_frequency` in the config file. The figures don't use that setting any more either. The calendar also comes from these files, instead of from `calendar` in the config file
 - The calculation of a timestep is split into short functions, such as `advect` and `redistribute`, that work with kg of water per grid cell. Results are the same, except for rounding
 - The wind and the vertical flux are now averages over each interval of the input, such as an hour, instead of different in every timestep. Rain and evaporation already were. This makes the model easier to understand and to check. Results change slightly: in our example with hourly input, 0.8% of the sources end up elsewhere backward, and 0.3% of the rain forward. With 6-hourly input it is 2%
+- The vertical flux now comes from the moisture flux before we limit it. Before, it was calculated again in every timestep, from the limited flux. This only matters where `timestep` is too long for the wind, but there it can be the largest change: with steps of 360 seconds on a global grid of 0.25 degrees, 5% of the sources end up elsewhere for three days of rain at middle latitudes
 - If `timestep` doesn't fit in `input_frequency`, the timesteps become a bit shorter, so that a whole number fits: with hourly input, 480 seconds becomes 450 seconds. Before, a timestep could cover two intervals of the input. This changes the results slightly, but only if the timestep doesn't fit
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 - `wam2layers visualize input` shows four maps of the whole tracking domain: rain, evaporation, water and transport, with the outline of the tagging region. Before, it was one map of the rain or evaporation in the region
@@ -55,6 +58,9 @@ All notable changes to this project will be documented in this file.
 - The class `Config` (`wam2layers.config`), and pydantic. The settings are now ordinary arguments of the functions in `wam2layers.scripts`, such as `run_experiment` in `track.py`. Config files stay the same
 
 ### Fixed
+- `close_balance` gave a wrong vertical flux for your own data if its first row is in the south. Our scripts already turned such data around
+- `output_frequency: "1d"` works. It stopped with "Invalid frequency string provided", because xarray only knows `1D`
+- The download scripts for ERA5 use the new name `total_evaporation` of the Climate Data Store. The old name still works now, but not for long
 - `wam2layers visualize input` included one interval before the start of the tagging, so it showed more than we tag: 2% more rain in our example of the Eifel
 - `wam2layers visualize output` couldn't find the output files if the tracking didn't start at a whole output period, such as at 1:00 with output every 6 hours
 - A `tracking_domain` across the antimeridian now includes the columns exactly on its east and west edge, as other domains already did. So it can be up to two columns wider

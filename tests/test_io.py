@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import shapefile
 import xarray as xr
 
 from wam2layers.io import (
@@ -16,6 +17,7 @@ from wam2layers.io import (
     write_output,
 )
 from wam2layers.tracking import get_interval, track
+from wam2layers.utils.grid import get_cell_sizes
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 
@@ -125,6 +127,32 @@ def test_region_in_a_file(domain):
 
     with pytest.raises(ValueError, match="another grid"):
         load_region(file, grid.assign_coords(longitude=grid.longitude + 5))
+
+
+@pytest.fixture
+def triangles(tmp_path):
+    """Write a shapefile with two triangles, that don't follow any grid. Return its name."""
+    file = str(tmp_path / "triangles.shp")
+    with shapefile.Writer(file) as shapes:
+        shapes.field("name")
+        for x in [3.1, 6.3]:
+            shapes.record("triangle")
+            shapes.poly([[(x, 48.2), (x + 1.3, 50.9), (x + 2.4, 48.7), (x, 48.2)]])
+    return file
+
+
+@pytest.mark.parametrize("dy, dx", [(0.25, 0.25), (0.5, 0.625)])
+def test_area_of_shapes(triangles, dy, dx):
+    """The region includes both shapes, and has the same area on every grid."""
+    # From the corners of a triangle, on a flat map, and then for the latitude in the middle
+    in_degrees = 2 * abs(1.3 * (48.7 - 48.2) - 2.4 * (50.9 - 48.2)) / 2
+    middle = (48.2 + 50.9 + 48.7) / 3
+    expected = in_degrees * np.cos(np.radians(middle)) * (6.371e6 * np.pi / 180) ** 2
+
+    coords = {"latitude": np.arange(55, 44, -dy), "longitude": np.arange(0, 12, dx)}
+    region = load_region(triangles, xr.Dataset(coords=coords))
+    result = (region * get_cell_sizes(region)[0]).sum()
+    np.testing.assert_allclose(result, expected, rtol=0.01)
 
 
 def test_losses_in_the_output_file(tmp_path):
