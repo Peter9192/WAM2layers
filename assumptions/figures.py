@@ -175,7 +175,7 @@ def levels():
     figure, ax = plt.subplots(figsize=(8, 4), layout="tight")
     title = "Sources or rain in another place, compared with all model levels (%)"
     bars(ax, table, {name: name for name in names}, title)
-    ax.legend(loc="lower right")
+    ax.legend(loc="upper right")
     save(figure, "levels")
 
 

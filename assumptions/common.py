@@ -332,7 +332,7 @@ def run(case_name, experiment, variants):
         experiment: name for the table, and for the folder with the maps
         variants: the settings of each run: those of `make_layers`, those of `track_interval`, and
             refine: divide each grid cell in this number of cells in both directions.
-            groups can be "boundary layer"
+            groups can be "boundary layer" or "boundary layer and rain"
     """
     case = CASES[case_name]
     tagging = [pd.Timestamp(x) for x in case["tagging"]]
@@ -359,7 +359,8 @@ def run(case_name, experiment, variants):
                 region = repeat(region, settings["refine"])
             options = {k: settings[k] for k in of_tracking if k in settings}
             if isinstance(options.get("groups"), str):
-                options["groups"] = below_boundary_layer(case_name, hour, levels)
+                rain = "rain" in options["groups"]
+                options["groups"] = below_boundary_layer(case_name, hour, levels, rain)
             tracked.setdefault(name, np.zeros(wam_input.s.shape[1:]))
             tracked[name], amounts = track_interval(
                 wam_input, tracked[name], region * inside, case["backward"], **options
@@ -415,8 +416,11 @@ def make_finer(wam_input, n):
     )
 
 
-def below_boundary_layer(case_name, hour, data):
-    """Return the groups for `mix`: 0 for model levels in the boundary layer, -1 for the others."""
+def below_boundary_layer(case_name, hour, data, rain=False):
+    """Return the groups for `mix`: 0 for model levels in the boundary layer, -1 for the others.
+
+    rain: also mix the whole column if it rains more than 0.1 mm per hour
+    """
     case = CASES[case_name]
     file = f"{case['folder']}/ERA5_{hour:%Y-%m-%d}_blh.nc"
     height = xr.open_dataarray(file).sel(valid_time=hour)
@@ -424,7 +428,10 @@ def below_boundary_layer(case_name, hour, data):
     # Pressure at that height, for air of 15 °C. The error is a few percent of the height
     top = data.sp.values[0] * np.exp(-GRAVITY * height / (287.06 * 288))
     centre = ((data.top + data.bottom) / 2).values[0, ::-1]  # the lowest first
-    return np.where(centre > top, 0, -1)
+    groups = np.where(centre > top, 0, -1)
+    if rain:
+        groups[:, data.precip.values[0] * 3600 > 0.1] = 0
+    return groups
 
 
 def distance_to(grid, latitude, longitude):

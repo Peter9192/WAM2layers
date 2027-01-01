@@ -60,6 +60,8 @@ if part == "levels":
         "all levels, kvf 3": every_level | {"mixing": 3},
         "all levels, mixed boundary layer": every_level
         | {"mixing": 0, "groups": "boundary layer"},
+        "all levels, mixed boundary layer and rain": every_level
+        | {"mixing": 0, "groups": "boundary layer and rain"},
         "22 levels, kvf 0": every_level | {"mixing": 0, "levels": USUAL},
         "22 levels, kvf 3": every_level | {"mixing": 3, "levels": USUAL},
         "all levels, kvf 0, 60 s": every_level | {"mixing": 0, "timestep": 60},
