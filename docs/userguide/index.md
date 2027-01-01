@@ -18,6 +18,7 @@ input
 config
 preprocess
 own_data
+regions
 tracking
 opendap
 analysis

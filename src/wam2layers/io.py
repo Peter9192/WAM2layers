@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import shapefile
 import shapely
+import shapely.affinity
 import xarray as xr
 
 from wam2layers.preprocessing import close_balance
@@ -36,39 +37,62 @@ PREFIX = {"backward": "backtrack", "forward": "forwardtrack"}  # of the output f
 USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)  # for other calendars
 
 
-def read_shapefile(file: str | Path, grid: xr.Dataset) -> xr.DataArray:
-    """Return which part of each grid cell is inside the shapes in a file, from 0 to 1.
-
-    All shapes together are one region.
-
-    Arguments:
-        file: the shapefile, with latitudes and longitudes
-        grid: any data with the latitude and longitude of the grid cells
-    """
+def read_shapefile(file: str | Path) -> shapely.Geometry:
+    """Return all shapes in a file as one shape."""
+    projection = Path(file).with_suffix(".prj")
+    if projection.exists() and projection.read_text().startswith("PROJ"):
+        raise ValueError(
+            f"{file} is on a flat map. We need latitudes and longitudes. This makes a file that "
+            f"works: geopandas.read_file('{file}').to_crs(4326).to_file('region.shp')"
+        )
     shapes = [shapely.geometry.shape(s) for s in shapefile.Reader(file).shapes()]
-    shape = shapely.union_all(shapes)
     if len(shapes) > 1:
-        logger.info(f"All {len(shapes)} shapes in {file} are one tagging region")
+        logger.info(f"All {len(shapes)} shapes in {file} together are the region")
+    # Other programs allow lines that cross each other, but shapely doesn't
+    return shapely.union_all(shapely.make_valid(shapes))
+
+
+def get_part_inside(shape: shapely.Geometry, grid: xr.Dataset) -> xr.DataArray:
+    """Return which part of each grid cell is inside a shape, from 0 to 1."""
     cells = shapely.polygons(get_corners(grid))
-    inside = shapely.area(shapely.intersection(cells, shape)) / shapely.area(cells)
+    inside = np.zeros(cells.shape)
+    # Longitudes can go from -180 to 180 or from 0 to 360, in the shape and in the grid
+    for degrees in [-360, 0, 360]:
+        moved = shapely.affinity.translate(shape, degrees)
+        shapely.prepare(moved)
+        edge_or_inside = shapely.intersects(cells, moved)
+        touched = cells[edge_or_inside]
+        part = shapely.area(shapely.intersection(touched, moved)) / shapely.area(
+            touched
+        )
+        inside[edge_or_inside] += part
     coords = {name: grid[name] for name in ["latitude", "longitude"]}
-    return xr.DataArray(inside, coords, get_dims(grid), "tagging_region")
+    return xr.DataArray(inside.clip(max=1), coords, get_dims(grid), "tagging_region")
 
 
-def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.DataArray:
+def load_region(
+    region: str | Path | Sequence[float] | shapely.Geometry, grid: xr.Dataset
+) -> xr.DataArray:
     """Return the tagging region on the grid of the input: 1 inside, and 0 outside.
 
+    Cells that are partly inside a shape have a number in between. The user guide has examples of
+    each type of region.
+
     Arguments:
-        region: a netCDF file, a shapefile, or a box (west, south, east, north). In a netCDF
-            file it can move: then it also has a time dimension
+        region: a box (west, south, east, north), a shapefile, a shape of shapely, or a netCDF
+            file. All shapes in a shapefile together are the region. In a netCDF file it can
+            move: then it also has a time dimension
         grid: the input of the tracking, or any data with the same latitude and longitude. A
             netCDF file can be larger than this, but not smaller
     """
-    if not isinstance(region, str | Path):
+    if isinstance(region, shapely.Geometry):
+        mask = get_part_inside(region, grid)
+        region = f"shape within {region.bounds}"  # for the history
+    elif not isinstance(region, str | Path):
         in_latitude, in_longitude = in_box(grid, region)
         mask = xr.where(in_latitude & in_longitude, 1, 0)
     elif Path(region).suffix == ".shp":
-        mask = read_shapefile(region, grid)
+        mask = get_part_inside(read_shapefile(region), grid)
     else:
         mask = xr.open_dataarray(region)
         try:
@@ -79,6 +103,8 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
                 mask = mask.sel(latitude=grid.latitude, longitude=grid.longitude)
         except (KeyError, AssertionError) as error:
             raise ValueError(f"{region} has another grid than the input.") from error
+    if not mask.any():
+        logger.warning(f"The region {region} is not in the grid of the input")
     return mask.assign_attrs(history=describe_step("load_region", region=region))
 
 

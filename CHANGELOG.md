@@ -30,6 +30,7 @@ All notable changes to this project will be documented in this file.
 - `era5.preprocess` returns the input for the tracking in Python, without writing files: `wam_input = era5.preprocess(start, end, box, folder)`. The boundary between the layers can be a part of the surface pressure, also on model levels
 - A setting `clouds` for the preprocessing of ERA5 and ARCO-ERA5. Without it, only the water vapour counts
 - You can track on a grid on a flat map, such as a Lambert projection, without regridding: then the dimensions are `y` and `x`, and `latitude` and `longitude` are maps. Only the report doesn't support it yet
+- `wam.load_region` makes all tagging regions: from a box, a shapefile, a netCDF file, or any shape of shapely, such as a circle, or a region of the IPCC by name. A new page in the user guide has examples. It also works across the antimeridian. It warns if the region is not in your data, and stops if a shapefile has no latitudes and longitudes
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
 - `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
 
@@ -44,6 +45,8 @@ All notable changes to this project will be documented in this file.
 - If `preprocess_end_date` is only a date, that whole day is included. Before, it was only the first hour
 - `wam2layers preprocess` uses the new scripts. Results are the same, except for rounding. They need hourly data for ERA5 and 6-hourly data for CMIP6, and warn if `input_frequency` is different. If you list all 137 levels of ERA5, the edges between them are now exact
 - Tracking is more than twice as fast, with the same results
+- `wam2layers.utils.tagging_region` and the notebooks that used it are gone. Use `wam.load_region` instead. Cells that are partly in a region now get a number between 0 and 1, instead of 0 or 1
+- The outline of the tagging region in the figures and the report now goes around all cells that are at least partly in it. Small shapes didn't show before
 - If a shapefile has more than one shape, all of them together are the tagging region. Before, it was only the first one, without a warning
 - The last steps of the preprocessing need less memory for global data, with identical results: 2.3 instead of 3.6 GB at most for a day on a grid of 0.25 degrees, without reading the files
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message

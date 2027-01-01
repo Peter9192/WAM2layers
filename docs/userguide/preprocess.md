@@ -267,7 +267,8 @@ The average over the first hour of a day needs the last data of the day before. 
 not in the input data, the first value is missing, and you can track from the first time in
 the preprocessed data.
 
-If you use a file for the tagging region, it should have the same grid, in the same order.
+If you use a file for the tagging region, it should have the same grid, in the same order. See
+[](./regions).
 
 ```{note}
 If you need help in pre-processing your data, please don't hesitate to reach
