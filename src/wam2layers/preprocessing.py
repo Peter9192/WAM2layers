@@ -92,19 +92,27 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
     times = layers.indexes["time"]
     step = times[1] - times[0]
 
-    fz, residual = calculate_fz(
-        layers.fx.values,
-        layers.fy.values,
-        layers.precip.values,
-        layers.evap.values,
-        s0=layers.s.shift(time=1).values,
-        s1=layers.s.values,
-        area=area,
-        dy=dy,
-        dx=dx,
-        dt=step.total_seconds(),
-        periodic_x=is_global(layers.longitude.values),
-    )
+    # One interval at a time, to save memory for global data
+    s0, s1 = layers.s.shift(time=1).values, layers.s.values
+    fx, fy = layers.fx.values, layers.fy.values
+    precip, evap = layers.precip.values, layers.evap.values
+    intervals = [
+        calculate_fz(
+            fx[:, i],
+            fy[:, i],
+            precip[i],
+            evap[i],
+            s0=s0[:, i],
+            s1=s1[:, i],
+            area=area,
+            dy=dy,
+            dx=dx,
+            dt=step.total_seconds(),
+            periodic_x=is_global(layers.longitude.values),
+        )
+        for i in range(len(times))
+    ]
+    fz, residual = np.stack(intervals, axis=1)
     dims = layers.precip.dims
     bounds = np.stack([times - step, times], axis=1)
     return layers.assign(
@@ -114,7 +122,9 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
 
 def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Dataset:
     """Return the data with standard longitudes, and a description of everything in it."""
-    wam_input = wam_input[[*INPUT_VARIABLES, "time_bnds"]]
+    # First to float32, because that saves memory for global data
+    data = wam_input[[*INPUT_VARIABLES]].astype("float32")
+    wam_input = data.assign(time_bnds=wam_input.time_bnds)
     wam_input = ensure_longitude_range(wam_input)
     # The tracking reads plain arrays, so it relies on this order. This takes almost no time
     wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", "bnds")
@@ -123,7 +133,6 @@ def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Data
         valid = (
             "at this time" if name == "s" else "average over the interval in time_bnds"
         )
-        wam_input[name] = wam_input[name].astype("float32")
         wam_input[name].attrs = {
             "units": units,
             "long_name": description,
@@ -149,7 +158,10 @@ def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Data
 def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
     """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
     longitude = (ds.longitude + 180) % 360 - 180
-    return ds.assign_coords(longitude=longitude).sortby("longitude")
+    ds = ds.assign_coords(longitude=longitude)
+    if (np.diff(longitude) > 0).all():
+        return ds  # sorting would make a copy, and that is too much for global data
+    return ds.sortby("longitude")
 
 
 def log_balance(wam_input: xr.Dataset) -> None:
