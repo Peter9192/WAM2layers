@@ -25,15 +25,15 @@ class Interval(TypedDict):
     """The input of the tracking for one interval or timestep, in kg per grid cell.
 
     `get_interval` makes it from the variables of the input (between brackets), and `split` cuts
-    it into timesteps. `start`, `end`, `eastward` and `northward` have two layers, the
-    others are maps.
+    it into timesteps. `start`, `end`, `eastward` and `northward` have a map for each layer, and
+    `downward` has one for each boundary between two layers. The others are maps.
     """
 
     start: np.ndarray  # water in the atmosphere before (s)
     end: np.ndarray  # water in the atmosphere after (s)
     eastward: np.ndarray  # water that moves through the cell to the east (fx)
     northward: np.ndarray  # water that moves through the cell to the north (fy)
-    downward: np.ndarray  # net water from the upper to the lower layer (fz)
+    downward: np.ndarray  # net water through each boundary between layers (fz)
     rain: np.ndarray  # at the surface (precip)
     evaporation: np.ndarray  # at the surface (evap)
 
@@ -137,7 +137,7 @@ def track(
     if periodic is None:
         periodic = is_global(wam_input.longitude.values)
 
-    # The water that we follow, in both layers. In the end it is all in one of the totals
+    # The water that we follow, in each layer. In the end it is all in one of the totals
     tracked = np.zeros(wam_input.s.shape[1:])
     if previous is not None:
         tracked = previous.in_atmosphere.values * get_cell_sizes(wam_input)[0]
@@ -266,8 +266,9 @@ def get_interval(wam_input: xr.Dataset, i: int) -> Interval:
         "end": after.s.values * area,
         "eastward": after.fx.values * dy * seconds,
         "northward": after.fy.values * dx * seconds,
-        # Unknown at the edges, but there we remove the tracked water anyway
-        "downward": np.nan_to_num(after.fz.values) * area * seconds,
+        # With two layers, there is one boundary. The flux through it is unknown at the edges,
+        # but there we remove the tracked water anyway
+        "downward": np.nan_to_num(after.fz.values[None]) * area * seconds,
         "rain": after.precip.values * area * seconds,
         "evaporation": after.evap.values * area * seconds,
     }
@@ -301,7 +302,7 @@ def limit(step: Interval, mixing: float) -> Interval:
 
     At most half of the water in a cell moves to its neighbours. This is a safety margin: it leaves
     water for the exchange between the layers, that can empty the cell further. The exchange
-    can at most empty the smallest layer.
+    can at most empty the smallest of the two layers next to a boundary.
 
     The step gets a "flux_factor": 1 if there was no need to limit the moisture flux.
     """
@@ -311,7 +312,9 @@ def limit(step: Interval, mixing: float) -> Interval:
     most = step["start"] / 2
     flux = abs(step["eastward"]) + abs(step["northward"])
     factor = most / np.maximum(flux, most)
-    smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
+    water = (step["start"] + step["end"]) / 2 / (1 + mixing)
+    water[1:-1] /= 2  # layers in the middle lose water through two boundaries
+    smallest = np.minimum(water[:-1], water[1:])
     return step | {
         "flux_factor": factor,
         "eastward": step["eastward"] * factor,
@@ -323,11 +326,12 @@ def limit(step: Interval, mixing: float) -> Interval:
 def divide_over_layers(step: Interval) -> tuple[np.ndarray, np.ndarray]:
     """Return the rain and evaporation of each layer, from those at the surface.
 
-    Rain comes out of both layers, in proportion to how much water they have. Evaporation only
-    goes into the lower layer.
+    Rain comes out of all layers, in proportion to how much water they have. Evaporation only
+    goes into the lowest layer.
     """
     rain = step["rain"] * step["start"] / step["start"].sum(axis=0)
-    evaporation = np.stack([step["evaporation"], 0 * step["evaporation"]])
+    evaporation = np.zeros_like(rain)
+    evaporation[0] = step["evaporation"]
     return rain, evaporation
 
 
@@ -340,8 +344,8 @@ def advect(
     """Return how the tracked water changes by the wind: a tracked part of the water moves along.
 
     Arguments:
-        fraction: which part of the water is tracked, in both layers
-        eastward, northward: water that moves in this timestep [kg], in both layers
+        fraction: which part of the water is tracked, in each layer
+        eastward, northward: water that moves in this timestep [kg], in each layer
         periodic: whether the first and last column are neighbours
     """
     # Between each cell and the one to the west. If periodic, the first follows the last
@@ -365,14 +369,18 @@ def redistribute(
     """Return how the tracked water changes by water that moves between the layers.
 
     Arguments:
-        fraction: which part of the water is tracked, in both layers
-        downward: net water that moves from the upper to the lower layer in this timestep [kg]
+        fraction: which part of the water is tracked, in each layer
+        downward: net water that moves through each boundary in this timestep [kg]
         mixing: extra exchange, as a factor of the net exchange: as much goes up as down
     """
-    lower, upper = fraction
+    # Between each layer and the one above it
+    lower, upper = fraction[:-1], fraction[1:]
     moves = downward * np.where(downward > 0, upper, lower)
     moves += mixing * abs(downward) * (upper - lower)
-    return np.stack([moves, -moves])
+    change = np.zeros_like(fraction)
+    change[:-1] += moves
+    change[1:] -= moves
+    return change
 
 
 def find_edge(shape: tuple[int, int], periodic: bool = False) -> np.ndarray:
@@ -391,15 +399,17 @@ def make_it_fit(
     """Return tracked water that is not negative, and not more than all water.
 
     Arguments:
-        tracked: tracked water in both layers [kg]
-        water: all water in both layers [kg]
+        tracked: tracked water in each layer [kg]
+        water: all water in each layer [kg]
 
     Returns:
-        the new tracked water, and how much of it is lost and gained in both layers together
+        the new tracked water, and how much of it is lost and gained in all layers together
     """
-    # What doesn't fit in one layer goes to the other one
+    # What doesn't fit in one layer goes to the one below, or from the lowest to the one above
     too_much = np.maximum(tracked - water, 0)
-    tracked = tracked - too_much + too_much[::-1]
+    tracked = tracked - too_much
+    tracked[:-1] += too_much[1:]
+    tracked[1] += too_much[0]
     # What still doesn't fit is lost
     fits = np.clip(tracked, 0, water)
     lost = np.maximum(tracked - fits, 0).sum(axis=0)
@@ -418,7 +428,7 @@ def track_step(
     """Follow the tracked water for one timestep. All water is in kg per grid cell.
 
     Arguments:
-        tracked: tracked water in both layers of the atmosphere, at the start
+        tracked: tracked water in each layer of the atmosphere, at the start
         step: the input for this timestep, see `Interval`
         tag: which part of the rain or evaporation we tag: it is added to the tracked water
         backward: whether we go back in time and tag rain, or forward and tag evaporation
@@ -427,7 +437,7 @@ def track_step(
 
     Returns:
         the tracked water at the end, and maps of what was added and removed: "tagged",
-        "found" (evaporated or rained out, in both layers), "left_domain", "lost" and "gained"
+        "found" (evaporated or rained out, in each layer), "left_domain", "lost" and "gained"
     """
     # Back in time, rain enters the atmosphere, and evaporation leaves it
     rain, evaporation = divide_over_layers(step)

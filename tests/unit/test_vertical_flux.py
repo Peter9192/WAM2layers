@@ -21,12 +21,12 @@ def test_no_vertical_flux_if_column_is_in_balance(precip, evap):
     grid = {"area": 1e8, "dy": 1e4, "dx": 1e4}
     fz, _ = calculate_fz(no_wind, no_wind, precip, evap, s0, s1, **grid, dt=TIMESTEP)
 
-    np.testing.assert_allclose(fz[1, 1], 0, atol=1e-12)  # unknown at the edges
+    np.testing.assert_allclose(fz[0, 1, 1], 0, atol=1e-12)  # unknown at the edges
 
 
-def random_weather(rng, shape):
+def random_weather(rng, shape, n_layers=2):
     """Return the arguments of calculate_fz, with the weather of a random interval."""
-    layers = (2, *shape)
+    layers = (n_layers, *shape)
     fx, fy = rng.uniform(-100, 100, layers), rng.uniform(-100, 100, layers)
     precip, evap = rng.uniform(0, 1e-4, shape), rng.uniform(0, 1e-4, shape)
     s0, s1 = rng.uniform(5, 20, layers), rng.uniform(5, 20, layers)
@@ -36,20 +36,25 @@ def random_weather(rng, shape):
 GRID = {"area": 1e10, "dy": 1e5, "dx": np.linspace(1e5, 9e4, 5)[:, None]}
 
 
-def test_transport_explains_the_change():
+@pytest.mark.parametrize("n_layers", [2, 4])
+def test_transport_explains_the_change(n_layers):
     """Water at the end = water at the start + what moved. The part that the input doesn't
-    explain is the same fraction of the water in both layers."""
+    explain is the same fraction of the water in each layer."""
     dt = 3600
-    weather = random_weather(np.random.default_rng(seed=1), shape=(5, 6))
+    weather = random_weather(np.random.default_rng(seed=1), (5, 6), n_layers)
     fx, fy, precip, evap, s0, s1 = weather
 
     fz, error = calculate_fz(*weather, **GRID, dt=dt)
 
-    change = -divergence(fx, fy, **GRID) + [evap + fz, -fz]
+    change = -divergence(fx, fy, **GRID)
+    change[0] += evap
+    change[:-1] += fz
+    change[1:] -= fz
     change -= precip * (s0 + s1) / (s0 + s1).sum(axis=0)
     unexplained = s1 - s0 - dt * change
-    lower, upper = (unexplained / s1)[:, 1:-1, 1:-1]
-    np.testing.assert_allclose(lower, upper)
+    lowest, *others = (unexplained / s1)[:, 1:-1, 1:-1]
+    for layer in others:
+        np.testing.assert_allclose(layer, lowest)
     np.testing.assert_allclose(unexplained.sum(axis=0), error * dt)
 
 
@@ -64,7 +69,7 @@ def test_divergence_of_known_wind():
 def test_vertical_flux_is_missing_at_the_edges(periodic_x):
     """It depends on the transport from all neighbours, so without them it's unknown."""
     weather = random_weather(np.random.default_rng(seed=1), shape=(5, 6))
-    fz, _ = calculate_fz(*weather, **GRID, dt=3600, periodic_x=periodic_x)
+    (fz,), _ = calculate_fz(*weather, **GRID, dt=3600, periodic_x=periodic_x)
 
     known = np.isfinite(fz)
     assert not known[[0, -1]].any()
@@ -73,7 +78,7 @@ def test_vertical_flux_is_missing_at_the_edges(periodic_x):
 
     if periodic_x:  # the world has no first column, so the result can't depend on it
         shifted = [np.roll(x, 2, axis=-1) for x in weather]
-        result, _ = calculate_fz(*shifted, **GRID, dt=3600, periodic_x=True)
+        (result,), _ = calculate_fz(*shifted, **GRID, dt=3600, periodic_x=True)
         np.testing.assert_allclose(result, np.roll(fz, 2, axis=-1))
 
 
@@ -84,7 +89,8 @@ def test_more_times_at_once():
     # Rain and evaporation have no layers, so time comes first there
     axis = [1 if field.ndim == 3 else 0 for field in intervals[0]]
     together = [np.stack(x, axis=a) for x, a in zip(zip(*intervals), axis)]
-    fz, error = calculate_fz(*together, **GRID, dt=3600)
+    (fz,), error = calculate_fz(*together, **GRID, dt=3600)
     for i, weather in enumerate(intervals):
-        expected = calculate_fz(*weather, **GRID, dt=3600)
+        (one_fz,), one_error = calculate_fz(*weather, **GRID, dt=3600)
+        expected = one_fz, one_error
         np.testing.assert_array_equal((fz[i], error[i]), expected)
