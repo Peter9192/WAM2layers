@@ -80,6 +80,15 @@ def test_vertical_flux_closes_balance(layers):
     )
 
 
+def test_from_south_to_north(layers):
+    """Some data starts in the south. The result is the same."""
+    wind_to_north = 10 * np.cos(np.radians(layers.latitude))
+    layers = layers.assign(fy=layers.fy + wind_to_north * layers.latitude / 50)
+    result = close_balance(layers.isel(latitude=slice(None, None, -1)))
+    assert abs(result.residual).max() > 1e-5  # the wind matters here
+    xr.testing.assert_equal(result, close_balance(layers))
+
+
 def test_when_values_are_valid(wam_input):
     """An interval starts at the time before, and ends at its time label."""
     start, end = wam_input.time_bnds.values.T
