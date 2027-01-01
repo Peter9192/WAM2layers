@@ -9,6 +9,11 @@ Agreed on 24 December 2026.
 - **Stress test of the core assumptions**: the boundary between the layers, `kvf`, numerical diffusion, the number of input levels, and two layers against three and against all levels. More than two layers only goes into the core if it removes the two-layer jargon without changing the look and feel; otherwise it is a separate exercise.
 - **#111 stays clean** (Peter): it only gets improvements of the existing code, that make new things possible. So both make PRs into `proposal/gradual` only for those, and for this work that branch is the base instead of `develop_next`. #108 goes in. #114 and #115 are not merged into it: their general improvements are taken out, by theme. Scripts, new datasets, example pages and studies go in separate PRs, or perhaps later to `WAM2layers/user-examples`, so that unfinished proofs of concept don't blur the discussion about #111.
 
+**Decisions on the list of ideas** (Peter, 1 January; the other groups of the list follow):
+- *Into #111*: one function for all regions, with a docs page, and the region always logged and visible in figures and report; `mixing_factor` as the one name for `mixing` and `kvf`; `input_frequency`, `periodic_boundary` and `calendar` from the data; `check_input` when tracking starts, in the workflow but not in `track`; lighter compression; one line about provenance in your own figures; remove unused packages and mypy; `dap4` downloads warn that they are unstable instead of stopping.
+- *New PRs after #111*: (1) a dynamic timestep that needs no flux limit, together with the limit as a setting that you have to give with a fixed timestep; (2) water that appears or vanishes treated the same in both directions, with a test where A and B are far apart.
+- *Later*: a warning if the balance doesn't roughly close, repairing `dap4`, and the exam with known mistakes.
+
 **Next, in this order** (Peter, 31 December):
 1. **Refine the workflows** in `specs/` (#112), together with Peter, one by one. Workflow 2 (several reanalyses) has his comments. Workflow 1 is now "reproduce INSPIRE", the baseline that has to keep working: three days of each event, one day of input at a time because the disk is small (188 GB free on 31 December). His comments are processed; it starts when ERA5 of workflow 2 works. After that the climate models, tracked forward. The full list is in `specs/README.md`.
 2. **Trailblaze: make all of them work**, on branches that we don't merge. The code may be rough. What counts is where each script needed something that the API doesn't have, or had to work around it. Workflow 2 runs for all five datasets ([#114](https://github.com/Peter9192/WAM2layers/pull/114), a draft that lists where the API gave way). Workflow 1 runs too ([#115](https://github.com/Peter9192/WAM2layers/pull/115), a draft on top of #114): Pakistan and Australia are as published, and in Scotland 8% of the sources end up elsewhere, mostly because the vertical flux now comes from the flux before we limit it (#94). It uses ARCO, which also has the model levels of INSPIRE. Next: the review of workflow 3 by Peter, and the loaders of section 4.
@@ -51,7 +56,7 @@ The new command names (`figure input`, `figure output`, `report`) are not in #10
 **To compare results**: Eiffel at 480 s, which becomes 450 s, gives 42.79% found backward and 22.26% forward (tagging 1 and 2 July).
 
 **Later, small**
-- A better name than `mixing` (`kvf` in the config), and whether it needs a default value (Peter). A suggestion is `vertical_mixing`.
+- Whether `mixing_factor` (now `mixing`, and `kvf` in the config) needs a default value (Peter). First see what the stress test says.
 - A type for `wam_input`, perhaps with `pandera`, that the checks of the input also use (Peter). One timestep already has a type, `Interval`.
 - Get `input_frequency` from the data, and remove this and similar settings from the config (Peter). After the figures, nothing needs it any more.
 - Latitudes in the files have 32 bits, so the area of the grid cells is off by up to 0.004%. With 64 bits it's exact, but the reference data of the tests changes.
