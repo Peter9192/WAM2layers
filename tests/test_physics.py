@@ -9,7 +9,7 @@ import xarray as xr
 import yaml
 from command_line import run
 
-from wam2layers.tracking import advect
+from wam2layers.tracking import advect, limit, track_step
 from wam2layers.utils.grid import get_cell_sizes
 
 CONFIG_FILE = Path("tests/test_data/config_west_africa.yaml")
@@ -371,6 +371,50 @@ def test_column(tmp_path, direction, s_lower, s_upper, evap, precip):
         found = [output.e_track, 0]  # evaporation only comes from the lower layer
     result = np.array(found) / output.tagged.item()
     np.testing.assert_allclose(result, expected, rtol=0.005)
+
+
+def mix_strongly(start, downward, tracked_part, n_steps=1):
+    """Return the tracked part of each layer, after steps of still air and very strong mixing.
+
+    Arguments:
+        start: water in each layer, from the surface up [kg]
+        downward: net water that sinks through each boundary in each step [kg]
+        tracked_part: which part of the water is tracked in each layer, at the start
+    """
+    shape = (-1, 1, 1)
+    grid = np.ones(
+        (1, 3, 3)
+    )  # what reaches the edge leaves, so look at the cell in the middle
+    water, downward = (grid * np.reshape(x, shape) for x in [start, downward])
+    tracked = water * np.reshape(tracked_part, shape)
+    nothing = np.zeros((3, 3))
+    for _ in range(n_steps):
+        step = {"start": water, "end": water.copy(), "downward": downward}
+        step["end"][:-1] += downward
+        step["end"][1:] -= downward
+        step |= dict.fromkeys(["eastward", "northward"], 0 * water)
+        step |= dict.fromkeys(["rain", "evaporation"], nothing)
+        step = limit(step, mixing_factor=1e6)
+        tracked, _ = track_step(tracked, step, tag=nothing, backward=False)
+        water = step["end"]
+    return (tracked / water)[:, 1, 1]
+
+
+@pytest.mark.parametrize("downward", [1, 0.01, -4])
+def test_very_strong_mixing(downward):
+    """After very strong mixing, the tracked part is the same in both layers. They never swap."""
+    mixed = mix_strongly([10, 20], [downward], tracked_part=[0, 1])
+    np.testing.assert_allclose(mixed, 20 / 30)
+
+
+def test_very_strong_mixing_of_three_layers():
+    """The one in the middle mixes on both sides, so they need some steps to mix completely."""
+    water, downward = [10, 2, 6], [1e-4, 1e-4]
+    for n_steps in range(1, 6):
+        lowest, middle, highest = mix_strongly(water, downward, [0, 0, 1], n_steps)
+        assert lowest < middle < highest or n_steps == 1  # no layer passes another one
+    mixed = mix_strongly(water, downward, [0, 0, 1], n_steps=200)
+    np.testing.assert_allclose(mixed, 6 / 18, rtol=0.001)
 
 
 def expected_distance(wind, timestep, cell_size, residence_time):

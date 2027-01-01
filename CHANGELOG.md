@@ -81,6 +81,7 @@ All notable changes to this project will be documented in this file.
 - `output_frequency: "1d"` works. It stopped with "Invalid frequency string provided", because xarray only knows `1D`
 - If you stop `wam2layers download-from-config` halfway, it no longer leaves a file that looks complete but isn't
 - The download scripts for ERA5 use the new name `total_evaporation` of the Climate Data Store. The old name still works now, but not for long
+- Very strong mixing (a high `mixing_factor`) now mixes the two layers completely. Before, they could swap their tracked water. With a factor of 3, the results stay the same
 - `wam2layers visualize input` included one interval before the start of the tagging, so it showed more than we tag: 2% more rain in our example of the Eifel
 - `wam2layers visualize output` couldn't find the output files if the tracking didn't start at a whole output period, such as at 1:00 with output every 6 hours
 - A `tracking_domain` across the antimeridian now includes the columns exactly on its east and west edge, as other domains already did. So it can be up to two columns wider
