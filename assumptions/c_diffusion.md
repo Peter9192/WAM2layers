@@ -34,12 +34,12 @@ So for a small blob the error is large. But in a real case, we add up the source
 | In another place than with the usual scheme | Eifel | West Africa |
 |---|---|---|
 | Usual scheme, cells in 2 × 2 | 2.2% | 4.3% |
-| Usual scheme, cells in 4 × 4 | | @@U4@@ |
+| Usual scheme, cells in 4 × 4 | not done | 7.2% |
 | Second-order scheme | 4.8% | 9.0% |
 | Second-order scheme, cells in 2 × 2 | 5.1% | 10.5% |
-| Second-order scheme, cells in 4 × 4 | | @@M4@@ |
+| Second-order scheme, cells in 4 × 4 | not done | 11.0% |
 
-- **Both ways go to the same answer.** Compared with the last run with 2 × 2, the usual scheme is 5.1% and 10.5% off. With cells in 2 × 2, that is 3.0% and 6.3%. The second-order scheme is already within 0.7% and 2.0% without smaller cells.
+- **Both ways go to the same answer.** In West Africa, the usual scheme is 11% off from the last run in this table. With cells in 2 × 2 that is 6.9%, and with 4 × 4 it is 4.1%. The second-order scheme is already within 2.7% without smaller cells, and within 0.8% with 2 × 2. For the Eifel it is the same: 5.1% off with the usual scheme, and 0.7% with the second-order scheme (compared with that in 2 × 2).
 - The sources get a bit more compact. The area with half of them becomes 8% smaller for the Eifel, and for West Africa 16%. We find a bit more: 42.5% instead of 42.2%, and 22.4% instead of 20.9%.
 - It matters more in West Africa, because there we follow water from a small area.
 

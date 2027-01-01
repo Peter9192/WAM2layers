@@ -166,3 +166,5 @@ africa,why,"all winds, mixed",22.079,0.000,77.920,0.000,0.000,272.5,0.00217,0.00
 africa,layers,"all levels, kvf 0, 60 s",21.387,0.002,77.941,0.670,0.000,246.4,0.00434,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0, 'timestep': 60}",cb90a0a
 eifel,check,"two layers, 480 s",42.715,53.882,3.386,0.017,0.000,1043.8,0.23,2.437,0.002,{'timestep': 480},cb90a0a
 eifel-short,layers,"all levels, kvf 0, 60 s",35.254,2.234,62.489,0.044,0.021,602.0,9.47e-05,0.037,0.133,"{'boundaries': 'levels', 'mixing': 0, 'timestep': 60}",cb90a0a
+africa,diffusion,"upwind, 4 x 4",22.183,0.000,77.817,0.000,0.000,211.6,1,0.000,0.000,"{'refine': 4, 'timestep': 30.0, 'advect': 'advect_fine in 4 x 4'}",cb90a0a
+africa,diffusion,"mc, 4 x 4",22.811,0.000,77.188,0.000,0.000,207.5,1,0.000,0.000,"{'refine': 4, 'timestep': 30.0, 'advect': 'advect_mc in 4 x 4'}",cb90a0a
