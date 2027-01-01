@@ -28,6 +28,7 @@ from wam2layers.utils.grid import (
     is_global,
     is_projected,
 )
+from wam2layers.utils.memory import log_peak_memory
 
 logger = logging.getLogger(__name__)
 
@@ -246,6 +247,7 @@ def write_day(
     encoding["time"] = {"units": "seconds since 1900-01-01", "calendar": calendar}
     wam_input.to_netcdf(file, encoding=encoding, unlimited_dims=["time"])
     logger.info(f"Wrote {file}")
+    log_peak_memory()
 
 
 def check_period(start, end, frequency, interval, calendar="standard"):
