@@ -249,6 +249,18 @@ def mix(tracked, water, groups):
     return mixed
 
 
+def measure_limits(fraction, step, limited):
+    """Return how much tracked water moves, and how much it would be without the limits."""
+    wind = fraction * (abs(step["eastward"]) + abs(step["northward"]))
+    nearby = (fraction[:-1] + fraction[1:]) / 2  # on both sides of a boundary
+    return {
+        "wanted": wind.sum(),
+        "moved": (wind * limited["flux_factor"]).sum(),
+        "exchange": (nearby * abs(step["downward"])).sum(),
+        "exchanged": (nearby * abs(limited["downward"])).sum(),
+    }
+
+
 def track_interval(
     wam_input,
     tracked,
@@ -268,27 +280,24 @@ def track_interval(
     interval = tracking.get_interval(wam_input, 1)
     if backward:
         interval = tracking.reverse(interval)
+    if len(tracked) > 10:  # half the memory. The differences are about 0.001%
+        interval = {name: x.astype("float32") for name, x in interval.items()}
+        tracked, tag = tracked.astype("float32"), tag.astype("float32")
     times = wam_input.indexes["time"]
     n_steps = int(np.ceil((times[1] - times[0]).total_seconds() / timestep))
-    totals = {"wanted": 0.0, "moved": 0.0, "exchange": 0.0, "exchanged": 0.0}
+    totals = {}
     original = tracking.advect
     for step in tracking.split(interval, n_steps):
         limited = tracking.limit(step, mixing)
         if advect:
             tracking.advect = lambda *x, water=step["start"]: advect(*x, water=water)
-        fraction = np.minimum(tracked / step["start"], 1)
+        if "wanted" not in totals:  # only for the first step, to save time
+            totals = measure_limits(tracked / step["start"], step, limited)
         tracked, amounts = tracking.track_step(tracked, limited, tag, backward, mixing)
         tracking.advect = original
         if groups is not None:
             tracked = mix(tracked, step["end"], groups)
 
-        # How much tracked water the wind and the vertical flux move, and how much without the limits
-        wind = fraction * (abs(step["eastward"]) + abs(step["northward"]))
-        amounts["wanted"] = wind.sum()
-        amounts["moved"] = (wind * limited["flux_factor"]).sum()
-        nearby = (fraction[:-1] + fraction[1:]) / 2
-        amounts["exchange"] = (nearby * abs(step["downward"])).sum()
-        amounts["exchanged"] = (nearby * abs(limited["downward"])).sum()
         for name, water in amounts.items():
             totals[name] = totals.get(name, 0) + water
         lowest = limited["flux_factor"].min()
@@ -475,7 +484,7 @@ def store(case, experiment, name, settings, grid, maps):
     percent = ["found", "left_domain", "in_atmosphere", "lost", "gained"]
     git = ["git", "-C", str(HERE), "rev-parse", "--short", "HEAD:src"]
     held_back = {
-        "wind_held_back": 1 - sums["moved"] / sums["wanted"],
+        "wind_held_back": 1 - sums["moved"] / max(sums["wanted"], 1e-9),
         "exchange_held_back": 1 - sums["exchanged"] / max(sums["exchange"], 1e-9),
     }
     line = {

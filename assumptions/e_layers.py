@@ -15,6 +15,8 @@ from common import CASES, read_hour, run
 from d_levels import USUAL
 
 case, part = sys.argv[1:3]
+# Only some of the variants, such as all_levels,_kvf_0
+names = [name.replace("_", " ") for name in sys.argv[3:]]
 BOUNDARY = 111  # the highest level of the upper layer in INSPIRE
 GROUPS = np.where(np.arange(137, 72, -1) > BOUNDARY, 0, 1)[:, None, None]
 
@@ -62,8 +64,8 @@ if part == "levels":
         "22 levels, kvf 3": every_level | {"mixing": 3, "levels": USUAL},
         "all levels, kvf 0, 60 s": every_level | {"mixing": 0, "timestep": 60},
     }
-    if sys.argv[3:]:
-        variants = {name: variants[name] for name in sys.argv[3:]}
+    if names:
+        variants = {name: variants[name] for name in names}
     run(case, "layers", variants)
 if part == "check":
     # A layer for each level, but with one wind above level 111 and one below it, and mixed in the
@@ -90,6 +92,6 @@ if part == "why":
         "one wind, not mixed": every_level | {"one_wind": BOUNDARY},
         "all winds, mixed": every_level | {"groups": GROUPS},
     }
-    if sys.argv[3:]:
-        variants = {name: variants[name] for name in sys.argv[3:]}
+    if names:
+        variants = {name: variants[name] for name in names}
     run(case, "why", variants)
