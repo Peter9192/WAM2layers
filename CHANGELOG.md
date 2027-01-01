@@ -25,6 +25,8 @@ All notable changes to this project will be documented in this file.
 - `import wam2layers as wam` gives you all functions for a script, such as `wam.track` and `wam.load_region`
 - All files and the report tell how they were made, and give credit to the makers of the data: `history` has a line for each step with all its settings, `references` what to cite, `license` the licence, and `acknowledgement` the text that it asks for. The report shows them too. `check_input` warns if they are missing
 - `era5.download` in `wam2layers.datasets` gets ERA5 on model levels from the Climate Data Store, for a period and a box. Files that you have are skipped, so you can stop and continue. Install it with `pip install wam2layers[cds]`
+- `era5.preprocess` returns the input for the tracking in Python, without writing files: `wam_input = era5.preprocess(start, end, box, folder)`. The boundary between the layers can be a part of the surface pressure, also on model levels
+- A setting `clouds` for the preprocessing of ERA5. Without it, only the water vapour counts
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
 - `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
 

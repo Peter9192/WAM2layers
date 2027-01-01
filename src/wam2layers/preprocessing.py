@@ -34,6 +34,7 @@ __all__ = [
     "check_input",
     "check_period",
     "close_balance",
+    "levels_to_layers",
     "log_balance",
     "points_to_layers",
     "run_in_parallel",
@@ -74,6 +75,33 @@ def points_to_layers(
         q, u, v = (upper[x] + (lower[x] - upper[x]) * position for x in ["q", "u", "v"])
         water = q * (p1 - p0) / 9.80665  # kg m-2
         moving = {"s": water, "fx": water * u, "fy": water * v}
+        # Missing values in the input stay missing, instead of counting as no water
+        layers.append(xr.Dataset(moving).sum("level", skipna=False))
+    return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
+
+
+def levels_to_layers(
+    levels: xr.Dataset, top: xr.DataArray, bottom: xr.DataArray, boundary: xr.DataArray
+) -> xr.Dataset:
+    """Integrate averages of model levels to two layers.
+
+    If the boundary between the layers is halfway a level, each layer gets a part of that level.
+
+    Arguments:
+        levels: q [kg kg-1], u and v [m s-1], as averages of each level
+        top, bottom: pressure at the top and bottom of each level [Pa]
+        boundary: pressure at the boundary between the layers [Pa]
+
+    Returns:
+        s: water in each layer [kg m-2]
+        fx, fy: transport of that water with the wind [kg m-1 s-1]
+    """
+    lower = bottom.clip(min=boundary) - top.clip(min=boundary)
+    upper = bottom.clip(max=boundary) - top.clip(max=boundary)
+    layers = []
+    for thickness in [lower, upper]:
+        water = levels.q * thickness / 9.80665  # kg m-2
+        moving = {"s": water, "fx": water * levels.u, "fy": water * levels.v}
         # Missing values in the input stay missing, instead of counting as no water
         layers.append(xr.Dataset(moving).sum("level", skipna=False))
     return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
@@ -208,6 +236,9 @@ def write_day(
     """
     day = wam_input.time.dt.strftime("%Y-%m-%d").values[0]
     file = Path(output) / f"{day}_fluxes_storages.nc"
+    if wam_input.fx.isel(time=0).isnull().all():  # only at the start of a dataset
+        start = wam_input.time.dt.strftime("%Y-%m-%d %H:%M").values[0]
+        logger.warning(f"{file}: you can't track through the intervals before {start}")
     file.parent.mkdir(exist_ok=True, parents=True)
     encoding = {name: {"zlib": True} for name in INPUT_VARIABLES}
     calendar = calendar or wam_input.time.dt.calendar
