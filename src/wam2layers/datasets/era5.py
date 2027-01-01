@@ -112,8 +112,8 @@ def file_name(files, day, name, levtype=""):
     return files.format(**date, levtype=levtype, variable=name)
 
 
-def read(files, times, level_type, levels, clouds=True, box=None):
-    """Return some hours of one day on the original levels, with our units."""
+def load(files, times, level_type, levels, clouds=True, box=None):
+    """Return some hours of one day on the original levels, in the format of `standardize`."""
     levtype = {"model_levels": "_ml", "pressure_levels": "_pl"}[level_type]
     names = ["sp", "tp", "e"]
     if level_type == "pressure_levels":  # they can end far above the surface
@@ -122,18 +122,30 @@ def read(files, times, level_type, levels, clouds=True, box=None):
         names += ["tcw"]
     data = [open_variable(files, times, name, levtype, box) for name in ["q", "u", "v"]]
     data += [open_variable(files, times, name, box=box) for name in names]
-    on_levels = xr.merge(data, join="exact")
+    data = xr.merge(data, join="exact")
     if levels:
-        on_levels = on_levels.sel(level=levels)
+        data = data.sel(level=levels)
+    return standardize(data, level_type)
 
+
+def standardize(data, level_type):
+    """Return the data with our names, units and signs, and the pressures of the levels.
+
+    See `to_layers` in preprocessing.py for what should be in it.
+    """
     # Rain and evaporation are totals over the hour before, in m. Evaporation is negative;
     # positive values are dew, which we add to the rain. Now both are positive, in kg m-2 s-1
     seconds = INTERVAL.total_seconds()
-    on_levels["precip"] = (
-        1000 * (on_levels.tp.clip(min=0) + on_levels.e.clip(min=0)) / seconds
-    )
-    on_levels["evap"] = 1000 * -on_levels.e.clip(max=0) / seconds
-    return on_levels
+    data["precip"] = 1000 * (data.tp.clip(min=0) + data.e.clip(min=0)) / seconds
+    data["evap"] = 1000 * -data.e.clip(max=0) / seconds
+    if level_type == "model_levels":
+        data["top"], data["bottom"] = level_edges(data.sp, data.level.values)
+    else:
+        data["level"] = data.level.astype("float32") * 100  # hPa to Pa
+        # The surface has the dew point instead of the humidity
+        data["q_surface"] = wamprep.humidity_from_dew_point(data.d2m, data.sp)
+        data = data.rename(u10="u_surface", v10="v_surface")
+    return data
 
 
 def open_variable(files, times, name, levtype="", box=None):
@@ -166,56 +178,6 @@ def level_edges(surface_pressure, levels):
     edges = a + b * surface_pressure
     top, bottom = edges.isel(level=slice(None, -1)), edges.isel(level=slice(1, None))
     return top.assign_coords(level=levels), bottom.assign_coords(level=levels)
-
-
-def integrate_model_levels(on_levels, boundary):
-    """Return the water in two layers, and its transport with the wind, at each time."""
-    top, bottom = level_edges(on_levels.sp, on_levels.level.values)
-    if isinstance(boundary, int):  # number of the lowest level in the upper layer
-        pressure = bottom.sel(level=bottom.level <= boundary).isel(level=-1, drop=True)
-    else:
-        factor, offset = boundary
-        pressure = factor * on_levels.sp + offset
-    return wamprep.levels_to_layers(on_levels, top, bottom, pressure)
-
-
-def integrate_pressure_levels(on_levels, boundary):
-    """Return the water in two layers, and its transport with the wind, at each time."""
-    factor, offset = boundary
-
-    # The surface has the dew point [K] instead of the humidity: Teten's formula, as in the IFS
-    celsius = on_levels.d2m - 273.15
-    vapour = 611.21 * np.exp(17.502 * celsius / (celsius + 240.96))  # Pa
-    ratio = 287.0597 / 461.5250  # gas constants of dry air and water vapour
-    q_surface = ratio * vapour / (on_levels.sp - (1 - ratio) * vapour)  # kg kg-1
-
-    surface = xr.Dataset(
-        {
-            "u": on_levels.u10,
-            "v": on_levels.v10,
-            "q": q_surface,
-            "p": on_levels.sp,
-        }
-    )
-    profiles = on_levels[["u", "v", "q"]]
-    profiles["level"] = profiles.level.astype("float32") * 100  # hPa to Pa
-    return wamprep.points_to_layers(profiles, surface, factor * on_levels.sp + offset)
-
-
-def add_clouds(layers, total_column_water):
-    """Add liquid water and ice, that are not in the humidity, in proportion to the vapour."""
-    return layers * (total_column_water / layers.s.sum("layer"))
-
-
-def average_transport(layers):
-    """Replace fx and fy by their average between two times.
-
-    The wind is known at the start and end of each interval, so the mean of those is an
-    estimate. The first time has no start: NaN. Rain and evaporation are already averages.
-    """
-    fx = (layers.fx + layers.fx.shift(time=1)) / 2
-    fy = (layers.fy + layers.fy.shift(time=1)) / 2
-    return layers.assign(fx=fx, fy=fy)
 
 
 def preprocess(
@@ -259,18 +221,12 @@ def preprocess(
     ]
     results = []
     for hours in parts:
-        on_levels = read(f"{folder}/{files}", hours, level_type, levels, clouds, box)
-        if level_type == "model_levels":
-            layers = integrate_model_levels(on_levels, boundary)
-        else:
-            layers = integrate_pressure_levels(on_levels, boundary)
-        if clouds:
-            layers = add_clouds(layers, on_levels.tcw)
-        results.append(layers.assign(precip=on_levels.precip, evap=on_levels.evap))
+        on_levels = load(f"{folder}/{files}", hours, level_type, levels, clouds, box)
+        results.append(wamprep.to_layers(on_levels, boundary))
 
     layers = xr.concat(results, "time")
     del results  # over 1 GB for a day of the whole globe, and the same for the layers
-    layers = average_transport(layers)
+    layers = wamprep.average_transport(layers)
     wam_input = wamprep.close_balance(layers)
     del layers
     downloads = read_downloads(folder)

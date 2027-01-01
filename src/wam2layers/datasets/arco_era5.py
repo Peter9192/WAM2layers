@@ -143,59 +143,30 @@ def download_model_levels(start, end, box, folder, levels=LEVELS):
         save(data.rename(time="valid_time"), file)
 
 
-def read(arco, time, levels, clouds=True):
-    """Return one time on the original levels, with our names and units."""
+def load(arco, time, levels, clouds=True):
+    """Return one time on the original levels, in the format of `standardize`."""
     selection = {"level": levels} if levels else {}
-    names = {old: new for old, new in NAMES.items() if clouds or new != "tcw"}
-    on_levels = arco[list(names)].rename(names).sel(selection).sel(time=[time]).load()
-    on_levels["level"] = on_levels.level.astype("float32") * 100  # hPa to Pa
+    names = [old for old, new in NAMES.items() if clouds or new != "tcw"]
+    return standardize(arco[names].sel(selection).sel(time=[time]).load())
+
+
+def standardize(data):
+    """Return the data with our names, units and signs.
+
+    See `to_layers` in preprocessing.py for what should be in it.
+    """
+    data = data.rename({old: new for old, new in NAMES.items() if old in data})
+    data["level"] = data.level.astype("float32") * 100  # hPa to Pa
 
     # Rain and evaporation are totals over the hour before, in m. Evaporation is negative;
     # positive values are dew, which we add to the rain. Now both are positive, in kg m-2 s-1
     seconds = INTERVAL.total_seconds()
-    on_levels["precip"] = (
-        1000 * (on_levels.tp.clip(min=0) + on_levels.e.clip(min=0)) / seconds
-    )
-    on_levels["evap"] = 1000 * -on_levels.e.clip(max=0) / seconds
+    data["precip"] = 1000 * (data.tp.clip(min=0) + data.e.clip(min=0)) / seconds
+    data["evap"] = 1000 * -data.e.clip(max=0) / seconds
 
-    # The surface has the dew point [K] instead of the humidity: Teten's formula, as in the IFS
-    celsius = on_levels.d2m - 273.15
-    vapour = 611.21 * np.exp(17.502 * celsius / (celsius + 240.96))  # Pa
-    ratio = 287.0597 / 461.5250  # gas constants of dry air and water vapour
-    on_levels["q_surface"] = (
-        ratio * vapour / (on_levels.sp - (1 - ratio) * vapour)
-    )  # kg kg-1
-    return on_levels
-
-
-def integrate(on_levels, boundary):
-    """Return the water in two layers, and its transport with the wind, at each time."""
-    factor, offset = boundary
-    surface = {
-        "u": on_levels.u10,
-        "v": on_levels.v10,
-        "q": on_levels.q_surface,
-        "p": on_levels.sp,
-    }
-    layers = wamprep.points_to_layers(
-        on_levels[["u", "v", "q"]], xr.Dataset(surface), factor * on_levels.sp + offset
-    )
-
-    if "tcw" in on_levels:
-        # Liquid water and ice are not in the humidity. Add them in proportion to the vapour
-        layers = layers * (on_levels.tcw / layers.s.sum("layer"))
-    return layers.assign(precip=on_levels.precip, evap=on_levels.evap)
-
-
-def average_transport(layers):
-    """Replace fx and fy by their average between two times.
-
-    The wind is known at the start and end of each interval, so the mean of those is an
-    estimate. The first time has no start: NaN. Rain and evaporation are already averages.
-    """
-    fx = (layers.fx + layers.fx.shift(time=1)) / 2
-    fy = (layers.fy + layers.fy.shift(time=1)) / 2
-    return layers.assign(fx=fx, fy=fy)
+    # The surface has the dew point instead of the humidity
+    data["q_surface"] = wamprep.humidity_from_dew_point(data.d2m, data.sp)
+    return data.rename(u10="u_surface", v10="v_surface")
 
 
 def preprocess(start, end, box, folder, *, clouds=True, boundary=BOUNDARY):
@@ -213,9 +184,9 @@ def preprocess(start, end, box, folder, *, clouds=True, boundary=BOUNDARY):
     hours = []
     for time in pd.date_range(start, end, freq=INTERVAL):
         hour = select_domain(xr.open_dataset(Path(folder, f"{time:{FILE}}")), box)
-        hours.append(integrate(read(hour, time, None, clouds), boundary))
+        hours.append(wamprep.to_layers(load(hour, time, None, clouds), boundary))
 
-    layers = average_transport(xr.concat(hours, "time"))
+    layers = wamprep.average_transport(xr.concat(hours, "time"))
     wam_input = wamprep.close_balance(layers)
     downloads = read_downloads(folder)
     history = join_history(downloads, describe_step("arco_era5.preprocess", **settings))
@@ -272,13 +243,15 @@ def preprocess_arco_era5(
     credit = add_dates(CREDIT, downloads=history)  # we read it now
     arco = xr.open_zarr(URL, chunks=None, storage_options={"token": "anon"})
     times = arco.time.sel(time=slice(start, end)).to_index()
-    before = integrate(read(arco, times[0] - INTERVAL, levels, clouds), boundary)
+    before = wamprep.to_layers(
+        load(arco, times[0] - INTERVAL, levels, clouds), boundary
+    )
 
     for hours in times.groupby(times.date).values():
         results = []
         for time in hours:  # one by one, because a whole day doesn't fit in memory
-            after = integrate(read(arco, time, levels, clouds), boundary)
-            layers = average_transport(xr.concat([before, after], "time"))
+            after = wamprep.to_layers(load(arco, time, levels, clouds), boundary)
+            layers = wamprep.average_transport(xr.concat([before, after], "time"))
             results.append(wamprep.close_balance(layers).sel(time=[time]))
             before = after
 

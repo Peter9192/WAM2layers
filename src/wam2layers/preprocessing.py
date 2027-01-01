@@ -33,13 +33,16 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "apply_conventions",
+    "average_transport",
     "check_input",
     "check_period",
     "close_balance",
+    "humidity_from_dew_point",
     "levels_to_layers",
     "log_balance",
     "points_to_layers",
     "run_in_parallel",
+    "to_layers",
     "write_day",
 ]
 
@@ -107,6 +110,65 @@ def levels_to_layers(
         # Missing values in the input stay missing, instead of counting as no water
         layers.append(xr.Dataset(moving).sum("level", skipna=False))
     return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
+
+
+def to_layers(on_levels: xr.Dataset, boundary: tuple[float, float] | int) -> xr.Dataset:
+    """Integrate data in the format of `standardize` to two layers.
+
+    Arguments:
+        on_levels: what the `load` of each dataset returns: q [kg kg-1], u and v [m s-1] on
+            levels, sp [Pa], and precip and evap [kg m-2 s-1]. And one of these two:
+            - averages of model levels have top and bottom: the pressure at their edges [Pa]
+            - values at a fixed pressure have q_surface, u_surface and v_surface, and the
+              coordinate level is that pressure [Pa]
+            With tcw [kg m-2], the liquid water and ice are added in proportion to the vapour
+        boundary: between the layers, as a factor of the surface pressure and an offset [Pa].
+            Or the number of the lowest level in the upper layer
+
+    Returns:
+        s, fx and fy of each layer, and precip and evap
+    """
+    if isinstance(boundary, int):
+        in_upper_layer = on_levels.level <= boundary
+        pressure = on_levels.bottom.sel(level=in_upper_layer).isel(level=-1, drop=True)
+    else:
+        factor, offset = boundary
+        pressure = factor * on_levels.sp + offset
+
+    wind_and_humidity = on_levels[["u", "v", "q"]]
+    if "top" in on_levels:
+        layers = levels_to_layers(
+            wind_and_humidity, on_levels.top, on_levels.bottom, pressure
+        )
+    else:
+        surface = {name: on_levels[f"{name}_surface"] for name in ["u", "v", "q"]}
+        surface = xr.Dataset(surface | {"p": on_levels.sp})
+        layers = points_to_layers(wind_and_humidity, surface, pressure)
+    if "tcw" in on_levels:
+        layers = layers * (on_levels.tcw / layers.s.sum("layer"))
+    return layers.assign(precip=on_levels.precip, evap=on_levels.evap)
+
+
+def average_transport(layers: xr.Dataset) -> xr.Dataset:
+    """Replace fx and fy by their average between two times.
+
+    Only for data with the wind at one moment. We know it at the start and end of each
+    interval, so the mean of those is an estimate. The first time has no start: NaN.
+    """
+    fx = (layers.fx + layers.fx.shift(time=1)) / 2
+    fy = (layers.fy + layers.fy.shift(time=1)) / 2
+    return layers.assign(fx=fx, fy=fy)
+
+
+def humidity_from_dew_point(dew_point: xr.DataArray, pressure: xr.DataArray):
+    """Return the humidity [kg kg-1] from the dew point [K] and pressure [Pa].
+
+    This is the formula of Teten, as in the IFS.
+    """
+    celsius = dew_point - 273.15
+    vapour = 611.21 * np.exp(17.502 * celsius / (celsius + 240.96))  # Pa
+    ratio = 287.0597 / 461.5250  # gas constants of dry air and water vapour
+    return ratio * vapour / (pressure - (1 - ratio) * vapour)
 
 
 def close_balance(layers: xr.Dataset) -> xr.Dataset:
