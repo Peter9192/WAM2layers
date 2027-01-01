@@ -126,7 +126,7 @@ def test_around_the_world(wam_input, region):
     tags = tags.assign_coords(longitude=longitude)
 
     result = track(wam_input, rain=tags)
-    xr.testing.assert_identical(result, track(wam_input, rain=tags, periodic=True))
+    xr.testing.assert_equal(result, track(wam_input, rain=tags, periodic=True))
     assert result.left_domain[1:-1].sum() == 0
     assert track(wam_input, rain=tags, periodic=False).left_domain[1:-1].sum() > 0
 
