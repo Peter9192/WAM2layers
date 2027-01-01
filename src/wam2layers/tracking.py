@@ -131,7 +131,8 @@ def track(
     xr.align(wam_input, tags, join="exact")
     maps = get_dims(wam_input)
     # New preprocessed files already have this order, but older files and other data may not
-    wam_input = wam_input.transpose("time", "layer", *maps, ...)
+    order = ["time", "layer", "boundary", *maps, ...]
+    wam_input = wam_input.transpose(*order, missing_dims="ignore")
     tags = tags.transpose(..., *maps).astype(float)
     times = wam_input.indexes["time"]
     if periodic is None:
@@ -241,7 +242,7 @@ def make_output(
     times, calendar = wam_input.indexes["time"], wam_input.time.dt.calendar
     output = xr.Dataset(
         coords={
-            "layer": ["lower", "upper"],
+            "layer": wam_input.get_index("layer"),
             **{name: wam_input[name] for name in ["latitude", "longitude"]},
             "start": as_cftime(times[0], calendar),
             "end": as_cftime(times[-1], calendar),
@@ -266,9 +267,11 @@ def get_interval(wam_input: xr.Dataset, i: int) -> Interval:
         "end": after.s.values * area,
         "eastward": after.fx.values * dy * seconds,
         "northward": after.fy.values * dx * seconds,
-        # With two layers, there is one boundary. The flux through it is unknown at the edges,
-        # but there we remove the tracked water anyway
-        "downward": np.nan_to_num(after.fz.values[None]) * area * seconds,
+        # With two layers, there is one boundary, and fz is a map. The flux is unknown at the
+        # edges, but there we remove the tracked water anyway
+        "downward": np.nan_to_num(after.fz.values.reshape(-1, *after.precip.shape))
+        * area
+        * seconds,
         "rain": after.precip.values * area * seconds,
         "evaporation": after.evap.values * area * seconds,
     }

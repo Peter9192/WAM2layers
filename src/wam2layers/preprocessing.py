@@ -6,6 +6,7 @@ make it in another way, use `check_input` to verify that it follows our conventi
 """
 
 import logging
+from itertools import pairwise
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -44,15 +45,21 @@ __all__ = [
 ]
 
 
+def name_layers(layers: list[xr.Dataset]) -> pd.Index:
+    """Return the names of the layers: lower and upper, or numbers if there are more."""
+    names = ["lower", "upper"] if len(layers) == 2 else range(len(layers))
+    return pd.Index(names, name="layer")
+
+
 def points_to_layers(
-    levels: xr.Dataset, surface: xr.Dataset, boundary: xr.DataArray
+    levels: xr.Dataset, surface: xr.Dataset, *boundaries: xr.DataArray
 ) -> xr.Dataset:
-    """Integrate values on pressure levels to two layers.
+    """Integrate values on pressure levels to two or more layers.
 
     Arguments:
         levels: q [kg kg-1], u and v [m s-1], with coordinate level [Pa]
         surface: the same at the surface, and the surface pressure p [Pa]
-        boundary: pressure at the boundary between the layers [Pa]
+        boundaries: pressure at each boundary between two layers [Pa], from the surface up
 
     Returns:
         s: water in each layer [kg m-2]
@@ -69,7 +76,7 @@ def points_to_layers(
     # Between two points, all values are a straight line. Each layer has a part of that line
     upper, lower = points.isel(level=slice(None, -1)), points.isel(level=slice(1, None))
     layers = []
-    for bottom, ceiling in [(surface.p, boundary), (boundary, 0)]:  # lower layer first
+    for bottom, ceiling in pairwise([surface.p, *boundaries, 0]):  # lowest layer first
         p0, p1 = upper.p.clip(ceiling, bottom), lower.p.clip(ceiling, bottom)
         position = ((p0 + p1) / 2 - upper.p) / (lower.p - upper.p)  # of the middle
         position = position.where(lower.p > upper.p, 0)  # below the surface
@@ -79,34 +86,38 @@ def points_to_layers(
         moving = {"s": water, "fx": water * u, "fy": water * v}
         # Missing values in the input stay missing, instead of counting as no water
         layers.append(xr.Dataset(moving).sum("level", skipna=False))
-    return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
+    return xr.concat(layers, name_layers(layers))
 
 
 def levels_to_layers(
-    levels: xr.Dataset, top: xr.DataArray, bottom: xr.DataArray, boundary: xr.DataArray
+    levels: xr.Dataset,
+    top: xr.DataArray,
+    bottom: xr.DataArray,
+    *boundaries: xr.DataArray,
 ) -> xr.Dataset:
-    """Integrate averages of model levels to two layers.
+    """Integrate averages of model levels to two or more layers.
 
-    If the boundary between the layers is halfway a level, each layer gets a part of that level.
+    If a boundary between two layers is halfway a level, each layer gets a part of that level.
 
     Arguments:
         levels: q [kg kg-1], u and v [m s-1], as averages of each level
         top, bottom: pressure at the top and bottom of each level [Pa]
-        boundary: pressure at the boundary between the layers [Pa]
+        boundaries: pressure at each boundary between two layers [Pa], from the surface up
 
     Returns:
         s: water in each layer [kg m-2]
         fx, fy: transport of that water with the wind [kg m-1 s-1]
     """
-    lower = bottom.clip(min=boundary) - top.clip(min=boundary)
-    upper = bottom.clip(max=boundary) - top.clip(max=boundary)
     layers = []
-    for thickness in [lower, upper]:
+    for lower_edge, upper_edge in pairwise([None, *boundaries, None]):  # lowest first
+        thickness = bottom.clip(upper_edge, lower_edge) - top.clip(
+            upper_edge, lower_edge
+        )
         water = levels.q * thickness / 9.80665  # kg m-2
         moving = {"s": water, "fx": water * levels.u, "fy": water * levels.v}
         # Missing values in the input stay missing, instead of counting as no water
         layers.append(xr.Dataset(moving).sum("level", skipna=False))
-    return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
+    return xr.concat(layers, name_layers(layers))
 
 
 def close_balance(layers: xr.Dataset) -> xr.Dataset:
@@ -148,11 +159,12 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
         )
         for i in range(len(times))
     ]
-    fz, residual = np.stack(intervals, axis=1)
+    fz = np.stack([flux for flux, _ in intervals], axis=1)
+    residual = np.stack([error for _, error in intervals])
     dims = layers.precip.dims
     bounds = np.stack([times - step, times], axis=1)
     return layers.assign(
-        fz=(dims, fz[0]),
+        fz=(dims, fz[0]) if len(fz) == 1 else (("boundary", *dims), fz),
         residual=(dims, residual),
         time_bnds=(("time", "bnds"), bounds),
     )
