@@ -11,6 +11,7 @@ It can be invoked through
 where you replace "example-config.yaml" with your own configuration.
 """
 
+import logging
 import subprocess
 from datetime import timedelta
 from pathlib import Path
@@ -20,6 +21,8 @@ import xarray as xr
 
 from wam2layers.utils.calendar import cftime_from_iso
 from wam2layers.utils.grid import Box, select_domain
+
+logger = logging.getLogger(__name__)
 
 ENDPOINT_HTTP = "https://opendap.4tu.nl/thredds/fileServer/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
 ENDPOINT_DAP4 = "dap4://opendap.4tu.nl/thredds/dap4/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
@@ -62,13 +65,6 @@ def download_dap4(date, output_dir, bbox: tuple | None = None):
     This can subset the domain on the server, resulting in smaller data
     transfers, but the protocol is less stable.
     """
-    # DAP4 works now, but returns garbage data.
-    # Specifically, e.g. looking at ds.precip.values, initial chunks look good,
-    # but later ones filled with rubbish.
-    raise UserWarning(
-        "DAP4 download seems unreliable and should not be used at the moment."
-    )
-
     filename = get_filename(date)
     url = f"{ENDPOINT_DAP4}/{filename}"
     output_file = output_dir / filename
@@ -103,7 +99,8 @@ def download_from_config(
         preprocess_end_date: Last day.
         tracking_domain: Only keep this box: west, south, east and north, in degrees.
         protocol: http is simpler, but downloads the full file and crops it afterwards. dap4 can
-            crop on the server, but is less stable.
+            crop on the server, but is unstable: the files can have wrong values. It also needs the
+            package pydap.
         crop: Whether to crop to the tracking domain, or keep the global extent.
     """
     start_date = cftime_from_iso(preprocess_start_date, "standard")
@@ -115,6 +112,14 @@ def download_from_config(
 
     bbox = tracking_domain if crop else None
     print(f"Tracking domain: {bbox}")
+
+    if protocol == "dap4":
+        # The first part of a variable is right, but later ones can have other values. On 1 January
+        # 2027, 85% of the rain on 7 September 2023 was different from the same file with http
+        logger.warning(
+            "dap4 is unstable. It might not work, or give files with wrong values. Check them, for "
+            "example with wam2layers visualize input, or use http"
+        )
 
     current_date = start_date
     while current_date <= end_date:
