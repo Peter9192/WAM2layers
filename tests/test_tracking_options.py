@@ -360,7 +360,7 @@ def test_input_of_older_versions(tmp_path, caplog, direction, domain):
             *[s.values[hour] for s in (before.s, after.s)],
             **grid,
             dt=3600,
-        )[0]
+        )[0][0]
         for hour in range(new.time.size)
     ]
     new["fz"] = (new.precip.dims, fz)

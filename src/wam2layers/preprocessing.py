@@ -105,7 +105,9 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
     dims = layers.precip.dims
     bounds = np.stack([times - step, times], axis=1)
     return layers.assign(
-        fz=(dims, fz), residual=(dims, residual), time_bnds=(("time", "bnds"), bounds)
+        fz=(dims, fz[0]),
+        residual=(dims, residual),
+        time_bnds=(("time", "bnds"), bounds),
     )
 
 
