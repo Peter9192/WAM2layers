@@ -45,6 +45,7 @@ All notable changes to this project will be documented in this file.
 - If `preprocess_end_date` is only a date, that whole day is included. Before, it was only the first hour
 - `wam2layers preprocess` uses the new scripts. Results are the same, except for rounding. They need hourly data for ERA5 and 6-hourly data for CMIP6, and warn if `input_frequency` is different. If you list all 137 levels of ERA5, the edges between them are now exact
 - Tracking is more than twice as fast, with the same results
+- Fewer dependencies: `dask`, `distributed` and `seaborn` are no longer installed with WAM2layers. If you use them in your own code, such as `xr.open_mfdataset`, install them with `pip install dask`
 - `wam2layers download-from-config --protocol dap4` no longer stops. It warns that the files can have wrong values, so check them or use http
 - `wam2layers track` warns if the input has missing values, unusual values (for example, in other units), or another order of the grid. Before, only the preprocessing did this. You get each warning once, also if it is the same every day
 - The settings `input_frequency`, `calendar` and `periodic_boundary` are no longer needed, because they follow from the data. Older config files still work. If a setting is different from the data, you get a warning. Then we use the calendar and the interval of the data, but your setting for `periodic_boundary`. The preprocessing stops with a clear message if your data is not hourly (ERA5) or 6-hourly (CMIP6)

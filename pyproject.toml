@@ -33,13 +33,10 @@ dependencies = [
     "xarray>=2025.1.1",
     "netcdf4",
     "cftime",
-    "scipy",
+    "requests",
     "cyclopts>=5.10",
-    "dask",
-    "distributed",
     "matplotlib",
     "cmocean",
-    "seaborn",
     "threddsclient",
     "pyshp",
     "shapely",
@@ -57,8 +54,7 @@ cds = [  # to download from the Climate Data Store
     "cdsapi",
 ]
 dev = [
-    "cffconvert",
-    "ipdb",
+    "dask",  # for open_mfdataset in the tests
     "pytest",
     "pre-commit",
     "regionmask",
@@ -69,7 +65,6 @@ docs = [
     "regionmask",
     "sphinx_rtd_theme",
     "sphinx",
-    "myst-nb",
 ]
 complete = ["wam2layers[viz,arco,cds,dev,docs]"]
 
