@@ -54,6 +54,9 @@ arco = [
     "zarr",
     "gcsfs",
 ]
+cds = [  # to download from the Climate Data Store
+    "cdsapi",
+]
 dev = [
     "cffconvert",
     "ipdb",
@@ -68,7 +71,7 @@ docs = [
     "sphinx",
     "myst-nb",
 ]
-complete = ["wam2layers[viz,arco,dev,docs]"]
+complete = ["wam2layers[viz,arco,cds,dev,docs]"]
 
 [project.urls]
 Documentation = "https://wam2layers.readthedocs.io/en/latest"

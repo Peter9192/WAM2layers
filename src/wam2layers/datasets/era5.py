@@ -1,11 +1,11 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["wam2layers"]
+# dependencies = ["wam2layers[cds]"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
 # wam2layers = { path = "../../..", editable = true }
 # ///
-"""Prepare ERA5 data for WAM2layers, on model levels or pressure levels.
+"""Download ERA5 data, and prepare it for WAM2layers. On model levels or pressure levels.
 
 uv run src/wam2layers/datasets/era5.py 2021-07-01 2021-07-14 \
     --level-type model_levels --preprocessed-data-folder wam_input
@@ -21,12 +21,29 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers import preprocessing as wamprep
+from wam2layers.downloading import (
+    cds_area,
+    has_times,
+    log_download,
+    retrieve_from_cds,
+)
 from wam2layers.provenance import add_dates, describe_step
 
 logger = logging.getLogger(__name__)
 
-FILES = "era5/ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
+FILES = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
 MODEL_LEVELS = list(range(1, 138))  # all, from the top of the atmosphere to the surface
+# In our files, and in the Climate Data Store
+SURFACE = {
+    "sp": "surface_pressure",
+    "tp": "total_precipitation",
+    "e": "total_evaporation",
+    "tcw": "total_column_water",
+}
+PROFILES = {"u": "131", "v": "132", "q": "133"}
+# A selection of the model levels that saves space, with most of them near the surface
+LEVELS = [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128]
+LEVELS += [130, 131, 132, 133, 134, 135, 136, 137]
 INTERVAL = pd.Timedelta("1h")  # between two times in the data
 TABLE = Path(__file__).parent / "tableERA5model_to_pressure.csv"
 CREDIT = {
@@ -43,6 +60,50 @@ CREDIT = {
         "of the Copernicus information or data it contains."
     ),
 }
+
+
+def download(start, end, box, folder, levels=LEVELS):
+    """Download ERA5 on model levels from the Climate Data Store, with a file per day and variable.
+
+    You need an account and a key: https://cds.climate.copernicus.eu/how-to-api. Data on model
+    levels comes from tape, so it can take hours. Files that are there already are skipped.
+
+    Args:
+        start, end: first and last time, such as 2021-07-01 and 2021-07-15T06:00
+        box: west, south, east and north
+        folder: where to put the files
+        levels: numbers of the model levels, from 1 (top) to 137 (surface)
+    """
+    settings = dict(locals())
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    same = {"grid": [0.25, 0.25], "area": cds_area(box), "data_format": "netcdf"}
+    same |= {"download_format": "unarchived"}
+    same_ml = {"class": "ea", "expver": "1", "stream": "oper", "type": "an"}
+    same_ml |= {"levtype": "ml", "levelist": levels}
+    requests = {}
+    for day in pd.date_range(start.floor("D"), end):
+        hours = pd.date_range(day, periods=24, freq=INTERVAL)
+        hours = hours[(hours >= start) & (hours <= end)]
+        when = {"date": f"{day:%Y-%m-%d}", "time": list(hours.strftime("%H:%M"))}
+        for name, variable in SURFACE.items():
+            request = same | when | {"product_type": "reanalysis", "variable": variable}
+            file = Path(file_name(f"{folder}/{FILES}", day, name))
+            if not has_times(file, hours):
+                requests[file] = "reanalysis-era5-single-levels", request
+        for name, number in PROFILES.items():
+            request = same | same_ml | when | {"param": number}
+            file = Path(file_name(f"{folder}/{FILES}", day, name, "_ml"))
+            if not has_times(file, hours):
+                requests[file] = "reanalysis-era5-complete", request
+    if requests:
+        log_download(folder, "era5.download", **settings)
+        retrieve_from_cds(requests)
+
+
+def file_name(files, day, name, levtype=""):
+    """Return the name of the file with one variable for one day."""
+    date = {"year": day.year, "month": day.month, "day": day.day}
+    return files.format(**date, levtype=levtype, variable=name)
 
 
 def read(files, day, level_type, levels):
@@ -167,7 +228,7 @@ def preprocess_era5(
     preprocess_start_date: str,
     preprocess_end_date: str,
     *,
-    filename_template: str = FILES,
+    filename_template: str = f"era5/{FILES}",
     preprocessed_data_folder: Path,
     level_type: Literal["model_levels", "pressure_levels"],
     levels: list[int] | Literal["All"] = "All",
