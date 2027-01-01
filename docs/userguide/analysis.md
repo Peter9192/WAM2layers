@@ -55,6 +55,15 @@ ax.plot(6.8, 50.5, "r*")  # mark a place
 figure.savefig("output.png", dpi=200, bbox_inches="tight")  # without white edges
 ```
 
+To see later how a figure was made, save the history of the output in it. This also works for figures
+that you make yourself:
+
+```python
+figure.savefig("output.png", metadata={"Description": output.attrs["history"]})
+```
+
+To read it again, use `PIL.Image.open("output.png").text["Description"]`.
+
 `read_input` keeps the whole period in memory. For a long period, call `average_input` for each
 day, and give the result of `combine_averages` to
 `plot_average_input`.
