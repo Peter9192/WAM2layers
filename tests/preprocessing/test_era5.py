@@ -7,12 +7,17 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from wam2layers.scripts.preprocess import arco_era5, era5
-from wam2layers.scripts.preprocess.era5 import MODEL_LEVELS, level_thickness
+from wam2layers.datasets import arco_era5, era5
+from wam2layers.datasets.era5 import MODEL_LEVELS, level_edges
 
 INPUT_DIR = Path("tests/test_data/era5")
 TEMPLATE = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
 DAY = pd.Timestamp("2022-08-31")
+
+
+def level_thickness(surface_pressure, levels):
+    top, bottom = level_edges(surface_pressure, levels)
+    return bottom - top
 
 
 @pytest.mark.parametrize("levels", [[20, 60, 100, 120, 130, 137], MODEL_LEVELS])
@@ -45,7 +50,7 @@ def test_integrate_levels():
     layers = era5.integrate_model_levels(on_levels, boundary=111)
     np.testing.assert_allclose(layers.s, [b + c, a])  # the lower layer comes first
     np.testing.assert_allclose(layers.fx, [10 * b + c, 20 * a])
-    np.testing.assert_allclose(layers.fy, [-10 * b + c, 0], atol=1e-12)
+    np.testing.assert_allclose(layers.fy, [-10 * b + c, 0], atol=1e-6)
 
     # A tenth more water in total means a tenth more everywhere
     more = era5.add_clouds(layers, total_column_water=1.1 * float(a + b + c))

@@ -16,8 +16,9 @@ import numpy as np
 import xarray as xr
 
 from wam2layers import __version__
+from wam2layers.provenance import CITE_US, CREDIT, describe_step, join_history
 from wam2layers.utils.calendar import CfDateTime, as_cftime
-from wam2layers.utils.grid import get_cell_sizes, is_global
+from wam2layers.utils.grid import get_cell_sizes, get_dims, is_global
 
 
 class Interval(TypedDict):
@@ -81,7 +82,9 @@ def create_tags(
         region = region.convert_calendar(calendar, use_cftime=True)
         region = region.sel(time=middles, method="nearest")
         region = region.assign_coords(time=wam_input.time)
-    return region * xr.DataArray(parts, {"time": wam_input.time}, ["time"])
+    tags = region * xr.DataArray(parts, {"time": wam_input.time}, ["time"])
+    step = describe_step("create_tags", start=start, end=end)
+    return tags.assign_attrs(history=join_history(region.attrs.get("history"), step))
 
 
 def track(
@@ -116,7 +119,8 @@ def track(
         tagged + gained = found + left_domain + lost + in_atmosphere (with that of the previous
         output on the left side). If flux_factor is below 1, the timestep is too long: more
         than half of the water in a cell would move away, so there we limited the moisture flux.
-        The attributes tell the version, the settings and the source of the input
+        tagged_region is where we tagged, so that others can see it too.
+        The attributes tell how it was made, and whom to give credit, see `provenance.py`
     """
     if (rain is None) == (evaporation is None):
         raise ValueError("Tag either rain (goes back) or evaporation (goes forward)")
@@ -125,9 +129,10 @@ def track(
 
     # Stop if they have different grids or times
     xr.align(wam_input, tags, join="exact")
+    maps = get_dims(wam_input)
     # New preprocessed files already have this order, but older files and other data may not
-    wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
-    tags = tags.transpose(..., "latitude", "longitude").astype(float)
+    wam_input = wam_input.transpose("time", "layer", *maps, ...)
+    tags = tags.transpose(..., *maps).astype(float)
     times = wam_input.indexes["time"]
     if periodic is None:
         periodic = is_global(wam_input.longitude.values)
@@ -162,25 +167,47 @@ def track(
         "part of the moisture flux that we used, where the timestep is too long for it"
     )
     about = {"units": "1", "description": description}
-    output["flux_factor"] = (["latitude", "longitude"], flux_factor, about)
+    output["flux_factor"] = (maps, flux_factor, about)
+    description = "part of the grid cell that we tagged, or the most if that changes"
+    region = tags.max("time") if "time" in tags.dims else tags
+    about = {"units": "1", "description": description}
+    output["tagged_region"] = (maps, region.values, about)
     # So that you can always find out where this output comes from
+    settings = {
+        "timestep": timestep,
+        "mixing": mixing,
+        "periodic": str(periodic),  # a netCDF file can't have True or False
+    }
+    history = join_history(
+        wam_input.attrs.get("history"),
+        tags.attrs.get("history"),
+        describe_step("track", **settings),
+    )
+    credit = {name: wam_input.attrs.get(name) for name in CREDIT}
+    credit = {name: text for name, text in credit.items() if text}
     return output.assign_attrs(
+        credit,
+        references=credit.get("references", CITE_US),
+        history=history,
         version=__version__,
         input=wam_input.attrs.get("source", "unknown"),
-        timestep=timestep,
-        mixing=mixing,
-        periodic=str(periodic),  # a netCDF file can't have True or False
+        **settings,
     )
 
 
 def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
-    """Return one output for several periods, in the order in which we tracked them."""
+    """Return one output for several periods, in the order in which we tracked them.
+
+    Its start and end are those of all periods together. The history is that of the last one.
+    """
     combined = outputs[-1].copy()  # it has the water that is still in the atmosphere
     for name in ["tagged", "found", "left_domain", "lost", "gained"]:
         total = sum(output[name].values for output in outputs)
         combined[name] = combined[name].copy(data=total)
     lowest = np.min([ds.flux_factor.values for ds in outputs], axis=0)
     combined["flux_factor"] = combined.flux_factor.copy(data=lowest)
+    region = np.max([ds.tagged_region.values for ds in outputs], axis=0)
+    combined["tagged_region"] = combined.tagged_region.copy(data=region)
     return combined.assign_coords(
         start=min(output.start.values[()] for output in outputs),
         end=max(output.end.values[()] for output in outputs),
@@ -210,13 +237,14 @@ def make_output(
 ) -> xr.Dataset:
     """Return a dataset with the totals in mm, from maps in kg per grid cell."""
     area = get_cell_sizes(wam_input)[0]
-    maps = ["latitude", "longitude"]
+    maps = get_dims(wam_input)
+    times, calendar = wam_input.indexes["time"], wam_input.time.dt.calendar
     output = xr.Dataset(
         coords={
             "layer": ["lower", "upper"],
-            **{name: wam_input[name] for name in maps},
-            "start": wam_input.time.values[0],
-            "end": wam_input.time.values[-1],
+            **{name: wam_input[name] for name in ["latitude", "longitude"]},
+            "start": as_cftime(times[0], calendar),
+            "end": as_cftime(times[-1], calendar),
         },
         attrs={"direction": direction},
     )

@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Literal
 
 from wam2layers import io, tracking
-from wam2layers.io import Box
 from wam2layers.utils.calendar import as_cftime, cut_period
+from wam2layers.utils.grid import Box
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +43,9 @@ def run_experiment(
         tracking_start_date: Start of the tracking, also if you track backward.
         tracking_end_date: End of the tracking, later than the start.
         tagging_region: Which rain (backward) or evaporation (forward) to follow. A box, or a
-            netCDF file with 1 inside the region and 0 outside, or a shapefile with one polygon.
-            With values in between, a netCDF file can include part of a grid cell. If it has a
-            time dimension, the region moves.
+            netCDF file with 1 inside the region and 0 outside, or a shapefile, in which all
+            shapes together are the region. With values in between, a netCDF file can include part
+            of a grid cell. If it has a time dimension, the region moves.
         tagging_start_date: Only follow rain or evaporation from this time.
         tagging_end_date: Only follow rain or evaporation until this time.
         timestep: In seconds. It becomes shorter if it doesn't fit in the interval of the input.

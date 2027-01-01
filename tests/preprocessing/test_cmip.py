@@ -8,7 +8,7 @@ import xarray as xr
 import yaml
 from command_line import run
 
-from wam2layers.scripts.preprocess.cmip6 import LATENT_HEAT
+from wam2layers.datasets.cmip6 import LATENT_HEAT
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 
@@ -21,6 +21,7 @@ MODEL = {
     "source_id": "MPI-ESM1-2-LR",
     "experiment_id": "historical",
     "variant_label": "r1i1p1f1",
+    "license": "CC BY-SA 4.0",
 }
 RAIN = 1e-4  # kg m-2 s-1
 EVAPORATION = [3e-5, 0, -2e-5]  # kg m-2 s-1, per latitude; negative is dew
@@ -71,6 +72,7 @@ def test_preprocess_cmip(config_file, tmp_path):
 
     assert list(output.time.dt.hour) == [6, 12, 18]
     assert output.source == "CMIP6, MPI-M MPI-ESM1-2-LR, historical, r1i1p1f1"
+    assert output.license.startswith("CC BY-SA 4.0. Changed by WAM2layers")
     assert "standard_name" not in output.evap.attrs  # it is not latent heat anymore
 
     # The humidity decreases to 0 at the top of the atmosphere, above 5000 Pa

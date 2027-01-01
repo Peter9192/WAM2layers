@@ -33,13 +33,15 @@ wam2layers visualize output config-eiffel.yaml
 
 ## The code as it is now
 
-`cli.py` (cyclopts) is the entry point, and has a line for each command. The commands are functions in `scripts/` (`track.py`, `visualize.py`, `report.py`, and a script for each dataset in `preprocess/`): their arguments are the options, and their docstrings the help. `launch` reads the YAML config, starts the log and calls the function. Preprocessing, tracking and visualization are separate stages that communicate only through this config and netCDF files on disk.
+`cli.py` (cyclopts) is the entry point, and has a line for each command. The commands are functions in `scripts/` (`track.py`, `visualize.py`, `report.py`, and a script for each dataset in `datasets/`): their arguments are the options, and their docstrings the help. `launch` reads the YAML config, starts the log and calls the function. Preprocessing, tracking and visualization are separate stages that communicate only through this config and netCDF files on disk.
 
 **Settings**: a new setting is a new argument of one of these functions, with the name that it has in the config file. Its line in the docstring is the help and the documentation. If you remove or rename a setting, mention it in `CHANGELOG.md`, because the warning for unknown settings points there. The figures and the report get their settings from the output files (`load_region_of_output`).
 
-**Preprocessing** (`scripts/preprocess/` and `preprocessing.py`): a script per dataset shows all steps: `read` gives `on_levels` (our names and units, original levels), `integrate` gives `layers` (water and transport in two layers), then `average_transport` and `close_balance` give `wam_input`. At the end come `apply_conventions`, `check_input`, `log_balance` and `write_day`, which makes one `YYYY-MM-DD_fluxes_storages.nc` per day.
+**Preprocessing** (`datasets/` and `preprocessing.py`): a script per dataset shows all steps: `read` gives `on_levels` (our names and units, original levels), `integrate` gives `layers` (water and transport in two layers), then `average_transport` and `close_balance` give `wam_input`. At the end come `apply_conventions`, `check_input`, `log_balance` and `write_day`, which makes one `YYYY-MM-DD_fluxes_storages.nc` per day.
 - Everything that depends on the dataset is in its script: names, units, signs, averages. Scripts don't import from each other, and a bit of repetition is fine. What all datasets need is in `preprocessing.py`.
 - The table `INPUT_VARIABLES` in `reference/variables.py` is the specification of the preprocessed data: units, range and description. The checks in `checks.py` and the attributes in the files both use it.
+- `datasets/` also has `download(start, end, box, folder)` and `preprocess(start, end, box, folder)`, for ERA5, ARCO-ERA5, MERRA-2, JRA-3Q and CERRA. They return `wam_input` for a period and box at once, up to and including `end`. To add a dataset, add a sample in `tests/test_data/samples.py` and a line in `tests/test_datasets.py`.
+- `provenance.py`: each step adds a line with all its settings to the attribute `history`, and `CREDIT` in the script of a dataset has what its licence asks.
 - Scripts loop over days, or over hours if a day doesn't fit in memory (ARCO-ERA5). Don't use dask or `open_mfdataset`: with files that have a day in one compressed block, memory depends on the number of cores.
 - The function at the end of a script is the command, such as `preprocess_era5` for `wam2layers preprocess era5`. For several days at once, it calls itself for each day (`run_in_parallel`).
 
@@ -51,6 +53,7 @@ wam2layers visualize output config-eiffel.yaml
 - An interval is a dictionary with the water at the `start` and `end`, and all that moves in between. A timestep looks the same. Backward tracking uses the same interval, turned around by `reverse`; then rain enters the atmosphere and evaporation leaves it.
 - `read_input` in `io.py` returns input that starts and ends exactly at the requested times. Reading from a server (OPeNDAP) is unstable, so it stays apart in `open_from_server`.
 - `transport.py` finds out how much water moves in each interval of the input, with the vertical flux as the closure term of the moisture balance. This is calculated once and stored; `add_transport` only calculates it for files of older versions, such as those on 4TU. `limit` limits it for each timestep.
+- A grid can also be on a flat map (`is_projected`): dimensions `y` and `x`, with a latitude and longitude for each cell. Use `get_dims` for the names of the dimensions. `u` and `fx` are then along the rows, `v` and `fy` along the columns.
 - If the grid is `periodic`, everything that looks at neighbouring cells in the x direction needs to wrap around.
 - All tagged water is somewhere: `tagged + gained = found + left_domain + lost + in_atmosphere`. The progress messages follow from the output (`get_budget`).
 

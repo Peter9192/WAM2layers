@@ -106,6 +106,11 @@ DATA_ATTRIBUTES: dict[str, dict[str, str]] = {
             "timestep. A shorter timestep prevents that"
         ),
     },
+    "tagged_region": {
+        "long_name": "where we tagged",
+        "units": "1",
+        "description": "part of the grid cell that we tagged, or the most if that changes",
+    },
     "latitude": {
         "long_name": "latitude",
         "units": "degrees_north",

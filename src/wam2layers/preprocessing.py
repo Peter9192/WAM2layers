@@ -1,12 +1,11 @@
 """Building blocks for scripts that prepare data for the tracking.
 
 What we call `wam_input` is a dataset with the variables in `INPUT_VARIABLES`, on a regular grid.
-All steps to make it from your own data are in the examples in `wam2layers/scripts/preprocess`. If you
+All steps to make it from your own data are in the examples in `wam2layers/datasets`. If you
 make it in another way, use `check_input` to verify that it follows our conventions.
 """
 
 import logging
-from datetime import UTC, datetime
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -16,10 +15,19 @@ import xarray as xr
 
 from wam2layers import __version__
 from wam2layers.checks import check_input
+from wam2layers.provenance import CITE_US
 from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import as_cftime
-from wam2layers.utils.grid import add_bounds, get_cell_sizes, in_one_piece, is_global
+from wam2layers.utils.grid import (
+    add_bounds,
+    ensure_longitude_range,
+    get_cell_sizes,
+    get_dims,
+    in_one_piece,
+    is_global,
+    is_projected,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +36,7 @@ __all__ = [
     "check_input",
     "check_period",
     "close_balance",
+    "levels_to_layers",
     "log_balance",
     "points_to_layers",
     "run_in_parallel",
@@ -73,6 +82,33 @@ def points_to_layers(
     return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
 
 
+def levels_to_layers(
+    levels: xr.Dataset, top: xr.DataArray, bottom: xr.DataArray, boundary: xr.DataArray
+) -> xr.Dataset:
+    """Integrate averages of model levels to two layers.
+
+    If the boundary between the layers is halfway a level, each layer gets a part of that level.
+
+    Arguments:
+        levels: q [kg kg-1], u and v [m s-1], as averages of each level
+        top, bottom: pressure at the top and bottom of each level [Pa]
+        boundary: pressure at the boundary between the layers [Pa]
+
+    Returns:
+        s: water in each layer [kg m-2]
+        fx, fy: transport of that water with the wind [kg m-1 s-1]
+    """
+    lower = bottom.clip(min=boundary) - top.clip(min=boundary)
+    upper = bottom.clip(max=boundary) - top.clip(max=boundary)
+    layers = []
+    for thickness in [lower, upper]:
+        water = levels.q * thickness / 9.80665  # kg m-2
+        moving = {"s": water, "fx": water * levels.u, "fy": water * levels.v}
+        # Missing values in the input stay missing, instead of counting as no water
+        layers.append(xr.Dataset(moving).sum("level", skipna=False))
+    return xr.concat(layers, pd.Index(["lower", "upper"], name="layer"))
+
+
 def close_balance(layers: xr.Dataset) -> xr.Dataset:
     """Add the vertical flux, that follows from the water balance of both layers.
 
@@ -85,7 +121,9 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
         cause in the input) and time_bnds: the start and end of each interval
     """
     # The transport depends on the neighbours, also if a region is split in two in the data
-    layers = in_one_piece(layers).transpose("layer", "time", "latitude", "longitude")
+    if not is_projected(layers):  # some data starts in the south
+        layers = layers.sortby("latitude", ascending=False)
+    layers = in_one_piece(layers).transpose("layer", "time", *get_dims(layers))
     area, dy, dx = get_cell_sizes(layers)
     times = layers.indexes["time"]
     step = times[1] - times[0]
@@ -110,12 +148,23 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
     )
 
 
-def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Dataset:
-    """Return the data with standard longitudes, and a description of everything in it."""
+def apply_conventions(
+    wam_input: xr.Dataset, title: str, credit: dict[str, str], history: str = ""
+) -> xr.Dataset:
+    """Return the data with standard longitudes, and a description of everything in it.
+
+    Arguments:
+        wam_input: with all variables in INPUT_VARIABLES, and time_bnds
+        title: name of the original data
+        credit: what the licence of the original data asks for, see `CREDIT` in provenance.py:
+            the source, references (what to cite), license, and acknowledgement (a text to
+            include word for word, if any)
+        history: how this data was made, with a line for each step. See `describe_step`
+    """
     wam_input = wam_input[[*INPUT_VARIABLES, "time_bnds"]]
     wam_input = ensure_longitude_range(wam_input)
     # The tracking reads plain arrays, so it relies on this order. This takes almost no time
-    wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", "bnds")
+    wam_input = wam_input.transpose("time", "layer", *get_dims(wam_input), "bnds")
 
     for name, (units, _, _, description) in INPUT_VARIABLES.items():
         valid = (
@@ -135,19 +184,14 @@ def apply_conventions(wam_input: xr.Dataset, title: str, source: str) -> xr.Data
 
     wam_input.attrs = {
         "title": f"{title} preprocessed for use in WAM2layers",
-        "source": source,
-        "history": f"created on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} "
-        f"using wam2layers version {__version__}.",
-        "references": "doi.org/10.5281/zenodo.7010594, doi.org/10.5194/esd-5-471-2014",
+        **credit,
+        "references": f"{credit['references']}. {CITE_US}",
+        "history": history,
         "Conventions": "CF-1.6",
     }
+    if credit.get("license"):  # many licences ask to say that the data was changed
+        wam_input.attrs["license"] += f". Changed by WAM2layers {__version__}"
     return wam_input
-
-
-def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
-    """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
-    longitude = (ds.longitude + 180) % 360 - 180
-    return ds.assign_coords(longitude=longitude).sortby("longitude")
 
 
 def log_balance(wam_input: xr.Dataset) -> None:
@@ -156,9 +200,7 @@ def log_balance(wam_input: xr.Dataset) -> None:
     known = residual.notnull()  # not at the edges, or at the very first time
     if not known.any():
         return
-    area = xr.DataArray(
-        get_cell_sizes(wam_input)[0][:, 0], {"latitude": wam_input.latitude}
-    )
+    area = get_cell_sizes(wam_input)[0] * xr.ones_like(residual.isel(time=0, drop=True))
     seconds = (wam_input.time_bnds[0, 1] - wam_input.time_bnds[0, 0]).dt.total_seconds()
     appears, vanishes, rain = (
         float(term.weighted(area).mean() * seconds)
@@ -185,6 +227,9 @@ def write_day(
     """
     day = wam_input.time.dt.strftime("%Y-%m-%d").values[0]
     file = Path(output) / f"{day}_fluxes_storages.nc"
+    if wam_input.fx.isel(time=0).isnull().all():  # only at the start of a dataset
+        start = wam_input.time.dt.strftime("%Y-%m-%d %H:%M").values[0]
+        logger.warning(f"{file}: you can't track through the intervals before {start}")
     file.parent.mkdir(exist_ok=True, parents=True)
     encoding = {name: {"zlib": True} for name in INPUT_VARIABLES}
     calendar = calendar or wam_input.time.dt.calendar
