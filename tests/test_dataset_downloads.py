@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from wam2layers.datasets import arco_era5, era5, jra3q
+from wam2layers.datasets import arco_era5, era5, jra3q, merra2
 from wam2layers.downloading import cds_area
 
 BOX = (-2, 44, 14, 56)
@@ -196,3 +196,43 @@ def test_download_jra3q(monkeypatch, tmp_path):
     with pytest.raises(FileNotFoundError, match="No spfh.* for 2021-07-11"):
         monkeypatch.setattr(urllib.request, "urlopen", open_catalog)
         jra3q.download("2021-07-11", "2021-07-11", BOX, tmp_path)
+
+
+def test_download_merra2(monkeypatch, tmp_path):
+    """We ask for the rows and columns of the box, in three files for each day."""
+    asked = []
+
+    class Server:
+        content = b"data"
+
+        def get(self, url, params, timeout):
+            asked.append((url, params))
+            return self
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            links = [
+                {"href": "https://other"},
+                {"href": "https://opendap.nasa/file.nc4"},
+            ]
+            return {"feed": {"entry": [{"links": links}]}}
+
+    monkeypatch.setattr(merra2.requests, "Session", Server)
+    merra2.download("2021-07-14", "2021-07-14", BOX, tmp_path)
+    parts = [f"MERRA-2_2021-07-14_{x}.nc" for x in ["averages", "moments", "surface"]]
+    assert sorted(file.name for file in tmp_path.glob("*.nc")) == parts
+    url, params = asked[1]
+    assert url == "https://opendap.nasa/file.nc4.dap.nc4"
+    # From 44 to 56 degrees north and -1.875 to 13.75 degrees east
+    assert params["dap4.ce"] == (
+        "/QV[0:1:7][0:1:71][268:1:292][285:1:310];"
+        "/DELP[0:1:7][0:1:71][268:1:292][285:1:310];"
+        "/lat[268:1:292];/lon[285:1:310];/time"
+    )
+    merra2.download("2021-07-14", "2021-07-14", BOX, tmp_path)
+    assert len(asked) == 6  # a search and a file, for each part
+
+    with pytest.raises(ValueError, match="antimeridian"):
+        merra2.download("2021-07-14", "2021-07-14", (170, 0, -170, 10), tmp_path)

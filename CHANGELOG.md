@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this file.
 - `arco_era5.download_model_levels` gets ERA5 on model levels from the cloud of Google, in the same files as `era5.download`. Use `era5.preprocess` for them. It is a lot faster than the queue of the Climate Data Store
 - `era5.preprocess` returns the input for the tracking in Python, without writing files: `wam_input = era5.preprocess(start, end, box, folder)`. The boundary between the layers can be a part of the surface pressure, also on model levels
 - `jra3q.download` and `jra3q.preprocess` in `wam2layers.datasets` do the same for the Japanese reanalysis JRA-3Q, without an account
+- `merra2.download` and `merra2.preprocess` in `wam2layers.datasets` do the same for the reanalysis MERRA-2 of NASA. You need an account
 - A setting `clouds` for the preprocessing of ERA5 and ARCO-ERA5. Without it, only the water vapour counts
 - You can track on a grid on a flat map, such as a Lambert projection, without regridding: then the dimensions are `y` and `x`, and `latitude` and `longitude` are maps. Only the report doesn't support it yet
 - `wam.load_region` makes all tagging regions: from a box, a shapefile, a netCDF file, or any shape of shapely, such as a circle, or a region of the IPCC by name. A new page in the user guide has examples. It also works across the antimeridian. It warns if the region is not in your data, and stops if a shapefile has no latitudes and longitudes
