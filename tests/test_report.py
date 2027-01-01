@@ -97,7 +97,7 @@ def test_lost(tmp_path):
 def test_text_in_the_page(tmp_path):
     """It says where the results come from, and loads nothing from elsewhere."""
     outputs, region = track_parts("rain")
-    outputs[-1].attrs["WAM2Layers_config"] = '{"kvf": 3, "folder": "<b>"}'
+    outputs[-1].attrs["WAM2Layers_config"] = '{"mixing_factor": 3, "folder": "<b>"}'
     file = tmp_path / "report.html"
     create_report(iter(outputs), file, region, title="Rhine & <Eifel>")
     page = file.read_text()
@@ -108,7 +108,7 @@ def test_text_in_the_page(tmp_path):
     version, source = read_page(file)["source"]
     assert version.endswith("tracking backward, 2022-08-31 00:00 to 2022-08-31 18:00")
     assert source.startswith("Input: ECMWF Reanalysis v5 (ERA5)")
-    assert "<th>kvf</th><td>3</td>" in page and "&lt;b&gt;" in page
+    assert "<th>mixing_factor</th><td>3</td>" in page and "&lt;b&gt;" in page
     assert not re.search("<!--[A-Z]+-->", page)  # everything is filled in
     assert not re.search(r"<link|\bsrc=|url\(|@import|fetch\(", page)
 

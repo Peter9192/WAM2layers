@@ -278,7 +278,7 @@ def track_idealized(direction, output_folder, **options):
     return output.assign(tagged=output.tagged_precip, found=output.e_track)
 
 
-def expected_in_column(direction, s_lower, s_upper, evap, precip, kvf):
+def expected_in_column(direction, s_lower, s_upper, evap, precip, mixing_factor):
     """Return which part of the tagged moisture is found again in a column of still air.
 
     There is a number for each layer, because the total doesn't depend on the mixing.
@@ -309,7 +309,9 @@ def expected_in_column(direction, s_lower, s_upper, evap, precip, kvf):
 
         fraction = tag / before
         moves_up = upward * fraction[lower if upward > 0 else upper]
-        moves_up += kvf * abs(upward) * (fraction[lower] - fraction[upper])  # mixing
+        moves_up += (
+            mixing_factor * abs(upward) * (fraction[lower] - fraction[upper])
+        )  # mixing
         tagged += enters.sum()
         found += leaves * fraction
         tag = tag + enters - leaves * fraction + np.array([-moves_up, moves_up])
@@ -334,7 +336,7 @@ def test_column(tmp_path, direction, s_lower, s_upper, evap, precip):
     evaporation are in kg m-2 per hour. "Moisture appears" has more rain than evaporation,
     but just as much moisture in the end. That also happens in reanalysis data.
     """
-    hours, steps_per_hour, kvf = 12, 6, 3
+    hours, steps_per_hour, mixing_factor = 12, 6, 3
     period = idealized(
         tmp_path / "input",
         latitude=[1, 0, -1],
@@ -350,7 +352,7 @@ def test_column(tmp_path, direction, s_lower, s_upper, evap, precip):
         tmp_path / "output",
         tagging_region=[-1, -1, 1, 1],
         timestep=3600 // steps_per_hour,
-        kvf=kvf,
+        mixing_factor=mixing_factor,
         **period,
     )
 
@@ -360,7 +362,7 @@ def test_column(tmp_path, direction, s_lower, s_upper, evap, precip):
         s_upper=np.linspace(*s_upper, hours * steps_per_hour + 1),
         evap=evap / steps_per_hour,
         precip=precip / steps_per_hour,
-        kvf=kvf,
+        mixing_factor=mixing_factor,
     )
     output = output.sel(latitude=0, longitude=0)  # there is no tracking along the edge
     if direction == "forward":

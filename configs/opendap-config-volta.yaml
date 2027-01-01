@@ -19,7 +19,7 @@ tracking_end_date: "1998-08-31T23:50"
 
 # Tracking parameters important for numerical stability and vertical mixing
 timestep: 600 # timestep in seconds
-kvf: 3
+mixing_factor: 3
 
 # Tagging
 #tagging_region: ./tagging-region-volta.nc # does not work, because this nc-file has 0.25 degree, use box instead

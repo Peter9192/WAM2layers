@@ -133,7 +133,7 @@ def describe_origin(total: xr.Dataset) -> dict[str, str]:
         "input": "Input",
         "version": "Version of WAM2layers",
         "timestep": "Timestep, at most [s]",
-        "mixing": "Extra mixing between the layers",
+        "mixing_factor": "Extra mixing between the layers",
         "periodic": "Map goes around the world",
     }
     period = [

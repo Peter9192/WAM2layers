@@ -25,4 +25,4 @@ tagging_end_date: "2021-07-15T00:00"
 timestep: 600  # timestep in seconds
 output_frequency: "1D"
 restart: False
-kvf: 3
+mixing_factor: 3
