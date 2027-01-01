@@ -38,11 +38,18 @@ def test_strong_vertical_flux_in_three_layers():
     step["eastward"] = step["northward"] = np.zeros((3, 3, 3))
     step["downward"] = np.stack([np.full((3, 3), -5.0), np.full((3, 3), 5.0)])
     step = limit(step, mixing=1)
-    np.testing.assert_allclose(step["downward"][:, 1, 1], [-1.5, 1])
+    np.testing.assert_allclose(step["downward"][:, 1, 1], [-3, 2])
 
 
 def test_strong_vertical_flux():
-    """With the mixing, 1 + 3 times the net flux can at most be the 6 kg in the upper layer."""
-    for downward, expected in [(1, 1), (5, 1.5), (-5, -1.5)]:
+    """At most the 6 kg in the upper layer moves. The mixing doesn't limit the net flux."""
+    for downward, expected in [(1, 1), (5, 5), (-8, -6)]:
         step = limit(make_step(downward=downward), mixing=3)
         np.testing.assert_allclose(step["downward"], expected)
+
+
+def test_strong_mixing():
+    """The layers of 10 and 6 kg exchange at most what mixes them completely, see `limit`."""
+    for downward, expected in [(1, 3), (2, 10 * 4 / 16), (-2, 8 * 6 / 16)]:
+        step = limit(make_step(downward=downward), mixing=3)
+        np.testing.assert_allclose(step["mixed"], expected)
