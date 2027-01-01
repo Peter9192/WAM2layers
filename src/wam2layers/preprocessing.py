@@ -152,11 +152,13 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
         )
         for i in range(len(times))
     ]
-    fz, residual = np.stack(intervals, axis=1)
+    fz, residual = (np.stack(results) for results in zip(*intervals, strict=True))
     dims = layers.precip.dims
     bounds = np.stack([times - step, times], axis=1)
     return layers.assign(
-        fz=(dims, fz), residual=(dims, residual), time_bnds=(("time", "bnds"), bounds)
+        fz=(dims, fz[:, 0]),
+        residual=(dims, residual),
+        time_bnds=(("time", "bnds"), bounds),
     )
 
 
