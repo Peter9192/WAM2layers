@@ -57,7 +57,7 @@ So the average wind itself hardly matters. That is logical: if the water in a la
 
 - If we give all levels above the boundary the same wind, and those below it too, and mix both groups after each step, we should get the model with two layers back. We do: the difference is at most 0.004%.
 - Thin layers can lose more water in a step than they have. The model had to hold back at most 0.1% of the wind and 0.2% of the exchange between layers (1.9% with a factor of 3). At most 0.7% of the tracked water got lost.
-@@STEP@@
+- With steps of 60 seconds instead of 120, at most 0.08% is in another place.
 
 ## Advice
 
