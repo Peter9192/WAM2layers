@@ -231,13 +231,37 @@ def test_start_of_the_data(config_file, tmp_path, caplog):
 
 
 def test_other_input_frequency(config_file, tmp_path, caplog):
-    """The preprocessing doesn't use it, but the tracking would go wrong."""
+    """We use that of the data, and say so."""
     config = yaml.safe_load(config_file.read_text())
     config["input_frequency"] = "3h"
     config_file.write_text(yaml.safe_dump(config))
     run("preprocess", "cmip", config_file)
     assert "input_frequency is 3h" in caplog.text
     assert (tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc").exists()
+
+
+def test_other_calendar(config_file, tmp_path, caplog):
+    """We use that of the data, with or without the setting."""
+    settings = yaml.safe_load(config_file.read_text())
+    settings.pop("calendar", None)
+    for calendar in [None, "gregorian", "360_day"]:
+        config = settings | ({"calendar": calendar} if calendar else {})
+        config_file.write_text(yaml.safe_dump(config))
+        caplog.clear()
+        run("preprocess", "cmip", config_file)
+        warned = "that of the data is" in caplog.text
+        assert warned == (calendar == "360_day")
+    output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
+    assert output.time.encoding["calendar"] in ["standard", "proleptic_gregorian"]
+
+
+def test_every_three_hours(config_file, tmp_path):
+    """Other intervals don't work, and we say so."""
+    data = xr.load_dataset(tmp_path / "ua_test.nc")
+    times = xr.date_range("2000-01-01", periods=5, freq="3h")
+    data.assign_coords(time=times).to_netcdf(tmp_path / "ua_test.nc")
+    with pytest.raises(ValueError, match="every 6 hours"):
+        run("preprocess", "cmip", config_file)
 
 
 def test_parallel(config_file, tmp_path):

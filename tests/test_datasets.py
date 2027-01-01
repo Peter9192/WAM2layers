@@ -57,6 +57,16 @@ def test_era5_boundary_in_a_level(tmp_path):
     np.testing.assert_allclose(lower, 1 - 0.7 - 0.05, rtol=1e-5)
 
 
+def test_era5_every_three_hours(tmp_path):
+    """Rain is a total over an hour, so it would be wrong."""
+    samples.write_era5(tmp_path)
+    [file] = tmp_path.glob(f"*{START[:10]}_tp.nc")
+    every_hour = xr.load_dataset(file)
+    every_hour.isel(valid_time=slice(None, None, 3)).to_netcdf(file)
+    with pytest.raises(ValueError, match="tp.nc doesn't have .* every hour"):
+        era5.preprocess(START, END, BOX, tmp_path)
+
+
 def test_era5_hour_by_hour(tmp_path):
     """That saves memory, and gives the same."""
     samples.write_era5(tmp_path)

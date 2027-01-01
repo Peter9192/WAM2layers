@@ -22,9 +22,7 @@ tagging_region: tests/test_data/region_rhine.nc  # path must exist
 tagging_start_date: "2021-07-13T00:00"
 tagging_end_date: "2021-07-15T00:00"
 
-input_frequency: "1h"
 timestep: 600  # timestep in seconds
 output_frequency: "1D"
 restart: False
-periodic_boundary: false
 kvf: 3

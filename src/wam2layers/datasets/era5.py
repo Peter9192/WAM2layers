@@ -143,6 +143,10 @@ def open_variable(files, times, name, levtype="", box=None):
     data = data.drop_vars(["number", "expver"], errors="ignore")
     names = {"valid_time": "time", "model_level": "level", "pressure_level": "level"}
     data = data.rename({old: new for old, new in names.items() if old in data.dims})
+    missing = pd.DatetimeIndex(times).difference(data.indexes["time"])
+    if len(missing):
+        file = file_name(files, times[0], name, levtype)
+        raise ValueError(f"{file} doesn't have {missing[0]}. We need every hour")
     data = data.sel(time=times)
     # Half the memory of float64
     return select_domain(data, box).astype("float32").load().rename(name)
@@ -295,7 +299,7 @@ def preprocess_era5(
     pressure_boundary_factor: float = 0.72878581,
     pressure_boundary_offset: float = 7438.803223,
     clouds: bool = True,
-    input_frequency: str = "1h",
+    input_frequency: str | None = None,
     parallel_preprocess: bool = False,
     parallel_processes: int | None = None,
 ):
@@ -314,7 +318,7 @@ def preprocess_era5(
             factor times the surface pressure, plus the offset.
         pressure_boundary_offset: See the factor, in Pa.
         clouds: Also count liquid water and ice, if you have files with the total column water.
-        input_frequency: Interval of your files. We only support hourly data.
+        input_frequency: You don't need this any more: it is always an hour.
         parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
         parallel_processes: How many days at once. By default, the number of processors.
     """

@@ -9,13 +9,11 @@ preprocess_start_date: "1998-07-01T00:00"
 preprocess_end_date: "1998-08-31T23:50"
 level_type: model_levels
 levels: [20,40,60,80,90,95,100,105,110,115,120,123,125,128,130,131,132,133,134,135,136,137]
-input_frequency: "1h"
 
 # Tracking
 tracking_direction: forward # forward or backward
 #tracking_domain: null  # use full domain of preprocessed data
 tracking_domain: [-30, 0, 40, 40]  # use subdomain of preprocessed data [west, south, east, north]
-periodic_boundary: false # use true when having 360 degrees of longitude data in the tracking domain
 tracking_start_date: "1998-07-01T00:00"
 tracking_end_date: "1998-08-31T23:50"
 

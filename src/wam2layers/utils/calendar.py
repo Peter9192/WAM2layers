@@ -1,8 +1,6 @@
 """Functionality related to (non-standard) calendars."""
 
 import re
-import warnings
-from glob import glob
 from itertools import pairwise
 from typing import Literal
 
@@ -30,32 +28,6 @@ CALENDAR_TYPES = Literal[
     "all_leap",
     "366_day",
 ]
-
-
-def has_cftime(ds: xr.Dataset) -> bool:
-    """Check if the dataset has dimension 'time' with cftime values."""
-    return "cftime" in str(type(ds["time"].values[0]))
-
-
-def get_calendar_type(ds: xr.Dataset) -> str:
-    """Look up the calendar type using cftime."""
-    if has_cftime(ds):
-        return ds["time"].values[0].calendar
-    else:
-        return "standard"
-
-
-def validate_calendar_type(files: str, calendar: str) -> None:
-    """Warn if the first of some files, such as cmip6/ua_*.nc, has another calendar."""
-    data_calendar = get_calendar_type(xr.open_dataset(min(glob(files))))
-    if data_calendar != calendar:
-        msg = (
-            "Calendar mismatch detected:\n"
-            f"    The configuration file has calendar type '{calendar}', "
-            f"while the data has calendar '{data_calendar}'.\n"
-            "    This can lead to unpredictable errors!"
-        )
-        warnings.warn(msg)
 
 
 def fix_deprecated_frequency(freq: str) -> str:
