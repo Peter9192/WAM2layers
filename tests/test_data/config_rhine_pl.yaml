@@ -28,7 +28,6 @@ timestep: 600  # Time step in seconds
 output_frequency: "6h"
 
 # Model settings
-log_level: info
 restart: False
 periodic_boundary: false
 kvf: 3

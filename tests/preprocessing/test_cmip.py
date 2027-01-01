@@ -6,10 +6,9 @@ import numpy as np
 import pytest
 import xarray as xr
 import yaml
+from command_line import run
 
-from wam2layers.cli import prep_experiment
-from wam2layers.scripts import cmip6
-from wam2layers.scripts.cmip6 import LATENT_HEAT
+from wam2layers.scripts.preprocess.cmip6 import LATENT_HEAT
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 
@@ -67,7 +66,7 @@ def config_file(tmp_path):
 
 
 def test_preprocess_cmip(config_file, tmp_path):
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     assert list(output.time.dt.hour) == [6, 12, 18]
@@ -93,7 +92,7 @@ def test_transport_at_the_start_of_a_day(config_file, tmp_path):
     config = yaml.safe_load(config_file.read_text())
     config["preprocess_end_date"] = "2000-01-02T00:00"
     config_file.write_text(yaml.safe_dump(config))
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
 
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-02_fluxes_storages.nc")
     np.testing.assert_allclose(output.fx, (18 + 24) / 2 * output.s, rtol=1e-5)
@@ -105,7 +104,7 @@ def test_report_water_balance(config_file, tmp_path, caplog):
         (xr.load_dataset(file) * 0).to_netcdf(file)  # its convergence is a cause
 
     caplog.set_level("INFO")
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
 
     rain = RAIN * 6 * 3600
     message = (
@@ -117,7 +116,7 @@ def test_report_water_balance(config_file, tmp_path, caplog):
 
 def test_latitude_is_decreasing(config_file, tmp_path):
     """The input is from south to north, but the tracking needs north to south."""
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     np.testing.assert_array_equal(output.latitude, [12, 11, 10])
@@ -127,7 +126,7 @@ def test_latitude_is_decreasing(config_file, tmp_path):
 
 def test_dew_counts_as_rain(config_file, tmp_path):
     """Where evaporation is negative, water condenses. The model adds that to rain."""
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
 
     by_latitude = output.isel(time=0, longitude=0).sortby("latitude")
@@ -146,7 +145,7 @@ def test_select_levels(config_file, tmp_path):
     config["levels"] = [92500, 85000, 70000, 25000, 5000]
     config_file.write_text(yaml.safe_dump(config))
 
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
     np.testing.assert_allclose(output.fx, WIND["ua"] * output.s, rtol=1e-5)
 
@@ -175,7 +174,7 @@ def test_split_region(
     humidity = xr.load_dataset(tmp_path / "hus_test.nc")
     humidity["hus"] *= xr.DataArray([1.0, 1.2, 1.1, 1.4], dims="lon")
     humidity.to_netcdf(tmp_path / "hus_test.nc")
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
     expected = xr.load_dataset(file).isel(longitude=output_order)
 
     (tmp_path / "moved").mkdir()
@@ -187,7 +186,7 @@ def test_split_region(
     config["filename_template"] = str(tmp_path / "moved/{variable}_*.nc")
     config["preprocessed_data_folder"] = str(tmp_path / "moved/preprocessed")
     config_file.write_text(yaml.safe_dump(config))
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
     output = xr.load_dataset(tmp_path / "moved/preprocessed" / file.name)
 
     np.testing.assert_array_equal(output.longitude, output_longitude)
@@ -202,7 +201,7 @@ def test_missing_column(config_file, tmp_path):
         data = xr.load_dataset(path).assign_coords(lon=[1.0, 2.0, 5.0, 6.0])
         data.to_netcdf(path)
     with pytest.raises(ValueError, match="longitude should have equal steps"):
-        prep_experiment(config_file, cmip6)
+        run("preprocess", "cmip", config_file)
 
 
 def test_missing_values(config_file, tmp_path):
@@ -211,7 +210,7 @@ def test_missing_values(config_file, tmp_path):
     humidity["hus"] = humidity.hus.where(humidity.plev != 70000)
     humidity.to_netcdf(tmp_path / "hus_test.nc")
     with pytest.raises(ValueError, match="s has missing values"):
-        prep_experiment(config_file, cmip6)
+        run("preprocess", "cmip", config_file)
 
 
 def test_start_of_the_data(config_file, tmp_path, caplog):
@@ -219,7 +218,7 @@ def test_start_of_the_data(config_file, tmp_path, caplog):
     config = yaml.safe_load(config_file.read_text())
     config["preprocess_start_date"] = "2000-01-01T00:00"
     config_file.write_text(yaml.safe_dump(config))
-    prep_experiment(config_file, cmip6)
+    run("preprocess", "cmip", config_file)
     output = xr.open_dataset(tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc")
     assert output.s.notnull().all()
     np.testing.assert_array_equal(
@@ -234,6 +233,31 @@ def test_other_input_frequency(config_file, tmp_path, caplog):
     config = yaml.safe_load(config_file.read_text())
     config["input_frequency"] = "3h"
     config_file.write_text(yaml.safe_dump(config))
-    prep_experiment(config_file, cmip6)
-    assert "input_frequency in your config file is 3h" in caplog.text
+    run("preprocess", "cmip", config_file)
+    assert "input_frequency is 3h" in caplog.text
     assert (tmp_path / "preprocessed/2000-01-01_fluxes_storages.nc").exists()
+
+
+def test_parallel(config_file, tmp_path):
+    """Two days at once give the same files as one after another, with all settings."""
+    config = yaml.safe_load(config_file.read_text())
+    config["preprocess_end_date"] = "2000-01-02T00:00"
+    config["pressure_boundary_factor"] = 0.6  # not the default
+    config_file.write_text(yaml.safe_dump(config))
+    run("preprocess", "cmip", config_file)
+    folder = tmp_path / "in_parallel"
+    parallel = ["--parallel-preprocess", "--parallel-processes", 2]
+    run(
+        "preprocess",
+        "cmip",
+        config_file,
+        "--preprocessed-data-folder",
+        folder,
+        *parallel,
+    )
+
+    files = sorted((tmp_path / "preprocessed").glob("*.nc"))
+    assert len(files) == 2
+    for file in files:
+        expected, result = xr.load_dataset(file), xr.load_dataset(folder / file.name)
+        xr.testing.assert_equal(result, expected)

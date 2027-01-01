@@ -1,12 +1,13 @@
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 import pytest
 import xarray as xr
 
-from wam2layers.config import BoundingBox
 from wam2layers.io import (
     FILE,
+    list_output,
     load_region,
     open_input,
     read_input,
@@ -38,7 +39,7 @@ def ds():
 
 def test_select_domain(ds):
     """Check subdomain that fits in [-180, 180]."""
-    bbox = BoundingBox(0, -20, 90, 60)
+    bbox = [0, -20, 90, 60]
     sub = select_domain(ds, bbox)
     assert np.array_equal(sub.latitude, [60, 30, 0])
     assert np.array_equal(sub.longitude, [0, 30, 60, 90])
@@ -46,17 +47,23 @@ def test_select_domain(ds):
 
 def test_columns_on_the_edge(ds):
     """They are in the domain, also if it crosses the antimeridian."""
-    here = select_domain(ds, BoundingBox(-60, -20, 60, 60))
-    across = select_domain(ds, BoundingBox(120, -20, -120, 60))
+    here = select_domain(ds, [-60, -20, 60, 60])
+    across = select_domain(ds, [120, -20, -120, 60])
     assert np.array_equal(here.longitude, [-60, -30, 0, 30, 60])
     assert np.array_equal(across.longitude, [120, 150, -180, -150, -120])
 
 
 def test_rolling_subdomain(ds):
     """Check subdomain that does not fit in [-180, 180] or [0, 360]."""
-    bbox = BoundingBox(130, -20, 40, 60)
+    bbox = [130, -20, 40, 60]
     sub = select_domain(ds, bbox)
     assert np.array_equal(sub.longitude, [150, -180, -150, -120, -90, -60, -30, 0, 30])
+
+
+@pytest.mark.parametrize("box", [(0, 60, 10, 50), (0, 50, 190, 60)])
+def test_impossible_box(ds, box):
+    with pytest.raises(ValueError, match="In the box"):
+        select_domain(ds, box)
 
 
 def test_part_of_an_interval():
@@ -152,6 +159,37 @@ def test_read_output(tmp_path, tag):
         assert (result[name].values == output[name].values).all()
     assert output.attrs.items() <= result.attrs.items()
     assert "ERA5" in result.input
+
+
+@pytest.mark.parametrize("tag", ["rain", "evaporation"])
+def test_list_output(tmp_path, tag, caplog):
+    """The output files of one run, in the order of the tracking."""
+    hours = [f"2022-08-31T{hour:02d}:00" for hour in (0, 3, 6, 9, 12)]
+    periods = list(pairwise(hours))[:: -1 if tag == "rain" else 1]
+
+    def write(start, end, folder=tmp_path, **settings):
+        wam_input = read_input(f"{INPUT_DIR}/{FILE}", start, end)
+        region = load_region([4, 48, 7, 52], wam_input)
+        write_output(track(wam_input, **{tag: region}, **settings), folder)
+
+    for period in periods:
+        write(*period)
+    files = list_output(tmp_path)
+    outputs = [read_output(file) for file in files]
+    starts = [output.start.item().strftime("%Y-%m-%dT%H:%M") for output in outputs]
+    assert starts == [start for start, _ in periods]
+    assert "different" not in caplog.text
+
+    write(*periods[1], timestep=300)  # part of an old run is still there
+    assert list_output(tmp_path) == files
+    assert "settings of" in caplog.text and "are different" in caplog.text
+
+    files[1].unlink()
+    with pytest.raises(ValueError, match="don't follow each other"):
+        list_output(tmp_path)
+    assert list_output(tmp_path, files[0].name) == files[:1]
+    with pytest.raises(FileNotFoundError, match="No output files"):
+        list_output(tmp_path / "empty")
 
 
 def test_read_older_output(tmp_path):

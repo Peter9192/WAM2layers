@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import xarray as xr
 import yaml
+from command_line import run
 
-from wam2layers.cli import run_experiment
 from wam2layers.tracking import advect
 from wam2layers.utils.grid import get_cell_sizes
 
@@ -109,7 +109,7 @@ def track(output_folder, **options):
 
     config_file = output_folder.with_suffix(".yaml")
     config_file.write_text(yaml.safe_dump(config))
-    run_experiment(str(config_file))
+    run("track", config_file)
     output = xr.open_mfdataset(str(output_folder / "*.nc"))
     return output.drop_vars("time_bnds").sum("time").load()
 

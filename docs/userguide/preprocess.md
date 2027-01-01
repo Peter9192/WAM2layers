@@ -30,23 +30,22 @@ have a look at the example config file
 
 ### The scripts behind it
 
-These commands pass the settings in your config file on to a script. There is a script for each
-dataset, that shows all steps from the original data to the input for the tracking:
+Each command is a function in a script. There is one for each dataset, that shows all steps from the
+original data to the input for the tracking:
 
-- [`era5_model_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_model_levels.py)
-- [`era5_pressure_levels.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/era5_pressure_levels.py)
-- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/arco_era5.py)
-- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/cmip6.py)
+- [`era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/era5.py), for model levels and pressure levels
+- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/arco_era5.py)
+- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/cmip6.py)
 
 You can also run a script without a config file:
 
 ```
-uv run src/wam2layers/scripts/era5_model_levels.py 2021-07-01 2021-07-14 --output wam_input
+uv run src/wam2layers/scripts/preprocess/era5.py 2021-07-01 2021-07-14 \
+    --level-type model_levels --preprocessed-data-folder wam_input
 ```
 
 A long period goes faster if you start a script several times, each with its own days. That also
-works on a cluster. On one computer you can set `parallel_preprocess` in the config, or use
-`run_in_parallel` from `wam2layers.preprocessing`. Each process needs memory for a day of data.
+works on a cluster. On one computer you can use `--parallel-preprocess`. Each process needs memory for a day of data.
 
 ### ARCO-ERA5
 
@@ -75,22 +74,13 @@ the entire globe once.
 The configuration for ARCO-ERA5 data is largely the same as for ERA5 data.
 You can base your configuration file off the [ERA5 example config](https://github.com/WAM2layers/WAM2layers/blob/main/example_config.yaml).
 
-However, there are three differences.
+However, there are two differences.
 The `filename_template` config entry is not used by the ARCO-ERA5 preprocessor
 as the raw data is retrieved from the internet and is not stored on disk.
-Only ARCO-ERA5 pressure layer data is currently implemented, so you will have
-to set this in the configuration file:
+The data is on pressure levels, so `levels` should be `All`, or pressures in hPa:
 
 ```yml
-level_type: pressure_levels
 levels: [100, 200, 300, 400, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000]
-```
-
-Lastly, the ARCO-ERA5 data is on the Proleptic Gregorian calendar,
-which you have to set in your configuration file:
-
-```yml
-calendar: proleptic_gregorian
 ```
 
 ### CMIP6
@@ -130,7 +120,6 @@ different CMIP models);
 filename_template: ./input_data/{variable}_*.nc
 preprocess_start_date: "2012-05-02T00:00"
 preprocess_end_date: "2012-08-01T00:00"
-level_type: pressure_levels
 levels: [5000, 25000, 50000, 60000, 70000, 85000, 92500]
 
 input_frequency: "6h"

@@ -12,7 +12,7 @@ All notable changes to this project will be documented in this file.
 - `~` for your home folder works in all paths in the config file
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 - Ruff replaces black, isort and flake8, and CI checks the code style
-- A script for each dataset (`wam2layers/scripts`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
+- A script for each dataset (`wam2layers/scripts/preprocess`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
 - You can do the tracking from Python without a config file: `from wam2layers.tracking import track`. It takes and returns xarray datasets, and all settings are ordinary arguments. What you tag decides the direction: `track(wam_input, rain=tags)` goes back to where the rain evaporated, and `evaporation=tags` goes forward. `wam2layers.io` reads and writes the files
 - The output has a new variable `flux_factor`, that shows where the timestep is too long for the moisture flux. It replaces the files with the stability correction in the debug folder
 - You can make the figures from Python, without a config file: `plot_input(wam_input, start, end, region)` and `plot_output(output, region)` in `wam2layers.analysis.visualization`. The first works as soon as you have some input, before any tracking. `read_output` in `wam2layers.io` reads an output file, as `track` gave it
@@ -22,17 +22,24 @@ All notable changes to this project will be documented in this file.
 - Preprocessed CMIP6 files say which model, experiment and member they come from
 - Preprocessed files say when values are valid, with `time_bnds` and `cell_methods`. They also have the `residual`: water that appears without a cause in the input. Files are about 10% larger
 
+- You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
+- `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
+
 ### Changed
+- The command line is made with cyclopts instead of click. All commands and config files still work, but the name of the config file should end with `.yaml` or `.yml`. The functions behind the commands are in `wam2layers.scripts`, with ordinary arguments instead of a config file
+- Each command only needs its own settings in the config file. The figure of the input uses the calendar of the input instead of `calendar`, and the preprocessing of CMIP and ARCO-ERA5 no longer looks at `level_type`
+- Paths in the output files and the report are as you wrote them, instead of always the full path. The settings in there are those of the tracking, no longer those of the preprocessing
 - During tracking, there is one line about the progress for each output file. There is one warning at the end if the moisture flux was limited, instead of a new one each time it gets worse. The memory use is no longer reported
 - The preprocessing now also calculates the vertical flux, and stores the average transport in each interval of the input. So the tracking only has to follow the tag. Files that were preprocessed with an older version still work and give the same results, with a warning. This may stop working in a future version, and tracking is faster with new files, so we recommend to preprocess your data again
 - Preprocessed files have one variable for both layers, with a dimension `layer`: `fx` instead of `fx_lower` and `fx_upper`, and the same for `fy` and `s`. New is `fz`, the vertical flux. It is missing at the edges of the domain. Older versions of WAM2layers can't read the new files
 - The preprocessing puts a region together that is split in two in the input, for example at the antimeridian, before it calculates the transport. It stops with an error if there are missing columns in the middle of the region
+- If `preprocess_end_date` is only a date, that whole day is included. Before, it was only the first hour
 - `wam2layers preprocess` uses the new scripts. Results are the same, except for rounding. They need hourly data for ERA5 and 6-hourly data for CMIP6, and warn if `input_frequency` is different. If you list all 137 levels of ERA5, the edges between them are now exact
 - Tracking is more than twice as fast, with the same results
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message
 - If a tagging region moves, or if the tagging period starts or ends in between two times in the input, each interval of the input now has one tag. Before, it could change in every timestep. This changes results slightly
 - Tracking with a moving tagging region is faster, because the file with the region is opened only once
-- Forward and backward tracking now use the same code. If you use WAM2layers in your own Python code with a config file, import `run_experiment` from `wam2layers.cli`. The direction comes from the config file
+- Forward and backward tracking now use the same code. In your own Python code, use `track` from `wam2layers.tracking`, or `run_experiment` from `wam2layers.scripts.track`
 - The tracking gets the interval of the input from the preprocessed files, instead of from `input_frequency` in the config file. The figures don't use that setting any more either. The calendar also comes from these files, instead of from `calendar` in the config file
 - The calculation of a timestep is split into short functions, such as `advect` and `redistribute`, that work with kg of water per grid cell. Results are the same, except for rounding
 - The wind and the vertical flux are now averages over each interval of the input, such as an hour, instead of different in every timestep. Rain and evaporation already were. This makes the model easier to understand and to check. Results change slightly: in our example with hourly input, 0.8% of the sources end up elsewhere backward, and 0.3% of the rain forward. With 6-hourly input it is 2%
@@ -40,6 +47,12 @@ All notable changes to this project will be documented in this file.
 - Tagging no longer includes one timestep before the start date (backward) or after the end date (forward). In our two test cases, 4 to 5% less moisture is tagged
 - `wam2layers visualize input` shows four maps of the whole tracking domain: rain, evaporation, water and transport, with the outline of the tagging region. Before, it was one map of the rain or evaporation in the region
 - The figure of the output fills the page, and its title says what it shows. `wam2layers visualize both` makes the figures of the input and the output, instead of a third one with both
+- The figure of the output and the report use all output files in the folder, instead of those of the dates in the config file. If the files are from different runs, there is a warning, or an error if their periods don't follow each other. Choose the files with `--files`, such as `--files "backtrack_2021-07-*.nc"`
+- There is a warning for settings in the config file that don't exist, for example because of a typing mistake. Older versions had `chunks` and `log_level`, that you can remove, and `event_start_date` and `event_end_date`, that are now `tagging_start_date` and `tagging_end_date`
+
+### Removed
+- The commands `backtrack` and `forwardtrack`, that only told you to use `track`
+- The class `Config` (`wam2layers.config`), and pydantic. The settings are now ordinary arguments of the functions in `wam2layers.scripts`, such as `run_experiment` in `track.py`. Config files stay the same
 
 ### Fixed
 - `wam2layers visualize input` included one interval before the start of the tagging, so it showed more than we tag: 2% more rain in our example of the Eifel

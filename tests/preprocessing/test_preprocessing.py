@@ -142,32 +142,40 @@ def test_check_warns_for_unusual_values(wam_input, mistake, message, caplog):
 
 def test_run_as_script(tmp_path):
     """The command line has its own tests, in test_workflow.py."""
-    script = Path("src/wam2layers/scripts/era5_pressure_levels.py")
+    script = Path("src/wam2layers/scripts/preprocess/era5.py")
     template = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
     files = f"tests/test_data/era5_pl/{template}"
     arguments = [
         "2020-01-01",
         "2020-01-01T03:00",
-        "--files",
+        "--filename-template",
         files,
-        "--output",
+        "--preprocessed-data-folder",
         tmp_path,
+        "--level-type",
+        "pressure_levels",
     ]
     subprocess.run([sys.executable, script, *arguments], check=True)
     result = xr.open_dataset(tmp_path / "2020-01-01_fluxes_storages.nc")
     assert list(result.time.dt.hour) == [0, 1, 2, 3]
 
 
-def write_period(start, end, output):
-    """Stand in for the main function of a script."""
-    (output / start.replace(":", "")).write_text(end)
+def write_period(preprocess_start_date, preprocess_end_date, calendar, folder):
+    """Stand in for the function of a script."""
+    (folder / preprocess_start_date.replace(":", "")).write_text(preprocess_end_date)
 
 
 def test_run_in_parallel(tmp_path):
     """Every day is done once, also around the end of February in other calendars."""
-    period = "2020-02-28T06:00", "2020-03-01T18:00"
-    settings = {"processes": 2, "calendar": "noleap", "output": tmp_path}
-    run_in_parallel(write_period, *period, **settings)
+    run_in_parallel(
+        write_period,
+        preprocess_start_date="2020-02-28T06:00",
+        preprocess_end_date="2020-03-01T18:00",
+        calendar="noleap",
+        folder=tmp_path,
+        parallel_preprocess=True,
+        parallel_processes=2,
+    )
     result = {file.name: file.read_text() for file in tmp_path.iterdir()}
     assert result == {
         "2020-02-28T0600": "2020-02-28T23:59",

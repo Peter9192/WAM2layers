@@ -6,18 +6,20 @@ the tracking domain, and download only the necessary data.
 
 It can be invoked through
 
-    wam2layers download-preprocessed example-config.yaml
+    wam2layers download-from-config example-config.yaml
 
 where you replace "example-config.yaml" with your own configuration.
 """
 
 import subprocess
 from datetime import timedelta
+from pathlib import Path
+from typing import Literal
 
 import xarray as xr
 
-from wam2layers.config import Config
-from wam2layers.io import select_domain
+from wam2layers.io import Box, select_domain
+from wam2layers.utils.calendar import cftime_from_iso
 
 ENDPOINT_HTTP = "https://opendap.4tu.nl/thredds/fileServer/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
 ENDPOINT_DAP4 = "dap4://opendap.4tu.nl/thredds/dap4/data2/djht/00f7fa45-899e-4573-ae23-234f6c5193d0/1"
@@ -81,36 +83,35 @@ def download_dap4(date, output_dir, bbox: tuple | None = None):
     ds.to_netcdf(output_file)
 
 
-def download_from_config(config_file: str, protocol="http", crop=True):
-    """Download pre-processed data from 4TU server to local directory.
+def download_from_config(
+    *,
+    preprocessed_data_folder: Path,
+    preprocess_start_date: str,
+    preprocess_end_date: str,
+    tracking_domain: Box | None = None,
+    protocol: Literal["http", "dap4"] = "http",
+    crop: bool = True,
+):
+    """Download preprocessed data (Bakels et al., 2025) from 4TU, for the period in your config file.
 
-    - reads dates from input config file
-    - downloads the corresponding data
-    - crops the data to the tracking domain (optional)
-    - stores data in `preprocessed_data_path`
-
-    Choose between `http` and `dap4` backends.
-    - http is more stable but downloads the full file and (optionally) crops afterwards.
-    - dap4 can subset on the server, saving on data transfers, but is less stable.
+    Args:
+        preprocessed_data_folder: Folder for the files. It is created if it doesn't exist.
+        preprocess_start_date: First day.
+        preprocess_end_date: Last day.
+        tracking_domain: Only keep this box: west, south, east and north, in degrees.
+        protocol: http is simpler, but downloads the full file and crops it afterwards. dap4 can
+            crop on the server, but is less stable.
+        crop: Whether to crop to the tracking domain, or keep the global extent.
     """
-    # Load the WAM2layers config
-    cfg = Config.from_yaml(config_file)
+    start_date = cftime_from_iso(preprocess_start_date, "standard")
+    end_date = cftime_from_iso(preprocess_end_date, "standard")
 
-    # Extract start/end dates
-    start_date = cfg.preprocess_start_date
-    end_date = cfg.preprocess_end_date
-
-    # Directory to save files
-    output_dir = cfg.preprocessed_data_folder
+    output_dir = preprocessed_data_folder
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"Downloading WAM2layers data to {output_dir}")
 
-    # Get the tracking domain if needed
-    if crop:
-        bbox = cfg.tracking_domain
-        print(f"Tracking domain: {bbox}")
-    else:
-        bbox = None
+    bbox = tracking_domain if crop else None
+    print(f"Tracking domain: {bbox}")
 
     current_date = start_date
     while current_date <= end_date:

@@ -3,16 +3,19 @@
 # dependencies = ["wam2layers[arco]"]
 #
 # [tool.uv.sources]  # as long as this is not in a release of wam2layers
-# wam2layers = { path = "../../..", editable = true }
+# wam2layers = { path = "../../../..", editable = true }
 # ///
 """Prepare ARCO-ERA5 (ERA5 in the cloud, on 37 pressure levels) for WAM2layers.
 
-uv run src/wam2layers/scripts/arco_era5.py 2021-07-01 2021-07-14 --output wam_input
+uv run src/wam2layers/scripts/preprocess/arco_era5.py 2021-07-01 2021-07-14 \
+    --preprocessed-data-folder wam_input
 """
 
-import argparse
 import logging
+from pathlib import Path
+from typing import Literal
 
+import cyclopts
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -32,9 +35,6 @@ NAMES = {
     "total_precipitation": "tp",
     "evaporation": "e",
 }
-LEVELS = None  # hPa, such as [500, 700, 850, 1000]. None uses all levels
-# The boundary between the layers is at this factor times the surface pressure, plus an offset [Pa]
-BOUNDARY = (0.72878581, 7438.803223)
 INTERVAL = pd.Timedelta("1h")  # between two times in the data
 SOURCE = "ARCO-ERA5, github.com/google-research/arco-era5"
 
@@ -92,9 +92,43 @@ def average_transport(layers):
     return layers.assign(fx=fx, fy=fy)
 
 
-def main(start, end, url=URL, output="wam_input", levels=LEVELS, boundary=BOUNDARY):
-    """Prepare all times from start up to and including end, with a file for each day."""
-    arco = xr.open_zarr(url, chunks=None, storage_options={"token": "anon"})
+def preprocess_arco_era5(
+    preprocess_start_date: str,
+    preprocess_end_date: str,
+    *,
+    preprocessed_data_folder: Path,
+    levels: list[int] | Literal["All"] = "All",
+    pressure_boundary_factor: float = 0.72878581,
+    pressure_boundary_offset: float = 7438.803223,
+    input_frequency: str = "1h",
+    parallel_preprocess: bool = False,
+    parallel_processes: int | None = None,
+):
+    """Prepare ERA5 data from the cloud of Google, for the whole globe. No need to download.
+
+    Args:
+        preprocess_start_date: First time, such as 2021-07-01.
+        preprocess_end_date: Last time, such as 2021-07-14 or 2021-07-14T06:00.
+        preprocessed_data_folder: Folder for the results. It is created if it doesn't exist.
+        levels: Pressures in hPa. All uses every level.
+        pressure_boundary_factor: The boundary between the layers is at this factor times the
+            surface pressure, plus the offset.
+        pressure_boundary_offset: See the factor, in Pa.
+        input_frequency: This data is hourly.
+        parallel_preprocess: Prepare several days at once.
+        parallel_processes: How many days at once. By default, the number of processors.
+    """
+    wamprep.check_period(
+        preprocess_start_date, preprocess_end_date, input_frequency, INTERVAL
+    )
+    if parallel_preprocess:  # call this function for each day, several at once
+        return wamprep.run_in_parallel(preprocess_arco_era5, **locals())
+
+    start, end = preprocess_start_date, preprocess_end_date
+    levels = None if levels == "All" else levels
+    boundary = pressure_boundary_factor, pressure_boundary_offset
+
+    arco = xr.open_zarr(URL, chunks=None, storage_options={"token": "anon"})
     times = arco.time.sel(time=slice(start, end)).to_index()
     before = integrate(read(arco, times[0] - INTERVAL, levels), boundary)
 
@@ -112,14 +146,9 @@ def main(start, end, url=URL, output="wam_input", levels=LEVELS, boundary=BOUNDA
         )
         wamprep.check_input(wam_input)
         wamprep.log_balance(wam_input)
-        wamprep.write_day(wam_input, output)
+        wamprep.write_day(wam_input, preprocessed_data_folder)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("start", help="first time, such as 2021-07-01")
-    parser.add_argument("end", help="last time, such as 2021-07-14 or 2021-07-14T06:00")
-    parser.add_argument("--url", default=URL)
-    parser.add_argument("--output", default="wam_input")
-    main(**vars(parser.parse_args()))
+    cyclopts.run(preprocess_arco_era5)

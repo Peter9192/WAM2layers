@@ -8,11 +8,11 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from command_line import run as run_command
+from command_line import write_config
 
 from wam2layers import preprocessing
-from wam2layers.cli import prep_experiment, run_experiment
-from wam2layers.config import Config
-from wam2layers.scripts import era5_model_levels
+from wam2layers.scripts.preprocess import era5
 
 STEP = 20  # degrees
 REGIONS = {  # the first longitude, and the number of columns
@@ -70,34 +70,38 @@ def test_longitudes(tmp_path, monkeypatch, region, convention, direction):
             data = data.assign_coords(time=time)
             return store(data, convention) if convention else data
 
-        def read(files, day, levels):
+        def read(files, day, level_type, levels):
             times = pd.date_range(day - pd.Timedelta("1h"), periods=4, freq="h")
             return xr.concat([read_hour(time) for time in times], "time")
 
-        config = Config.from_yaml("tests/test_data/config_rhine.yaml")
-        for stage in ["preprocess", "tracking", "tagging"]:  # two hours is enough
-            start = getattr(config, f"{stage}_start_date").replace(hour=0)
-            setattr(config, f"{stage}_start_date", start)
-            setattr(config, f"{stage}_end_date", start.replace(hour=2))
-        config.timestep = 1800
-        config.tracking_direction = direction
-        config.periodic_boundary = region == "global"
-        config.preprocessed_data_folder = tmp_path / name / "input"
-        config.output_folder = tmp_path / name / "output"
         # The files that the tracking uses always have longitudes from -180 to 180
         region_file = store(tags, from_minus_180_to_180) if convention else tags
+        (tmp_path / name).mkdir()
         region_file.to_netcdf(tmp_path / name / "region.nc")
-        config.tagging_region = tmp_path / name / "region.nc"
-        config_file = str(tmp_path / f"{name}.yaml")
-        config.to_file(config_file)
+        dates = {}
+        for stage in ["preprocess", "tracking", "tagging"]:  # two hours is enough
+            dates[f"{stage}_start_date"] = "2022-08-31T00:00"
+            dates[f"{stage}_end_date"] = "2022-08-31T02:00"
+        config_file = tmp_path / f"{name}.yaml"
+        write_config(
+            config_file,
+            "tests/test_data/config_rhine.yaml",
+            timestep=1800,
+            tracking_direction=direction,
+            periodic_boundary=region == "global",
+            preprocessed_data_folder=tmp_path / name / "input",
+            output_folder=tmp_path / name / "output",
+            tagging_region=tmp_path / name / "region.nc",
+            **dates,
+        )
 
         with monkeypatch.context() as patch:
-            patch.setattr(era5_model_levels, "read", read)
+            patch.setattr(era5, "read", read)
             if not convention:
                 patch.setattr(preprocessing, "ensure_longitude_range", lambda ds: ds)
                 patch.setattr(preprocessing, "check_input", lambda ds: None)
-            prep_experiment(config_file, era5_model_levels)
-            run_experiment(config_file)
+            run_command("preprocess", "era5", config_file)
+            run_command("track", config_file)
         output = xr.open_mfdataset(str(tmp_path / name / "output/*track_*.nc")).load()
         return store(output, from_0_to_360)
 

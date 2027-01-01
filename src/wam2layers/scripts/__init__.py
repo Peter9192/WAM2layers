@@ -1,1 +1,1 @@
-"""A script for each dataset, that prepares it for the tracking."""
+"""Complete workflows, from files to files: one for each command, and for each dataset in `preprocess`."""

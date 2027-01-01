@@ -3,6 +3,7 @@
 The tracking itself doesn't know about files: see `tracking.py`.
 """
 
+import json
 import logging
 import time as clock
 from collections.abc import Sequence
@@ -18,13 +19,14 @@ import xarray as xr
 from wam2layers import __version__
 from wam2layers.preprocessing import close_balance
 from wam2layers.reference.variables import DATA_ATTRIBUTES
-from wam2layers.utils.calendar import CfDateTime, as_cftime, cut_period
+from wam2layers.utils.calendar import CfDateTime, as_cftime
 from wam2layers.utils.grid import add_bounds, in_one_piece
 
 logger = logging.getLogger(__name__)
 
 FILE = "{date}_fluxes_storages.nc"  # with the input of one day
 PREFIX = {"backward": "backtrack", "forward": "forwardtrack"}  # of the output files
+Box = tuple[float, float, float, float]  # west, south, east, north [degrees]
 USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)  # for other calendars
 
 
@@ -37,6 +39,10 @@ def in_box(grid: xr.Dataset, box: Sequence[float]) -> tuple[xr.DataArray, xr.Dat
             crosses the antimeridian
     """
     west, south, east, north = box
+    if south >= north:
+        raise ValueError(f"In the box {box}, south should be smaller than north")
+    if not (-180 <= west <= 180 and -180 <= east <= 180):
+        raise ValueError(f"In the box {box}, longitudes should be from -180 to 180")
     after_west, before_east = west <= grid["longitude"], grid["longitude"] <= east
     if west <= east:
         in_longitude = after_west & before_east
@@ -110,6 +116,23 @@ def region_in_period(
     # As in the tracking, the region is where it was at the nearest time in its file
     nearest = region.time.sel(time=[start, end], method="nearest").values
     return region.sel(time=slice(*nearest))
+
+
+def load_region_of_output(output: xr.Dataset) -> xr.DataArray | None:
+    """Return the tagging region of some output, while we tagged. See `load_region`."""
+    settings = json.loads(output.attrs.get("WAM2Layers_config", "{}"))
+    region = settings.get("tagging_region")
+    if region is None or (isinstance(region, str) and not Path(region).exists()):
+        logger.warning(
+            f"No outline of the tagging region, because we can't find {region}"
+        )
+        return None
+    calendar = output.start.item().calendar
+    period = [
+        as_cftime(settings[f"tagging_{name}_date"], calendar)
+        for name in ["start", "end"]
+    ]
+    return region_in_period(load_region(region, output), *period)
 
 
 def open_input(files: str, date: str | CfDateTime) -> xr.Dataset:
@@ -307,20 +330,39 @@ def write_output(output: xr.Dataset, output_folder: str | Path) -> None:
     logger.info(f"Wrote {file}")
 
 
-def list_output(
-    output_folder: str | Path,
-    direction: str,
-    start: CfDateTime,
-    end: CfDateTime,
-    frequency: str,
-) -> list[Path]:
-    """Return the names of the output files of a run, in the order of the tracking."""
-    periods = cut_period(start, end, frequency)
-    if direction == "backward":
-        times = [first for first, _ in reversed(periods)]
-    else:
-        times = [last for _, last in periods]
-    return [output_path(output_folder, direction, time) for time in times]
+def list_output(output_folder: str | Path, files: str = "*track_*.nc") -> list[Path]:
+    """Return the output files of a run, in the order of the tracking.
+
+    Arguments:
+        output_folder: with the output files
+        files: only use files with a name like this, for if there is more than one run in the
+            folder
+    """
+    periods, settings = {}, {}
+    for file in Path(output_folder).glob(files):
+        with xr.open_dataset(file, decode_times=USE_CFTIME) as ds:
+            periods[file] = ds.time_bnds.values[
+                0
+            ].tolist()  # backward, from late to early
+            settings[file] = [ds.attrs.get(k) for k in ["timestep", "mixing", "input"]]
+    if not periods:
+        raise FileNotFoundError(f"No output files {files} in {output_folder}")
+
+    backward = min(periods.values())[0] > min(periods.values())[1]
+    order = sorted(periods, key=periods.get, reverse=backward)
+    advice = (
+        "Are they from different runs? Then use an output folder for each run, or choose the "
+        "files, such as --files 'backtrack_2021-07-*.nc'"
+    )
+    for one, other in pairwise(order):
+        names = f"{one.name} and {other.name} in {output_folder}"
+        if periods[one][1] != periods[other][0]:
+            raise ValueError(
+                f"The periods of {names} don't follow each other. {advice}"
+            )
+        if settings[one] != settings[other]:
+            logger.warning(f"The settings of {names} are different. {advice}")
+    return order
 
 
 def read_output(file: str | Path) -> xr.Dataset:
