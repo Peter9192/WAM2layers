@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 - All files and the report tell how they were made, and give credit to the makers of the data: `history` has a line for each step with all its settings, `references` what to cite, `license` the licence, and `acknowledgement` the text that it asks for. The report shows them too. `check_input` warns if they are missing
 - `era5.download` in `wam2layers.datasets` gets ERA5 on model levels from the Climate Data Store, for a period and a box. Files that you have are skipped, so you can stop and continue. Install it with `pip install wam2layers[cds]`
 - `arco_era5.download` and `arco_era5.preprocess` do the same for ERA5 on pressure levels in the cloud of Google, without an account
+- `arco_era5.download_model_levels` gets ERA5 on model levels from the cloud of Google, in the same files as `era5.download`. Use `era5.preprocess` for them. It is a lot faster than the queue of the Climate Data Store
 - `era5.preprocess` returns the input for the tracking in Python, without writing files: `wam_input = era5.preprocess(start, end, box, folder)`. The boundary between the layers can be a part of the surface pressure, also on model levels
 - A setting `clouds` for the preprocessing of ERA5 and ARCO-ERA5. Without it, only the water vapour counts
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself

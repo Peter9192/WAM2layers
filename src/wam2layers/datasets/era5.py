@@ -270,10 +270,13 @@ def preprocess(
     wam_input = wamprep.close_balance(layers)
     del layers
     downloads = read_downloads(folder)
+    with xr.open_dataset(file_name(f"{folder}/{files}", start, "sp")) as file:
+        # ERA5 from elsewhere has its credit in the files: `arco_era5.download_model_levels`
+        credit = CREDIT | {k: v for k, v in file.attrs.items() if k in CREDIT}
     wam_input = wamprep.apply_conventions(
         wam_input,
         title=f"ERA5 data on {level_type.replace('_', ' ')}",
-        credit=add_dates(CREDIT, downloads),
+        credit=add_dates(credit, downloads),
         history=join_history(downloads, describe_step("era5.preprocess", **settings)),
     )
     wamprep.check_input(wam_input, box)

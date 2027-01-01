@@ -7,6 +7,9 @@
 # ///
 """Prepare ARCO-ERA5 (ERA5 in the cloud, on 37 pressure levels) for WAM2layers.
 
+The cloud also has the original model levels. `download_model_levels` stores those in the same
+files as `era5.download`, so use `era5.preprocess` for them.
+
 uv run src/wam2layers/datasets/arco_era5.py 2021-07-01 2021-07-14 \
     --preprocessed-data-folder wam_input
 """
@@ -21,7 +24,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers import preprocessing as wamprep
-from wam2layers.downloading import log_download, read_downloads, save
+from wam2layers.downloading import has_times, log_download, read_downloads, save
 from wam2layers.provenance import add_dates, describe_step, join_history
 from wam2layers.utils.grid import ensure_longitude_range, select_domain
 
@@ -38,6 +41,12 @@ NAMES = {
     "total_precipitation": "tp",
     "evaporation": "e",
 }
+# The model levels are apart. The files of era5.py have these names
+URL_MODEL_LEVELS = "gs://gcp-public-data-arco-era5/ar/model-level-1h-0p25deg.zarr-v1"
+PROFILES = ["q", "u", "v"]
+SURFACE = ["sp", "tp", "e", "tcw"]
+LEVELS = [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128]
+LEVELS += [130, 131, 132, 133, 134, 135, 136, 137]
 INTERVAL = pd.Timedelta("1h")  # between two times in the data
 FILE = "ARCO-ERA5_%Y-%m-%dT%H.nc"
 BOUNDARY = 0.72878581, 7438.803223  # between the layers: factor of surface pressure, Pa
@@ -83,6 +92,55 @@ def download(start, end, box, folder):
     arco = select_domain(ensure_longitude_range(arco[list(NAMES)]), box)
     for time in times:
         save(arco.sel(time=[time]).load(), Path(folder, f"{time:{FILE}}"))
+
+
+def download_model_levels(start, end, box, folder, levels=LEVELS):
+    """Download ERA5 on model levels from the cloud of Google, for `era5.preprocess`.
+
+    You don't need an account. Every hour takes about 30 seconds, also for a small box. The files
+    are like those of `era5.download`, with a file per day and variable: the same names, units
+    and grid. The humidity and surface data are equal, except for rounding. The wind was
+    interpolated in another way, so it differs by about 0.1 m/s.
+
+    Args:
+        start, end: first and last time, such as 2021-07-01 and 2021-07-15T06:00
+        box: west, south, east and north
+        folder: where to put the files
+        levels: numbers of the model levels. The default is a selection that saves space
+    """
+    settings = dict(locals())
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    missing = {}
+    for day in pd.date_range(start.floor("D"), end):
+        hours = pd.date_range(day, periods=24, freq=INTERVAL)
+        hours = hours[(hours >= start) & (hours <= end)]
+        for name in PROFILES + SURFACE:
+            levtype = "_ml" if name in PROFILES else ""
+            file = Path(folder, f"ERA5_{day:%Y-%m-%d}{levtype}_{name}.nc")
+            if not has_times(file, hours):
+                missing[file] = name, hours
+    if not missing:
+        return
+    log_download(folder, "arco_era5.download_model_levels", **settings)
+
+    options = {"chunks": None, "storage_options": {"token": "anon"}}
+    profiles = xr.open_zarr(URL_MODEL_LEVELS, **options).sel(hybrid=levels)
+    profiles = profiles.assign_coords(hybrid=levels).rename(hybrid="model_level")
+    surface = xr.open_zarr(URL, **options)
+    for file, (name, hours) in missing.items():
+        data = profiles if name in PROFILES else surface
+        [original_name] = [old for old, new in NAMES.items() if new == name]
+        data = data[[original_name]].rename({original_name: name}).sel(time=hours)
+        data = select_domain(ensure_longitude_range(data), box)
+        # One hour at a time, because loading all at once needs twice the memory
+        values = np.empty(data[name].shape, "float32")
+        for i, hour in enumerate(hours):
+            values[i] = data[name].isel(time=i).values
+            if np.isnan(values[i]).any():
+                raise ValueError(f"ARCO-ERA5 has missing values of {name} on {hour}")
+        data = data.assign({name: (data[name].dims, values, data[name].attrs)})
+        data.attrs = add_dates(CREDIT, read_downloads(folder))
+        save(data.rename(time="valid_time"), file)
 
 
 def read(arco, time, levels, clouds=True):
