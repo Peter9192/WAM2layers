@@ -104,7 +104,8 @@ def test_arco_era5(monkeypatch, tmp_path):
 def test_arco_era5_model_levels(monkeypatch, tmp_path):
     """The files are like those of era5.download, but with the credit of ARCO-ERA5."""
     times = pd.date_range("2021-07-10", periods=30, freq="1h")
-    grid = {"latitude": np.arange(90, -91, -2.0), "longitude": np.arange(0, 360, 2.0)}
+    # A few latitudes are enough: with the whole world, this would need 4 GB of memory
+    grid = {"latitude": np.arange(60, 39, -2.0), "longitude": np.arange(0, 360, 2.0)}
     values = {"u": 5, "v": 3, "q": 0.005, "sp": 1e5, "tp": 1e-4, "e": -1e-4, "tcw": 50}
     values |= {"u10": 5, "v10": 3, "d2m": 280}
     level = {"hybrid": np.arange(1, 138, dtype="float32")}
@@ -116,6 +117,7 @@ def test_arco_era5_model_levels(monkeypatch, tmp_path):
             {
                 name: (list(coords), np.full(shape, values[short], "float32"))
                 for name, short in arco_era5.NAMES.items()
+                if not extra or short in arco_era5.PROFILES
             },
             coords,
         )

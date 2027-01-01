@@ -1,5 +1,6 @@
 """Tests for options of the tracking, by comparing runs that should be equal."""
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -427,3 +428,13 @@ def test_unusual_input(tmp_path, caplog):
     assert caplog.text.count("Check your input. On 2022-08-31, evap is between") == 1
     assert caplog.text.count("Check your input") == 1
     assert set(result.time.dt.day.values) == {30, 31}
+
+
+def test_peak_memory_in_the_log(tmp_path, caplog):
+    """A line for each output file, with at least what we use here."""
+    caplog.set_level("INFO")
+    half_gigabyte = np.ones(500_000_000, "int8")
+    result = track(tmp_path / "output", timestep=3600)
+    used = re.findall(r"Most memory used so far: (.*) GB", caplog.text)
+    assert len(used) == len(result.time)
+    assert half_gigabyte.nbytes / 1e9 < float(used[0]) < 10

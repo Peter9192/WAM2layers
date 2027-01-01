@@ -28,6 +28,7 @@ from wam2layers.utils.grid import (
     is_global,
     is_projected,
 )
+from wam2layers.utils.memory import log_peak_memory
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,8 @@ __all__ = [
 ]
 
 
+# TODO: let each pressure level stand for the air around it, so that levels_to_layers is enough.
+# See https://github.com/Peter9192/WAM2layers/issues/135
 def points_to_layers(
     levels: xr.Dataset, surface: xr.Dataset, boundary: xr.DataArray
 ) -> xr.Dataset:
@@ -246,6 +249,7 @@ def write_day(
     encoding["time"] = {"units": "seconds since 1900-01-01", "calendar": calendar}
     wam_input.to_netcdf(file, encoding=encoding, unlimited_dims=["time"])
     logger.info(f"Wrote {file}")
+    log_peak_memory()
 
 
 def check_period(start, end, frequency, interval, calendar="standard"):

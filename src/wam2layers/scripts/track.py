@@ -12,6 +12,7 @@ from wam2layers import io, tracking
 from wam2layers.checks import check_tracking_input
 from wam2layers.utils.calendar import as_cftime, cut_period
 from wam2layers.utils.grid import Box, is_global
+from wam2layers.utils.memory import log_peak_memory
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +134,7 @@ def run_experiment(
         total = tracking.combine(outputs)
         total.attrs["WAM2Layers_config"] = json.dumps(settings, default=str)
         io.write_output(total, output_folder)
+        log_peak_memory()
 
         # Show where the tagged water is now
         since_start = tracking.combine([since_start, total]) if since_start else total
