@@ -9,6 +9,7 @@ import xarray as xr
 
 from wam2layers.datasets import arco_era5, era5
 from wam2layers.datasets.era5 import MODEL_LEVELS, level_edges
+from wam2layers.preprocessing import to_layers
 
 INPUT_DIR = Path("tests/test_data/era5")
 TEMPLATE = "ERA5_{year}-{month:02}-{day:02}{levtype}_{variable}.nc"
@@ -45,20 +46,21 @@ def test_integrate_levels():
     top, bottom = level_edges(on_levels.sp, grid["level"])
     a, b, c = on_levels.q * (bottom - top) / 9.80665
 
-    layers = era5.integrate_model_levels(on_levels, boundary=111)
+    on_levels = on_levels.assign(top=top, bottom=bottom, precip=0, evap=0)
+    layers = to_layers(on_levels, boundary=111)
     np.testing.assert_allclose(layers.s, [b + c, a])  # the lower layer comes first
     np.testing.assert_allclose(layers.fx, [10 * b + c, 20 * a])
     np.testing.assert_allclose(layers.fy, [-10 * b + c, 0], atol=1e-6)
 
     # A tenth more water in total means a tenth more everywhere
-    more = era5.add_clouds(layers, total_column_water=1.1 * float(a + b + c))
+    more = to_layers(on_levels.assign(tcw=1.1 * float(a + b + c)), boundary=111)
     xr.testing.assert_allclose(more.fx, 1.1 * layers.fx)
 
 
 def test_missing_model_levels():
     """Don't continue with a part of the atmosphere. The test data has 22 levels."""
     with pytest.raises(KeyError):
-        era5.read(
+        era5.load(
             str(INPUT_DIR / TEMPLATE), [DAY], "model_levels", MODEL_LEVELS, clouds=False
         )
 
@@ -73,8 +75,8 @@ def test_names_of_new_climate_data_store(tmp_path):
         data.to_netcdf(tmp_path / file.name)
 
     day = pd.date_range("2020-01-01", periods=24, freq="h")
-    expected = era5.read(str(folder / TEMPLATE), day, "pressure_levels", None)
-    result = era5.read(str(tmp_path / TEMPLATE), day, "pressure_levels", None)
+    expected = era5.load(str(folder / TEMPLATE), day, "pressure_levels", None)
+    result = era5.load(str(tmp_path / TEMPLATE), day, "pressure_levels", None)
     xr.testing.assert_equal(result, expected)
 
 
@@ -89,5 +91,5 @@ def test_all_levels_arco():
             for name in arco_era5.NAMES
         }
     )
-    result = arco_era5.read(arco, DAY, levels=None)
+    result = arco_era5.load(arco, DAY, levels=None)
     np.testing.assert_array_equal(result.level, [50000, 85000, 100000])
