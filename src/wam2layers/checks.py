@@ -35,6 +35,16 @@ def check_input(wam_input: xr.Dataset, box: Box | None = None) -> None:
         logger.warning(f"Unusual input: {'; '.join(unusual)}")
 
 
+def check_tracking_input(wam_input: xr.Dataset) -> list[str]:
+    """Return what is wrong or unusual in input that we are about to track with.
+
+    This also works for files of older versions and for your own, so it doesn't look at units,
+    names and credit. Each problem starts with the name of what it is about.
+    """
+    problems = check_grid(wam_input) + check_missing_values(wam_input)
+    return problems + check_range(wam_input)
+
+
 def check_variables(wam_input: xr.Dataset) -> list[str]:
     """All variables exist, with the right units and dimensions."""
     wrong = []
@@ -128,6 +138,8 @@ def check_range(wam_input: xr.Dataset) -> list[str]:
     """Values are normal. This finds many wrong units, and evaporation that is negative."""
     unusual = []
     for name, (units, lowest, highest, _) in INPUT_VARIABLES.items():
+        if name not in wam_input:  # the tracking doesn't need the residual
+            continue
         low, high = float(wam_input[name].min()), float(wam_input[name].max())
         if low < lowest or high > highest:
             unusual.append(
