@@ -12,7 +12,7 @@ from test_data import samples
 from test_data.samples import BOX, END, HALFWAY, START
 
 import wam2layers as wam
-from wam2layers.datasets import arco_era5, era5
+from wam2layers.datasets import arco_era5, era5, jra3q
 from wam2layers.preprocessing import close_balance
 from wam2layers.utils.grid import get_cell_sizes
 
@@ -21,6 +21,7 @@ from wam2layers.utils.grid import get_cell_sizes
 DATASETS = {
     "era5": (era5, samples.write_era5, 0.05),
     "arco_era5": (arco_era5, samples.write_arco_era5, 0.05),
+    "jra3q": (jra3q, samples.write_jra3q, 0.1),
 }
 
 
@@ -111,8 +112,8 @@ def test_no_warnings(case, caplog):
 def test_values(case):
     """We get back what we put in the sample."""
     _, _, result, _ = case
-    np.testing.assert_allclose(result.precip, samples.RAIN, rtol=1e-3)
-    np.testing.assert_allclose(result.evap, samples.EVAPORATION, rtol=1e-3)
+    np.testing.assert_allclose(result.precip[1:], samples.RAIN, rtol=1e-3)
+    np.testing.assert_allclose(result.evap[1:], samples.EVAPORATION, rtol=1e-3)
     before, after = (
         samples.atmosphere(time, result.latitude, result.longitude)
         for time in result.indexes["time"][:2]
