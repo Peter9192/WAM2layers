@@ -47,11 +47,11 @@ We can also take away only one of the two simplifications. Without extra mixing:
 
 | Compared with two layers | Eifel | West Africa |
 |---|---|---|
-| all winds, but the water in each layer is mixed | 1.0% | @@A2@@ |
+| all winds, but the water in each layer is mixed | 1.0% | 3.8% |
 | one wind per layer, but the water isn't mixed | 15% | 17% |
 | both: all levels | 27% | 33% |
 
-So the average wind itself hardly matters. That is logical: if the water in a layer is mixed, its transport *is* that of the average wind. What matters is that we mix each layer. Only if the tracked water can stay at its own height, it matters that the wind is different there.
+So the average wind itself hardly matters. That is logical: if the water in a layer is mixed, its transport *is* that of the average wind. (The small difference that is left is from winds in opposite directions in one layer. The average hides those.) What matters is that we mix each layer. Only if the tracked water can stay at its own height, it matters that the wind is different there.
 
 ## Did we make a mistake with so many layers?
 

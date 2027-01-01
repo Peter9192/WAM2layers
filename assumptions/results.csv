@@ -162,3 +162,4 @@ africa,why,"one wind, not mixed",24.420,0.000,74.943,0.637,0.000,289.3,0.00182,0
 africa,two layers again,two layers,22.612,0.000,77.388,0.000,0.000,265.6,1,0.000,0.000,"{'boundaries': (111,), 'mixing': 0}",cb90a0a
 africa,two layers again,levels in two groups,22.612,0.000,77.388,0.000,0.000,265.6,0.00182,0.000,0.000,"{'boundaries': 'levels', 'one_wind': 111, 'groups': 'two groups', 'mixing': 0}",cb90a0a
 eifel-short,why,"all winds, mixed",26.977,1.209,71.817,0.001,0.003,607.5,4.73e-05,0.007,0.036,"{'boundaries': 'levels', 'mixing': 0, 'groups': 'two groups'}",cb90a0a
+africa,why,"all winds, mixed",22.079,0.000,77.920,0.000,0.000,272.5,0.00217,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0, 'groups': 'two groups'}",cb90a0a
