@@ -3,7 +3,7 @@
 The files in the cloud (ARCO-ERA5) have the whole world: 18 levels and one hour in each file, of about 55 MB.
 So these four days are 49 GB of downloads, and 4 GB on disk. To stay below 50 GB:
 - we use the same days for the Eifel and West Africa, because both are in the same files
-- we skip levels 1 to 72, above 184 hPa. `check_levels.py` shows how little water that is
+- we skip levels 1 to 72, above 184 hPa. `d_levels.py africa check` shows how little water that is
 - levels 73 to 90 (184 to 391 hPa) are only read every 6 hours, and interpolated in time
 
 uv run --extra arco assumptions/get_data.py ../data-stress/all-levels

@@ -66,14 +66,6 @@ CASES = {
         "period": ("2021-07-11T00", "2021-07-15T00"),
         "tagging": ("2021-07-11T00", "2021-07-12T00"),
     },
-    # The same in the wet season of 1998, for two weeks, on 0.5°. Only the two layers, see get_volta_1998.py
-    "africa-1998": {
-        "wam_input": DATA / "volta-1998.nc",
-        "region": [-1, 6.5, 1, 8],
-        "backward": False,
-        "period": ("1998-07-01T00", "1998-07-15T00"),
-        "tagging": ("1998-07-01T00", "1998-07-03T00"),
-    },
 }
 
 
@@ -321,11 +313,6 @@ def read_intervals(case_name, layerings):
         hours = hours[::-1]
     last = {}
     for previous, hour in pairwise([None, *hours]):
-        if "wam_input" in case:  # it has the layers already
-            if previous is not None:
-                pair = xr.open_dataset(case["wam_input"]).sel(time=[previous, hour])
-                yield previous, hour, None, dict.fromkeys(layerings, pair.load())
-            continue
         levels = read_hour(case_name, hour)
         inputs = {}
         for name, settings in layerings.items():
@@ -363,9 +350,7 @@ def run(case_name, experiment, variants):
         inside = tagging[0] <= start and end <= tagging[1]
         for name, settings in variants.items():
             wam_input = inputs[str(layerings[name])]
-            region = load_region(
-                case["region"], wam_input if levels is None else levels
-            )
+            region = load_region(case["region"], levels)
             region = make_coarser(
                 region.astype(float), settings.get("coarsen", 1)
             ).values

@@ -1,7 +1,7 @@
 """C. What does numerical diffusion do? The same runs, with other ways to calculate the wind.
 
 uv run assumptions/c_diffusion.py blob           # a blob in a wind that turns, with a known answer
-uv run assumptions/c_diffusion.py eifel          # or eifel-short, africa or africa-1998
+uv run assumptions/c_diffusion.py eifel          # or eifel-short or africa
 uv run assumptions/c_diffusion.py africa 4       # with each cell divided in 4 x 4: an hour or more
 
 - upwind: as in the package. All water in a cell is as likely to leave it
@@ -94,7 +94,7 @@ def turn_a_blob():
 
     The wind is 10 m/s everywhere, and the blob is as large as a region that we would tag
     """
-    size, hours, blobs = 120, 96, {}
+    size, hours, blobs, maps = 120, 96, {}, {}
     dx, dt = 27.8e3, 600  # m, s
     for name, advect, n in [
         ("upwind", advect_fine, 1),
@@ -115,6 +115,7 @@ def turn_a_blob():
         mass = tracked[0] / tracked.sum()
         variance = (mass * x**2).sum()
         wrong = 50 * abs(mass - start[0] / start.sum()).sum()
+        maps["start"], maps[name] = (x, start[0]), (x, (tracked / water)[0])
         blobs[name] = {
             "highest": (tracked / water).max(),
             "extra spread (km)": np.sqrt(max(variance - 3**2, 0)) * dx / 1000,
@@ -126,6 +127,7 @@ def turn_a_blob():
     theory = np.sqrt((c * (1 - c)).mean() * hours * 3600 / dt) * dx / 1000
     print(pd.DataFrame(blobs).T.round(3))
     print(f"Theory for the extra spread of upwind: {theory:.0f} km")
+    return maps
 
 
 if __name__ == "__main__":

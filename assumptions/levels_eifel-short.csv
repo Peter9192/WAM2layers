@@ -1,0 +1,11 @@
+,"water, lower (%)","transport, lower: wrong part (%)","water, upper (%)","transport, upper: wrong part (%)"
+137 model levels,0.0,0.0,0.0,0.0
+69 model levels,0.102,0.333,0.16,0.327
+22 model levels (usual),0.719,2.4,1.362,3.624
+11 model levels,2.375,5.235,4.845,13.186
+6 model levels,2.467,6.472,8.527,18.713
+37 pressure levels,0.064,0.903,0.623,1.279
+13 pressure levels,0.369,6.156,2.447,8.286
+7 pressure levels,-0.205,9.725,6.236,14.162
+"7 pressure levels, right total",-2.414,10.865,3.76,11.69
+"6 model levels, right total",-2.131,7.551,3.327,14.401
