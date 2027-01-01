@@ -20,48 +20,13 @@ from wam2layers.preprocessing import close_balance
 from wam2layers.provenance import describe_step
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, as_cftime
-from wam2layers.utils.grid import add_bounds, in_one_piece
+from wam2layers.utils.grid import add_bounds, in_box, select_domain
 
 logger = logging.getLogger(__name__)
 
 FILE = "{date}_fluxes_storages.nc"  # with the input of one day
 PREFIX = {"backward": "backtrack", "forward": "forwardtrack"}  # of the output files
-Box = tuple[float, float, float, float]  # west, south, east, north [degrees]
 USE_CFTIME = xr.coders.CFDatetimeCoder(use_cftime=True)  # for other calendars
-
-
-def in_box(grid: xr.Dataset, box: Sequence[float]) -> tuple[xr.DataArray, xr.DataArray]:
-    """Return which rows and which columns are in a box.
-
-    Arguments:
-        grid: any data with a latitude and longitude
-        box: west, south, east and north [degrees]. If west is larger than east, the box
-            crosses the antimeridian
-    """
-    west, south, east, north = box
-    if south >= north:
-        raise ValueError(f"In the box {box}, south should be smaller than north")
-    if not (-180 <= west <= 180 and -180 <= east <= 180):
-        raise ValueError(f"In the box {box}, longitudes should be from -180 to 180")
-    after_west, before_east = west <= grid["longitude"], grid["longitude"] <= east
-    if west <= east:
-        in_longitude = after_west & before_east
-    else:  # across the antimeridian
-        in_longitude = after_west | before_east
-    return (south <= grid["latitude"]) & (grid["latitude"] <= north), in_longitude
-
-
-def select_domain(ds: xr.Dataset, domain: Sequence[float] | None) -> xr.Dataset:
-    """Limit the data to a box (west, south, east, north), or use all data if it is None.
-
-    All neighbouring columns come next to each other, also if there is no domain and the
-    antimeridian splits the data in two. Otherwise the tracking would remove the tag on both
-    sides of the split.
-    """
-    if domain is not None:
-        in_latitude, in_longitude = in_box(ds, domain)
-        ds = ds.sel(latitude=in_latitude, longitude=in_longitude)
-    return in_one_piece(ds)
 
 
 def read_shapefile(file: str | Path, grid: xr.Dataset) -> xr.DataArray:

@@ -19,7 +19,13 @@ from wam2layers.provenance import CITE_US
 from wam2layers.reference.variables import INPUT_VARIABLES
 from wam2layers.transport import calculate_fz
 from wam2layers.utils.calendar import as_cftime
-from wam2layers.utils.grid import add_bounds, get_cell_sizes, in_one_piece, is_global
+from wam2layers.utils.grid import (
+    add_bounds,
+    ensure_longitude_range,
+    get_cell_sizes,
+    in_one_piece,
+    is_global,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -165,15 +171,6 @@ def apply_conventions(
     if credit.get("license"):  # many licences ask to say that the data was changed
         wam_input.attrs["license"] += f". Changed by WAM2layers {__version__}"
     return wam_input
-
-
-def ensure_longitude_range(ds: xr.Dataset) -> xr.Dataset:
-    """Return the data with longitudes from -180 to 180, because some data has 0 to 360."""
-    longitude = (ds.longitude + 180) % 360 - 180
-    ds = ds.assign_coords(longitude=longitude)
-    if (np.diff(longitude) > 0).all():
-        return ds  # sorting would make a copy, and that is too much for global data
-    return ds.sortby("longitude")
 
 
 def log_balance(wam_input: xr.Dataset) -> None:
