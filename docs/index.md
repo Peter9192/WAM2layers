@@ -28,3 +28,18 @@ quickstart
 userguide/index
 develop
 ```
+
+```{toctree}
+:hidden:
+:caption: Worked examples
+examples/README
+examples/july-2021/README
+examples/inspire/README
+examples/storm-daniel/README
+examples/amazon/README
+examples/tibetan-plateau/README
+examples/west-africa/README
+examples/climate-models/README
+examples/own-workflow/README
+examples/studies
+```
