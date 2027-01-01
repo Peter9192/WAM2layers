@@ -70,6 +70,12 @@ There are three ways to get ERA5:
 | `arco_era5.download_model_levels` | `era5.preprocess` | model levels | no. 30 seconds for each hour of data |
 | `arco_era5.download` | `arco_era5.preprocess` | pressure levels | no. 15 seconds for each hour of data |
 
+There are scripts for other datasets too. They have no command, so use them from Python:
+
+| Dataset | Download | Then | Account |
+|---|---|---|---|
+| JRA-3Q: global, every 6 hours | `jra3q.download` | `jra3q.preprocess` | no |
+
 All files tell how they were made, and how to give credit to the makers of the data.
 
 ### ARCO-ERA5
