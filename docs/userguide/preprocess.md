@@ -75,6 +75,7 @@ There are scripts for other datasets too. They have no command, so use them from
 | Dataset | Download | Then | Account |
 |---|---|---|---|
 | JRA-3Q: global, every 6 hours | `jra3q.download` | `jra3q.preprocess` | no |
+| CERRA: Europe in cells of 5.5 km, every 3 hours | `cerra.download` | `cerra.preprocess` | [Climate Data Store](https://cds.climate.copernicus.eu/how-to-api) |
 | MERRA-2: global, every 3 hours | `merra2.download` | `merra2.preprocess` | [NASA Earthdata](https://urs.earthdata.nasa.gov) |
 
 All files tell how they were made, and how to give credit to the makers of the data.
