@@ -45,6 +45,17 @@ def test_download_preprocessed(server, tmp_path, monkeypatch):
     assert not (tmp_path / "2021-07-02_fluxes_storages.nc").exists()
 
 
+def test_interrupted_download(server, tmp_path, monkeypatch):
+    """If we stop before the file is ready, there is no file that looks complete."""
+    monkeypatch.setattr(download_preprocessed, "ENDPOINT_HTTP", server)
+    box = (-10, 40, 20, 60)
+    with pytest.raises(
+        ValueError
+    ):  # this isn't a netCDF file, so we can't select a box
+        download_preprocessed.download_http(date(2021, 7, 1), tmp_path, box)
+    assert not (tmp_path / "2021-07-01_fluxes_storages.nc").exists()
+
+
 @pytest.mark.parametrize(
     "doi,prefix,suffix",
     [
