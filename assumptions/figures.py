@@ -66,24 +66,35 @@ def boundary():
     save(figure, "boundary")
 
 
+# Three ways to mix a model with all levels: from too little, to probably too much
+ALL_LEVELS = {
+    "no mixing": ("all levels, kvf 0", "#00b894"),
+    "boundary layer": ("all levels, mixed boundary layer", "#6a4ce2"),
+    "boundary layer and rain": ("all levels, mixed boundary layer and rain", "#ee7fac"),
+}
+
+
 def mixing():
     """Elsewhere for each mixing factor: compared with the usual 3, and with all levels."""
-    figure, axes = plt.subplots(1, 2, figsize=(10, 3.6), layout="tight", sharey=True)
+    figure, axes = plt.subplots(1, 3, figsize=(12, 3.8), layout="tight", sharey=True)
     factors = ["0", "0.5", "1", "2", "3", "5", "10"]
     variants = [f"kvf {x}" for x in factors] + ["complete mixing"]
-    for case, color in [("eifel-short", BLUE), ("africa", ORANGE)]:
-        for ax, of, reference in [
-            (axes[0], None, "kvf 3"),
-            (axes[1], "layers", "all levels, kvf 0"),
-        ]:
+    for k, (case, color) in enumerate([("eifel-short", BLUE), ("africa", ORANGE)]):
+        lines = {NAMES[case]: (axes[0], "kvf 3", None, color, "o-")}
+        for (name, (reference, hue)), style in zip(
+            ALL_LEVELS.items(), ["o-", "s-", "^-"], strict=True
+        ):
+            lines[name] = (axes[k + 1], reference, "layers", hue, style)
+        for name, (ax, reference, of, hue, style) in lines.items():
             table = compare(case, "mixing", reference, of).loc[variants]
-            ax.plot(factors, table.elsewhere[:-1], "o-", color=color, label=NAMES[case])
-            ax.plot(["complete"], table.elsewhere.iloc[-1], "o", color=color)
+            ax.plot(factors, table.elsewhere[:-1], style, color=hue, label=name)
+            ax.plot(["all"], table.elsewhere.iloc[-1:], style[0], color=hue)
+        axes[k + 1].set_title(f"{NAMES[case]}, compared with all levels (%)")
     axes[0].set_title("Compared with a mixing factor of 3 (%)")
-    axes[1].set_title("Compared with a layer for each level (%)")
     for ax in axes:
-        ax.set(xlabel="mixing factor (kvf)", ylim=(0, None))
+        ax.set(xlabel="mixing factor (all: completely mixed)", ylim=(0, None))
     axes[0].legend()
+    axes[1].legend(loc="lower left", fontsize=8)
     save(figure, "mixing")
 
 
@@ -180,37 +191,36 @@ def levels():
 
 
 def layers():
-    """Elsewhere for more layers, compared with all levels without extra mixing."""
-    variants = {"2 layers, no mixing": "2 layers of equal water, kvf 0"}
-    variants["2 layers, mixing factor 3 (usual)"] = "2 layers"
-    for n in [3, 5, 10]:
-        variants[f"{n} layers, no mixing"] = f"{n} layers of equal water, kvf 0"
-        variants[f"{n} layers, mixing factor 3"] = f"{n} layers of equal water, kvf 3"
-    variants["22 levels, no mixing"] = "22 levels, kvf 0"
-    variants["All levels, mixing factor 3"] = "all levels, kvf 3"
-    variants["All levels, boundary layer mixed"] = "all levels, mixed boundary layer"
-    table = {
-        case: compare(case, "layers", "all levels, kvf 0")
-        for case in ["eifel-short", "africa"]
-    }
-    figure, ax = plt.subplots(figsize=(8, 5.5), layout="tight")
-    bars(ax, table, variants, "In another place than with all levels, no mixing (%)")
-    ax.legend(loc="lower right")
+    """Elsewhere for 2 to 10 layers, compared with the three ways to mix all levels."""
+    figure, axes = plt.subplots(1, 2, figsize=(10, 3.8), layout="tight", sharey=True)
+    numbers = ["2", "3", "5", "10"]
+    for ax, case in zip(axes, ["eifel-short", "africa"], strict=True):
+        for (name, (reference, hue)), marker in zip(
+            ALL_LEVELS.items(), ["o", "s", "^"], strict=True
+        ):
+            table = compare(case, "layers", reference)
+            for factor, style in [(3, "-"), (0, "--")]:
+                rows = [f"{n} layers of equal water, kvf {factor}" for n in numbers]
+                label = name if factor == 3 else None
+                values = table.elsewhere[rows]
+                ax.plot(numbers, values, marker + style, color=hue, label=label)
+        ax.set_title(f"{NAMES[case]}, compared with all levels (%)")
+        ax.set(xlabel="number of layers", ylim=(0, 46))
+    axes[0].plot([], [], "-", color=GREY, label="(line) mixing factor 3")
+    axes[0].plot([], [], "--", color=GREY, label="(dashes) mixing factor 0")
+    axes[1].legend(
+        *axes[0].get_legend_handles_labels(), loc="center left", bbox_to_anchor=(1, 0.5)
+    )
     save(figure, "layers")
 
 
 def layers_map():
-    """The rain from the Volta region, for two layers and for all levels."""
-    panels = {
-        "Two layers, mixing factor 3": ("africa", "layers", "2 layers"),
-        "All levels, no mixing": ("africa", "layers", "all levels, kvf 0"),
-        "All levels, boundary layer mixed": (
-            "africa",
-            "layers",
-            "all levels, mixed boundary layer",
-        ),
-    }
-    maps(panels, "layers_map", [-14, 6, 2, 17], (11, 3.2))
+    """The rain from around Lake Volta, for two layers and for all levels."""
+    panels = {"Two layers, mixing factor 3": ("africa", "layers", "2 layers")}
+    for name, (variant, _) in ALL_LEVELS.items():
+        title = f"All levels, mixed: {name.replace('no mixing', 'nothing')}"
+        panels[title] = ("africa", "layers", variant)
+    maps(panels, "layers_map", [-8, 5, 3.5, 13], (13, 3.2))
 
 
 if __name__ == "__main__":
