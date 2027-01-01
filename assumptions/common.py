@@ -280,7 +280,7 @@ def track_interval(
     interval = tracking.get_interval(wam_input, 1)
     if backward:
         interval = tracking.reverse(interval)
-    if len(tracked) > 10:  # half the memory. The differences are about 0.001%
+    if tracked.size > 1e6:  # half the memory. The differences are about 0.001%
         interval = {name: x.astype("float32") for name, x in interval.items()}
         tracked, tag = tracked.astype("float32"), tag.astype("float32")
     times = wam_input.indexes["time"]

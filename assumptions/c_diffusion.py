@@ -2,7 +2,7 @@
 
 uv run assumptions/c_diffusion.py blob           # a blob in a wind that turns, with a known answer
 uv run assumptions/c_diffusion.py eifel          # or eifel-short, africa or africa-1998
-uv run assumptions/c_diffusion.py eifel 4        # with each cell divided in 4 x 4: an hour or more
+uv run assumptions/c_diffusion.py africa 4       # with each cell divided in 4 x 4: an hour or more
 
 - upwind: as in the package. All water in a cell is as likely to leave it
 - mc: a second-order scheme with a limiter ("monotonized central", van Leer 1977). It looks at the
