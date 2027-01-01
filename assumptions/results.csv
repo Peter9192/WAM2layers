@@ -1,0 +1,170 @@
+case,experiment,variant,found,left_domain,in_atmosphere,lost,gained,distance_km,lowest_flux_factor,wind_held_back,exchange_held_back,settings,src
+eifel,boundary,0.70 ps,41.713,54.955,3.271,0.062,0.000,1054.3,0.357,0.000,0.000,"{'boundaries': (0.7,)}",cb90a0a
+eifel,boundary,0.80 ps,42.150,54.472,3.362,0.017,0.000,1043.0,0.858,0.000,0.000,"{'boundaries': (0.8,)}",cb90a0a
+eifel,boundary,0.90 ps,42.152,54.420,3.428,0.000,0.000,1052.4,1,0.000,0.000,"{'boundaries': (0.9,)}",cb90a0a
+eifel,boundary,usual formula,42.232,54.386,3.369,0.013,0.000,1042.4,0.863,0.000,0.000,{},cb90a0a
+eifel,boundary,half of the water,42.105,54.490,3.398,0.008,0.000,1047.0,1,0.000,0.000,"{'boundaries': ('half',)}",cb90a0a
+eifel,mixing,kvf 0,46.968,48.874,4.158,0.000,0.000,892.3,0.863,0.000,0.000,{'mixing': 0},cb90a0a
+eifel,mixing,kvf 0.5,44.838,51.295,3.867,0.000,0.000,955.6,0.863,0.000,0.000,{'mixing': 0.5},cb90a0a
+eifel,mixing,kvf 1,43.805,52.511,3.684,0.000,0.000,989.3,0.863,0.000,0.000,{'mixing': 1},cb90a0a
+eifel,mixing,kvf 2,42.758,53.765,3.477,0.000,0.000,1024.1,0.863,0.000,0.000,{'mixing': 2},cb90a0a
+eifel,mixing,kvf 3,42.232,54.386,3.369,0.013,0.000,1042.4,0.863,0.000,0.000,{'mixing': 3},cb90a0a
+eifel,mixing,kvf 5,41.725,54.964,3.271,0.039,0.000,1062.2,0.863,0.000,0.000,{'mixing': 5},cb90a0a
+eifel,mixing,kvf 10,41.324,55.387,3.215,0.073,0.000,1083.0,0.863,0.000,0.000,{'mixing': 10},cb90a0a
+eifel,mixing,complete mixing,40.787,55.877,3.195,0.141,0.000,1110.8,0.863,0.000,0.000,"{'mixing': 0, 'groups': [[[0]], [[0]]]}",cb90a0a
+eifel,timestep,900 s,48.241,45.762,5.971,0.026,0.000,988.0,0.115,26.656,0.013,{'timestep': 900},cb90a0a
+eifel,timestep,600 s,44.134,52.168,3.679,0.018,0.000,1026.7,0.173,8.671,0.002,{'timestep': 600},cb90a0a
+eifel,timestep,450 s,42.715,53.882,3.386,0.017,0.000,1043.8,0.23,2.445,0.000,{'timestep': 450},cb90a0a
+eifel,timestep,225 s,42.235,54.383,3.368,0.014,0.000,1042.3,0.46,0.001,0.000,{'timestep': 225},cb90a0a
+eifel,timestep,120 s,42.232,54.386,3.369,0.013,0.000,1042.4,0.863,0.000,0.000,{'timestep': 120},cb90a0a
+eifel,timestep,60 s,42.230,54.387,3.370,0.013,0.000,1042.4,1,0.000,0.000,{'timestep': 60},cb90a0a
+eifel,timestep,30 s,42.229,54.388,3.370,0.012,0.000,1042.4,1,0.000,0.000,{'timestep': 30},cb90a0a
+eifel,boundary,0.65 ps,41.342,55.325,3.261,0.072,0.000,1068.1,0.214,0.000,0.000,"{'boundaries': (0.65,)}",cb90a0a
+eifel,boundary,0.75 ps,42.026,54.621,3.308,0.044,0.000,1047.8,0.62,0.000,0.000,"{'boundaries': (0.75,)}",cb90a0a
+eifel,boundary,0.85 ps,42.226,54.365,3.409,0.000,0.000,1041.8,1,0.000,0.000,"{'boundaries': (0.85,)}",cb90a0a
+eifel,boundary,0.95 ps,42.117,54.251,3.589,0.042,0.000,1074.9,1,0.000,0.000,"{'boundaries': (0.95,)}",cb90a0a
+eifel,boundary,level 111,42.222,54.400,3.371,0.007,0.000,1042.9,0.882,0.000,0.000,"{'boundaries': (111,)}",cb90a0a
+eifel,diffusion,upwind,42.232,54.386,3.369,0.013,0.000,1042.4,0.863,0.000,0.000,{},cb90a0a
+eifel,diffusion,mc,42.528,53.867,3.340,0.266,0.000,1030.2,0.863,0.000,0.000,{'advect': 'advect_mc'},cb90a0a
+eifel,mixing at 1.5 degrees,kvf 0,47.430,49.349,3.221,0.000,0.000,866.6,1,0.000,0.000,"{'mixing': 0, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 0.5,45.147,51.807,3.047,0.000,0.000,921.6,1,0.000,0.000,"{'mixing': 0.5, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 1,44.019,53.057,2.924,0.000,0.000,955.8,1,0.000,0.000,"{'mixing': 1, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 2,42.819,54.422,2.759,0.000,0.000,994.5,1,0.000,0.000,"{'mixing': 2, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 3,42.163,55.183,2.654,0.000,0.000,1015.9,1,0.000,0.000,"{'mixing': 3, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 5,41.447,56.022,2.531,0.000,0.000,1039.4,1,0.000,0.000,"{'mixing': 5, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,kvf 10,40.723,56.876,2.400,0.000,0.000,1063.5,1,0.000,0.000,"{'mixing': 10, 'coarsen': 6}",cb90a0a
+eifel,mixing at 1.5 degrees,complete mixing,39.564,58.251,2.185,0.000,0.000,1101.3,1,0.000,0.000,"{'mixing': 0, 'groups': [[[0]], [[0]]], 'coarsen': 6}",cb90a0a
+africa,mixing,kvf 0,22.626,0.000,77.374,0.000,0.000,265.7,1,0.000,0.000,{'mixing': 0},cb90a0a
+africa,mixing,kvf 0.5,22.019,0.000,77.981,0.000,0.000,254.7,1,0.000,0.000,{'mixing': 0.5},cb90a0a
+africa,mixing,kvf 1,21.610,0.000,78.390,0.000,0.000,246.7,1,0.000,0.000,{'mixing': 1},cb90a0a
+africa,mixing,kvf 2,21.151,0.000,78.849,0.000,0.000,235.3,1,0.000,0.000,{'mixing': 2},cb90a0a
+africa,mixing,kvf 3,20.944,0.000,79.056,0.000,0.000,227.6,1,0.000,0.000,{'mixing': 3},cb90a0a
+africa,mixing,kvf 5,20.822,0.000,79.178,0.000,0.000,218.2,1,0.000,0.000,{'mixing': 5},cb90a0a
+africa,mixing,kvf 10,20.884,0.000,79.116,0.000,0.000,208.2,1,0.000,0.000,{'mixing': 10},cb90a0a
+africa,mixing,complete mixing,21.497,0.000,78.503,0.000,0.000,195.4,1,0.000,0.000,"{'mixing': 0, 'groups': [[[0]], [[0]]]}",cb90a0a
+eifel-short,mixing,kvf 0,27.007,1.200,71.793,0.000,0.000,606.8,1,0.000,0.000,{'mixing': 0},cb90a0a
+eifel-short,mixing,kvf 0.5,25.806,0.830,73.364,0.000,0.000,620.6,1,0.000,0.000,{'mixing': 0.5},cb90a0a
+eifel-short,mixing,kvf 1,25.199,0.638,74.163,0.000,0.000,626.9,1,0.000,0.000,{'mixing': 1},cb90a0a
+eifel-short,mixing,kvf 2,24.611,0.430,74.959,0.000,0.000,632.0,1,0.000,0.000,{'mixing': 2},cb90a0a
+eifel-short,mixing,kvf 3,24.324,0.319,75.346,0.010,0.000,633.8,1,0.000,0.000,{'mixing': 3},cb90a0a
+eifel-short,mixing,kvf 5,24.035,0.207,75.709,0.050,0.000,634.9,1,0.000,0.000,{'mixing': 5},cb90a0a
+eifel-short,mixing,kvf 10,23.766,0.110,76.020,0.104,0.000,635.0,1,0.000,0.000,{'mixing': 10},cb90a0a
+eifel-short,mixing,complete mixing,23.424,0.021,76.364,0.191,0.000,631.2,1,0.000,0.000,"{'mixing': 0, 'groups': [[[0]], [[0]]]}",cb90a0a
+africa,boundary,0.65 ps,22.207,0.000,77.793,0.000,0.000,223.6,1,0.000,0.000,"{'boundaries': (0.65,)}",cb90a0a
+africa,boundary,0.70 ps,22.104,0.000,77.896,0.000,0.000,231.6,1,0.000,0.000,"{'boundaries': (0.7,)}",cb90a0a
+africa,boundary,0.75 ps,21.482,0.000,78.518,0.000,0.000,231.2,1,0.000,0.000,"{'boundaries': (0.75,)}",cb90a0a
+africa,boundary,0.80 ps,20.975,0.000,79.025,0.000,0.000,227.8,1,0.000,0.000,"{'boundaries': (0.8,)}",cb90a0a
+africa,boundary,0.85 ps,20.435,0.000,79.565,0.000,0.000,220.0,1,0.000,0.000,"{'boundaries': (0.85,)}",cb90a0a
+africa,boundary,0.90 ps,20.109,0.000,79.891,0.000,0.000,199.9,1,0.000,0.000,"{'boundaries': (0.9,)}",cb90a0a
+africa,boundary,0.95 ps,22.074,0.000,77.926,0.000,0.000,184.7,1,0.000,0.000,"{'boundaries': (0.95,)}",cb90a0a
+africa,boundary,usual formula,20.944,0.000,79.056,0.000,0.000,227.6,1,0.000,0.000,{},cb90a0a
+africa,boundary,level 111,20.948,0.000,79.052,0.000,0.000,227.7,1,0.000,0.000,"{'boundaries': (111,)}",cb90a0a
+africa,boundary,half of the water,20.505,0.000,79.495,0.000,0.000,225.7,1,0.000,0.000,"{'boundaries': ('half',)}",cb90a0a
+eifel-short,levels,137 model levels,24.324,0.319,75.346,0.010,0.000,633.8,1,0.000,0.000,{},cb90a0a
+eifel-short,levels,69 model levels,24.312,0.313,75.362,0.013,0.000,632.8,1,0.000,0.000,"{'levels': [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53, 55, 57, 59, 61, 63, 65, 67, 69, 71, 73, 75, 77, 79, 81, 83, 85, 87, 89, 91, 93, 95, 97, 99, 101, 103, 105, 107, 109, 111, 113, 115, 117, 119, 121, 123, 125, 127, 129, 131, 133, 135, 137]}",cb90a0a
+eifel-short,levels,22 model levels (usual),24.184,0.279,75.537,0.000,0.000,631.3,1,0.000,0.000,"{'levels': [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]}",cb90a0a
+eifel-short,levels,11 model levels,23.946,0.187,75.867,0.000,0.000,617.0,1,0.000,0.000,"{'levels': [40, 80, 95, 105, 115, 123, 128, 131, 133, 135, 137]}",cb90a0a
+eifel-short,levels,6 model levels,23.637,0.167,75.948,0.247,0.000,619.0,1,0.000,0.000,"{'levels': [60, 90, 105, 115, 125, 134]}",cb90a0a
+eifel-short,levels,37 pressure levels,24.220,0.319,75.436,0.025,0.000,636.4,1,0.000,0.000,"{'pressures': [200, 225, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000]}",cb90a0a
+eifel-short,levels,13 pressure levels,23.838,0.227,75.931,0.003,0.000,643.1,1,0.000,0.000,"{'pressures': [200, 250, 300, 400, 500, 600, 700, 850, 925, 1000]}",cb90a0a
+eifel-short,levels,7 pressure levels,23.411,0.335,76.232,0.023,0.000,678.0,1,0.000,0.000,"{'pressures': [250, 500, 600, 700, 850, 925]}",cb90a0a
+eifel-short,levels,"7 pressure levels, right total",24.074,0.325,75.544,0.056,0.000,680.7,1,0.000,0.000,"{'pressures': [250, 500, 600, 700, 850, 925], 'right_total': True}",cb90a0a
+eifel-short,levels,"6 model levels, right total",24.533,0.162,74.894,0.411,0.000,615.4,1,0.000,0.000,"{'levels': [60, 90, 105, 115, 125, 134], 'right_total': True}",cb90a0a
+africa,timestep,900 s,21.011,0.000,78.989,0.000,0.000,227.0,0.288,0.001,0.000,{'timestep': 900},cb90a0a
+africa,timestep,600 s,20.985,0.000,79.015,0.000,0.000,227.3,0.433,0.000,0.000,{'timestep': 600},cb90a0a
+africa,timestep,450 s,20.972,0.000,79.028,0.000,0.000,227.4,0.577,0.000,0.000,{'timestep': 450},cb90a0a
+africa,timestep,225 s,20.953,0.000,79.047,0.000,0.000,227.5,1,0.000,0.000,{'timestep': 225},cb90a0a
+africa,timestep,120 s,20.944,0.000,79.056,0.000,0.000,227.6,1,0.000,0.000,{'timestep': 120},cb90a0a
+africa,timestep,60 s,20.939,0.000,79.061,0.000,0.000,227.7,1,0.000,0.000,{'timestep': 60},cb90a0a
+africa,timestep,30 s,20.937,0.000,79.063,0.000,0.000,227.7,1,0.000,0.000,{'timestep': 30},cb90a0a
+africa,mixing at 1.5 degrees,kvf 0,19.517,1.536,78.947,0.000,0.000,387.8,1,0.000,0.000,"{'mixing': 0, 'coarsen': 6}",cb90a0a
+africa,mixing at 1.5 degrees,kvf 0.5,19.650,1.757,78.592,0.000,0.000,384.8,1,0.000,0.000,"{'mixing': 0.5, 'coarsen': 6}",cb90a0a
+africa,mixing at 1.5 degrees,kvf 1,19.697,1.753,78.550,0.000,0.000,382.2,1,0.000,0.000,"{'mixing': 1, 'coarsen': 6}",cb90a0a
+africa,mixing at 1.5 degrees,kvf 2,19.692,1.553,78.755,0.000,0.000,377.7,1,0.000,0.000,"{'mixing': 2, 'coarsen': 6}",cb90a0a
+africa,mixing at 1.5 degrees,kvf 3,19.647,1.336,79.017,0.000,0.000,373.4,1,0.000,0.000,"{'mixing': 3, 'coarsen': 6}",cb90a0a
+africa,mixing at 1.5 degrees,kvf 5,19.551,1.026,79.424,0.000,0.000,365.7,1,0.000,0.000,"{'mixing': 5, 'coarsen': 6}",cb90a0a
+africa,mixing at 1.5 degrees,kvf 10,19.411,0.682,79.907,0.000,0.000,351.9,1,0.000,0.000,"{'mixing': 10, 'coarsen': 6}",cb90a0a
+africa,mixing at 1.5 degrees,complete mixing,19.285,0.252,80.463,0.000,0.000,314.7,1,0.000,0.000,"{'mixing': 0, 'groups': [[[0]], [[0]]], 'coarsen': 6}",cb90a0a
+africa,diffusion,upwind,20.944,0.000,79.056,0.000,0.000,227.6,1,0.000,0.000,{},cb90a0a
+africa,diffusion,mc,22.444,0.000,77.556,0.000,0.000,208.4,1,0.000,0.000,{'advect': 'advect_mc'},cb90a0a
+eifel-short,diffusion,upwind,24.324,0.319,75.346,0.010,0.000,633.8,1,0.000,0.000,{},cb90a0a
+eifel-short,diffusion,mc,24.531,0.120,74.989,0.360,0.000,620.6,1,0.000,0.000,{'advect': 'advect_mc'},cb90a0a
+africa,levels,137 model levels,20.944,0.000,79.056,0.000,0.000,227.6,1,0.000,0.000,{},cb90a0a
+africa,levels,69 model levels,20.954,0.000,79.046,0.000,0.000,227.5,1,0.000,0.000,"{'levels': [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53, 55, 57, 59, 61, 63, 65, 67, 69, 71, 73, 75, 77, 79, 81, 83, 85, 87, 89, 91, 93, 95, 97, 99, 101, 103, 105, 107, 109, 111, 113, 115, 117, 119, 121, 123, 125, 127, 129, 131, 133, 135, 137]}",cb90a0a
+africa,levels,22 model levels (usual),21.026,0.000,78.974,0.000,0.000,229.4,1,0.000,0.000,"{'levels': [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]}",cb90a0a
+africa,levels,11 model levels,21.639,0.000,78.361,0.000,0.000,220.9,1,0.000,0.000,"{'levels': [40, 80, 95, 105, 115, 123, 128, 131, 133, 135, 137]}",cb90a0a
+africa,levels,6 model levels,22.944,0.000,77.056,0.000,0.000,206.9,1,0.000,0.000,"{'levels': [60, 90, 105, 115, 125, 134]}",cb90a0a
+africa,levels,37 pressure levels,20.817,0.000,79.183,0.000,0.000,226.7,1,0.000,0.000,"{'pressures': [200, 225, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000]}",cb90a0a
+africa,levels,13 pressure levels,21.411,0.000,78.589,0.000,0.000,218.2,1,0.000,0.000,"{'pressures': [200, 250, 300, 400, 500, 600, 700, 850, 925, 1000]}",cb90a0a
+africa,levels,7 pressure levels,20.214,0.000,79.786,0.000,0.000,252.6,1,0.000,0.000,"{'pressures': [250, 500, 600, 700, 850, 925]}",cb90a0a
+africa,levels,"7 pressure levels, right total",20.576,0.000,79.424,0.000,0.000,252.3,1,0.000,0.000,"{'pressures': [250, 500, 600, 700, 850, 925], 'right_total': True}",cb90a0a
+africa,levels,"6 model levels, right total",23.529,0.000,76.471,0.000,0.000,207.8,1,0.000,0.000,"{'levels': [60, 90, 105, 115, 125, 134], 'right_total': True}",cb90a0a
+eifel-short,boundary,0.65 ps,23.794,0.139,75.967,0.100,0.000,633.2,0.82,0.000,0.000,"{'boundaries': (0.65,)}",cb90a0a
+eifel-short,boundary,0.70 ps,23.987,0.192,75.741,0.081,0.000,634.6,0.852,0.000,0.000,"{'boundaries': (0.7,)}",cb90a0a
+eifel-short,boundary,0.75 ps,24.168,0.268,75.514,0.050,0.000,635.2,1,0.000,0.000,"{'boundaries': (0.75,)}",cb90a0a
+eifel-short,boundary,0.80 ps,24.278,0.315,75.394,0.014,0.000,634.0,1,0.000,0.000,"{'boundaries': (0.8,)}",cb90a0a
+eifel-short,boundary,0.85 ps,24.385,0.284,75.331,0.000,0.000,631.6,1,0.000,0.000,"{'boundaries': (0.85,)}",cb90a0a
+eifel-short,boundary,0.90 ps,24.592,0.212,75.196,0.000,0.000,628.5,1,0.000,0.000,"{'boundaries': (0.9,)}",cb90a0a
+eifel-short,boundary,0.95 ps,24.706,0.104,75.109,0.081,0.000,623.8,1,0.000,0.000,"{'boundaries': (0.95,)}",cb90a0a
+eifel-short,boundary,usual formula,24.324,0.319,75.346,0.010,0.000,633.8,1,0.000,0.000,{},cb90a0a
+eifel-short,boundary,level 111,24.323,0.319,75.347,0.011,0.000,633.9,1,0.000,0.000,"{'boundaries': (111,)}",cb90a0a
+eifel-short,boundary,half of the water,24.241,0.234,75.521,0.005,0.000,632.6,1,0.000,0.000,"{'boundaries': ('half',)}",cb90a0a
+eifel-short,mixing at 1.5 degrees,kvf 0,26.916,5.427,67.657,0.000,0.000,613.8,1,0.000,0.000,"{'mixing': 0, 'coarsen': 6}",cb90a0a
+eifel-short,mixing at 1.5 degrees,kvf 0.5,26.010,4.729,69.261,0.000,0.000,634.0,1,0.000,0.000,"{'mixing': 0.5, 'coarsen': 6}",cb90a0a
+eifel-short,mixing at 1.5 degrees,kvf 1,25.413,4.329,70.258,0.000,0.000,645.0,1,0.000,0.000,"{'mixing': 1, 'coarsen': 6}",cb90a0a
+eifel-short,mixing at 1.5 degrees,kvf 2,24.722,3.857,71.421,0.000,0.000,656.8,1,0.000,0.000,"{'mixing': 2, 'coarsen': 6}",cb90a0a
+eifel-short,mixing at 1.5 degrees,kvf 3,24.341,3.572,72.087,0.000,0.000,663.0,1,0.000,0.000,"{'mixing': 3, 'coarsen': 6}",cb90a0a
+eifel-short,mixing at 1.5 degrees,kvf 5,23.930,3.229,72.840,0.000,0.000,669.3,1,0.000,0.000,"{'mixing': 5, 'coarsen': 6}",cb90a0a
+eifel-short,mixing at 1.5 degrees,kvf 10,23.512,2.843,73.646,0.000,0.000,675.1,1,0.000,0.000,"{'mixing': 10, 'coarsen': 6}",cb90a0a
+eifel-short,mixing at 1.5 degrees,complete mixing,22.835,2.173,74.992,0.000,0.000,682.5,1,0.000,0.000,"{'mixing': 0, 'groups': [[[0]], [[0]]], 'coarsen': 6}",cb90a0a
+eifel-short,two layers again,two layers,26.997,1.200,71.803,0.000,0.000,606.6,1,0.000,0.000,"{'boundaries': (111,), 'mixing': 0}",cb90a0a
+eifel-short,two layers again,levels in two groups,26.997,1.200,71.802,0.005,0.003,606.6,0.000145,0.004,0.034,"{'boundaries': 'levels', 'one_wind': 111, 'groups': 'two groups', 'mixing': 0}",cb90a0a
+eifel-short,layers,2 layers,24.324,0.319,75.346,0.010,0.000,633.8,1,0.000,0.000,{},cb90a0a
+eifel-short,layers,"2 layers of equal water, kvf 3",24.381,0.285,75.334,0.000,0.000,631.6,1,0.000,0.000,"{'boundaries': (0.849,), 'mixing': 3}",cb90a0a
+eifel-short,layers,"2 layers of equal water, kvf 0",27.552,1.114,71.334,0.000,0.000,619.8,1,0.000,0.000,"{'boundaries': (0.849,), 'mixing': 0}",cb90a0a
+eifel-short,layers,"3 layers of equal water, kvf 3",25.184,0.545,74.271,0.000,0.000,629.7,0.152,0.000,0.001,"{'boundaries': (0.909, 0.772), 'mixing': 3}",cb90a0a
+eifel-short,layers,"3 layers of equal water, kvf 0",29.613,1.490,68.896,0.000,0.000,615.9,0.152,0.000,0.000,"{'boundaries': (0.909, 0.772), 'mixing': 0}",cb90a0a
+eifel-short,layers,"5 layers of equal water, kvf 3",26.218,0.881,72.900,0.000,0.000,622.2,0.00457,0.000,0.003,"{'boundaries': (0.949, 0.887, 0.806, 0.685), 'mixing': 3}",cb90a0a
+eifel-short,layers,"5 layers of equal water, kvf 0",31.358,1.779,66.863,0.000,0.000,610.5,0.00457,0.000,0.002,"{'boundaries': (0.949, 0.887, 0.806, 0.685), 'mixing': 0}",cb90a0a
+eifel-short,layers,"10 layers of equal water, kvf 3",28.112,1.337,70.550,0.002,0.001,612.9,0.00381,0.001,0.032,"{'boundaries': (0.975, 0.949, 0.919, 0.887, 0.849, 0.806, 0.754, 0.685, 0.584), 'mixing': 3}",cb90a0a
+eifel-short,layers,"10 layers of equal water, kvf 0",33.224,2.044,64.725,0.007,0.000,606.9,0.00381,0.001,0.008,"{'boundaries': (0.975, 0.949, 0.919, 0.887, 0.849, 0.806, 0.754, 0.685, 0.584), 'mixing': 0}",cb90a0a
+eifel,diffusion,"upwind, 2 x 2",42.505,53.862,3.556,0.077,0.000,1039.8,0.863,0.000,0.000,"{'refine': 2, 'timestep': 60.0, 'advect': 'advect_fine in 2 x 2'}",cb90a0a
+eifel,diffusion,"mc, 2 x 2",42.680,53.469,3.517,0.334,0.000,1032.6,0.863,0.000,0.000,"{'refine': 2, 'timestep': 60.0, 'advect': 'advect_mc in 2 x 2'}",cb90a0a
+africa,layers,2 layers,20.944,0.000,79.056,0.000,0.000,227.6,1,0.000,0.000,{},cb90a0a
+africa,layers,"2 layers of equal water, kvf 3",20.660,0.000,79.340,0.000,0.000,223.6,1,0.000,0.000,"{'boundaries': (0.834,), 'mixing': 3}",cb90a0a
+africa,layers,"2 layers of equal water, kvf 0",22.778,0.000,77.222,0.000,0.000,265.8,1,0.000,0.000,"{'boundaries': (0.834,), 'mixing': 0}",cb90a0a
+africa,layers,"3 layers of equal water, kvf 3",20.493,0.000,79.506,0.000,0.000,244.4,1,0.000,0.000,"{'boundaries': (0.9, 0.75), 'mixing': 3}",cb90a0a
+africa,layers,"3 layers of equal water, kvf 0",20.724,0.000,79.276,0.000,0.000,265.2,1,0.000,0.000,"{'boundaries': (0.9, 0.75), 'mixing': 0}",cb90a0a
+africa,layers,"5 layers of equal water, kvf 3",21.378,0.000,78.622,0.000,0.000,254.6,0.28,0.000,0.000,"{'boundaries': (0.943, 0.875, 0.787, 0.66), 'mixing': 3}",cb90a0a
+africa,layers,"5 layers of equal water, kvf 0",21.848,0.004,78.148,0.000,0.000,267.1,0.28,0.000,0.000,"{'boundaries': (0.943, 0.875, 0.787, 0.66), 'mixing': 0}",cb90a0a
+africa,layers,"10 layers of equal water, kvf 3",21.982,0.006,78.012,0.000,0.000,259.6,0.249,0.000,0.000,"{'boundaries': (0.973, 0.943, 0.911, 0.875, 0.834, 0.787, 0.73, 0.66, 0.568), 'mixing': 3}",cb90a0a
+africa,layers,"10 layers of equal water, kvf 0",22.179,0.021,77.800,0.000,0.000,262.8,0.249,0.000,0.000,"{'boundaries': (0.973, 0.943, 0.911, 0.875, 0.834, 0.787, 0.73, 0.66, 0.568), 'mixing': 0}",cb90a0a
+eifel-short,diffusion,"upwind, 2 x 2",24.432,0.155,75.308,0.105,0.000,626.8,1,0.000,0.000,"{'refine': 2, 'timestep': 60.0, 'advect': 'advect_fine in 2 x 2'}",cb90a0a
+eifel-short,diffusion,"mc, 2 x 2",24.545,0.085,74.930,0.440,0.000,620.1,1,0.000,0.000,"{'refine': 2, 'timestep': 60.0, 'advect': 'advect_mc in 2 x 2'}",cb90a0a
+eifel-short,layers,"all levels, kvf 0",35.240,2.237,62.518,0.047,0.042,601.9,4.73e-05,0.057,0.190,"{'boundaries': 'levels', 'mixing': 0}",cb90a0a
+eifel-short,layers,"all levels, mixed boundary layer",31.696,2.084,66.226,0.037,0.042,607.5,4.73e-05,0.056,0.189,"{'boundaries': 'levels', 'mixing': 0, 'groups': 'boundary layer'}",cb90a0a
+africa,layers,"all levels, kvf 0",21.390,0.002,77.932,0.676,0.000,246.3,0.00217,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0}",cb90a0a
+africa,layers,"all levels, mixed boundary layer",19.815,0.290,79.895,0.000,0.000,278.1,0.00217,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0, 'groups': 'boundary layer'}",cb90a0a
+africa,diffusion,"upwind, 2 x 2",21.682,0.000,78.318,0.000,0.000,216.6,1,0.000,0.000,"{'refine': 2, 'timestep': 60.0, 'advect': 'advect_fine in 2 x 2'}",cb90a0a
+africa,diffusion,"mc, 2 x 2",22.730,0.000,77.270,0.000,0.000,207.7,1,0.000,0.000,"{'refine': 2, 'timestep': 60.0, 'advect': 'advect_mc in 2 x 2'}",cb90a0a
+eifel-short,layers,"all levels, kvf 3",31.848,2.197,66.069,0.033,0.147,595.2,4.73e-05,0.061,1.891,"{'boundaries': 'levels', 'mixing': 3}",cb90a0a
+eifel-short,layers,"22 levels, kvf 0",33.593,2.122,64.281,0.036,0.032,594.5,0.000209,0.041,0.084,"{'boundaries': 'levels', 'mixing': 0, 'levels': [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]}",cb90a0a
+eifel-short,layers,"22 levels, kvf 3",28.982,1.251,69.795,0.018,0.046,599.0,0.000209,0.035,0.165,"{'boundaries': 'levels', 'mixing': 3, 'levels': [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]}",cb90a0a
+eifel-short,layers,"all levels, mixed boundary layer and rain",27.238,0.939,71.730,0.113,0.020,640.3,4.73e-05,0.021,0.096,"{'boundaries': 'levels', 'mixing': 0, 'groups': 'boundary layer and rain'}",cb90a0a
+africa,layers,"all levels, mixed boundary layer and rain",18.226,0.093,81.681,0.000,0.000,290.1,0.00217,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0, 'groups': 'boundary layer and rain'}",cb90a0a
+africa,layers,"all levels, kvf 3",22.750,0.013,77.237,0.000,0.000,255.7,0.00217,0.000,0.047,"{'boundaries': 'levels', 'mixing': 3}",cb90a0a
+africa,layers,"22 levels, kvf 0",21.738,0.004,77.532,0.725,0.000,245.8,0.00217,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0, 'levels': [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]}",cb90a0a
+africa,layers,"22 levels, kvf 3",23.334,0.007,76.659,0.000,0.000,248.6,0.00217,0.000,0.000,"{'boundaries': 'levels', 'mixing': 3, 'levels': [20, 40, 60, 80, 90, 95, 100, 105, 110, 115, 120, 123, 125, 128, 130, 131, 132, 133, 134, 135, 136, 137]}",cb90a0a
+eifel-short,why,two layers,26.997,1.200,71.803,0.000,0.000,606.6,1,0.000,0.000,"{'boundaries': (111,), 'mixing': 0}",cb90a0a
+eifel-short,why,"one wind, not mixed",30.767,1.744,67.472,0.045,0.028,552.8,0.000145,0.027,0.134,"{'boundaries': 'levels', 'mixing': 0, 'one_wind': 111}",cb90a0a
+africa,why,two layers,22.612,0.000,77.388,0.000,0.000,265.6,1,0.000,0.000,"{'boundaries': (111,), 'mixing': 0}",cb90a0a
+africa,why,"one wind, not mixed",24.420,0.000,74.943,0.637,0.000,289.3,0.00182,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0, 'one_wind': 111}",cb90a0a
+africa,two layers again,two layers,22.612,0.000,77.388,0.000,0.000,265.6,1,0.000,0.000,"{'boundaries': (111,), 'mixing': 0}",cb90a0a
+africa,two layers again,levels in two groups,22.612,0.000,77.388,0.000,0.000,265.6,0.00182,0.000,0.000,"{'boundaries': 'levels', 'one_wind': 111, 'groups': 'two groups', 'mixing': 0}",cb90a0a
+eifel-short,why,"all winds, mixed",26.977,1.209,71.817,0.001,0.003,607.5,4.73e-05,0.007,0.036,"{'boundaries': 'levels', 'mixing': 0, 'groups': 'two groups'}",cb90a0a
+africa,why,"all winds, mixed",22.079,0.000,77.920,0.000,0.000,272.5,0.00217,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0, 'groups': 'two groups'}",cb90a0a
+africa,layers,"all levels, kvf 0, 60 s",21.387,0.002,77.941,0.670,0.000,246.4,0.00434,0.000,0.000,"{'boundaries': 'levels', 'mixing': 0, 'timestep': 60}",cb90a0a
+eifel,check,"two layers, 480 s",42.715,53.882,3.386,0.017,0.000,1043.8,0.23,2.437,0.002,{'timestep': 480},cb90a0a
+eifel-short,layers,"all levels, kvf 0, 60 s",35.254,2.234,62.489,0.044,0.021,602.0,9.47e-05,0.037,0.133,"{'boundaries': 'levels', 'mixing': 0, 'timestep': 60}",cb90a0a
+africa,diffusion,"upwind, 4 x 4",22.183,0.000,77.817,0.000,0.000,211.6,1,0.000,0.000,"{'refine': 4, 'timestep': 30.0, 'advect': 'advect_fine in 4 x 4'}",cb90a0a
+africa,diffusion,"mc, 4 x 4",22.811,0.000,77.188,0.000,0.000,207.5,1,0.000,0.000,"{'refine': 4, 'timestep': 30.0, 'advect': 'advect_mc in 4 x 4'}",cb90a0a
