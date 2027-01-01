@@ -37,7 +37,6 @@ dependencies = [
     "cyclopts>=5.10",
     "dask",
     "distributed",
-    "regionmask",
     "matplotlib",
     "cmocean",
     "seaborn",
@@ -63,10 +62,12 @@ dev = [
     "pytest",
     "pre-commit",
     "mypy",
+    "regionmask",
     "wam2layers[viz]",  # So plotting tests won't fail
 ]
 docs = [
     "myst-nb",
+    "regionmask",
     "sphinx_rtd_theme",
     "sphinx",
     "myst-nb",

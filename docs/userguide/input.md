@@ -19,7 +19,7 @@ Every tracking experiment requires data, which you might need to download.
     The region can be described by a netCDF file, shapefile, or simple
     bounding box. For more info see ``tagging_region`` in :doc:`config`
 
-    Alternatively, on the respository `some notebooks are available <https://github.com/WAM2layers/WAM2layers/tree/main/notebooks>`_ which tackle more advances tagging region cases.
+    For other regions, such as a country, a circle or a region that moves, see :doc:`regions`.
 ```
 
 
