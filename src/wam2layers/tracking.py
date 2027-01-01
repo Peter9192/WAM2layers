@@ -16,6 +16,7 @@ import numpy as np
 import xarray as xr
 
 from wam2layers import __version__
+from wam2layers.provenance import CITE_US, CREDIT, describe_step, join_history
 from wam2layers.utils.calendar import CfDateTime, as_cftime
 from wam2layers.utils.grid import get_cell_sizes, is_global
 
@@ -81,7 +82,9 @@ def create_tags(
         region = region.convert_calendar(calendar, use_cftime=True)
         region = region.sel(time=middles, method="nearest")
         region = region.assign_coords(time=wam_input.time)
-    return region * xr.DataArray(parts, {"time": wam_input.time}, ["time"])
+    tags = region * xr.DataArray(parts, {"time": wam_input.time}, ["time"])
+    step = describe_step("create_tags", start=start, end=end)
+    return tags.assign_attrs(history=join_history(region.attrs.get("history"), step))
 
 
 def track(
@@ -116,7 +119,7 @@ def track(
         tagged + gained = found + left_domain + lost + in_atmosphere (with that of the previous
         output on the left side). If flux_factor is below 1, the timestep is too long: more
         than half of the water in a cell would move away, so there we limited the moisture flux.
-        The attributes tell the version, the settings and the source of the input
+        The attributes tell how it was made, and whom to give credit, see `provenance.py`
     """
     if (rain is None) == (evaporation is None):
         raise ValueError("Tag either rain (goes back) or evaporation (goes forward)")
@@ -164,17 +167,33 @@ def track(
     about = {"units": "1", "description": description}
     output["flux_factor"] = (["latitude", "longitude"], flux_factor, about)
     # So that you can always find out where this output comes from
+    settings = {
+        "timestep": timestep,
+        "mixing": mixing,
+        "periodic": str(periodic),  # a netCDF file can't have True or False
+    }
+    history = join_history(
+        wam_input.attrs.get("history"),
+        tags.attrs.get("history"),
+        describe_step("track", **settings),
+    )
+    credit = {name: wam_input.attrs.get(name) for name in CREDIT}
+    credit = {name: text for name, text in credit.items() if text}
     return output.assign_attrs(
+        credit,
+        references=credit.get("references", CITE_US),
+        history=history,
         version=__version__,
         input=wam_input.attrs.get("source", "unknown"),
-        timestep=timestep,
-        mixing=mixing,
-        periodic=str(periodic),  # a netCDF file can't have True or False
+        **settings,
     )
 
 
 def combine(outputs: list[xr.Dataset]) -> xr.Dataset:
-    """Return one output for several periods, in the order in which we tracked them."""
+    """Return one output for several periods, in the order in which we tracked them.
+
+    Its start and end are those of all periods together. The history is that of the last one.
+    """
     combined = outputs[-1].copy()  # it has the water that is still in the atmosphere
     for name in ["tagged", "found", "left_domain", "lost", "gained"]:
         total = sum(output[name].values for output in outputs)

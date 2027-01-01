@@ -32,6 +32,7 @@ import pandas as pd
 import xarray as xr
 
 from wam2layers import preprocessing as wamprep
+from wam2layers.provenance import describe_step
 from wam2layers.utils.calendar import CALENDAR_TYPES, validate_calendar_type
 
 FILES = "cmip/{variable}_*.nc"
@@ -140,11 +141,12 @@ def preprocess_cmip(
         parallel_preprocess: Prepare several days at once. Each needs memory for a day of data.
         parallel_processes: How many days at once. By default, the number of processors.
     """
+    settings = dict(locals())
     wamprep.check_period(
         preprocess_start_date, preprocess_end_date, input_frequency, INTERVAL, calendar
     )
     if parallel_preprocess:  # call this function for each day, several at once
-        return wamprep.run_in_parallel(preprocess_cmip, **locals())
+        return wamprep.run_in_parallel(preprocess_cmip, **settings)
 
     start, end = preprocess_start_date, preprocess_end_date
     validate_calendar_type(filename_template.format(variable="ua"), calendar)
@@ -153,9 +155,13 @@ def preprocess_cmip(
 
     file = glob(filename_template.format(variable="ua"))[0]
     example = xr.open_dataset(file, decode_times=CALENDAR)
-    source = SOURCE.format(**example.attrs)  # all CMIP6 files say where they come from
-    settings = {"freq": "D", "calendar": example.time.dt.calendar, "use_cftime": True}
-    for day in xr.date_range(start[:10], end[:10], **settings):
+    # All CMIP6 files say where they come from, but the references depend on the model
+    credit = {"source": SOURCE.format(**example.attrs)}
+    credit["license"] = example.attrs.get("license", "")
+    credit["references"] = example.attrs.get("references") or credit["source"]
+    history = describe_step("preprocess_cmip", **settings)
+    calendar = example.time.dt.calendar
+    for day in xr.date_range(start[:10], end[:10], calendar=calendar, use_cftime=True):
         on_levels = read(filename_template, day, levels)
         layers = integrate(on_levels, boundary)
         layers = average_transport(layers)
@@ -163,7 +169,7 @@ def preprocess_cmip(
 
         wam_input = wam_input.sel(time=f"{day:%Y-%m-%d}").sel(time=slice(start, end))
         wam_input = wamprep.apply_conventions(
-            wam_input, title="CMIP6 data", source=source
+            wam_input, title="CMIP6 data", credit=credit, history=history
         )
         wamprep.check_input(wam_input)
         wamprep.log_balance(wam_input)

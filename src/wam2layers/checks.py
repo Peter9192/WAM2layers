@@ -28,6 +28,7 @@ def check_input(wam_input: xr.Dataset) -> None:
         raise ValueError(f"This input can't be used: {'; '.join(wrong)}")
 
     unusual = check_range(wam_input) + check_unknown_intervals(wam_input)
+    unusual += check_credit(wam_input)
     if unusual:
         logger.warning(f"Unusual input: {'; '.join(unusual)}")
 
@@ -121,6 +122,19 @@ def check_range(wam_input: xr.Dataset) -> list[str]:
                 f"{lowest} to {highest}. Check the units and sign"
             )
     return unusual
+
+
+def check_credit(wam_input: xr.Dataset) -> list[str]:
+    """It says who made the data, how to cite it, and what the licence is."""
+    needed = ["source", "references", "license"]
+    missing = [name for name in needed if not wam_input.attrs.get(name)]
+    if not missing:
+        return []
+    message = (
+        f"the attributes {', '.join(missing)} are missing. Everything that you make from this "
+        "data needs them, to give credit to its makers"
+    )
+    return [message]
 
 
 def missing_fraction(values: xr.DataArray) -> xr.DataArray:
