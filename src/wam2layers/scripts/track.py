@@ -4,7 +4,9 @@ import json
 import logging
 from math import ceil
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
+
+from cyclopts import Parameter
 
 from wam2layers import io, tracking
 from wam2layers.checks import check_tracking_input
@@ -25,7 +27,8 @@ def run_experiment(
     tagging_start_date: str,
     tagging_end_date: str,
     timestep: int,
-    kvf: float,
+    # Older versions called it kvf
+    mixing_factor: Annotated[float, Parameter(alias="--kvf")],
     output_frequency: str,
     tracking_domain: Box | None = None,
     periodic_boundary: bool | None = None,
@@ -50,7 +53,7 @@ def run_experiment(
         tagging_start_date: Only follow rain or evaporation from this time.
         tagging_end_date: Only follow rain or evaporation until this time.
         timestep: In seconds. It becomes shorter if it doesn't fit in the interval of the input.
-        kvf: Extra exchange between the two layers, as a factor of the net exchange.
+        mixing_factor: Extra exchange between the two layers, as a factor of the net exchange.
         output_frequency: Period of each output file, such as 1D or 6h.
         tracking_domain: Only track in this box. By default, it is the whole input.
         periodic_boundary: Whether the first and last column are neighbours. By default, they are if
@@ -121,7 +124,7 @@ def run_experiment(
                 evaporation=None if backward else tags,
                 previous=output,
                 timestep=timestep,
-                mixing=kvf,
+                mixing_factor=mixing_factor,
                 periodic=periodic_boundary,
             )
             outputs.append(output)

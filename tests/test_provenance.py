@@ -47,7 +47,7 @@ def test_every_step_is_in_the_file(wam_input, tmp_path):
     assert steps["era5.preprocess"] == {"box": BOX, "clouds": False}
     assert steps["load_region"] == {"region": BOX}
     assert steps["create_tags"]["start"].startswith("2021-01-01")
-    assert steps["track"] == {"timestep": 300, "mixing": 3, "periodic": "False"}
+    assert steps["track"] == {"timestep": 300, "mixing_factor": 3, "periodic": "False"}
     assert all(f"wam2layers {wam.__version__}" in x for x in result.history.split("\n"))
     for name in CREDIT:
         assert wam_input.attrs[name] in result.attrs[name]

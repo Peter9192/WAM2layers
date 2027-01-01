@@ -346,7 +346,9 @@ def list_output(output_folder: str | Path, files: str = "*track_*.nc") -> list[P
             periods[file] = ds.time_bnds.values[
                 0
             ].tolist()  # backward, from late to early
-            settings[file] = [ds.attrs.get(k) for k in ["timestep", "mixing", "input"]]
+            attrs = rename_mixing(ds.attrs)
+            names = ["timestep", "mixing_factor", "input"]
+            settings[file] = [attrs.get(name) for name in names]
     if not periods:
         raise FileNotFoundError(f"No output files {files} in {output_folder}")
 
@@ -365,6 +367,11 @@ def list_output(output_folder: str | Path, files: str = "*track_*.nc") -> list[P
         if settings[one] != settings[other]:
             logger.warning(f"The settings of {names} are different. {advice}")
     return order
+
+
+def rename_mixing(attrs: dict) -> dict:
+    """Return the attributes of an output file, with the new name of an older setting."""
+    return {("mixing_factor" if k == "mixing" else k): v for k, v in attrs.items()}
 
 
 def read_output(file: str | Path) -> xr.Dataset:
@@ -399,7 +406,7 @@ def read_output(file: str | Path) -> xr.Dataset:
             "in_atmosphere": xr.concat(in_atmosphere, **layers),
             "flux_factor": flux_factor,
         },
-        attrs=ds.attrs | {"direction": direction},
+        attrs=rename_mixing(ds.attrs) | {"direction": direction},
     )
     return output.assign_coords(
         layer=["lower", "upper"], start=period[0], end=period[1]

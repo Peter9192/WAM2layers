@@ -58,7 +58,7 @@ def test_moving_tagging_region(tmp_path):
 def test_without_config(tmp_path):
     """You can call the functions yourself, with texts and lists, and without output files."""
     box, domain, day = [4, 48, 7, 52], [1, 46, 9, 54], "2022-08-31"
-    options = {"timestep": 900, "kvf": 0}
+    options = {"timestep": 900, "mixing_factor": 0}
     expected = track(
         tmp_path / "config", tagging_region=box, tracking_domain=domain, **options
     )
@@ -67,7 +67,7 @@ def test_without_config(tmp_path):
     wam_input = read_input(f"{INPUT_DIR}/{FILE}", start, end, domain)
     region = load_region(box, wam_input)
     tags = tracking.create_tags(region, wam_input, f"{day}T12:00", end)
-    output = tracking.track(wam_input, rain=tags, timestep=900, mixing=0)
+    output = tracking.track(wam_input, rain=tags, timestep=900, mixing_factor=0)
 
     result, expected = output.found.sum("layer"), expected.sum("time")
     assert expected.sum() > 0

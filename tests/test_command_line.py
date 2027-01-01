@@ -11,6 +11,7 @@ import yaml
 from command_line import run, write_config
 
 from wam2layers.cli import app, list_settings, read_config
+from wam2layers.io import read_output
 from wam2layers.scripts.track import run_experiment
 
 CONFIG_FILE = Path("tests/test_data/config_rhine.yaml")
@@ -45,8 +46,23 @@ def test_options_go_before_the_config_file(config_file, tmp_path):
     settings = read_settings(tmp_path / "other")
     assert settings["timestep"] == 1800
     assert settings["tagging_region"] == [-4, 48, 7, 52]
-    assert settings["kvf"] == yaml.safe_load(config_file.read_text())["kvf"]
+    assert settings["mixing_factor"] == 3
     assert not (tmp_path / "output").exists()
+
+
+@pytest.mark.parametrize("name", ["--kvf", "--mixing-factor"])
+def test_both_names_of_the_mixing(config_file, tmp_path, name):
+    """The old name also works, and goes before the config file."""
+    run("track", config_file, name, 1, "--timestep", 3600)
+    [file, *_] = (tmp_path / "output").glob("backtrack_*.nc")
+    output = read_output(file)
+    assert output.mixing_factor == 1
+    assert json.loads(output.WAM2Layers_config)["mixing_factor"] == 1
+
+    older = xr.load_dataset(file)
+    older.attrs["mixing"] = older.attrs.pop("mixing_factor")
+    older.to_netcdf(tmp_path / "older.nc")
+    assert read_output(tmp_path / "older.nc").mixing_factor == 1
 
 
 def test_region_that_is_gone(config_file, tmp_path, caplog):
@@ -140,4 +156,4 @@ def test_older_config_file(tmp_path, monkeypatch):
     file = tmp_path / "config.yaml"
     file.write_text("output_folder: ~/output\noutput_frequency: 6H\nkvf: 3")
     expected = {"output_folder": str(tmp_path / "output"), "output_frequency": "6h"}
-    assert read_config(file) == expected | {"kvf": 3}
+    assert read_config(file) == expected | {"mixing_factor": 3}

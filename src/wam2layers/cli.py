@@ -135,6 +135,8 @@ def read_config(file: str) -> dict:
             settings[name] = str(Path(value).expanduser())
         if name.endswith("_frequency"):  # older files can have 1H instead of 1h
             settings[name] = fix_deprecated_frequency(str(value))
+    if "kvf" in settings:  # the name in older files
+        settings["mixing_factor"] = settings.pop("kvf")
     return settings
 
 

@@ -93,7 +93,7 @@ def track(
     evaporation: xr.DataArray | None = None,
     previous: xr.Dataset | None = None,
     timestep: float = 600,
-    mixing: float = 3,
+    mixing_factor: float = 3,
     periodic: bool | None = None,
 ) -> xr.Dataset:
     """Follow tagged rain back to where it evaporated, or evaporation to where it rains out.
@@ -110,7 +110,7 @@ def track(
             rain itself, each value is for the interval that ends at that time. See `create_tags`
         previous: output to continue from. By default, there is no tracked water yet
         timestep: in seconds. It becomes shorter if it doesn't fit in the interval of the input
-        mixing: extra exchange between the layers, as a factor of the net exchange
+        mixing_factor: extra exchange between the layers, as a factor of the net exchange
         periodic: whether the first and last column are neighbours. By default, this follows
             from the longitudes: if they go all around the world
 
@@ -152,9 +152,9 @@ def track(
 
         n_steps = ceil((times[i] - times[i - 1]).total_seconds() / timestep)
         for step in split(interval, n_steps):
-            step = limit(step, mixing)
+            step = limit(step, mixing_factor)
             tracked, amounts = track_step(
-                tracked, step, tag, backward, mixing, periodic
+                tracked, step, tag, backward, mixing_factor, periodic
             )
             for name, water in amounts.items():
                 totals[name] = totals.get(name, 0) + water
@@ -170,7 +170,7 @@ def track(
     # So that you can always find out where this output comes from
     settings = {
         "timestep": timestep,
-        "mixing": mixing,
+        "mixing_factor": mixing_factor,
         "periodic": str(periodic),  # a netCDF file can't have True or False
     }
     history = join_history(
@@ -289,7 +289,7 @@ def split(interval: Interval, n_steps: int) -> Iterator[Interval]:
         }
 
 
-def limit(step: Interval, mixing: float) -> Interval:
+def limit(step: Interval, mixing_factor: float) -> Interval:
     """Return a step in which no more water moves than there is.
 
     At most half of the water in a cell moves to its neighbours. This is a safety margin: it leaves
@@ -304,7 +304,7 @@ def limit(step: Interval, mixing: float) -> Interval:
     most = step["start"] / 2
     flux = abs(step["eastward"]) + abs(step["northward"])
     factor = most / np.maximum(flux, most)
-    smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing)
+    smallest = ((step["start"] + step["end"]) / 2).min(axis=0) / (1 + mixing_factor)
     return step | {
         "flux_factor": factor,
         "eastward": step["eastward"] * factor,
@@ -353,18 +353,18 @@ def advect(
 
 
 def redistribute(
-    fraction: np.ndarray, downward: np.ndarray, mixing: float
+    fraction: np.ndarray, downward: np.ndarray, mixing_factor: float
 ) -> np.ndarray:
     """Return how the tracked water changes by water that moves between the layers.
 
     Arguments:
         fraction: which part of the water is tracked, in both layers
         downward: net water that moves from the upper to the lower layer in this timestep [kg]
-        mixing: extra exchange, as a factor of the net exchange: as much goes up as down
+        mixing_factor: extra exchange, as a factor of the net exchange: as much goes up as down
     """
     lower, upper = fraction
     moves = downward * np.where(downward > 0, upper, lower)
-    moves += mixing * abs(downward) * (upper - lower)
+    moves += mixing_factor * abs(downward) * (upper - lower)
     return np.stack([moves, -moves])
 
 
@@ -405,7 +405,7 @@ def track_step(
     step: Interval,
     tag: np.ndarray,
     backward: bool,
-    mixing: float,
+    mixing_factor: float,
     periodic: bool = False,
 ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """Follow the tracked water for one timestep. All water is in kg per grid cell.
@@ -415,7 +415,7 @@ def track_step(
         step: the input for this timestep, see `Interval`
         tag: which part of the rain or evaporation we tag: it is added to the tracked water
         backward: whether we go back in time and tag rain, or forward and tag evaporation
-        mixing: extra exchange between the layers, as a factor of the net exchange
+        mixing_factor: extra exchange between the layers, as a factor of the net exchange
         periodic: whether the first and last column are neighbours
 
     Returns:
@@ -433,7 +433,7 @@ def track_step(
     found = fraction * leaves
     tracked = tracked + tagged - found
     tracked += advect(fraction, step["eastward"], step["northward"], periodic)
-    tracked += redistribute(fraction, step["downward"], mixing)
+    tracked += redistribute(fraction, step["downward"], mixing_factor)
 
     # TODO: treat water that appears or vanishes without a cause (in ERA5, or because we limit
     # the flux) the same in both directions. Now it gets no tag if it appears in the direction of

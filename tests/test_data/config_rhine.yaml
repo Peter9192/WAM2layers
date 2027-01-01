@@ -30,4 +30,4 @@ output_frequency: "6h"
 # Model settings
 restart: False
 periodic_boundary: false
-kvf: 3
+mixing_factor: 3
