@@ -37,20 +37,23 @@ def download_http(date, output_dir, bbox: tuple | None = None):
     filename = get_filename(date)
     url = f"{ENDPOINT_HTTP}/{filename}"
     output_file = output_dir / filename
+    # If we stop halfway, there is no broken file that looks complete
+    partial_file = output_dir / f"{filename}.part"
 
     # With --fail, curl gives an error instead of saving the error page of the server
-    cmd = ["curl", "--fail", "-L", "-o", str(output_file), url]
+    cmd = ["curl", "--fail", "-L", "-o", str(partial_file), url]
     subprocess.run(cmd, check=True)
 
     if bbox is not None:
         print("Cropping tracking domain...", end=" ", flush=True)
-        with xr.open_dataset(output_file) as ds_full:
+        with xr.open_dataset(partial_file) as ds_full:
             # This automatically closes the file after reading the data
             ds_cropped = select_domain(ds_full, bbox).load()
 
-        # Overwrite the original output file
-        ds_cropped.to_netcdf(output_file)
+        # Overwrite the original file
+        ds_cropped.to_netcdf(partial_file)
         print("Done")
+    partial_file.rename(output_file)
 
 
 def download_dap4(date, output_dir, bbox: tuple | None = None):
