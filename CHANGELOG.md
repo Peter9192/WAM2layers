@@ -45,6 +45,7 @@ All notable changes to this project will be documented in this file.
 - If `preprocess_end_date` is only a date, that whole day is included. Before, it was only the first hour
 - `wam2layers preprocess` uses the new scripts. Results are the same, except for rounding. They need hourly data for ERA5 and 6-hourly data for CMIP6, and warn if `input_frequency` is different. If you list all 137 levels of ERA5, the edges between them are now exact
 - Tracking is more than twice as fast, with the same results
+- The outline of the tagging region in the figures and the report now goes around all cells that are at least partly in it. Small shapes didn't show before
 - If a shapefile has more than one shape, all of them together are the tagging region. Before, it was only the first one, without a warning
 - The last steps of the preprocessing need less memory for global data, with identical results: 2.3 instead of 3.6 GB at most for a day on a grid of 0.25 degrees, without reading the files
 - If the file with the tagging region has another grid than the input, tracking stops right at the start, with a clear message

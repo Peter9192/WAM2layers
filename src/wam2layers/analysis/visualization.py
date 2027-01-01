@@ -109,7 +109,8 @@ def draw_map(
         if "time" in region.dims:
             region = region.max("time")
         region = to_map(region, find_centre(region))
-        region.plot.contour(
+        # Also around cells that are partly in the region, so that small shapes show too
+        (region > 0).astype(float).plot.contour(
             ax=ax, x="longitude", y="latitude", levels=[0.5], colors="k"
         )
     if package_available("cartopy"):

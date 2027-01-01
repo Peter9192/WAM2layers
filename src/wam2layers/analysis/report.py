@@ -198,6 +198,8 @@ def pack(maps: np.ndarray) -> dict:
 def get_outline(region: xr.DataArray) -> list[list[float]]:
     """Return lines around the region, and around everywhere it has been if it moves.
 
+    Cells that are partly in the region count, so that small shapes show too.
+
     Each line is a list with a longitude, a latitude, the next longitude, et cetera.
     """
     if "time" in region.dims:
@@ -206,7 +208,7 @@ def get_outline(region: xr.DataArray) -> list[list[float]]:
     x, y = np.meshgrid(unwrap(region.longitude), region.latitude.values)
     half_x, half_y = abs(x[0, 1] - x[0, 0]) / 2, abs(y[1, 0] - y[0, 0]) / 2
     cells = shapely.box(x - half_x, y - half_y, x + half_x, y + half_y)
-    return get_lines(shapely.union_all(cells[region.values > 0.5]).boundary)
+    return get_lines(shapely.union_all(cells[region.values > 0]).boundary)
 
 
 def get_coastlines(maps: xr.Dataset) -> list[list[float]]:
