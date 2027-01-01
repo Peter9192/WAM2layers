@@ -5,8 +5,8 @@ from pathlib import Path
 
 from wam2layers import io, tracking
 from wam2layers.analysis import visualization
-from wam2layers.io import Box
 from wam2layers.utils.calendar import as_cftime, cut_period
+from wam2layers.utils.grid import Box
 
 logger = logging.getLogger(__name__)
 

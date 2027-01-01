@@ -12,7 +12,7 @@ All notable changes to this project will be documented in this file.
 - `~` for your home folder works in all paths in the config file
 - Locked dependencies and pinned GitHub Actions for CI, monthly checks of the newest dependencies and the links in the documentation, and a maintenance guide for core developers
 - Ruff replaces black, isort and flake8, and CI checks the code style
-- A script for each dataset (`wam2layers/scripts/preprocess`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
+- A script for each dataset (`wam2layers/datasets`) that shows all steps from the original data to the input for tracking. You can run it with or without a config file, and use it as an example for your own data
 - You can do the tracking from Python without a config file: `from wam2layers.tracking import track`. It takes and returns xarray datasets, and all settings are ordinary arguments. What you tag decides the direction: `track(wam_input, rain=tags)` goes back to where the rain evaporated, and `evaporation=tags` goes forward. `wam2layers.io` reads and writes the files
 - The output has a new variable `flux_factor`, that shows where the timestep is too long for the moisture flux. It replaces the files with the stability correction in the debug folder
 - You can make the figures from Python, without a config file: `plot_input(wam_input, start, end, region)` and `plot_output(output, region)` in `wam2layers.analysis.visualization`. The first works as soon as you have some input, before any tracking. `read_output` in `wam2layers.io` reads an output file, as `track` gave it
@@ -24,6 +24,11 @@ All notable changes to this project will be documented in this file.
 
 - `import wam2layers as wam` gives you all functions for a script, such as `wam.track` and `wam.load_region`
 - All files and the report tell how they were made, and give credit to the makers of the data: `history` has a line for each step with all its settings, `references` what to cite, `license` the licence, and `acknowledgement` the text that it asks for. The report shows them too. `check_input` warns if they are missing
+- `era5.download` in `wam2layers.datasets` gets ERA5 on model levels from the Climate Data Store, for a period and a box. Files that you have are skipped, so you can stop and continue. Install it with `pip install wam2layers[cds]`
+- `arco_era5.download` and `arco_era5.preprocess` do the same for ERA5 on pressure levels in the cloud of Google, without an account
+- `arco_era5.download_model_levels` gets ERA5 on model levels from the cloud of Google, in the same files as `era5.download`. Use `era5.preprocess` for them. It is a lot faster than the queue of the Climate Data Store
+- `era5.preprocess` returns the input for the tracking in Python, without writing files: `wam_input = era5.preprocess(start, end, box, folder)`. The boundary between the layers can be a part of the surface pressure, also on model levels
+- A setting `clouds` for the preprocessing of ERA5 and ARCO-ERA5. Without it, only the water vapour counts
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
 - `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
 
@@ -60,6 +65,7 @@ All notable changes to this project will be documented in this file.
 - The class `Config` (`wam2layers.config`), and pydantic. The settings are now ordinary arguments of the functions in `wam2layers.scripts`, such as `run_experiment` in `track.py`. Config files stay the same
 
 ### Fixed
+- `write_output` stopped with an error if the times of your own input are those of numpy, such as in data that you just opened with xarray
 - `close_balance` gave a wrong vertical flux for your own data if its first row is in the south. Our scripts already turned such data around
 - `output_frequency: "1d"` works. It stopped with "Invalid frequency string provided", because xarray only knows `1D`
 - The download scripts for ERA5 use the new name `total_evaporation` of the Climate Data Store. The old name still works now, but not for long

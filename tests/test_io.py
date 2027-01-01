@@ -13,11 +13,10 @@ from wam2layers.io import (
     open_input,
     read_input,
     read_output,
-    select_domain,
     write_output,
 )
 from wam2layers.tracking import get_interval, track
-from wam2layers.utils.grid import get_cell_sizes
+from wam2layers.utils.grid import get_cell_sizes, select_domain
 
 INPUT_DIR = Path("tests/test_data/verify_output/preprocessed_data")
 
@@ -164,6 +163,15 @@ def test_losses_in_the_output_file(tmp_path):
     write_output(output, tmp_path)
     file = xr.open_dataset(tmp_path / "backtrack_2022-08-31T12-00.nc")
     np.testing.assert_allclose(file.losses[0], output.left_domain + 1, rtol=1e-6)
+
+
+def test_write_output_of_other_times(tmp_path):
+    """read_input gives times of cftime, but input that you made yourself can have others."""
+    wam_input = xr.open_dataset(INPUT_DIR / "2022-08-31_fluxes_storages.nc")
+    assert wam_input.time.dtype.kind == "M"  # of numpy
+    output = track(wam_input, rain=load_region([4, 48, 7, 52], wam_input))
+    write_output(output, tmp_path)
+    assert (tmp_path / "backtrack_2022-08-31T00-00.nc").exists()
 
 
 @pytest.mark.parametrize("tag", ["rain", "evaporation"])

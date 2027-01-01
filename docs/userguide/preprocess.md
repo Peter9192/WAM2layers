@@ -33,19 +33,44 @@ have a look at the example config file
 Each command is a function in a script. There is one for each dataset, that shows all steps from the
 original data to the input for the tracking:
 
-- [`era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/era5.py), for model levels and pressure levels
-- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/arco_era5.py)
-- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/scripts/preprocess/cmip6.py)
+- [`era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/datasets/era5.py), for model levels and pressure levels
+- [`arco_era5.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/datasets/arco_era5.py)
+- [`cmip6.py`](https://github.com/WAM2layers/WAM2layers/blob/main/src/wam2layers/datasets/cmip6.py)
 
 You can also run a script without a config file:
 
 ```
-uv run src/wam2layers/scripts/preprocess/era5.py 2021-07-01 2021-07-14 \
+uv run src/wam2layers/datasets/era5.py 2021-07-01 2021-07-14 \
     --level-type model_levels --preprocessed-data-folder wam_input
 ```
 
 A long period goes faster if you start a script several times, each with its own days. That also
 works on a cluster. On one computer you can use `--parallel-preprocess`. Each process needs memory for a day of data.
+
+### In Python
+
+The scripts for ERA5 also have a function to download the data, and one that returns the input for
+the tracking. They take a period and a box, so that you only store what you need:
+
+```python
+from wam2layers.datasets import era5
+
+period = "2021-07-10", "2021-07-15"  # until the start of the last day
+box = -10, 40, 20, 60  # west, south, east, north
+
+era5.download(*period, box, "data")  # skips what is there
+wam_input = era5.preprocess(*period, box, "data")
+```
+
+There are three ways to get ERA5:
+
+| Download | Then | Levels | Account |
+|---|---|---|---|
+| `era5.download` | `era5.preprocess` | model levels | [Climate Data Store](https://cds.climate.copernicus.eu/how-to-api). It can take hours |
+| `arco_era5.download_model_levels` | `era5.preprocess` | model levels | no. 30 seconds for each hour of data |
+| `arco_era5.download` | `arco_era5.preprocess` | pressure levels | no. 15 seconds for each hour of data |
+
+All files tell how they were made, and how to give credit to the makers of the data.
 
 ### ARCO-ERA5
 
@@ -171,9 +196,7 @@ from 1 to 14 July 2021:
 
 ## Preprocessing other datasets
 
-If you want to use another dataset, start with a copy of the script that looks most like it.
-Most of what you need to change is in `read`. The other steps use building blocks from
-`wam2layers.preprocessing`, which you can also use in your own way.
+The page [](./own_data) shows all steps.
 
 In the end, your data has to follow our conventions. You can check that for each file:
 

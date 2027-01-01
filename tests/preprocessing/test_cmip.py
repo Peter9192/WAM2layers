@@ -8,7 +8,7 @@ import xarray as xr
 import yaml
 from command_line import run
 
-from wam2layers.scripts.preprocess.cmip6 import LATENT_HEAT
+from wam2layers.datasets.cmip6 import LATENT_HEAT
 
 CONFIG_FILE = Path("tests/test_data/config_rhine_pl.yaml")
 
