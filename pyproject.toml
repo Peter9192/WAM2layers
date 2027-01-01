@@ -95,6 +95,7 @@ extend-ignore = [
 ]
 
 [tool.pytest.ini_options]
+testpaths = ["tests", "examples/tests"]  # not again through the link in docs
 pythonpath = ["tests"]  # for command_line.py
 
 [tool.uv]
