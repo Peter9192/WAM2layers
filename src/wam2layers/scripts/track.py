@@ -8,7 +8,7 @@ from typing import Literal
 
 from wam2layers import io, tracking
 from wam2layers.utils.calendar import as_cftime, cut_period
-from wam2layers.utils.grid import Box
+from wam2layers.utils.grid import Box, is_global
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +25,9 @@ def run_experiment(
     tagging_end_date: str,
     timestep: int,
     kvf: float,
-    periodic_boundary: bool,
     output_frequency: str,
     tracking_domain: Box | None = None,
+    periodic_boundary: bool | None = None,
     restart: bool = False,
 ):
     """Track where rain came from, or where evaporated water rains out.
@@ -50,17 +50,14 @@ def run_experiment(
         tagging_end_date: Only follow rain or evaporation until this time.
         timestep: In seconds. It becomes shorter if it doesn't fit in the interval of the input.
         kvf: Extra exchange between the two layers, as a factor of the net exchange.
-        periodic_boundary: Whether the first and last column are neighbours, for global data.
         output_frequency: Period of each output file, such as 1D or 6h.
         tracking_domain: Only track in this box. By default, it is the whole input.
+        periodic_boundary: Whether the first and last column are neighbours. By default, they are if
+            the longitudes of the input go all around the world.
         restart: Continue from the output of an earlier run.
     """
     settings = dict(locals())  # all of the above, to write in the output
     logger.info(f"Output will be written to {output_folder}.")
-    if tracking_domain and periodic_boundary:
-        logger.warning(
-            "Periodic boundary set to true while using a subdomain. Are you sure?"
-        )
 
     # Look at the first day of the input, for the grid and the times
     files = f"{preprocessed_data_folder}/{io.FILE}"
@@ -72,6 +69,17 @@ def run_experiment(
     calendar = first_day.time.dt.calendar
     start = as_cftime(tracking_start_date, calendar)
     end = as_cftime(tracking_end_date, calendar)
+
+    # Whether the first and last column are neighbours
+    around_the_world = is_global(grid.longitude.values)
+    if periodic_boundary is None:
+        periodic_boundary = settings["periodic_boundary"] = around_the_world
+    elif periodic_boundary != around_the_world:
+        logger.warning(
+            f"periodic_boundary is {periodic_boundary}, but the longitudes of the input "
+            f"{'go' if around_the_world else 'do not go'} all around the world. We use your "
+            "setting. Without it, we follow the data"
+        )
 
     # Load the tagging region
     region = io.load_region(tagging_region, grid)
