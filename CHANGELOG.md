@@ -43,6 +43,7 @@ All notable changes to this project will be documented in this file.
 - The figure of the output fills the page, and its title says what it shows. `wam2layers visualize both` makes the figures of the input and the output, instead of a third one with both
 
 ### Fixed
+- Very strong mixing (a high `kvf`) now mixes the two layers completely. Before, they could swap their tracked water. With `kvf: 3`, the results stay the same
 - `wam2layers visualize input` included one interval before the start of the tagging, so it showed more than we tag: 2% more rain in our example of the Eifel
 - `wam2layers visualize output` couldn't find the output files if the tracking didn't start at a whole output period, such as at 1:00 with output every 6 hours
 - A `tracking_domain` across the antimeridian now includes the columns exactly on its east and west edge, as other domains already did. So it can be up to two columns wider
