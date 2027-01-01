@@ -45,6 +45,8 @@ __all__ = [
 ]
 
 
+# TODO: let each pressure level stand for the air around it, so that levels_to_layers is enough.
+# See https://github.com/Peter9192/WAM2layers/issues/135
 def points_to_layers(
     levels: xr.Dataset, surface: xr.Dataset, boundary: xr.DataArray
 ) -> xr.Dataset:
