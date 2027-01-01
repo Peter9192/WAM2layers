@@ -60,6 +60,7 @@ All notable changes to this project will be documented in this file.
 - The class `Config` (`wam2layers.config`), and pydantic. The settings are now ordinary arguments of the functions in `wam2layers.scripts`, such as `run_experiment` in `track.py`. Config files stay the same
 
 ### Fixed
+- `write_output` stopped with an error if the times of your own input are those of numpy, such as in data that you just opened with xarray
 - `close_balance` gave a wrong vertical flux for your own data if its first row is in the south. Our scripts already turned such data around
 - `output_frequency: "1d"` works. It stopped with "Invalid frequency string provided", because xarray only knows `1D`
 - The download scripts for ERA5 use the new name `total_evaporation` of the Climate Data Store. The old name still works now, but not for long
