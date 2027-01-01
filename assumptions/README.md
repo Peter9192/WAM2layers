@@ -35,6 +35,7 @@ Both use hourly ERA5 on 0.25°, and only water vapour, no clouds. Unless a page 
 - The experiments have their own time loop (`common.py`), that calls the functions of the package. It gives the same results as the package (`check_common.py`).
 - 65 layers that we mix in two groups give two layers back: at most 0.004% is in another place.
 - With steps of 120 seconds instead of 60, 0.04% is in another place. So differences on these pages are not caused by the timestep. With 600 seconds, the model holds back 9% of the wind in the Eifel case.
+- We found one error in the model: with very strong mixing, layers could swap their water, or create it ([#137](https://github.com/Peter9192/WAM2layers/pull/137)). These runs are from before that repair. We repeated the ones with 2, 3, 10 and 65 layers and a factor of 3. Only that with 65 layers changes: 1.2% for the Eifel, and 0.01% for West Africa. We don't use it for any conclusion.
 - For each run, [results.csv](results.csv) shows how much water was found, left the domain, is still in the air, or was lost or gained. Lost and gained are below 0.1% in most runs, and at most 0.7%.
 
 ## Run it yourself
