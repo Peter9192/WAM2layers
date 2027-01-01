@@ -404,3 +404,26 @@ def test_missing_transport(tmp_path):
             preprocessed_data_folder=str(tmp_path / "input"),
             tracking_start_date="2022-08-30T20:00",
         )
+
+
+def test_unusual_input(tmp_path, caplog):
+    """A wrong unit gives one warning, not one for each day, and we continue."""
+    day = xr.load_dataset(INPUT_DIR / INPUT_FILE)
+    day = day.fillna(day.isel(time=1, drop=True))  # the transport before midnight
+    day["evap"] = day.evap * 86400  # mm per day
+    (tmp_path / "input").mkdir()
+    for date in [30, 31]:
+        times = day.time - np.timedelta64(31 - date, "D")
+        file = tmp_path / f"input/2022-08-{date}_fluxes_storages.nc"
+        day.assign_coords(time=times).to_netcdf(file)
+    options = {"tracking_start_date": "2022-08-30T20:00", "timestep": 3600}
+
+    caplog.set_level("WARNING")
+    track(tmp_path / "right", timestep=3600)
+    assert "Check your input" not in caplog.text
+    result = track(
+        tmp_path / "wrong", preprocessed_data_folder=tmp_path / "input", **options
+    )
+    assert caplog.text.count("Check your input. On 2022-08-31, evap is between") == 1
+    assert caplog.text.count("Check your input") == 1
+    assert set(result.time.dt.day.values) == {30, 31}

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from wam2layers import io, tracking
+from wam2layers.checks import check_tracking_input
 from wam2layers.utils.calendar import as_cftime, cut_period
 from wam2layers.utils.grid import Box, is_global
 
@@ -100,12 +101,17 @@ def run_experiment(
 
     # Go through the periods of the output files. Backward, the last one comes first
     order = -1 if backward else 1
-    output, since_start = earlier_run, None
+    output, since_start, warned_about = earlier_run, None, set()
     for period in cut_period(start, end, output_frequency)[::order]:
         # Track one day at a time, to save memory. Each continues from the output of the last
         outputs = []
         for day in cut_period(*period, "1D")[::order]:
             wam_input = io.read_input(files, *day, tracking_domain, calendar)
+            for problem in check_tracking_input(wam_input):
+                name = problem.split()[0]
+                if name not in warned_about:  # otherwise it can come back every day
+                    warned_about.add(name)
+                    logger.warning(f"Check your input. On {day[0]:%Y-%m-%d}, {problem}")
             tags = tracking.create_tags(
                 region, wam_input, tagging_start_date, tagging_end_date
             )
