@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this file.
 - `arco_era5.download_model_levels` gets ERA5 on model levels from the cloud of Google, in the same files as `era5.download`. Use `era5.preprocess` for them. It is a lot faster than the queue of the Climate Data Store
 - `era5.preprocess` returns the input for the tracking in Python, without writing files: `wam_input = era5.preprocess(start, end, box, folder)`. The boundary between the layers can be a part of the surface pressure, also on model levels
 - A setting `clouds` for the preprocessing of ERA5 and ARCO-ERA5. Without it, only the water vapour counts
+- You can track on a grid on a flat map, such as a Lambert projection, without regridding: then the dimensions are `y` and `x`, and `latitude` and `longitude` are maps. Only the report doesn't support it yet
 - You can change any setting on the command line, without editing the config file: `wam2layers track config.yaml --timestep 300`. `--help` shows all settings of a command, with a description. A config file is no longer needed if you give all settings yourself
 - `wam2layers visualize output` and `wam2layers generate report` only need the output folder: `wam2layers generate report output_folder`. They find the settings in the output files
 

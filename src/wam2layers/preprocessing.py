@@ -23,8 +23,10 @@ from wam2layers.utils.grid import (
     add_bounds,
     ensure_longitude_range,
     get_cell_sizes,
+    get_dims,
     in_one_piece,
     is_global,
+    is_projected,
 )
 
 logger = logging.getLogger(__name__)
@@ -119,9 +121,10 @@ def close_balance(layers: xr.Dataset) -> xr.Dataset:
         cause in the input) and time_bnds: the start and end of each interval
     """
     # The transport depends on the neighbours, also if a region is split in two in the data
-    if layers.latitude[0] < layers.latitude[-1]:  # some data starts in the south
+    if not is_projected(layers) and layers.latitude[0] < layers.latitude[-1]:
+        # Some data starts in the south
         layers = layers.isel(latitude=slice(None, None, -1))
-    layers = in_one_piece(layers).transpose("layer", "time", "latitude", "longitude")
+    layers = in_one_piece(layers).transpose("layer", "time", *get_dims(layers))
     area, dy, dx = get_cell_sizes(layers)
     times = layers.indexes["time"]
     step = times[1] - times[0]
@@ -172,7 +175,7 @@ def apply_conventions(
     wam_input = data.assign(time_bnds=wam_input.time_bnds)
     wam_input = ensure_longitude_range(wam_input)
     # The tracking reads plain arrays, so it relies on this order. This takes almost no time
-    wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", "bnds")
+    wam_input = wam_input.transpose("time", "layer", *get_dims(wam_input), "bnds")
 
     for name, (units, _, _, description) in INPUT_VARIABLES.items():
         valid = (
@@ -207,9 +210,7 @@ def log_balance(wam_input: xr.Dataset) -> None:
     known = residual.notnull()  # not at the edges, or at the very first time
     if not known.any():
         return
-    area = xr.DataArray(
-        get_cell_sizes(wam_input)[0][:, 0], {"latitude": wam_input.latitude}
-    )
+    area = get_cell_sizes(wam_input)[0] * xr.ones_like(residual.isel(time=0, drop=True))
     seconds = (wam_input.time_bnds[0, 1] - wam_input.time_bnds[0, 0]).dt.total_seconds()
     appears, vanishes, rain = (
         float(term.weighted(area).mean() * seconds)

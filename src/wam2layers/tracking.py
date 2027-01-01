@@ -18,7 +18,7 @@ import xarray as xr
 from wam2layers import __version__
 from wam2layers.provenance import CITE_US, CREDIT, describe_step, join_history
 from wam2layers.utils.calendar import CfDateTime, as_cftime
-from wam2layers.utils.grid import get_cell_sizes, is_global
+from wam2layers.utils.grid import get_cell_sizes, get_dims, is_global
 
 
 class Interval(TypedDict):
@@ -128,9 +128,10 @@ def track(
 
     # Stop if they have different grids or times
     xr.align(wam_input, tags, join="exact")
+    maps = get_dims(wam_input)
     # New preprocessed files already have this order, but older files and other data may not
-    wam_input = wam_input.transpose("time", "layer", "latitude", "longitude", ...)
-    tags = tags.transpose(..., "latitude", "longitude").astype(float)
+    wam_input = wam_input.transpose("time", "layer", *maps, ...)
+    tags = tags.transpose(..., *maps).astype(float)
     times = wam_input.indexes["time"]
     if periodic is None:
         periodic = is_global(wam_input.longitude.values)
@@ -165,7 +166,7 @@ def track(
         "part of the moisture flux that we used, where the timestep is too long for it"
     )
     about = {"units": "1", "description": description}
-    output["flux_factor"] = (["latitude", "longitude"], flux_factor, about)
+    output["flux_factor"] = (maps, flux_factor, about)
     # So that you can always find out where this output comes from
     settings = {
         "timestep": timestep,
@@ -229,12 +230,12 @@ def make_output(
 ) -> xr.Dataset:
     """Return a dataset with the totals in mm, from maps in kg per grid cell."""
     area = get_cell_sizes(wam_input)[0]
-    maps = ["latitude", "longitude"]
+    maps = get_dims(wam_input)
     times, calendar = wam_input.indexes["time"], wam_input.time.dt.calendar
     output = xr.Dataset(
         coords={
             "layer": ["lower", "upper"],
-            **{name: wam_input[name] for name in maps},
+            **{name: wam_input[name] for name in ["latitude", "longitude"]},
             "start": as_cftime(times[0], calendar),
             "end": as_cftime(times[-1], calendar),
         },

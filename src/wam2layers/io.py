@@ -20,7 +20,14 @@ from wam2layers.preprocessing import close_balance
 from wam2layers.provenance import describe_step
 from wam2layers.reference.variables import DATA_ATTRIBUTES
 from wam2layers.utils.calendar import CfDateTime, as_cftime
-from wam2layers.utils.grid import add_bounds, in_box, select_domain
+from wam2layers.utils.grid import (
+    add_bounds,
+    get_corners,
+    get_dims,
+    in_box,
+    is_projected,
+    select_domain,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,14 +49,10 @@ def read_shapefile(file: str | Path, grid: xr.Dataset) -> xr.DataArray:
     shape = shapely.union_all(shapes)
     if len(shapes) > 1:
         logger.info(f"All {len(shapes)} shapes in {file} are one tagging region")
-    latitude, longitude = grid["latitude"].values, grid["longitude"].values
-    half_y = abs(latitude[1] - latitude[0]) / 2
-    half_x = (longitude[1] - longitude[0]) % 360 / 2
-    x, y = np.meshgrid(longitude, latitude)
-    cells = shapely.box(x - half_x, y - half_y, x + half_x, y + half_y)
+    cells = shapely.polygons(get_corners(grid))
     inside = shapely.area(shapely.intersection(cells, shape)) / shapely.area(cells)
-    dims = ["latitude", "longitude"]
-    return xr.DataArray(inside, {d: grid[d] for d in dims}, dims, "tagging_region")
+    coords = {name: grid[name] for name in ["latitude", "longitude"]}
+    return xr.DataArray(inside, coords, get_dims(grid), "tagging_region")
 
 
 def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.DataArray:
@@ -69,8 +72,12 @@ def load_region(region: str | Path | Sequence[float], grid: xr.Dataset) -> xr.Da
     else:
         mask = xr.open_dataarray(region)
         try:
-            mask = mask.sel(latitude=grid.latitude, longitude=grid.longitude)
-        except KeyError as error:
+            if is_projected(grid):
+                xr.testing.assert_allclose(mask.latitude, grid.latitude)
+                xr.testing.assert_allclose(mask.longitude, grid.longitude)
+            else:
+                mask = mask.sel(latitude=grid.latitude, longitude=grid.longitude)
+        except (KeyError, AssertionError) as error:
             raise ValueError(f"{region} has another grid than the input.") from error
     return mask.assign_attrs(history=describe_step("load_region", region=region))
 

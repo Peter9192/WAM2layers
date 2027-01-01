@@ -1,8 +1,7 @@
 (own-data)=
 # Use your own data
 
-You can track with any data that has the wind, humidity, rain and evaporation on a regular grid of
-latitude and longitude. This page shows the steps. The
+You can track with any data that has the wind, humidity, rain and evaporation on a regular grid. This page shows the steps. The
 [scripts of the datasets](https://github.com/WAM2layers/WAM2layers/tree/main/src/wam2layers/datasets)
 that WAM2layers knows follow the same steps. Choose the one that is most like your data, and change
 it. What the result should look like is on the page about [](./preprocess).
@@ -20,6 +19,8 @@ your data:
 - **Is evaporation positive or negative?** We need it to be positive. If it is negative at night,
   that is dew: add it to the rain.
 - **Is the rain a total or a rate?** Divide a total by the number of seconds. 1 mm is 1 kg m-2.
+- **Is the wind to the east and north, or along the grid?** On a grid on a flat map, we need the wind
+  along the rows and columns.
 
 ### 2. Add up all levels to two layers
 
@@ -87,6 +88,14 @@ mistake.
 
 It never closes completely, because we only know the wind at some times and places. See
 [](./preprocess) for what is normal for ERA5.
+
+## A grid on a flat map
+
+Regional models often have a grid with rows and columns on a map, for example a Lambert projection.
+You don't have to regrid them. Use `y` and `x` as dimensions, and give each cell its own `latitude`
+and `longitude`. The first row is in the north, and the first column in the west.
+
+The [report](./analysis) only works for grids with a latitude for each row.
 
 ## Choose the timestep
 
