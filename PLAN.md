@@ -2,7 +2,12 @@
 
 Agreed on 24 December 2026.
 
-**Status (31 December 2026):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101), the new tracking (#104) and settings as function arguments, without `Config` (#108). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, the specs (#112), the proposals #109 to #111 and the old drafts #20 and #26 are open. The branch `pr-previews` only has images for PRs.
+**Status (1 January 2027):** steps 0, 1 and 2 are done, and most of step 3. `develop_next` has a script per dataset (#101), the new tracking (#104) and settings as function arguments, without `Config` (#108). `CLAUDE.md` describes the code as it is now, and `CHANGELOG.md` what changed for users. In the fork, the specs (#112), the proposals #109 to #111 and the old drafts #20 and #26 are open. The branch `pr-previews` only has images for PRs.
+
+**Now: two pieces of work next to each other** (Peter, 1 January; the briefings are ready, neither has started). This replaces the workflows one by one in the list below:
+- **Examples in the docs**: the cases of the `trailblaze` page `docs/examples.md` in an adapted form, with the scripts of workflows 1 and 2. Forward, backward, extremes, a storm, recycling and climate models. For the climate models it's a proof of concept with as many models as possible: a week is enough.
+- **Stress test of the core assumptions**: the boundary between the layers, `kvf`, numerical diffusion, the number of input levels, and two layers against three and against all levels. More than two layers only goes into the core if it removes the two-layer jargon without changing the look and feel; otherwise it is a separate exercise.
+- Both make PRs into `proposal/gradual` (#111) for changes in the package, and each has its own PR for the docs. So for this work, that branch is the base instead of `develop_next`. #108, #114 and #115 have to go there first: all 41 commits apply without conflicts, and the 372 tests pass (tried on 1 January).
 
 **Next, in this order** (Peter, 31 December):
 1. **Refine the workflows** in `specs/` (#112), together with Peter, one by one. Workflow 2 (several reanalyses) has his comments. Workflow 1 is now "reproduce INSPIRE", the baseline that has to keep working: three days of each event, one day of input at a time because the disk is small (188 GB free on 31 December). His comments are processed; it starts when ERA5 of workflow 2 works. After that the climate models, tracked forward. The full list is in `specs/README.md`.
