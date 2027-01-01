@@ -4,7 +4,7 @@ It is calculated once and stored in the preprocessed files. The tracking only ca
 for files of older versions, that don't have it yet.
 
 Everything here works on plain numpy arrays, and returns new arrays without changing its
-input. Arrays with both layers have shape [layer, latitude, longitude]; the lower layer
+input. Arrays with all layers have shape [layer, latitude, longitude]; the lowest layer
 comes first. There can be more times at once: [layer, time, latitude, longitude].
 """
 
@@ -45,9 +45,9 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=Fals
     the wind at the start and end of the interval, the mean of the two is an estimate.
 
     Arguments:
-        fx, fy: water that moves eastward and northward, in both layers [kg m-1 s-1]
+        fx, fy: water that moves eastward and northward, in each layer [kg m-1 s-1]
         precip, evap: precipitation and evaporation [kg m-2 s-1]
-        s0: states in both layers at the start of the interval [kg m-2]
+        s0: states in each layer at the start of the interval [kg m-2]
         s1: states at the end of the interval (always forward looking)
         area: area of the grid cells [m2], in a shape that fits the other arrays
         dy, dx: size of the grid cells [m]
@@ -55,9 +55,10 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=Fals
         periodic_x: whether the first and last column are neighbours
 
     Returns:
-        fz: vertical flux [kg m-2 s-1], positive downward. It is missing at the edges,
-            because it depends on the transport from all neighbouring cells
-        error: water that appears (or vanishes, if negative) in both layers together
+        fz: vertical flux through each boundary between two layers [kg m-2 s-1], positive
+            downward. It is missing at the edges, because it depends on the transport from
+            all neighbouring cells
+        error: water that appears (or vanishes, if negative) in all layers together
             without a cause in the input [kg m-2 s-1]. Also missing at the edges
 
     Examples:
@@ -72,9 +73,9 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=Fals
         >>> grid = {"area": 1, "dy": 1, "dx": 1}
         >>> fz, error = calculate_fz(none, none, none[0], none[0], s0, s1, **grid, dt=1)
         >>> fz
-        array([[       nan,        nan,        nan],
-               [       nan, 1.46666667,        nan],
-               [       nan,        nan,        nan]])
+        array([[[       nan,        nan,        nan],
+                [       nan, 1.46666667,        nan],
+                [       nan,        nan,        nan]]])
 
         One layer grows by 1 and the other shrinks by 2, so 1 has vanished:
 
@@ -91,7 +92,8 @@ def calculate_fz(fx, fy, precip, evap, s0, s1, area, dy, dx, dt, periodic_x=Fals
     residual[0] -= dt * evap
 
     # Choose the vertical flux such that the error that remains is proportional to the
-    # moisture in each layer: error_lower / s_lower = error_upper / s_upper
+    # moisture in each layer. What is missing then in the layers below a boundary, comes down
+    # through it. Nothing comes through the top of the atmosphere
     error = residual.sum(axis=0)
-    fz = residual[0] - s1[0] / s1.sum(axis=0) * error
+    fz = (residual - s1 / s1.sum(axis=0) * error).cumsum(axis=0)[:-1]
     return fz / dt, error / dt

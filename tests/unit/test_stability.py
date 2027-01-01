@@ -11,7 +11,7 @@ def make_step(eastward=0, northward=0, downward=0):
         "end": water,
         "eastward": np.full((2, 3, 3), float(eastward)),
         "northward": np.full((2, 3, 3), float(northward)),
-        "downward": np.full((3, 3), float(downward)),
+        "downward": np.full((1, 3, 3), float(downward)),
     }
 
 
@@ -27,6 +27,18 @@ def test_strong_wind():
     step = limit(make_step(eastward=8, northward=-2), mixing=3)
     np.testing.assert_allclose(step["eastward"][:, 1, 1], [4, 2.4])
     np.testing.assert_allclose(step["northward"][:, 1, 1], [-1, -0.6])
+
+
+def test_strong_vertical_flux_in_three_layers():
+    """A layer in the middle loses water through two boundaries: at most half through each."""
+    step = make_step()
+    step["start"] = step["end"] = np.stack(
+        [np.full((3, 3), x) for x in [10.0, 6.0, 2.0]]
+    )
+    step["eastward"] = step["northward"] = np.zeros((3, 3, 3))
+    step["downward"] = np.stack([np.full((3, 3), -5.0), np.full((3, 3), 5.0)])
+    step = limit(step, mixing=1)
+    np.testing.assert_allclose(step["downward"][:, 1, 1], [-1.5, 1])
 
 
 def test_strong_vertical_flux():
