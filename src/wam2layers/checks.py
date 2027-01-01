@@ -6,10 +6,11 @@ Use `check_input` for all checks at once. Each of the others returns a list of p
 import logging
 
 import numpy as np
+import shapely
 import xarray as xr
 
 from wam2layers.reference.variables import INPUT_VARIABLES, WITH_LAYERS
-from wam2layers.utils.grid import Box
+from wam2layers.utils.grid import Box, get_corners, get_dims, is_projected
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ def check_variables(wam_input: xr.Dataset) -> list[str]:
     """All variables exist, with the right units and dimensions."""
     wrong = []
     for name, (units, _, _, description) in INPUT_VARIABLES.items():
-        dims = ["time", "latitude", "longitude"] + ["layer"] * (name in WITH_LAYERS)
+        dims = ["time", *get_dims(wam_input)] + ["layer"] * (name in WITH_LAYERS)
         if name not in wam_input or set(wam_input[name].dims) != set(dims):
             wrong.append(f"{name} ({description}) should exist, with dimensions {dims}")
         elif wam_input[name].attrs.get("units") != units:
@@ -60,7 +61,17 @@ def check_grid(wam_input: xr.Dataset) -> list[str]:
 
     A region can have one gap, for example if it crosses the antimeridian. Climate models
     can have latitudes with steps that differ by almost 1%.
+
+    A grid on a flat map has another check: the first row is in the north, and the first column
+    in the west.
     """
+    if is_projected(wam_input):
+        southward = -np.diff(wam_input.latitude, axis=0)
+        eastward = (np.diff(wam_input.longitude, axis=1) + 180) % 360 - 180
+        if (southward > 0).all() and (eastward > 0).all():
+            return []
+        return ["the grid should start in the north west, with rows to the east"]
+
     wrong = []
     steps = -np.diff(wam_input.latitude)
     if (steps <= 0).any() or np.ptp(steps) > 0.01 * steps.mean():
@@ -131,6 +142,16 @@ def check_box(wam_input: xr.Dataset, box: Box | None) -> list[str]:
     if box is None:
         return []
     west, south, east, north = box
+    problem = f"the data doesn't cover the whole box {box}"
+    if is_projected(wam_input):
+        cells = get_corners(wam_input)
+        edges = [cells[0, :, 0], cells[:, -1, 1], cells[-1, ::-1, 2], cells[::-1, 0, 3]]
+        outline = shapely.Polygon(np.concatenate(edges))
+        # The corner of the box can be in a cell of which the centre is outside
+        size = abs(float(wam_input.latitude[1, 0] - wam_input.latitude[0, 0]))
+        covered = outline.buffer(1.5 * size).covers(shapely.box(*box))
+        return [] if covered else [problem]
+
     latitude, longitude = wam_input.latitude, (wam_input.longitude - west) % 360
     step = 1.5 * abs(float(latitude[1] - latitude[0]))
     covered = (
@@ -139,7 +160,7 @@ def check_box(wam_input: xr.Dataset, box: Box | None) -> list[str]:
         and longitude.min() < step
         and longitude.max() > (east - west) % 360 - step
     )
-    return [] if covered else [f"the data doesn't cover the whole box {box}"]
+    return [] if covered else [problem]
 
 
 def check_credit(wam_input: xr.Dataset) -> list[str]:

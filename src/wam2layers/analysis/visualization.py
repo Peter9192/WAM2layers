@@ -16,6 +16,7 @@ import xarray as xr
 
 from wam2layers.io import select_period
 from wam2layers.utils.calendar import CfDateTime
+from wam2layers.utils.grid import get_dims, is_projected, turn_to_north
 
 MISSING_CARTOPY_MSG = (
     "Cartopy is not available, plots may look different than expected.\n"
@@ -69,7 +70,7 @@ def find_centre(grid: xr.Dataset | xr.DataArray) -> float:
 
     That is 0, unless the grid crosses the antimeridian: then the map would be cut in two.
     """
-    west, east = grid["longitude"].values[[0, -1]]
+    west, east = grid["longitude"].values.flat[[0, -1]]
     return 0 if west < east else (west + east + 360) / 2
 
 
@@ -229,9 +230,11 @@ def plot_average_input(average: xr.Dataset, region: xr.DataArray | None = None):
 def draw_arrows(ax, eastward: xr.DataArray, northward: xr.DataArray) -> None:
     """Draw arrows on a map from `make_maps`: about 20 along the longest side."""
     step = ceil(max(eastward.sizes.values()) / 20)
-    some = {"latitude": slice(step // 2, None, step)}
-    some["longitude"] = slice(step // 2, None, step)
+    dims = get_dims(eastward)
+    some = dict.fromkeys(dims, slice(step // 2, None, step))
+    if is_projected(eastward):  # then these are along the rows and columns of the grid
+        eastward, northward = turn_to_north(eastward, northward)
     u = to_map(eastward, find_centre(eastward)).isel(some)
     v = northward.isel(some)
-    u, v = (x.transpose("latitude", "longitude") for x in [u, v])
+    u, v = (x.transpose(*dims) for x in [u, v])
     ax.quiver(u.longitude.values, u.latitude.values, u.values, v.values, width=0.002)

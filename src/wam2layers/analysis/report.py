@@ -23,7 +23,7 @@ import xarray as xr
 from wam2layers import __version__
 from wam2layers.provenance import read_steps
 from wam2layers.tracking import combine, get_budget
-from wam2layers.utils.grid import get_cell_sizes
+from wam2layers.utils.grid import get_cell_sizes, is_projected
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +47,13 @@ def create_report(
         region: draw the outline of the tagging region. See `load_region`
         title: text above the page
     """
+    # TODO: also for grids on a flat map. The page draws all cells in straight rows and columns
     # Each frame has the water in the air, and all that we found up to then
     total, frames, times = None, [], []
     kg = {"found": [], "left": [], "lost": [], "in_air": []}
     for output in outputs:
+        if is_projected(output):
+            raise ValueError("A report needs a grid with a latitude for each row")
         total = combine([total, output]) if total else output
         backward = total.attrs["direction"] == "backward"
         # Backward, each output ends at its earliest time

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import shapefile
 import xarray as xr
+from test_data.samples import lambert_grid
 
 from wam2layers.io import (
     FILE,
@@ -140,16 +141,29 @@ def triangles(tmp_path):
     return file
 
 
-@pytest.mark.parametrize("dy, dx", [(0.25, 0.25), (0.5, 0.625)])
-def test_area_of_shapes(triangles, dy, dx):
+def regular_grid(dy, dx):
+    coords = {"latitude": np.arange(55, 44, -dy), "longitude": np.arange(0, 12, dx)}
+    return xr.Dataset(coords=coords)
+
+
+@pytest.mark.parametrize(
+    "grid",
+    [
+        regular_grid(0.25, 0.25),
+        regular_grid(0.5, 0.625),
+        lambert_grid(size=5500),
+        lambert_grid(size=20000, rows=50, columns=50),
+    ],
+    ids=["square", "not square", "flat map", "large cells on a flat map"],
+)
+def test_area_of_shapes(triangles, grid):
     """The region includes both shapes, and has the same area on every grid."""
     # From the corners of a triangle, on a flat map, and then for the latitude in the middle
     in_degrees = 2 * abs(1.3 * (48.7 - 48.2) - 2.4 * (50.9 - 48.2)) / 2
     middle = (48.2 + 50.9 + 48.7) / 3
     expected = in_degrees * np.cos(np.radians(middle)) * (6.371e6 * np.pi / 180) ** 2
 
-    coords = {"latitude": np.arange(55, 44, -dy), "longitude": np.arange(0, 12, dx)}
-    region = load_region(triangles, xr.Dataset(coords=coords))
+    region = load_region(triangles, grid)
     result = (region * get_cell_sizes(region)[0]).sum()
     np.testing.assert_allclose(result, expected, rtol=0.01)
 
