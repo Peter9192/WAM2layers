@@ -34,8 +34,8 @@ The full runs in INSPIRE go back 35 days, and found the origin of 96 to 98% of t
 
 **It takes** a few hours: about 15 minutes to download and prepare each of the nine days, and 9 minutes for the
 tracking and the figure. The original files of a day are 4.2 GB, and are removed when the day is ready. All other
-files are 22 GB, and you need no account. For the numbers above, we used input that we had already prepared
-with an earlier version of the same script.
+files are 22 GB, and you need no account. It needs up to 4 GB of memory. For the numbers above, we used input that
+we had prepared before with the same script. For one day we repeated that, and the result is identical.
 
 **Credit:** the published results and the regions are from Benedict et al.
 ([4TU](https://doi.org/10.4121/0fb9c4e7-5596-4fec-9390-6da856bc3ba5), CC BY 4.0). The input is
